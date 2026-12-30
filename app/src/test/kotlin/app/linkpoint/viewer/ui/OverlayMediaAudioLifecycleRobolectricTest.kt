@@ -14,6 +14,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
@@ -36,6 +37,8 @@ import org.robolectric.Shadows
  */
 @RunWith(RobolectricTestRunner::class)
 class OverlayMediaAudioLifecycleRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

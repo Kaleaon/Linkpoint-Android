@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Rule
 import org.junit.Test
 
 class ShellChromeLocalsSingleSourceTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun shellChromePrimitivesDeclaresNoDuplicateShellLocalsAndResolvesCanonicalKeys() {

@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.env.SettingsAssetFetcher
@@ -47,6 +48,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -54,6 +56,8 @@ import java.nio.file.Files
 import java.util.UUID
 
 class MemoryBudgetProfileTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private companion object {
         const val MIB: Long = 1024L * 1024L
@@ -1120,6 +1124,8 @@ class MemoryBudgetProfileTest {
 
 @RunWith(RobolectricTestRunner::class)
 class MemoryBudgetViewerHostTrimWiringTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Suppress("UNCHECKED_CAST")
     private fun seedIdlePcmEntries(host: ViewerHost, count: Int, floatsPerEntry: Int = 1024): MutableMap<UUID, FloatArray> {

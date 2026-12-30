@@ -20,6 +20,7 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,7 @@ import kotlinx.coroutines.sync.Mutex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -42,6 +44,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
 class ObjectDropSessionLifecycleTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `dropSceneObject resolves linkset child to root and waits for simulator confirmation before clearing state`() = runBlocking {
@@ -453,6 +457,31 @@ class ObjectDropSessionLifecycleTest {
                                     true,
                                 ),
                                 zero = true,
+                            )
+                            // Real simulators publish populated self appearance after movement;
+                            // empty-wearables legacy sync waits for persisted visual params.
+                            val visualParams = VisualParams.defaultParams()
+                            val appearanceWriter = WireWriter()
+                                .uuid(agent)
+                                .bool(false)
+                                .bin2(ByteArray(0))
+                                .u8(visualParams.size)
+                            for (param in visualParams) {
+                                appearanceWriter.u8(param.toInt() and 0xFF)
+                            }
+                            send(
+                                Outgoing(
+                                    Msg.AvatarAppearance,
+                                    appearanceWriter
+                                        .u8(1)
+                                        .u8(1)
+                                        .s32(1)
+                                        .u32(0L)
+                                        .u8(1)
+                                        .vec3(0f, 0f, 0f)
+                                        .toByteArray(),
+                                    true,
+                                ),
                             )
                         }
 

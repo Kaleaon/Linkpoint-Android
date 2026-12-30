@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
@@ -43,6 +44,7 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -73,6 +75,8 @@ import kotlin.io.encoding.Base64
  */
 @RunWith(RobolectricTestRunner::class)
 class CompanionProxyWiringTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun createHeadlessCompanionSessionForwardsSocks5ProxyProviderToCircuitUdpAssociate() = runBlocking {

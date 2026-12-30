@@ -5,12 +5,14 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.Companion.findActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -19,6 +21,8 @@ import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class AutoBugReporterIntentTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun browserViewIntentOmitsNewTaskFlagForActivityAndAddsItForNonActivity() {

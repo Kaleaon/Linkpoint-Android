@@ -37,6 +37,8 @@ internal object CameraInsideAlphaPolicy {
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
     )
 
     fun shouldHide(
@@ -275,6 +277,8 @@ object StaticInstancingPolicy {
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2 ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
         shaderPath == "prim" ||
         shaderPath == "prim_mask" ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND ||

@@ -2,13 +2,79 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
+import app.linkpoint.viewer.ui.components.LcarsSweepBar
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+
+internal fun usesFullBleedFrostedBarDivider(
+    useFrostedGlass: Boolean,
+    useFrostedCapsuleChrome: Boolean,
+): Boolean = useFrostedGlass && !useFrostedCapsuleChrome
+
+/** Renders pack-specific viewport edge divider rules shared by [DesktopMenuBar] and [DesktopTaskbar]. */
+@Composable
+internal fun DesktopBarViewportDividers(
+    state: ShellChromeState,
+    tagPrefix: String,
+    lcarsSweepColors: LcarsDesktopSweepColors?,
+    lcarsEndCapShape: Shape,
+    stargateDividerColor: Color?,
+    isArtDeco: Boolean,
+    isCyberpunk: Boolean,
+    showFullBleedFrostedDivider: Boolean,
+    chromeRuleWidth: Dp,
+    barContainerColor: Color,
+) {
+    if (lcarsSweepColors != null) {
+        LcarsSweepBar(
+            height = 6.dp,
+            primaryColor = lcarsSweepColors.primarySweepColor,
+            secondaryColor = lcarsSweepColors.secondarySweepColor,
+            tertiaryColor = lcarsSweepColors.tertiarySweepColor,
+            endCapShape = lcarsEndCapShape,
+            modifier = Modifier.clearAndSetSemantics {
+                testTag = "${tagPrefix}_lcars_sweep_bar"
+            },
+        )
+    }
+    if (stargateDividerColor != null) {
+        ThemedHorizontalDivider(
+            thickness = chromeRuleWidth,
+            color = stargateDividerColor,
+            modifier = Modifier.testTag("${tagPrefix}_stargate_divider"),
+        )
+    }
+    if (isArtDeco) {
+        ArtDecoRuleHeaderDivider(
+            modifier = Modifier.testTag("${tagPrefix}_art_deco_divider"),
+            metallic = LocalLinkpoint.current.metallic,
+            fallbackAccent = MaterialTheme.colorScheme.primary,
+            showSteppedTicks = true,
+            surfaceBackground = barContainerColor,
+        )
+    }
+    if (isCyberpunk) {
+        DesktopCyberpunkBarRule(state, barContainerColor, "${tagPrefix}_cyberpunk_divider")
+    }
+    if (showFullBleedFrostedDivider) {
+        ThemedHorizontalDivider(
+            thickness = chromeRuleWidth,
+            modifier = Modifier.testTag("${tagPrefix}_frosted_divider"),
+        )
+    }
+}
 
 @Composable
 internal fun DesktopTaskbarFrame(

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.viewer.world.gles.GlesParcelOverlayRenderer
@@ -12,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import sun.misc.Unsafe
 
@@ -20,6 +22,9 @@ import sun.misc.Unsafe
  * invalidation across both Filament (`WorldRenderer`) and OpenGL ES (`GlesWorldRenderer`).
  */
 class ParcelOverlayMemoryTrimTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun unsafeInstance(): Unsafe {
         val field = Unsafe::class.java.getDeclaredField("theUnsafe")

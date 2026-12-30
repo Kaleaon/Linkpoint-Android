@@ -638,7 +638,7 @@ fun SharedMediaSheet(
                 )
                 .clip(LocalLinkpointLook.current.cardShape)
                 .background(cs.surfaceContainerLowest)
-                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium)
+                .themedBorder(color = cs.outlineVariant, shape = LocalLinkpointLook.current.cardShape)
                 .testTag("shared_media_canvas"),
             contentAlignment = Alignment.Center,
         ) {

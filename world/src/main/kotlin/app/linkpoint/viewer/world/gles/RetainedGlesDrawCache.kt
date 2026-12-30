@@ -20,6 +20,7 @@ class RetainedGlesDrawCache<T>(
 ) {
     private var cachedBuckets: GlesDrawListBuckets<T>? = null
     private var cachedOpaque: MutableList<GlesDrawItem<T>>? = null
+    private var cachedTransmissive: MutableList<GlesDrawItem<T>>? = null
     private var cachedTransparent: MutableList<GlesDrawItem<T>>? = null
     private var cachedOpaqueBatches: MutableList<GlesInstanceBatch<T>>? = null
     private val referencedTextureIdCounts = HashMap<Int, Int>()
@@ -60,8 +61,6 @@ class RetainedGlesDrawCache<T>(
         get() = transparentResortPending
 
     internal fun isTextureReferenced(glId: Int): Boolean = referencedTextureIdCounts.containsKey(glId)
-
-    internal fun isTextureUuidReferenced(id: UUID): Boolean = referencedTextureUuids.contains(id)
 
     fun invalidate() {
         val _ = invalidationEpoch.incrementAndGet()
@@ -107,6 +106,11 @@ class RetainedGlesDrawCache<T>(
                 refreshOpaqueBatchesInPlace(opaque)
             }
         }
+        cachedTransmissive?.let { transmissive ->
+            if (rebindOrClearDrawItemsTexture(transmissive, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
+                matched = true
+            }
+        }
         cachedTransparent?.let { transparent ->
             if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
                 matched = true
@@ -145,23 +149,37 @@ class RetainedGlesDrawCache<T>(
     ): Boolean {
         if (isDirty || cachedBuckets == null) return false
         val opaque = cachedOpaque ?: return false
+        val transmissive = cachedTransmissive ?: return false
         val transparent = cachedTransparent ?: return false
 
         val newOpaque = ArrayList<GlesDrawItem<T>>(newItems.size)
+        val newTransmissive = ArrayList<GlesDrawItem<T>>(newItems.size)
         val newTransparent = ArrayList<GlesDrawItem<T>>(newItems.size)
         for (i in newItems.indices) {
             val item = newItems[i]
-            if (item.isTransparent) {
-                val _ = newTransparent.add(item)
-            } else {
-                val _ = newOpaque.add(item)
+            when {
+                item.isTransparent -> {
+                    val _ = newTransparent.add(item)
+                }
+
+                isGlesTransmissiveDrawItem(item) -> {
+                    val _ = newTransmissive.add(item)
+                }
+
+                else -> {
+                    val _ = newOpaque.add(item)
+                }
             }
         }
 
-        // Fast-check existing counts and indices for localId in opaque & transparent buckets.
+        // Fast-check existing counts and indices for localId in opaque, transmissive, & transparent buckets.
         var oldOpaqueCount = 0
         for (i in opaque.indices) {
             if (opaque[i].localId == localId) oldOpaqueCount++
+        }
+        var oldTransmissiveCount = 0
+        for (i in transmissive.indices) {
+            if (transmissive[i].localId == localId) oldTransmissiveCount++
         }
         var oldTransparentCount = 0
         for (i in transparent.indices) {
@@ -213,6 +231,54 @@ class RetainedGlesDrawCache<T>(
             }
             if (newOpaque.isNotEmpty() && opaque.size > 1) {
                 GlesDrawListPlanner.sortOpaqueInPlace(opaque)
+            }
+        }
+
+        // Update transmissive bucket (back-to-front sorted like transparent).
+        if (oldTransmissiveCount == newTransmissive.size) {
+            if (oldTransmissiveCount > 0) {
+                var distChanged = false
+                var newIdx = 0
+                for (i in transmissive.indices) {
+                    val old = transmissive[i]
+                    if (old.localId != localId) continue
+                    val replacement = newTransmissive[newIdx++]
+                    if (old.distSq != replacement.distSq) {
+                        distChanged = true
+                    }
+                    decrementItemTextureRefs(old)
+                    incrementItemTextureRefs(replacement)
+                    transmissive[i] = replacement
+                }
+                if (distChanged && transmissive.size > 1) {
+                    GlesDrawListPlanner.sortTransparentInPlace(transmissive)
+                }
+            }
+        } else {
+            if (oldTransmissiveCount > 0) {
+                var writeIdx = 0
+                for (readIdx in transmissive.indices) {
+                    val item = transmissive[readIdx]
+                    if (item.localId == localId) {
+                        decrementItemTextureRefs(item)
+                    } else {
+                        if (writeIdx != readIdx) {
+                            transmissive[writeIdx] = item
+                        }
+                        writeIdx++
+                    }
+                }
+                for (trimIdx in transmissive.size - 1 downTo writeIdx) {
+                    val _ = transmissive.removeAt(trimIdx)
+                }
+            }
+            for (i in newTransmissive.indices) {
+                val item = newTransmissive[i]
+                incrementItemTextureRefs(item)
+                val _ = transmissive.add(item)
+            }
+            if (newTransmissive.isNotEmpty() && transmissive.size > 1) {
+                GlesDrawListPlanner.sortTransparentInPlace(transmissive)
             }
         }
 
@@ -300,6 +366,7 @@ class RetainedGlesDrawCache<T>(
         onItemBecameTransparent: ((Long) -> Unit)?,
     ): Boolean {
         val opaque = cachedOpaque
+        val transmissive = cachedTransmissive
         val transparent = cachedTransparent
         val recordGlId: (Int) -> Unit = { glId ->
             if (glId != 0) {
@@ -322,6 +389,41 @@ class RetainedGlesDrawCache<T>(
                     onItemBecameTransparent = onItemBecameTransparent,
                 )
             if (res.requiresFullRebuild) requiresFullRebuild = true
+        }
+
+        if (transmissive != null && transmissive.isNotEmpty()) {
+            val res =
+                applyUploadedTexturesToDrawItems(
+                    items = transmissive,
+                    uploadedIds = uploadedIds,
+                    whiteTextureId = whiteTextureId,
+                    resolveBinding = resolveBinding,
+                    onGlIdBound = recordGlId,
+                    onItemBecameTransparent = onItemBecameTransparent,
+                )
+            if (res.requiresFullRebuild) requiresFullRebuild = true
+            if (res.bucketChanged) {
+                if (transparent != null) {
+                    var writeIdx = 0
+                    for (readIdx in transmissive.indices) {
+                        val item = transmissive[readIdx]
+                        if (item.isTransparent) {
+                            transparent += item
+                            movedToTransparent = true
+                        } else {
+                            if (writeIdx != readIdx) {
+                                transmissive[writeIdx] = item
+                            }
+                            writeIdx++
+                        }
+                    }
+                    for (trimIdx in transmissive.size - 1 downTo writeIdx) {
+                        val _ = transmissive.removeAt(trimIdx)
+                    }
+                } else {
+                    requiresFullRebuild = true
+                }
+            }
         }
 
         if (opaque != null && opaque.isNotEmpty()) {
@@ -424,8 +526,14 @@ class RetainedGlesDrawCache<T>(
             val mediumThresholdReached = !(opaqueDistSq < opaqueThresholdSq)
 
             var resorted = false
+            val transmissive = cachedTransmissive
             val transparent = cachedTransparent
             if (fineCellChanged || transparentResortPending) {
+                if (transmissive != null && transmissive.isNotEmpty()) {
+                    updateDistancesInPlace(transmissive, camX, camY, camZ)
+                    GlesDrawListPlanner.sortTransparentInPlace(transmissive)
+                    resorted = true
+                }
                 if (transparent != null && transparent.isNotEmpty()) {
                     updateDistancesInPlace(transparent, camX, camY, camZ)
                     GlesDrawListPlanner.sortTransparentInPlace(transparent)
@@ -465,6 +573,7 @@ class RetainedGlesDrawCache<T>(
         val planned = GlesDrawListPlanner.planDrawLists(items)
         cachedBuckets = planned
         cachedOpaque = planned.opaque as? MutableList<GlesDrawItem<T>>
+        cachedTransmissive = planned.transmissive as? MutableList<GlesDrawItem<T>>
         cachedTransparent = planned.transparent as? MutableList<GlesDrawItem<T>>
         cachedOpaqueBatches = planned.opaqueBatches as? MutableList<GlesInstanceBatch<T>>
         rebuildReferencedTextureIds(planned)
@@ -496,6 +605,7 @@ class RetainedGlesDrawCache<T>(
     fun clear() {
         cachedBuckets = null
         cachedOpaque = null
+        cachedTransmissive = null
         cachedTransparent = null
         cachedOpaqueBatches = null
         referencedTextureIdCounts.clear()
@@ -532,6 +642,7 @@ class RetainedGlesDrawCache<T>(
         referencedTextureIdCounts.clear()
         referencedTextureUuids.clear()
         recordTextureIds(buckets.opaque)
+        recordTextureIds(buckets.transmissive)
         recordTextureIds(buckets.transparent)
     }
 
@@ -548,12 +659,14 @@ class RetainedGlesDrawCache<T>(
         if (item.emissiveTexGlId != 0) incrementTextureRef(item.emissiveTexGlId, 1)
         if (item.occlusionTexGlId != 0) incrementTextureRef(item.occlusionTexGlId, 1)
         if (item.specularTexGlId != 0) incrementTextureRef(item.specularTexGlId, 1)
+        if (item.transmissionThicknessTexGlId != 0) incrementTextureRef(item.transmissionThicknessTexGlId, 1)
         item.diffuseTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.normalTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.mrTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.emissiveTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.occlusionTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.specularTextureId?.let { val _ = referencedTextureUuids.add(it) }
+        item.transmissionThicknessTextureId?.let { val _ = referencedTextureUuids.add(it) }
     }
 
     private fun decrementItemTextureRefs(item: GlesDrawItem<T>) {
@@ -563,6 +676,7 @@ class RetainedGlesDrawCache<T>(
         if (item.emissiveTexGlId != 0) decrementTextureRef(item.emissiveTexGlId)
         if (item.occlusionTexGlId != 0) decrementTextureRef(item.occlusionTexGlId)
         if (item.specularTexGlId != 0) decrementTextureRef(item.specularTexGlId)
+        if (item.transmissionThicknessTexGlId != 0) decrementTextureRef(item.transmissionThicknessTexGlId)
     }
 
     private fun incrementTextureRef(

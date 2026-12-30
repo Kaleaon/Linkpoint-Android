@@ -76,6 +76,10 @@
 #  20. Rejects direct ${{ ... }} expression interpolation inside run: shell blocks
 #      across .github/workflows/*.yml and .github/actions/*/action.yml so dynamic
 #      values are passed through step env: bindings or runner environment variables.
+#  21. Rejects `{ ... } ... | tee` piped subshells in .github/workflows/*.yml and
+#      .github/actions/*/action.yml run: blocks that assign a shell variable inside
+#      the subshell and reference it in the parent shell after the pipe (which
+#      silently drops non-zero exit codes updated inside the subshell).
 
 set -euo pipefail
 
@@ -113,6 +117,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/provision_physical_device_lab.sh"
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/merge_strings_xml.py"
     "tools/ci/merge_verification_metadata_xml.py"
@@ -124,6 +129,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
+    "tools/ci/check_overlay_snapshot_drift.py"
     "tools/ci/check_polling_guardrail_coverage.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
@@ -927,6 +933,7 @@ run_scanners_parallel(
         ("check_test_shard_timings_manifest.py", ["--repo-root", repo_root_str]),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
+        ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
         ("sort_string_catalogs.py", ["--check"]),
         ("check_xml_localization_guardrails.py", xml_localization_args),
@@ -2023,6 +2030,7 @@ sensitive_policy_path = File.join(repo_root, ".github", "sensitive-paths.json")
 codeowners_path = File.join(repo_root, ".github", "CODEOWNERS")
 owner_re = /\A@[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?\z/
 expected_codeowners = {}
+expected_unowned_codeowners = {}
 
 if !File.exist?(sensitive_policy_path)
   errors << "sensitive-paths.json: required file .github/sensitive-paths.json is missing"
@@ -2091,6 +2099,27 @@ else
             end
           end
         end
+        if cfg.key?("exclude_paths")
+          exclude_paths = cfg["exclude_paths"]
+          if !exclude_paths.is_a?(Array)
+            errors << "sensitive-paths.json: category #{cat_name.inspect} exclude_paths must be an array of path strings"
+          else
+            seen_excludes_in_cat = {}
+            exclude_paths.each do |ep|
+              if !ep.is_a?(String) || ep.strip.empty? || ep != ep.strip || ep.start_with?("/") || ep.match?(/\s/)
+                errors << "sensitive-paths.json: category #{cat_name.inspect} has invalid exclude_paths pattern #{ep.inspect}"
+                next
+              end
+              if seen_excludes_in_cat[ep]
+                errors << "sensitive-paths.json: category #{cat_name.inspect} has duplicate exclude_paths pattern #{ep.inspect}"
+                next
+              end
+              seen_excludes_in_cat[ep] = true
+              co_pattern = ep.start_with?("**/") ? ep : "/#{ep}"
+              expected_unowned_codeowners[co_pattern] = true
+            end
+          end
+        end
       end
 
       sec_paths = categories.dig("security", "paths")
@@ -2138,23 +2167,33 @@ if !File.exist?(codeowners_path)
   errors << "CODEOWNERS: required file .github/CODEOWNERS is missing"
 else
   actual_codeowners = {}
+  actual_unowned_codeowners = {}
+  seen_unowned_codeowner = false
   File.readlines(codeowners_path, chomp: true, encoding: "UTF-8").each_with_index do |raw_line, idx|
     line_no = idx + 1
     stripped = raw_line.strip
     next if stripped.empty? || stripped.start_with?("#")
 
     tokens = stripped.split(/\s+/)
-    if tokens.length < 2
-      errors << "CODEOWNERS:#{line_no}: entry must specify a path pattern and at least one @owner (got #{stripped.inspect})"
+    pattern = tokens[0]
+    if tokens.length == 1
+      seen_unowned_codeowner = true
+      if actual_codeowners.key?(pattern) || actual_unowned_codeowners.key?(pattern)
+        errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
+      else
+        actual_unowned_codeowners[pattern] = true
+      end
       next
     end
-    pattern = tokens[0]
+    if seen_unowned_codeowner
+      errors << "CODEOWNERS:#{line_no}: owned pattern #{pattern.inspect} must not appear after ownerless exclusion override(s)"
+    end
     owners = tokens[1..]
     invalid_owners = owners.reject { |o| o.match?(owner_re) }
     unless invalid_owners.empty?
       errors << "CODEOWNERS:#{line_no}: invalid owner handle(s) #{invalid_owners.inspect} for pattern #{pattern.inspect}"
     end
-    if actual_codeowners.key?(pattern)
+    if actual_codeowners.key?(pattern) || actual_unowned_codeowners.key?(pattern)
       errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
     else
       actual_codeowners[pattern] = owners
@@ -2172,6 +2211,16 @@ else
     actual_codeowners.each_key do |pattern|
       unless expected_codeowners.key?(pattern)
         errors << "CODEOWNERS: unexpected pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
+      end
+    end
+    expected_unowned_codeowners.each_key do |pattern|
+      unless actual_unowned_codeowners.key?(pattern)
+        errors << "CODEOWNERS: missing ownerless exclusion pattern #{pattern.inspect} required by .github/sensitive-paths.json"
+      end
+    end
+    actual_unowned_codeowners.each_key do |pattern|
+      unless expected_unowned_codeowners.key?(pattern)
+        errors << "CODEOWNERS: unexpected ownerless pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
       end
     end
   end
@@ -4017,7 +4066,122 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
-# 8a. Reject direct ${{ ... }} expression interpolation inside run: blocks across workflows and composite actions.
+# 8a. Reject direct ${{ ... }} expression interpolation and piped-subshell variable leaks inside run: blocks across workflows and composite actions.
+strip_shell_comment = lambda do |line|
+  in_single = false
+  in_double = false
+  escaped = false
+  out = +""
+  line.each_char.with_index do |ch, idx|
+    if escaped
+      out << ch
+      escaped = false
+      next
+    end
+    if ch == "\\" && !in_single
+      out << ch
+      escaped = true
+      next
+    end
+    if ch == "'" && !in_double
+      in_single = !in_single
+      out << ch
+      next
+    end
+    if ch == '"' && !in_single
+      in_double = !in_double
+      out << ch
+      next
+    end
+    if ch == "#" && !in_single && !in_double && (idx == 0 || line[idx - 1] =~ /\s/)
+      break
+    end
+    out << ch
+  end
+  out
+end
+
+var_referenced_in_line = lambda do |code, var|
+  return true if code.match?(/(?<!\\)\$#{Regexp.escape(var)}(?![A-Za-z0-9_])/)
+  return true if code.match?(/(?<!\\)\$\{#{Regexp.escape(var)}(?:[^A-Za-z0-9_}]|\})/)
+
+  code.scan(/\(\((.*?)\)\)/).any? { |expr| expr[0].match?(/\b#{Regexp.escape(var)}\b/) }
+end
+
+extract_subshell_assigned_vars = lambda do |body_lines|
+  assigned = []
+  body_lines.each do |raw_line|
+    code = strip_shell_comment.call(raw_line)
+    next if code.strip.empty?
+    next if code.match?(/^\s*local\b/)
+    next if code.match?(/^\s*for\s+[A-Za-z_][A-Za-z0-9_]*\s+in\b/)
+
+    code.scan(/(?:^|[;&|]\s*|(?:then|else|do)\s+)(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(?!=)([^\s;&|}]*(?:"[^"]*"|'[^']*'|[^\s;&|}])*)\s*(?:$|[;&|}])/) do |var_name, _rhs|
+      assigned << var_name unless assigned.include?(var_name)
+    end
+  end
+  assigned
+end
+
+find_piped_tee_subshell_leaks = lambda do |run_script|
+  lines = run_script.lines.map(&:chomp)
+  piped_blocks = []
+  brace_stack = []
+
+  lines.each_with_index do |raw_line, idx|
+    code = strip_shell_comment.call(raw_line)
+    next if code.strip.empty?
+
+    if code =~ /^\s*\{(.*)\}\s*(?:[0-9]*>&[0-9]+|[0-9]*>[^|]+|\s)*(?:\|\&|\|)\s*(?:[^|#]*\s)?tee(?:\s|$)/
+      piped_blocks << { body: [Regexp.last_match(1)], end_idx: idx }
+      next
+    end
+
+    if code.match?(/(?:^|[;&|]\s*|\)\s*|(?:then|else|do)\s+)\{\s*$/)
+      brace_stack << idx
+      next
+    end
+
+    if code =~ /^\s*\}(.*)$/
+      rest = Regexp.last_match(1)
+      start_idx = brace_stack.pop
+      next if start_idx.nil?
+
+      if rest.match?(/^\s*(?:[0-9]*>&[0-9]+|[0-9]*>[^|]+|\s)*(?:\|\&|\|)\s*(?:[^|#]*\s)?tee(?:\s|$)/)
+        piped_blocks << { body: lines[(start_idx + 1)...idx], end_idx: idx }
+      end
+    end
+  end
+
+  leaked = []
+  piped_blocks.each do |block|
+    active_vars = extract_subshell_assigned_vars.call(block[:body])
+    next if active_vars.empty?
+
+    lines[(block[:end_idx] + 1)..-1].each do |after_raw|
+      after_code = strip_shell_comment.call(after_raw)
+      next if after_code.strip.empty?
+
+      active_vars.dup.each do |var|
+        if after_code =~ /^\s*(?:export\s+)?#{Regexp.escape(var)}=(?!=)(.*)$/
+          rhs = Regexp.last_match(1)
+          if var_referenced_in_line.call(rhs, var)
+            leaked << var unless leaked.include?(var)
+          else
+            active_vars.delete(var)
+          end
+          next
+        end
+        if var_referenced_in_line.call(after_code, var)
+          leaked << var unless leaked.include?(var)
+        end
+      end
+    end
+  end
+
+  leaked
+end
+
 (workflow_paths + action_paths).each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
   doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
@@ -4040,10 +4204,17 @@ end
       next unless step.is_a?(Hash)
 
       run_script = step["run"]
-      next unless run_script.is_a?(String) && run_script.include?("${{")
+      next unless run_script.is_a?(String)
 
       step_label = step["name"] || "step ##{idx + 1}"
-      errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+      if run_script.include?("${{")
+        errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+      end
+
+      leaked_vars = find_piped_tee_subshell_leaks.call(run_script)
+      unless leaked_vars.empty?
+        errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): `{ ... } | tee` piped subshell assigns #{leaked_vars.join(", ")} inside the subshell and references it in the parent shell after the pipe; move initialization and exit inside the piped `{ ... }` block so `set -o pipefail` propagates failures"
+      end
     end
   end
 end
@@ -4862,6 +5033,29 @@ unless ruleset_only
             check_pdl_no_secrets.call(job, "job #{job_id_s}", expected_build_jobs.key?(job_id_s))
 
             if expected_build_jobs.key?(job_id_s)
+              raw_build_needs = job["needs"]
+              build_needs_list = case raw_build_needs
+                                 when Array then raw_build_needs.map(&:to_s)
+                                 when String then [raw_build_needs]
+                                 else []
+                                 end
+              unless build_needs_list.include?(expected_preflight_job)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must declare needs including #{expected_preflight_job} (got #{raw_build_needs.inspect})"
+              end
+
+              build_if = job["if"].to_s.strip
+              unless build_if.include?("needs.ftl-preflight.outputs.ftl_configured == 'true'")
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must gate scheduled runs on needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+              end
+              if build_if.match?(/needs\.ftl-preflight\.outputs\.ftl_configured\s*==\s*'true'[^&]*\|\|[^&]*(?:github\.event_name\s*==\s*'schedule'|github\.event_name\s*!=\s*'workflow_dispatch')/) ||
+                 build_if.match?(/(?:github\.event_name\s*==\s*'schedule'|github\.event_name\s*!=\s*'workflow_dispatch')[^&]*\|\|[^&]*needs\.ftl-preflight\.outputs\.ftl_configured\s*==\s*'true'/)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must not allow schedule runs to bypass needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+              end
+              if build_if.include?("inputs.build_only_if_unconfigured") &&
+                 !build_if.match?(/github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*inputs\.build_only_if_unconfigured\s*==\s*true/)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build_only_if_unconfigured bypass must be strictly scoped to github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true (got #{job["if"].inspect})"
+              end
+
               expected_abi_flag = expected_build_jobs[job_id_s]
               build_scripts = job_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
               unless build_scripts.include?(expected_abi_flag) && build_scripts.include?("--dependency-verification=strict")
@@ -5483,6 +5677,30 @@ for category, patterns in policy.items():
                 f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark {sample!r} sensitive for pattern {pattern!r} ({category})."
             )
 
+exclude_pattern_count = 0
+for category, exclude_patterns in policy.exclude_paths.items():
+    for pattern in exclude_patterns:
+        exclude_pattern_count += 1
+        sample = sample_path_for_pattern(pattern)
+        if not sensitive_paths.path_matches_pattern(sample, pattern):
+            errors.append(
+                f"check_repo_guardrails error: sensitive_paths.path_matches_pattern failed for exclude sample {sample!r} (pattern {pattern!r} in {category!r})."
+            )
+            continue
+        if audit_open_prs.is_protected_path(sample, repo_root=repo_root, policy_path=policy_file):
+            errors.append(
+                f"check_repo_guardrails error: audit_open_prs.is_protected_path unexpectedly protected excluded sample {sample!r} (pattern {pattern!r} in {category!r})."
+            )
+        classification = detect_ci_changes.classify_sensitive_paths(
+            [sample],
+            repo_root=str(repo_root),
+            policy_path=policy_file,
+        )
+        if classification["sensitive"]:
+            errors.append(
+                f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths unexpectedly marked excluded sample {sample!r} sensitive (pattern {pattern!r} in {category!r})."
+            )
+
 security_patterns = policy.get("security", [])
 skip_dirs = {".git", ".gradle", "build", ".idea"}
 gradle_scripts: list[str] = []
@@ -5525,6 +5743,20 @@ for script_path in gradle_scripts:
         errors.append(
             f"check_repo_guardrails error: .github/sensitive-paths.json: security category must protect Gradle script {script_path!r} (add it to categories.security.paths and .github/CODEOWNERS)."
         )
+        continue
+    if not audit_open_prs.is_protected_path(script_path, repo_root=repo_root, policy_path=policy_file):
+        errors.append(
+            f"check_repo_guardrails error: audit_open_prs.is_protected_path did not protect Gradle script {script_path!r}."
+        )
+    classification = detect_ci_changes.classify_sensitive_paths(
+        [script_path],
+        repo_root=str(repo_root),
+        policy_path=policy_file,
+    )
+    if not classification["sensitive"] or "security" not in classification["sensitive_categories"]:
+        errors.append(
+            f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark Gradle script {script_path!r} sensitive under security."
+        )
 
 if errors:
     for err in errors:
@@ -5532,7 +5764,7 @@ if errors:
     sys.exit(1)
 
 print(
-    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
+    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) and {exclude_pattern_count} exclusion pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
 )
 ' "$REPO_ROOT"
 

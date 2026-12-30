@@ -555,6 +555,7 @@ sealed interface SessionNoticeReason {
     data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
     data class WornItemCannotDelete(val itemName: String? = null) : SessionNoticeReason
     data class WornItemCannotShare(val itemName: String? = null) : SessionNoticeReason
+    data class WornItemCannotAddToObject(val itemName: String? = null) : SessionNoticeReason
     data class AncestorContainsWornItem(
         val folderName: String,
         val wornItemName: String,

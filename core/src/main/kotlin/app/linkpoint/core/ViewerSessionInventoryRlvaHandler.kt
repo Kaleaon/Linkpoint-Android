@@ -542,8 +542,8 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
         val itemIds: Set<UUID>,
         val resolvedKnownPt: Int?,
     )
-    val knownPointAttachments = ArrayList<ResolvedAttachmentCandidate>()
-    val unknownPointAttachments = ArrayList<ResolvedAttachmentCandidate>()
+    val knownPointCandidates = ArrayList<ResolvedAttachmentCandidate>()
+    val unknownPointCandidates = ArrayList<ResolvedAttachmentCandidate>()
     val batchIdsByPoint = HashMap<Int, MutableSet<UUID>>()
     for ((folderPath, rawItem) in attachmentCandidates) {
         val item = resolveLinkedItem(rawItem, inv)
@@ -563,7 +563,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
                 continue
             }
             batchIdsByPoint.getOrPut(resolvedKnownPt) { LinkedHashSet() } += itemIds
-            knownPointAttachments += ResolvedAttachmentCandidate(
+            knownPointCandidates += ResolvedAttachmentCandidate(
                 folderPath = folderPath,
                 item = item,
                 targetId = targetId,
@@ -581,7 +581,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             ) {
                 continue
             }
-            unknownPointAttachments += ResolvedAttachmentCandidate(
+            unknownPointCandidates += ResolvedAttachmentCandidate(
                 folderPath = folderPath,
                 item = item,
                 targetId = targetId,
@@ -590,7 +590,34 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             )
         }
     }
-    val preBatchSnapshot = if (eff.replaceExisting && unknownPointAttachments.size > 1) {
+    if (eff.replaceExisting && unknownPointCandidates.size == 1) {
+        val single = unknownPointCandidates.first()
+        val allowedSingle = attachmentRlvaGate.canAttachSharedItem(
+            folderPath = single.folderPath,
+            itemIds = single.itemIds,
+            replaceExisting = true,
+            explicitAttachmentPt = null,
+            origin = RlvaMutationOrigin.SCRIPT,
+        ).isAllowed
+        if (!allowedSingle) {
+            unknownPointCandidates.clear()
+        }
+    }
+    val orderedAttachments = knownPointCandidates + unknownPointCandidates
+    val attachmentBudget = BatchAttachmentBudgeter.budget(
+        candidates = orderedAttachments,
+        occupancy = attachmentOccupancySnapshot(),
+        canonicalIdOf = { it.targetId },
+        allIdsOf = { it.itemIds },
+        replacePointOf = { candidate -> candidate.resolvedKnownPt?.takeIf { eff.replaceExisting } },
+        replaceExcludeIdsForPoint = { pointId -> batchIdsByPoint[pointId].orEmpty() },
+    )
+    if (attachmentBudget.limitExceeded) {
+        val _ = emitBatchAttachmentLimitNotice(attachmentBudget)
+    }
+    val budgetedKnownAttachments = attachmentBudget.admitted.filter { it.resolvedKnownPt != null }
+    val budgetedUnknownAttachments = attachmentBudget.admitted.filter { it.resolvedKnownPt == null }
+    val preBatchSnapshot = if (eff.replaceExisting && budgetedUnknownAttachments.size > 1) {
         attachmentStateReconciler.snapshotPreBatchWornAttachments(
             scene = scene,
             selfId = selfId,
@@ -601,7 +628,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
     }
     val optimisticCofAddIds = LinkedHashSet<UUID>()
     try {
-        for (candidate in knownPointAttachments) {
+        for (candidate in budgetedKnownAttachments) {
             val resolvedKnownPt = candidate.resolvedKnownPt ?: continue
             val shouldReplacePoint = eff.replaceExisting && resolvedKnownPt !in clearedAttachmentPoints
             val displacedIds = if (shouldReplacePoint) {
@@ -641,8 +668,8 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             val _ = replacedItemIds.removeAll(candidate.itemIds)
             itemsToLink += candidate.item
         }
-        if (unknownPointAttachments.size == 1) {
-            val single = unknownPointAttachments.first()
+        if (budgetedUnknownAttachments.size == 1) {
+            val single = budgetedUnknownAttachments.first()
             val allowedSingle = !eff.replaceExisting || attachmentRlvaGate.canAttachSharedItem(
                 folderPath = single.folderPath,
                 itemIds = single.itemIds,
@@ -672,14 +699,14 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
                 val _ = replacedItemIds.removeAll(single.itemIds)
                 itemsToLink += single.item
             }
-        } else if (unknownPointAttachments.size > 1) {
+        } else if (budgetedUnknownAttachments.size > 1) {
             // Send multi-item unknown-point batches additively so items sharing a saved default
             // point do not displace each other on the simulator; when replaceExisting is true,
             // pre-existing unlocked attachments on each discovered point are detached on confirm.
             val wireAttachmentPt = Messages.ATTACHMENT_ADD_FLAG
             val batchPendingIds = LinkedHashSet<UUID>()
             val batchOptimisticCofAddIds = LinkedHashSet<UUID>()
-            val rezItems = unknownPointAttachments.map { pending ->
+            val rezItems = budgetedUnknownAttachments.map { pending ->
                 batchPendingIds += pending.itemIds
                 if (pending.targetId != Messages.NULL_UUID) {
                     batchOptimisticCofAddIds += pending.targetId
@@ -701,7 +728,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             optimisticCofAddIds += batchOptimisticCofAddIds
             if (eff.replaceExisting && preBatchSnapshot != null && !preBatchSnapshot.isEmpty) {
                 val allBatchItemIds = LinkedHashSet<UUID>()
-                for (known in knownPointAttachments) {
+                for (known in budgetedKnownAttachments) {
                     allBatchItemIds += known.itemIds
                 }
                 allBatchItemIds += batchPendingIds

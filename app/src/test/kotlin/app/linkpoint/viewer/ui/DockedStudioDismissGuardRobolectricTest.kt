@@ -35,7 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -45,6 +50,8 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,6 +69,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class DockedStudioDismissGuardRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -322,6 +331,95 @@ class DockedStudioDismissGuardRobolectricTest {
         val restoredAzimuth = app.host.session.environment.value.sample(0.0).sky.sunRotation
         for (i in 0..3) {
             assertEquals(baselineAzimuth[i], restoredAzimuth[i], 1e-3)
+        }
+    }
+
+    @Test
+    fun eepEditorBlocksAllFourDismissPathsWhileWorkingAndUnlocksAfterCompletion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val inFlightPut = CompletableDeferred<HttpResponse>()
+        val blockingHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = inFlightPut.await()
+        }
+
+        val stateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        val capsField = ViewerSession::class.java.getDeclaredField("_capabilities").apply { isAccessible = true }
+        val httpField = ViewerSession::class.java.getDeclaredField("http").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(session) as MutableStateFlow<ConnectionState>
+
+        @Suppress("UNCHECKED_CAST")
+        val capsFlow = capsField.get(session) as MutableStateFlow<Map<String, String>>
+
+        val prevState = stateFlow.value
+        val prevCaps = capsFlow.value
+        val prevHttp = httpField.get(session)
+        stateFlow.value = ConnectionState.CONNECTED
+        capsFlow.value = mapOf("ExtEnvironment" to "https://sim.example/cap/ExtEnvironment")
+        httpField.set(session, blockingHttp)
+
+        try {
+            val harness = DockedStudioHarness(ActiveWorldTool.EEP_EDITOR, DockedViewportDetent.PEEK)
+            composeRule.setContent {
+                MountDockedHarness(harness) { onClose ->
+                    EepEditorDialog(
+                        host = app.host,
+                        onDismiss = onClose,
+                        embeddedInSheet = true,
+                        collapsedOverride = false,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Start an in-flight region apply so working = true.
+            val _ = composeRule.onNodeWithTag("eep_apply_region")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("eep_confirm_apply").performClick()
+            composeRule.waitForIdle()
+
+            // 1. Close button is blocked without showing discard confirmation.
+            val _ = composeRule.onNodeWithTag("eep_close_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.EEP_EDITOR, harness.activeTool)
+            composeRule.onNodeWithTag("eep_discard_confirm").assertDoesNotExist()
+
+            // 2. Swipe-down is blocked and snaps back without showing discard confirmation.
+            harness.appliedDetents.clear()
+            swipeDownToDismiss()
+            assertEquals(ActiveWorldTool.EEP_EDITOR, harness.activeTool)
+            assertEquals(DockedViewportDetent.PEEK, harness.dockedDetent)
+            composeRule.onNodeWithTag("eep_discard_confirm").assertDoesNotExist()
+
+            // 3. Soft key close is blocked.
+            pressCloseSoftKey(harness)
+            assertEquals(ActiveWorldTool.EEP_EDITOR, harness.activeTool)
+            composeRule.onNodeWithTag("eep_discard_confirm").assertDoesNotExist()
+
+            // 4. Back gesture is blocked.
+            pressBack(harness)
+            assertEquals(ActiveWorldTool.EEP_EDITOR, harness.activeTool)
+            composeRule.onNodeWithTag("eep_discard_confirm").assertDoesNotExist()
+
+            // Complete the in-flight request -> finally { working = false } unlocks dismissal cleanly.
+            val _ = inFlightPut.complete(HttpResponse(200, ByteArray(0)))
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("eep_close_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.NONE, harness.activeTool)
+        } finally {
+            val _ = inFlightPut.complete(HttpResponse(200, ByteArray(0)))
+            httpField.set(session, prevHttp)
+            capsFlow.value = prevCaps
+            stateFlow.value = prevState
         }
     }
 
