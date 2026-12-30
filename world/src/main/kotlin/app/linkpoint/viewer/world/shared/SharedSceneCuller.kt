@@ -722,6 +722,8 @@ object SharedSceneCuller {
             occludedLocalIds = occ.occludedLocalIds
             pendingOcclusionCount = occ.pendingOcclusionCount
             culled += occludedCount
+        } else {
+            s.occlusionHysteresis.clear()
         }
 
         candidates.sortWith(CANDIDATE_COMPARATOR)
@@ -1224,6 +1226,8 @@ object SharedSceneCuller {
             occludedLocalIds = occ.occludedLocalIds
             pendingOcclusionCount = occ.pendingOcclusionCount
             culled += occludedCount
+        } else {
+            s.occlusionHysteresis.clear()
         }
 
         candidates.sortWith(CANDIDATE_COMPARATOR)

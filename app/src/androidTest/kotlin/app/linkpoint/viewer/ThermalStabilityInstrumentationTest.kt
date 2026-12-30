@@ -235,18 +235,57 @@ class ThermalStabilityInstrumentationTest {
 
     @Test
     fun filamentVulkanThermalStabilityAndDiagnosticsExport() {
+        requireOrAssumeHardwareVulkan("Filament Vulkan thermal stability test")
+        runLiveBackendThermalStability(
+            backendName = "filament-vulkan",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun filamentRegionCrossingThermalStabilityAndDiagnosticsExport() {
+        runLiveBackendThermalStability(
+            backendName = "filament",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
+            useRegionCrossing = true,
+        )
+    }
+
+    @Test
+    fun filamentVulkanRegionCrossingThermalStabilityAndDiagnosticsExport() {
+        requireOrAssumeHardwareVulkan("Filament Vulkan region-crossing thermal stability test")
+        runLiveBackendThermalStability(
+            backendName = "filament-vulkan",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.VULKAN,
+            useRegionCrossing = true,
+        )
+    }
+
+    @Test
+    fun glesRegionCrossingThermalStabilityAndDiagnosticsExport() {
+        runLiveBackendThermalStability(
+            backendName = "gles",
+            useGles = true,
+            useRegionCrossing = true,
+        )
+    }
+
+    private fun requireOrAssumeHardwareVulkan(suiteLabel: String) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val requireHardwareVulkan = isRequireHardwareVulkanEnabled()
         val isSoftwareEmulator = isSoftwareEmulatorBuild()
         if (requireHardwareVulkan) {
             assertTrue(
                 "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), " +
-                    "but Filament Vulkan thermal stability test is running on a software emulator / swiftshader_indirect",
+                    "but $suiteLabel is running on a software emulator / swiftshader_indirect",
                 !isSoftwareEmulator,
             )
         } else {
             assumeTrue(
-                "Skipping Filament Vulkan thermal stability test on software emulator / swiftshader_indirect",
+                "Skipping $suiteLabel on software emulator / swiftshader_indirect",
                 !isSoftwareEmulator,
             )
         }
@@ -264,13 +303,8 @@ class ThermalStabilityInstrumentationTest {
                 hardwareVulkanSupported,
             )
         } else {
-            assumeTrue("Skipping Filament Vulkan thermal stability test: $capabilityMessage", hardwareVulkanSupported)
+            assumeTrue("Skipping $suiteLabel: $capabilityMessage", hardwareVulkanSupported)
         }
-        runLiveBackendThermalStability(
-            backendName = "filament-vulkan",
-            useGles = false,
-            requestedFilamentApi = FilamentBackendApi.VULKAN,
-        )
     }
 
     @Test
@@ -386,6 +420,7 @@ class ThermalStabilityInstrumentationTest {
         backendName: String,
         useGles: Boolean,
         requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+        useRegionCrossing: Boolean = false,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue("Expected LinkpointApp application instance", context is LinkpointApp)
@@ -448,9 +483,15 @@ class ThermalStabilityInstrumentationTest {
             vramBudgetMb = host.prefs.vramBudgetMb,
             deviceTier = execConfig.deviceTier,
         )
+        val workloadTierId = if (useRegionCrossing) {
+            CanonicalWorkloads.REGION_CROSSING_ID
+        } else {
+            CanonicalWorkloads.TELEPORT_CHURN_ID
+        }
+        val workloadTier = CanonicalWorkloads.tierById(workloadTierId)
         val localGrid = AndroidLoopbackMultiRegionGrid(
-            workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
-            regionCount = MOCK_GRID_REGION_COUNT,
+            workloadTier = workloadTier,
+            regionCount = if (useRegionCrossing) maxOf(MOCK_GRID_REGION_COUNT, workloadTier.regionCount) else MOCK_GRID_REGION_COUNT,
             textureDimensionsOverride = execConfig.textureDimensionsOverride,
         ).start()
         var filamentRenderer: WorldRenderer? = null
@@ -822,8 +863,52 @@ class ThermalStabilityInstrumentationTest {
                     val observedTierSequence = ArrayList<String>()
                     var sawPreferPowerEfficiencyTrue = false
                     var sawPreferPowerEfficiencyFalseAfterRecovery = false
+                    var activeRegionIndex = 0
+                    val crossingTargetSequence = listOf(1, 2, 1)
+                    if (useRegionCrossing) {
+                        host.session.setFlying(true)
+                        assertTrue(
+                            "[$backendName] Expected flight enabled before region-crossing thermal phases",
+                            host.session.isFlying.value,
+                        )
+                    }
 
-                    for (phase in phases) {
+                    for ((phaseIdx, phase) in phases.withIndex()) {
+                        if (useRegionCrossing && phaseIdx > 0) {
+                            val targetIndex = crossingTargetSequence[(phaseIdx - 1) % crossingTargetSequence.size]
+                                .coerceAtMost(localGrid.regions.lastIndex)
+                            val targetRegion = localGrid.regions[targetIndex]
+                            val expectedCrossings = localGrid.completedRegionCrossingCount + 1
+                            markStage("crossing-before-${phase.name}")
+                            localGrid.enableNeighbourSimulator(
+                                targetRegionIndex = targetIndex,
+                                sourceRegionIndex = activeRegionIndex,
+                            )
+                            assertTrue(
+                                "[$backendName] Timed out waiting for child simulator pre-warm for ${targetRegion.name}",
+                                localGrid.waitForChildCircuitPrewarm(targetIndex, timeoutMs = 15_000L),
+                            )
+                            localGrid.triggerRegionCrossing(
+                                sourceRegionIndex = activeRegionIndex,
+                                targetRegionIndex = targetIndex,
+                            )
+                            assertTrue(
+                                "[$backendName] Timed out waiting for border crossing to ${targetRegion.name} before ${phase.name}",
+                                awaitCondition(timeoutMs = 15_000L) {
+                                    host.session.region.value?.name.equals(targetRegion.name, ignoreCase = true) &&
+                                        localGrid.completedRegionCrossingCount >= expectedCrossings
+                                },
+                            )
+                            assertTrue(
+                                "[$backendName] Region crossing must preserve flight (clearFlight=false) before ${phase.name}",
+                                host.session.isFlying.value,
+                            )
+                            assertTrue(
+                                "[$backendName] Region-crossing thermal stability must not trigger TeleportFinish",
+                                localGrid.teleportHistory.isEmpty(),
+                            )
+                            activeRegionIndex = targetIndex
+                        }
                         markStage("phase-${phase.name}")
                         applyThermalOverride(phase.override)
 
@@ -911,7 +996,11 @@ class ThermalStabilityInstrumentationTest {
                             pacingRatio <= phase.maxAllowedPacingRatio
 
                         val diagnosticsJson = SceneDiagnosticsFormatter.toJson(finalSnap, prettyPrint = false)
-                        val diagnosticsFileName = "thermal-stability-diagnostics-$backendName-${phase.name}.json"
+                        val diagnosticsFileName = if (useRegionCrossing) {
+                            "thermal-stability-region-crossing-diagnostics-$backendName-${phase.name}.json"
+                        } else {
+                            "thermal-stability-diagnostics-$backendName-${phase.name}.json"
+                        }
                         writeArtifactFile(context, diagnosticsFileName, diagnosticsJson)
 
                         // Validate exported SceneDiagnostics JSON schema immediately.
@@ -1073,7 +1162,7 @@ class ThermalStabilityInstrumentationTest {
                         deviceTier = execConfig.deviceTier.name,
                         executionProfile = executionProfile,
                         soakClassification = execConfig.soakClassification,
-                        workloadContract = CanonicalWorkloads.contractFor(CanonicalWorkloads.TELEPORT_CHURN_ID),
+                        workloadContract = CanonicalWorkloads.contractFor(workloadTierId),
                         thermalOverrideActive = true,
                         viewportWidthPx = viewportWidthPx,
                         viewportHeightPx = viewportHeightPx,
@@ -1094,7 +1183,12 @@ class ThermalStabilityInstrumentationTest {
                     )
                     val reportJson = reportJsonEncoder.encodeToString(JsonObject.serializer(), report.toJsonObject())
                     markStage("report-emitted")
-                    writeArtifactFile(context, "thermal-stability-report-$backendName.json", reportJson)
+                    val reportFileName = if (useRegionCrossing) {
+                        "thermal-stability-region-crossing-report-$backendName.json"
+                    } else {
+                        "thermal-stability-report-$backendName.json"
+                    }
+                    writeArtifactFile(context, reportFileName, reportJson)
                     Log.i(
                         LOG_TAG,
                         "THERMAL_STABILITY_REPORT[$backendName]: profile=$executionProfile " +

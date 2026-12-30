@@ -3629,7 +3629,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">فتح إعدادات القناة</string>
     <string name="sound_notif_dnd_rotation_guard_title">سيتم إعادة تعيين تجاوز وضع عدم الإزعاج</string>
     <string name="sound_notif_os_settings">إعدادات النظام</string>
-    <string name="sound_notif_panel_subtitle">5 قنوات Android موحدة</string>
+    <string name="sound_notif_panel_subtitle">15 قناة Android موحدة</string>
     <string name="sound_notif_panel_title">تنبيهات الإشعارات والنغمات</string>
     <string name="sound_notif_picker_title">اختر نغمة لـ %1$s</string>
     <string name="sound_notif_preview">معاينة</string>

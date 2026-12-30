@@ -734,6 +734,7 @@ class Prefs(
         const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
         internal const val KEY_NOTIFY_MCP_APPROVALS = "notify_mcp_approvals"
         internal const val KEY_NOTIFY_EVENT_REMINDERS = "notify_event_reminders"
+        internal const val KEY_NOTIFY_SCHEDULED_GROUP_NOTICES = "notify_scheduled_group_notices"
         internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
         internal const val KEY_NOTIFY_MISSED_VOICE_CALLS = "notify_missed_voice_calls"
         internal const val KEY_NOTIFY_APP_UPDATES = "notify_app_updates"
