@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.AttachmentBodyRegion
@@ -78,6 +79,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class AttachmentOccupancyAndConflictUiRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

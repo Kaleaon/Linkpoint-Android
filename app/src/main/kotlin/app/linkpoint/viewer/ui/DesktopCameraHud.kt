@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +26,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -34,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -52,10 +60,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -69,6 +77,40 @@ import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+
+/**
+ * Prevents the 3x2 camera grid's Material `ButtonDefaults.MinWidth` from inflating the outer
+ * `width(IntrinsicSize.Max)` measurement above `boundedMinWidth` while keeping normal layout
+ * measurement unchanged; [resolveDesktopCameraHudMinWidth] already enforces the 3-column grid floor.
+ */
+private object IgnoreMaxIntrinsicWidthModifier : LayoutModifier {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeRelative(0, 0)
+        }
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = 0
+}
+
+/**
+ * Deterministically maps [CameraMode] to an active chevron index (`0..6`) for the
+ * Stargate Command [StargateChevronTelemetryAccent] strip in [DesktopCameraHud].
+ */
+internal fun resolveStargateCameraHudChevronActiveIndex(camMode: CameraMode): Int = when (camMode) {
+    CameraMode.ORBIT -> 2
+    CameraMode.MOUSELOOK -> 5
+    CameraMode.FOCUS -> 4
+    CameraMode.FREE_PAN -> 6
+}
 
 /**
  * Resolves the button [CornerBasedShape] for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
@@ -108,6 +150,7 @@ internal fun DesktopCameraHud(
         isSharpBevel = isSharpBevel,
         flatOverlayChrome = look.flatOverlayChrome,
         isChamfer = isChamfer,
+        chamferMode = layout.chamferMode,
     )
     val buttonShape: Shape = if (isSharpBevel) {
         hudChrome.buttonShape
@@ -115,6 +158,7 @@ internal fun DesktopCameraHud(
         resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
     }
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
+    val isStargateCommand = layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = hudChrome.showElbowBar
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -122,6 +166,14 @@ internal fun DesktopCameraHud(
             surfaceBackground = look.cardSurface,
             accentBand = hudChrome.accentBand,
             highContrast = look.highContrast,
+        )
+    } else {
+        null
+    }
+    val stargateColors = if (isStargateCommand) {
+        stargateTacticalColors(
+            colorScheme = MaterialTheme.colorScheme,
+            surfaceBackground = look.viewportOverlaySurface,
         )
     } else {
         null
@@ -166,13 +218,9 @@ internal fun DesktopCameraHud(
     } else {
         scaledMinWidth
     }
-    val panelWidthModifier = if (currentEffectiveFontScale() > 1.0f) {
-        Modifier
-            .widthIn(min = boundedMinWidth, max = effectiveMaxWidth)
-            .width(IntrinsicSize.Max)
-    } else {
-        Modifier.width(boundedMinWidth)
-    }
+    val panelWidthModifier = Modifier
+        .widthIn(min = boundedMinWidth, max = effectiveMaxWidth)
+        .width(IntrinsicSize.Max)
     val panelModifier = modifier
         .then(panelWidthModifier)
         .then(
@@ -227,7 +275,7 @@ internal fun DesktopCameraHud(
                     if (isMacAqua) {
                         look.densityTokens.compactSpacing
                     } else {
-                        look.densityTokens.listSpacing
+                        gridSpacing
                     },
                 ),
             ) {
@@ -325,10 +373,32 @@ internal fun DesktopCameraHud(
                 ThemedHorizontalDivider(
                     modifier = Modifier.testTag("desktop_camera_hud_header_divider"),
                 )
+            } else if (stargateColors != null) {
+                StargateChevronTelemetryAccent(
+                    activeIndex = resolveStargateCameraHudChevronActiveIndex(camMode),
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            bottom = LocalLinkpointDensity.current.microSpacing,
+                        )
+                        .height(4.dp)
+                        .clearAndSetSemantics {
+                            testTag = "desktop_camera_hud_stargate_chevron_accent"
+                        },
+                )
+                ThemedHorizontalDivider(
+                    thickness = resolveShellRuleWidth(layout.borderWidth),
+                    color = stargateColors.divider,
+                    modifier = Modifier.testTag("desktop_camera_hud_stargate_divider"),
+                )
             }
 
             Column(
                 modifier = Modifier
+                    .then(IgnoreMaxIntrinsicWidthModifier)
                     .fillMaxWidth()
                     .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = 6.dp, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(gridSpacing),
@@ -508,6 +578,7 @@ internal fun DesktopCameraHudTaskbarToggle(
             desktopAdaptation = look.desktopAdaptation,
             isSharpBevel = true,
             isChamfer = isChamfer,
+            chamferMode = layout.chamferMode,
         ).buttonShape
     } else {
         resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)

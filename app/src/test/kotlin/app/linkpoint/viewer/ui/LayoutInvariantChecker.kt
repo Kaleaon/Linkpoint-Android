@@ -1068,6 +1068,7 @@ object LayoutInvariantChecker {
             metrics.tag == "posture_hinge_spacer" ||
             metrics.tag == "ime_keyboard_scrim" ||
             metrics.tag == "ar_spatial_inspector_fallback_canvas" ||
+            metrics.tag == "psp_xmb_wave_backdrop" ||
             metrics.tag?.endsWith("_scrim") == true ||
             (metrics.isOverlayOptOutNode && metrics.tag?.contains("scrim", ignoreCase = true) == true)
         ) {

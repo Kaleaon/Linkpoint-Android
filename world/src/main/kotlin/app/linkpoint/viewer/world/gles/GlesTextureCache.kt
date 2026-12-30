@@ -815,6 +815,27 @@ class GlesTextureCache(
         )
 
         /**
+         * Plan upload of a raw uncompressed texture (`RGBA8` or `RGB565`), selecting hardware
+         * `GL_SRGB8_ALPHA8`, a CPU-built sRGB mip chain (no `glGenerateMipmap`), or single-level
+         * upload with optional GPU mipmap generation.
+         */
+        internal fun planRawUncompressedUpload(
+            uploadWidth: Int,
+            uploadHeight: Int,
+            useRgb565: Boolean,
+            isEs3: Boolean,
+            allowGpuMipmapGeneration: Boolean = true,
+            colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        ): GlesRawUploadPlan? = GlesTextureUploadPlanner.planRawUncompressedUpload(
+            uploadWidth = uploadWidth,
+            uploadHeight = uploadHeight,
+            useRgb565 = useRgb565,
+            isEs3 = isEs3,
+            allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+            colorSpace = colorSpace,
+        )
+
+        /**
          * Plan direct upload of a pre-renormalized tangent-space normal mip chain (`RG8` or `RGBA8`).
          * Returns `null` if [data] uses `RG8` on an OpenGL ES 2.0 context or has malformed mip buffers.
          */

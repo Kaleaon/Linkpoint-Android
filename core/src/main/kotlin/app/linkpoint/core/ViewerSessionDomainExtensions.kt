@@ -263,8 +263,10 @@ internal fun ViewerSession.queryRlvaAttachInventoryItemBlockReasonInternal(
         attachmentRlvaGate.canAttachInventoryItem(
             itemId = item.id,
             targetId = targetId,
-            attachmentPt = attachmentPt,
-            add = add,
+            intent = AttachmentRlvaGate.AttachIntent.from(
+                attachmentPt = attachmentPt,
+                add = add,
+            ),
         ) as? AttachmentRlvaGate.Decision.Blocked
         )?.typedReason
 }

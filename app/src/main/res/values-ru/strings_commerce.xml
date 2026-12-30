@@ -566,6 +566,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">Все (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Тур покупок запущен (%1$d остановок)</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">Не удалось начать тур покупок — ни у одного товара к покупке нет корректного адреса магазина.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Список желаний</string>
     <string name="commerce_wishlist_close_cd">Закрыть список покупок</string>
@@ -584,6 +585,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Отвязать демо</string>
     <string name="commerce_wishlist_empty_body">Закрепляйте вендоры из мира или поиска по области, чтобы сравнивать демо, следить за бюджетом и запускать тур покупок.</string>
     <string name="commerce_wishlist_empty_title">Закреплённых вендоров пока нет</string>
+    <string name="commerce_wishlist_item_removed_undo">«%1$s» удалено из списка желаний</string>
     <string name="commerce_wishlist_launch_buy_tour">Запустить тур покупок (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Привязать демо</string>
     <string name="commerce_wishlist_mark_purchased_body">Вы только что купили \"%1$s\". Отметить как Куплено в списке покупок?</string>
@@ -597,6 +599,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Удалить %1$s из списка</string>
     <string name="commerce_wishlist_teleport_cd">Телепортироваться к %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">Не удалось телепортироваться к «%1$s» — нет корректного адреса магазина.</string>
     <string name="commerce_wishlist_title">Список покупок</string>
     <string name="commerce_wishlist_today_spent">Сегодня: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -607,8 +610,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Нет не надетых пропущенных демо для переноса в Корзину.</string>
     <string name="commerce_wishlist_trash_skipped">Удалить пропущенные (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Перемещение в корзину…</string>
     <string name="commerce_wishlist_wear_demo">Надеть демо</string>
     <string name="commerce_wishlist_wear_demo_started">Надевание демо: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Надевание…</string>
     <string name="enum_classified_category_employment">Работа</string>
     <string name="enum_classified_category_land_rental">Аренда земли</string>
     <string name="enum_classified_category_new_products">Новинки</string>
