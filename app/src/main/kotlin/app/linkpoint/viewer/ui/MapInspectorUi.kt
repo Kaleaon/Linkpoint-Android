@@ -145,7 +145,6 @@ internal fun MapInspectorSheet(
             modifier = mod,
             shape = layout.topSheetShape(),
             containerColor = cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
         ) {
             Column(
                 modifier = Modifier

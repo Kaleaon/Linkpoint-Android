@@ -169,9 +169,8 @@ internal fun ProfileTexturePreview(
     }
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerHighest,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier,
     ) {
         val bmp = imageBitmap
@@ -341,7 +340,6 @@ internal fun <T> ProfileSelectableEntryList(
                     } else {
                         cs.surfaceContainerLow
                     },
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

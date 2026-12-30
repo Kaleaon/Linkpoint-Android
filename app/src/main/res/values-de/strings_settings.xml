@@ -879,6 +879,7 @@
     <string name="settings_cache_shared_exports_label">Freigegebene Exporte</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Gestenfeld</string>
+    <string name="settings_cache_shared_group_notice_composer_label">Gruppenmitteilungs-Entwürfe &amp; Geplante</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop-Routen</string>
     <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid-Reisepass</string>
     <string name="settings_cache_shared_inbound_shares_label">Eingehende geteilte Bilder</string>
@@ -990,6 +991,9 @@
     <string name="settings_chat_behavior_subtitle_default">Tippen &amp; Sprechblasen aus</string>
     <string name="settings_chat_behavior_subtitle_dictation">Diktat automatisch senden</string>
     <string name="settings_chat_behavior_subtitle_font_size">Text: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Gruppenspiegelung</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IM-Spiegelung</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IM- &amp; Gruppenspiegelung</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Zeitstempel</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Zeitstempel (Sekunden)</string>
     <string name="settings_chat_behavior_subtitle_typing">Tippanzeigen</string>
@@ -1716,6 +1720,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">Avatar-PBR-Materialien</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Steuert glTF-2.0-PBR-Materialien an Avatar-Anhängen unabhängig von Welt-Prims und Gelände. Grundfarbe überspringt Normal-, ORM- und Emissions-Maps.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus deaktivieren derzeit sekundäre PBR-Maps auf Avataren.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Bei Vulkan-Treibern unter 1.2 automatisch deaktiviert — Avatar-Anhänge verwenden klassische Blinn-Phong-Materialien.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar-Physik</string>
     <string name="settings_graphics_avatar_physics_summary">Echtzeit-Federungs- und Schwingsimulation für Avatar-Physik-Wearables (Brust, Bauch, Gesäß).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Deaktiviert (0 %) — statische Kollisionsvolumen.</string>
@@ -1728,9 +1733,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">Einfache Silhouette</string>
     <string name="settings_graphics_avatar_silhouette_title">Avatar-Ladesilhouette</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamische Auflösungsskalierung erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamische bildbasierte Himmelsbeleuchtung (IBL) erfordert die Filament-PBR-Engine</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 aktiv · Dynamische Auflösung, Spot-Projektoren und Post-FX erfordern ES 3.0+; Sky IBL und Kantenglättung erfordern Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES aktiv · Sky IBL und Kantenglättung erfordern Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamische bildbasierte Himmelsbeleuchtung (IBL) erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 aktiv · Dynamische Auflösung, Spot-Projektoren, Sky IBL und Post-FX erfordern ES 3.0+; Kantenglättung erfordert Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES aktiv · Kantenglättung erfordert Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Gerichtetes CSM + Kontaktschatten + Spot-Projektoren</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Einzelkarten-PCF-Direktional- und Spot-Projektor-Schatten unter OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Erkannte GPU: %1$s · Aktiv: %2$s · %3$s</string>
@@ -3020,8 +3025,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Sekunden in Zeitstempeln anzeigen</string>
     <string name="settings_show_chat_timestamps_summary">Nachrichtenzeiten im Nahbereichs-, IM-, Gruppen- und Konferenzchat anzeigen</string>
     <string name="settings_show_chat_timestamps_title">Chat-Zeitstempel anzeigen</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Aktiven Gruppenchat im lokalen Chat spiegeln</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Gruppenchat im lokalen Chat anzeigen</string>
     <string name="settings_show_huds_in_mouselook_summary">Getragene HUD-Anhänge im Mouselook sichtbar und interaktiv halten, sofern RLVa sie nicht blockiert.</string>
     <string name="settings_show_huds_in_mouselook_title">HUDs im Mouselook anzeigen</string>
+    <string name="settings_show_ims_in_local_chat_summary">Eingehende Einzel- und Konferenz-IMs im lokalen Chat spiegeln</string>
+    <string name="settings_show_ims_in_local_chat_title">IMs im lokalen Chat anzeigen</string>
     <string name="settings_sound_3d_ambient">3D-Objekt- &amp; Umgebungsgeräusche</string>
     <string name="settings_sound_music_stream_summary">Media3-Engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Musik-Stream</string>

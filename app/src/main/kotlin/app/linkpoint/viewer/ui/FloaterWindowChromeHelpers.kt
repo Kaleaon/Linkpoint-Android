@@ -172,7 +172,6 @@ internal fun handleFloaterKeyEvent(
     if (!isCaptured) return false
     val step = if (event.isAltPressed) KEYBOARD_FAST_STEP_DP else KEYBOARD_STEP_DP
     val isResize = resizeOnly || event.isShiftPressed
-    val isHeightResize = isResize && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)
     val next = when (event.key) {
         Key.DirectionLeft -> if (isResize) rect.copy(widthDp = rect.widthDp - step) else rect.copy(xDp = rect.xDp - step)
         Key.DirectionRight -> if (isResize) rect.copy(widthDp = rect.widthDp + step) else rect.copy(xDp = rect.xDp + step)
@@ -183,7 +182,7 @@ internal fun handleFloaterKeyEvent(
     val clamped = LayoutPackStateController.enforceFloaterRect(
         rect = next,
         viewport = viewport,
-        shaded = shaded && !isHeightResize,
+        shaded = shaded,
         headerHeightDp = headerHeightDp,
     )
     if (clamped != rect) {

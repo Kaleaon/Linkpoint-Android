@@ -18,8 +18,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -250,18 +252,27 @@ internal fun LinkManagerItemPickerSheet(
                 }
             }
 
+            val latestCapNotice by rememberUpdatedState(capNotice)
+            val movableCapNotice = remember {
+                movableContentOf { latestCapNotice() }
+            }
+            val latestEmptyState by rememberUpdatedState<@Composable () -> Unit> {
+                EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+            }
+            val movableEmptyState = remember {
+                movableContentOf { latestEmptyState() }
+            }
+
             if (unifiedScroll && scanResult.items.size <= LINK_MANAGER_UNIFIED_NON_LAZY_CAP) {
                 if (scanResult.items.isNotEmpty() && scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
-                    capNotice()
+                    movableCapNotice()
                 }
                 CompactChromeAdaptiveList(
                     items = scanResult.items,
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(pickerCardSpacing),
                     key = { it.first.id },
-                    emptyContent = {
-                        EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
-                    },
+                    emptyContent = { movableEmptyState() },
                     itemContent = pickerItemRow,
                 )
             } else {
@@ -282,12 +293,12 @@ internal fun LinkManagerItemPickerSheet(
                 ) {
                     if (scanResult.items.isEmpty()) {
                         item(key = "picker_empty") {
-                            EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+                            movableEmptyState()
                         }
                     } else {
                         if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
                             item(key = "picker_cap_notice") {
-                                capNotice()
+                                movableCapNotice()
                             }
                         }
                         items(items = scanResult.items, key = { it.first.id }) { entry ->

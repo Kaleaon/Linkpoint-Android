@@ -286,7 +286,7 @@ private fun InventoryActionSheetHeaderThumbnail(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         useDefaultBorder = false,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .size(if (headerThumbnailId != null) 48.dp else 40.dp)

@@ -7,6 +7,8 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -54,13 +57,13 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Size as AndroidSize
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 interface CameraColorSessionHandle {
     val hasTorch: Boolean
@@ -280,7 +283,9 @@ fun CameraColorEyedropperDialog(
     }
 
     val hexLabel = activeColor.toHexString()
-    val rgbLabel = viewerStringResource("world_build_studio_rgb_channels", "R %1\$d G %2\$d B %3\$d",
+    val rgbLabel = viewerStringResource(
+        "world_build_studio_rgb_channels",
+        "R %1\$d G %2\$d B %3\$d",
         activeColor.red8,
         activeColor.green8,
         activeColor.blue8,
@@ -345,8 +350,7 @@ fun CameraColorEyedropperDialog(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.scrim,
-                    shape = MaterialTheme.shapes.medium,
-                    borderColor = cs.outlineVariant,
+                    shape = LocalLinkpointLook.current.cardShape,
                     allowRuleBorderRouting = false,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 4f / 3f, compactHeightFraction = 0.50f, minHeight = 140.dp)
@@ -390,8 +394,7 @@ fun CameraColorEyedropperDialog(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.medium,
-                    borderColor = cs.outlineVariant,
+                    shape = LocalLinkpointLook.current.cardShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("camera_eyedropper_readout"),
@@ -519,15 +522,27 @@ fun CameraColorEyedropperDialog(
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             dominantPalette.forEachIndexed { index, swatch ->
-                                val swatchDesc = viewerStringResource("world_build_studio_eyedropper_swatch_cd", "Apply color swatch %1\$s",
+                                val swatchDesc = viewerStringResource(
+                                    "world_build_studio_eyedropper_swatch_cd",
+                                    "Apply color swatch %1\$s",
                                     swatch.toHexString(),
                                 )
+                                val swatchInteractionSource = remember { MutableInteractionSource() }
+                                val swatchShape = LocalLinkpointLook.current.tileShape
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(MaterialTheme.shapes.small)
-                                        .audioClickable(role = Role.Button) {
+                                        .clip(swatchShape)
+                                        .themedInteractiveState(
+                                            interactionSource = swatchInteractionSource,
+                                            shape = swatchShape,
+                                        )
+                                        .audioClickable(
+                                            interactionSource = swatchInteractionSource,
+                                            indication = LocalIndication.current,
+                                            role = Role.Button,
+                                        ) {
                                             onColorSelected(swatch)
                                         }
                                         .semantics { contentDescription = swatchDesc }
@@ -575,8 +590,7 @@ private fun CameraEyedropperFallbackContent(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
+        shape = LocalLinkpointLook.current.cardShape,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("camera_eyedropper_fallback_card"),
