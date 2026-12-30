@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
@@ -11,9 +12,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class WorldScreenVerticalAndGroundSitTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 

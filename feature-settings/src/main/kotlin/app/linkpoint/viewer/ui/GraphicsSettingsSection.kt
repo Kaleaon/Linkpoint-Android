@@ -76,7 +76,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
-import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
@@ -183,16 +182,9 @@ fun GraphicsSettingsPanel(
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsStateWithLifecycle()
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
-    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry, deviceTier) {
-        AdaptiveVSyncController().resolve(
-            mode = vsyncMode,
-            displayRefreshHz = displayTelemetry.refreshRateHz,
-            power = displayTelemetry.powerState,
-            userFrameRateCap = frameRateCap,
-            deviceTier = deviceTier,
-        )
-    }
+    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+    val displayTelemetry = runtimePolicy.displayTelemetry
+    val previewVSyncDecision = runtimePolicy.vsyncDecision
 
     var selectedTab by rememberSaveable { mutableStateOf(GraphicsSettingsTab.GENERAL) }
     var preserveAvatarSettings by rememberSaveable { mutableStateOf(true) }
@@ -200,10 +192,10 @@ fun GraphicsSettingsPanel(
     var newPresetName by remember { mutableStateOf("") }
 
     val deviceHardwareProfile by host.deviceHardwareProfile.collectAsStateWithLifecycle()
-    val controlCap = rememberGraphicsControlCapabilities(host)
+    val controlCap = runtimePolicy.capabilities
     val effectiveBatterySaver = controlCap.batterySaverEnabled
     val thermalProtectionActive = controlCap.thermalProtectionActive
-    val activeGovernorBudget = rememberActiveGovernorBudgetSnapshot(host, controlCap)
+    val activeGovernorBudget = runtimePolicy.governorBudget
     val avatarQualityState = rememberAvatarQualityUiState(
         host = host,
         controlCap = controlCap,
@@ -330,26 +322,10 @@ fun GraphicsSettingsPanel(
                 role = Role.RadioButton,
                 compact = true,
             )
-            val hzDisplayLabel = viewerStringResource(
-                "settings_graphics_power_hz_display",
-                "%1\$d Hz display",
-                displayTelemetry.refreshRateHz.roundToInt(),
+            val powerLabel = formatPowerTelemetryLabel(
+                displayTelemetry = displayTelemetry,
+                thermalProtectionActive = thermalProtectionActive,
             )
-            val chargingLabel = viewerStringResource("settings_graphics_power_charging", "Charging")
-            val batteryPercentLabel = viewerStringResource(
-                "settings_graphics_power_battery_percent",
-                "%1\$d%% battery",
-                displayTelemetry.powerState.batteryPercent,
-            )
-            val osPowerSaverLabel = viewerStringResource("settings_graphics_power_os_saver", "OS Power Saver")
-            val thermalLimitLabel = viewerStringResource("settings_graphics_power_thermal_limit", "Thermal limit")
-            val powerLabel = buildString {
-                append(hzDisplayLabel)
-                append(" · ")
-                append(if (displayTelemetry.powerState.isCharging) chargingLabel else batteryPercentLabel)
-                if (displayTelemetry.powerState.osPowerSaveMode) append(" · ").append(osPowerSaverLabel)
-                if (displayTelemetry.powerState.thermalThrottling) append(" · ").append(thermalLimitLabel)
-            }
             val gameModeLabelRes = when (displayTelemetry.powerState.gameMode) {
                 AndroidGameMode.STANDARD -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_standard", "Standard")
                 AndroidGameMode.PERFORMANCE -> ViewerResourceBridge.stringResByName("settings_graphics_game_mode_performance", "Performance")
@@ -385,24 +361,7 @@ fun GraphicsSettingsPanel(
                     )
                 }
             }
-            val vsyncBadgeKindLabel = stringResource(previewVSyncDecision.statusBadgeKind.labelRes)
-            val vsyncBadgeSuffixRes = previewVSyncDecision.statusBadgeSuffix.labelRes
-            val vsyncBadgeLabel = if (vsyncBadgeSuffixRes == null) {
-                viewerStringResource(
-                    "settings_graphics_vsync_badge",
-                    "%1\$s %2\$dHz",
-                    vsyncBadgeKindLabel,
-                    previewVSyncDecision.statusBadgeHz,
-                )
-            } else {
-                viewerStringResource(
-                    "settings_graphics_vsync_badge_suffixed",
-                    "%1\$s %2\$dHz (%3\$s)",
-                    vsyncBadgeKindLabel,
-                    previewVSyncDecision.statusBadgeHz,
-                    stringResource(vsyncBadgeSuffixRes),
-                )
-            }
+            val vsyncBadgeLabel = formatVSyncBadgeLabel(previewVSyncDecision)
             Text(
                 text = viewerStringResource("settings_graphics_settings_live_target", "%1\$s. Live target: %2\$s (%3\$s).", stringResource(vsyncMode.summaryRes), vsyncBadgeLabel, powerLabel),
                 style = MaterialTheme.typography.labelSmall,
@@ -1289,25 +1248,47 @@ fun GraphicsSettingsPanel(
                     unit = SliderValueUnit.MEGABYTES,
                     sliderModifier = Modifier.testTag("settings_vram_slider"),
                 )
+                val textureBadgeLabel = controlCap.textureResolutionBadgeKey?.localizedLabel()
+                val effectiveTextureDimension = controlCap.effectiveMaxTextureDimension(maxTextureDimension)
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-                    ThemedSectionTitle(viewerStringResource("settings_graphics_max_texture_res_title", "Maximum Texture Resolution"))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        ThemedSectionTitle(
+                            title = viewerStringResource("settings_graphics_max_texture_res_title", "Maximum Texture Resolution"),
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        textureBadgeLabel?.let { badgeLabel ->
+                            BackendCapabilityBadge(
+                                label = badgeLabel,
+                                modifier = Modifier.testTag("settings_max_texture_res_badge"),
+                            )
+                        }
+                    }
                     ThemedSegmentedSelector(
                         options = WorldRenderOptimization.TEXTURE_RESOLUTION_TIERS.map { dim ->
                             ThemedSegmentedOption(
                                 value = dim,
                                 label = "${dim}px",
+                                enabled = controlCap.isTextureDimensionEnabled(dim),
                                 testTag = "settings_max_texture_dim_$dim",
                             )
                         },
-                        selectedValue = maxTextureDimension,
+                        selectedValue = effectiveTextureDimension,
                         onSelect = { host.setMaxTextureDimension(it) },
                         role = Role.RadioButton,
                         compact = true,
                     )
                     Text(
-                        text = viewerStringResource("settings_graphics_max_texture_res_summary", "Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory"),
+                        text = textureResolutionSummaryText(
+                            summaryKey = controlCap.textureResolutionSummaryKey,
+                            maxAllowedDimension = controlCap.maxAllowedTextureDimension,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("settings_max_texture_res_summary"),
                     )
                 }
                 GraphicsHardwarePromotedControls(

@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.CombatDeathAction
 import app.linkpoint.core.model.CombatLogEntry
 import app.linkpoint.core.model.CombatLogEventKind
@@ -52,6 +53,8 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class CombatHudAndSettingsComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

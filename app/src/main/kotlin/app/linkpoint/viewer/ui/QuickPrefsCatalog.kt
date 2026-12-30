@@ -59,10 +59,11 @@ data class QuickPrefsToggleState(
     val badgeLabel: String? = null,
 )
 
-/** Live governor override state for a pinned slider control when scaled down at runtime. */
-data class QuickPrefsSliderGovernorState(
-    val badgeLabel: String? = null,
+/** Optional live runtime policy annotations for a pinned slider control. */
+data class QuickPrefsControlPolicyState(
     val effectiveValueLabel: String? = null,
+    val summary: String? = null,
+    val badgeLabel: String? = null,
 )
 
 /** Live state snapshot for a pinned segmented-choice control, including runtime policy overrides. */
@@ -96,7 +97,7 @@ sealed interface QuickPrefsControlSpec {
         val writeValue: (ViewerHost, Float) -> Unit,
         val valueFormatter: (Float, Locale) -> String,
         val rangeFormatter: (Float, Float, Locale) -> String,
-        val readGovernorState: (@Composable (ViewerHost, GraphicsControlCapabilities, AdaptiveFrameGovernor.BudgetSnapshot, Locale) -> QuickPrefsSliderGovernorState)? = null,
+        val readPolicyState: (@Composable (ViewerHost, Float, GraphicsControlCapabilities, AdaptiveFrameGovernor.BudgetSnapshot, Locale) -> QuickPrefsControlPolicyState)? = null,
     ) : QuickPrefsControlSpec
 
     data class SegmentedChoice(
@@ -185,7 +186,7 @@ object QuickPrefsCatalog {
                     "${LocaleFormatters.formatInteger(min.roundToInt(), locale)}–" +
                         "${LocaleFormatters.formatInteger(max.roundToInt(), locale)} m"
                 },
-                readGovernorState = { host, controlCap, budget, locale ->
+                readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.drawDistanceMeters.collectAsStateWithLifecycle()
                     val effective = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
                         userDrawDistanceMeters = target,
@@ -193,8 +194,7 @@ object QuickPrefsCatalog {
                     )
                     val scaledDown = effective < target - 0.5f
                     val badgeLabel = controlCap.sliderGovernorBadgeKey(scaledDown)?.localizedLabel()
-                    QuickPrefsSliderGovernorState(
-                        badgeLabel = badgeLabel,
+                    QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
                                 R.string.settings_graphics_slider_effective_value,
@@ -202,6 +202,7 @@ object QuickPrefsCatalog {
                                 "${LocaleFormatters.formatInteger(effective.roundToInt(), locale)} m",
                             )
                         },
+                        badgeLabel = badgeLabel,
                     )
                 },
             ),
@@ -243,37 +244,37 @@ object QuickPrefsCatalog {
                         "$minLabel–$maxLabel ARC"
                     }
                 },
-                readGovernorState = { host, controlCap, budget, locale ->
-                    val target by host.maxAvatarComplexity.collectAsStateWithLifecycle()
-                    val clampedTarget = RenderSettingBounds.clampMaxAvatarComplexity(target)
-                    val unlimitedArcLabel = stringResource(
-                        R.string.settings_graphics_max_non_impostor_avatars_unlimited,
-                    )
-                    val effective = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
-                        userMaxAvatarComplexity = clampedTarget,
+                readPolicyState = { _, rawValue, controlCap, budget, locale ->
+                    val rawArc = sliderValueToMaxAvatarComplexity(rawValue)
+                    val effectiveArc = controlCap.effectiveMaxAvatarComplexity(
+                        rawMaxAvatarComplexity = rawArc,
                         avatarComplexityScale = budget.avatarComplexityScale,
-                        deviceTier = controlCap.tierPolicy.tier,
                     )
-                    val scaledDown = (clampedTarget > 0 && effective in 1 until clampedTarget) ||
-                        (clampedTarget <= 0 && effective > 0)
-                    val badgeLabel = controlCap.sliderGovernorBadgeKey(scaledDown)?.localizedLabel()
-                    QuickPrefsSliderGovernorState(
+                    val capped = controlCap.isMaxAvatarComplexityCapped(rawArc, effectiveArc)
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(capped)?.localizedLabel()
+                    val effectiveLabel = if (capped) {
+                        val unlimitedLabel = stringResource(
+                            R.string.settings_graphics_max_non_impostor_avatars_unlimited,
+                        )
+                        stringResource(
+                            R.string.settings_graphics_slider_effective_value,
+                            formatMaxAvatarComplexityCompactLabel(
+                                limit = rawArc,
+                                unlimitedLabel = unlimitedLabel,
+                                locale = locale,
+                            ),
+                            formatMaxAvatarComplexityCompactLabel(
+                                limit = effectiveArc,
+                                unlimitedLabel = unlimitedLabel,
+                                locale = locale,
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    QuickPrefsControlPolicyState(
+                        effectiveValueLabel = effectiveLabel,
                         badgeLabel = badgeLabel,
-                        effectiveValueLabel = badgeLabel?.let {
-                            stringResource(
-                                R.string.settings_graphics_slider_effective_value,
-                                formatMaxAvatarComplexityCompactLabel(
-                                    limit = clampedTarget,
-                                    unlimitedLabel = unlimitedArcLabel,
-                                    locale = locale,
-                                ),
-                                formatMaxAvatarComplexityCompactLabel(
-                                    limit = effective,
-                                    unlimitedLabel = unlimitedArcLabel,
-                                    locale = locale,
-                                ),
-                            )
-                        },
                     )
                 },
             ),
@@ -399,7 +400,7 @@ object QuickPrefsCatalog {
                     }
                 },
                 rangeFormatter = { _, _, _ -> "Auto–Unlimited" },
-                readGovernorState = { host, controlCap, budget, locale ->
+                readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
                     val crowdBudget = SharedCrowdBudgetPolicy.resolve(
                         tierPolicy = controlCap.tierPolicy,
@@ -415,8 +416,7 @@ object QuickPrefsCatalog {
                         RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> "Unlimited"
                         else -> LocaleFormatters.formatInteger(target, locale)
                     }
-                    QuickPrefsSliderGovernorState(
-                        badgeLabel = badgeLabel,
+                    QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
                                 R.string.settings_graphics_slider_effective_value,
@@ -424,6 +424,7 @@ object QuickPrefsCatalog {
                                 LocaleFormatters.formatInteger(effective, locale),
                             )
                         },
+                        badgeLabel = badgeLabel,
                     )
                 },
             ),
@@ -489,7 +490,7 @@ object QuickPrefsCatalog {
                     "${LocaleFormatters.formatDecimal(min, decimals = 1, locale = locale)}–" +
                         LocaleFormatters.formatDecimal(max, decimals = 1, template = "%sx", locale = locale)
                 },
-                readGovernorState = { host, controlCap, budget, locale ->
+                readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.lodFactor.collectAsStateWithLifecycle()
                     val effective = WorldRenderOptimization.resolveEffectiveLodFactor(
                         userLodFactor = target,
@@ -497,8 +498,7 @@ object QuickPrefsCatalog {
                     )
                     val scaledDown = effective < target - 0.01f
                     val badgeLabel = controlCap.sliderGovernorBadgeKey(scaledDown)?.localizedLabel()
-                    QuickPrefsSliderGovernorState(
-                        badgeLabel = badgeLabel,
+                    QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
                                 R.string.settings_graphics_slider_effective_value,
@@ -506,6 +506,7 @@ object QuickPrefsCatalog {
                                 LocaleFormatters.formatMultiplier(effective, locale = locale),
                             )
                         },
+                        badgeLabel = badgeLabel,
                     )
                 },
             ),
@@ -528,7 +529,7 @@ object QuickPrefsCatalog {
                     "${LocaleFormatters.formatInteger(min.roundToInt(), locale)}–" +
                         LocaleFormatters.formatInteger(max.roundToInt(), locale)
                 },
-                readGovernorState = { host, controlCap, budget, locale ->
+                readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.maxDrawnObjects.collectAsStateWithLifecycle()
                     val effective = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
                         userMaxDrawnObjects = target,
@@ -536,8 +537,7 @@ object QuickPrefsCatalog {
                     )
                     val scaledDown = effective < target
                     val badgeLabel = controlCap.sliderGovernorBadgeKey(scaledDown)?.localizedLabel()
-                    QuickPrefsSliderGovernorState(
-                        badgeLabel = badgeLabel,
+                    QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
                                 R.string.settings_graphics_slider_effective_value,
@@ -545,6 +545,7 @@ object QuickPrefsCatalog {
                                 LocaleFormatters.formatInteger(effective, locale),
                             )
                         },
+                        badgeLabel = badgeLabel,
                     )
                 },
             ),
@@ -607,8 +608,19 @@ object QuickPrefsCatalog {
         catalogEntry(
             prefKey = "battery_saver_enabled",
             titleRes = R.string.world_quick_prefs_battery_saver_30fps,
-            control = simpleToggle(
-                read = { host -> host.batterySaverEnabled.collectAsStateWithLifecycle().value },
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveBatterySaverChecked(batterySaver),
+                        enabled = controlCap.isBatterySaverControlEnabled,
+                        summary = batterySaverQuickPrefsSummaryText(
+                            controlCap.batterySaverSummaryKey(batterySaver),
+                        ),
+                        badgeLabel = controlCap.batterySaverBadgeKey?.localizedLabel(),
+                    )
+                },
                 write = { host, v -> host.setBatterySaverEnabled(v) },
             ),
         ),
@@ -619,9 +631,18 @@ object QuickPrefsCatalog {
                 options = FrameRateCap.entries.map { cap ->
                     QuickPrefsChoiceOption(id = cap.key, labelRes = cap.labelRes())
                 },
-                readSelectedId = { host ->
+                readState = { host ->
                     val cap by host.frameRateCap.collectAsStateWithLifecycle()
-                    cap.key
+                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+                    QuickPrefsChoiceState(
+                        selectedId = cap.key,
+                        summary = formatVSyncLiveTargetCompactText(
+                            decision = runtimePolicy.vsyncDecision,
+                            displayTelemetry = runtimePolicy.displayTelemetry,
+                            thermalProtectionActive = runtimePolicy.capabilities.thermalProtectionActive,
+                        ),
+                        badgeLabel = runtimePolicy.frameRateCapBadgeKey?.localizedLabel(),
+                    )
                 },
                 writeSelectedId = { host, key ->
                     FrameRateCap.entries.firstOrNull { it.key == key }?.let(host::setFrameRateCap)
@@ -1286,8 +1307,9 @@ internal fun PinnedQuickPrefsSection(
 
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    val controlCap = rememberGraphicsControlCapabilities(host)
-    val activeGovernorBudget = rememberActiveGovernorBudgetSnapshot(host, controlCap)
+    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+    val controlCap = runtimePolicy.capabilities
+    val activeGovernorBudget = runtimePolicy.governorBudget
 
     Column(
         modifier = modifier
@@ -1340,14 +1362,16 @@ internal fun PinnedQuickPrefsSection(
                     val rawValue = spec.readValue(host).coerceIn(bounds.min, bounds.max)
                     val activeLocale = LocalConfiguration.current.locales.get(0)
                         ?: LocaleFormatters.defaultLocale()
-                    val governorState = spec.readGovernorState?.invoke(
+                    val policyState = spec.readPolicyState?.invoke(
                         host,
+                        rawValue,
                         controlCap,
                         activeGovernorBudget,
                         activeLocale,
                     )
                     ThemedLabeledSlider(
                         label = label,
+                        summary = policyState?.summary,
                         value = rawValue,
                         onValueChange = { incoming ->
                             val snapped = snapToStep(
@@ -1362,13 +1386,13 @@ internal fun PinnedQuickPrefsSection(
                         unit = spec.unit,
                         precisionStep = bounds.step,
                         valueFormatter = { value ->
-                            if (abs(value - rawValue) < 1e-4f && governorState?.effectiveValueLabel != null) {
-                                governorState.effectiveValueLabel
+                            if (abs(value - rawValue) < 1e-4f && policyState?.effectiveValueLabel != null) {
+                                policyState.effectiveValueLabel
                             } else {
                                 spec.valueFormatter(value, activeLocale)
                             }
                         },
-                        titleAccessory = governorState?.badgeLabel?.let { badgeLabel ->
+                        titleAccessory = policyState?.badgeLabel?.let { badgeLabel ->
                             {
                                 BackendCapabilityBadge(
                                     label = badgeLabel,

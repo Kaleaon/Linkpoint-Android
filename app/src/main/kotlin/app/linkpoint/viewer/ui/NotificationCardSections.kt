@@ -850,13 +850,18 @@ internal fun NotificationCardBodyContent(
     host: ViewerHost,
     item: NotificationRecord,
     isCautionCard: Boolean,
-    hideNames: Boolean,
+    hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
+    hideLocation: Boolean = LocalDisplayPrivacyPolicy.current.hideLocation,
 ) {
     val cs = MaterialTheme.colorScheme
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+    val lureFallback = stringResource(R.string.notif_offer_lure_fallback)
+    val teleportRequestFallback = stringResource(R.string.notif_offer_teleport_request_fallback)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
     val displaySubtitle = resolveNotificationCardSubtitle(
         item = item,
         hideNames = hideNames,
-        anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident),
+        anonymousResidentLabel = anonymousResidentLabel,
     )
     if (displaySubtitle.isNotBlank()) {
         Text(
@@ -865,24 +870,37 @@ internal fun NotificationCardBodyContent(
             color = if (isCautionCard && item.isActive) cs.error else cs.onSurfaceVariant,
         )
     }
-    if (item.body.isNotBlank()) {
+    val displayBody = resolveNotificationCardBody(
+        item = item,
+        hideNames = hideNames,
+        hideLocation = hideLocation,
+        anonymousResidentLabel = anonymousResidentLabel,
+        lureFallback = lureFallback,
+        teleportRequestFallback = teleportRequestFallback,
+        hiddenLocationLabel = hiddenLocationLabel,
+    )
+    if (displayBody.isNotBlank()) {
         if (item.kind == NotificationKind.GROUP_NOTICE) {
             val groupNoticeFallback = stringResource(R.string.social_info_group_notice_fallback)
             LinkifiedMessageText(
                 messageId = item.id,
-                rawText = item.body,
+                rawText = displayBody,
                 onLinkClick = { uri ->
                     host.handleViewerUri(uri, sourceLabel = item.title.ifBlank { groupNoticeFallback })
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (!item.isActive) cs.onSurfaceVariant else cs.onSurface,
-                resolveAgentName = { host.session.knownName(it) },
+                resolveAgentName = NearbyChatNamePolicy.agentUriNameResolver(canShowNames = !hideNames) {
+                    host.session.knownName(it)
+                },
                 resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                avatarNames = if (hideNames) emptyMap() else null,
+                onRequestAgentNames = if (hideNames) ({}) else null,
             )
         } else if (item.kind == NotificationKind.SCRIPT_DIALOG) {
             TranslatableTextBlock(
                 contentKey = "notif_script_dialog:${item.id}",
-                rawText = item.body,
+                rawText = displayBody,
                 controller = host.chatTranslationController,
                 textStyle = MaterialTheme.typography.bodyMedium,
                 textColor = when {
@@ -894,7 +912,7 @@ internal fun NotificationCardBodyContent(
             )
         } else {
             Text(
-                text = item.body,
+                text = displayBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = when {
                     isCautionCard && item.isActive -> cs.onErrorContainer

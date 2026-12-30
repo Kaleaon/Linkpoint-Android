@@ -1790,12 +1790,15 @@
     <string name="settings_graphics_badge_filament_only">Somente Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regulador: Equilibrado</string>
     <string name="settings_graphics_badge_governor_conserve">Regulador: Economia</string>
+    <string name="settings_graphics_badge_hardware_limit">Limite de hardware</string>
     <string name="settings_graphics_badge_high_end_tier">Nível avançado</string>
     <string name="settings_graphics_badge_thermal_limit">Limite térmico</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Economia de bateria (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Ativo — resolução 3D reduzida (escala 50%–72%) e taxa limitada a 30 FPS para prolongar a bateria</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Gerenciado pelo Modo de Jogo do Android (Bateria)</string>
     <string name="settings_graphics_battery_saver_summary_off">Desativado — reduz a resolução 3D e limita os quadros a 30 FPS para economizar bateria</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">Gerenciado pela economia de energia do sistema</string>
     <string name="settings_graphics_bloom_strength_label">Intensidade do brilho Bloom</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Pausado enquanto a Economia de bateria estiver ativa</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Desativado em dispositivos limitados enquanto o bloom estiver bloqueado</string>
@@ -1818,6 +1821,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Gerenciado pela proteção térmica — escala de renderização 3D reduzida para manter seguras as temperaturas do dispositivo</string>
     <string name="settings_graphics_fog_density_label">Densidade da névoa atmosférica</string>
     <string name="settings_graphics_fog_density_summary">Ajusta a névoa atmosférica por altura e a dispersão solar direcional</string>
+    <string name="settings_graphics_fps_value">%1$d qps</string>
     <string name="settings_graphics_game_mode_badge">Modo jogo: %1$s</string>
     <string name="settings_graphics_game_mode_battery">Bateria</string>
     <string name="settings_graphics_game_mode_custom">Personalizado</string>
@@ -1882,6 +1886,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Ilimitado</string>
     <string name="settings_graphics_max_objects_label">Máximo de objetos renderizados</string>
     <string name="settings_graphics_max_objects_summary">Limita os objetos visíveis simultâneos mais próximos da câmera para evitar travamentos de CPU/GPU</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">Limitado a %1$dpx em dispositivos limitados para proteger a memória de texturas. A preferência salva é preservada.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">Limitado a %1$dpx pelos limites de hardware da GPU. A preferência salva é preservada.</string>
     <string name="settings_graphics_openxr_stereo">Modo OpenXR / estéreo binocular</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Runtime: %1$s · Ativo (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Pausado enquanto a Economia de Bateria está ativa para evitar carga dupla de GPU</string>
@@ -2017,6 +2023,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">térmico</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Hz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Térmico</string>
+    <string name="settings_graphics_vsync_live_target_compact">Meta ativa: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Runtime Android XR OpenXR</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / IMU estéreo</string>
     <string name="settings_graphics_xr_runtime_meta">Runtime Meta OpenXR</string>

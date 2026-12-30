@@ -4,6 +4,7 @@ import app.linkpoint.core.sim.LocalGridHttpSocketRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
@@ -12,6 +13,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class LocalGridHttpSocketRegistryTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun `shutdown drains a registration already in progress and rejects late connections`() {
         val registry = LocalGridHttpSocketRegistry()

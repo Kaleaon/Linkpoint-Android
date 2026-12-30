@@ -1,9 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldStats
@@ -18,12 +23,28 @@ enum class GraphicsCapabilityBadgeKey {
     ES_3_0_PLUS,
     FILAMENT_ONLY,
     BATTERY_SAVER,
+    OS_POWER_SAVER,
+    GAME_MODE_BATTERY,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
     HIGH_END_TIER,
+    HARDWARE_LIMIT,
     VULKAN_BELOW_1_2,
     GOVERNOR_BALANCED,
     GOVERNOR_CONSERVE,
+}
+
+enum class TextureResolutionSummaryKey {
+    CONSTRAINED_TIER,
+    HARDWARE_LIMIT,
+    UNRESTRICTED,
+}
+
+enum class BatterySaverSummaryKey {
+    OS_POWER_SAVER,
+    GAME_MODE_BATTERY,
+    APP_ENABLED,
+    OFF,
 }
 
 enum class PbrMaterialsSummaryKey {
@@ -219,15 +240,94 @@ data class GraphicsControlCapabilities(
     },
     val governorBudgetTier: BudgetTier? = null,
     val governorBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val maxAllowedTextureDimension: Int = TextureFetcher.MAX_SUPPORTED_DIMENSION,
+    val textureResolutionBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val textureResolutionSummaryKey: TextureResolutionSummaryKey = TextureResolutionSummaryKey.UNRESTRICTED,
+    val osPowerSaveMode: Boolean = false,
+    val gameModeBattery: Boolean = false,
+    val batterySaverEnforcedBySystem: Boolean = osPowerSaveMode || gameModeBattery,
+    val batterySaverBadgeKey: GraphicsCapabilityBadgeKey? = when {
+        osPowerSaveMode -> GraphicsCapabilityBadgeKey.OS_POWER_SAVER
+        gameModeBattery -> GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY
+        else -> null
+    },
 ) {
     /**
-     * Returns the active governor badge key for a graphics slider when its effective runtime value
-     * is scaled down below the user's saved target value, or `null` when unaffected or at `FULL`.
+     * Returns the active governor or constrained-tier badge key for a graphics slider when its
+     * effective runtime value is scaled down below the user's saved target value, or `null` when
+     * unaffected.
      */
-    fun sliderGovernorBadgeKey(isScaledDown: Boolean): GraphicsCapabilityBadgeKey? = if (isScaledDown) {
-        governorBadgeKey
-    } else {
-        null
+    fun sliderGovernorBadgeKey(isScaledDown: Boolean): GraphicsCapabilityBadgeKey? {
+        if (!isScaledDown) return null
+        return governorBadgeKey ?: GraphicsCapabilityBadgeKey.CONSTRAINED_TIER.takeIf {
+            tierPolicy.tier == DeviceTier.CONSTRAINED
+        }
+    }
+
+    fun isTextureDimensionEnabled(dimension: Int): Boolean = dimension <= maxAllowedTextureDimension
+
+    fun effectiveMaxTextureDimension(rawDimension: Int): Int = rawDimension.coerceAtMost(maxAllowedTextureDimension)
+
+    fun effectiveBatterySaverChecked(rawEnabled: Boolean): Boolean = batterySaverEnabled || rawEnabled
+
+    val isBatterySaverControlEnabled: Boolean
+        get() = !batterySaverEnforcedBySystem
+
+    fun batterySaverSummaryKey(rawEnabled: Boolean): BatterySaverSummaryKey = when {
+        osPowerSaveMode -> BatterySaverSummaryKey.OS_POWER_SAVER
+        gameModeBattery -> BatterySaverSummaryKey.GAME_MODE_BATTERY
+        batterySaverEnabled || rawEnabled -> BatterySaverSummaryKey.APP_ENABLED
+        else -> BatterySaverSummaryKey.OFF
+    }
+
+    fun effectiveMaxAvatarComplexity(
+        rawMaxAvatarComplexity: Int,
+        avatarComplexityScale: Float = 1f,
+    ): Int {
+        if (rawMaxAvatarComplexity <= 0 && tierPolicy.tier != DeviceTier.CONSTRAINED) return 0
+        val tierCapped = if (rawMaxAvatarComplexity <= 0) {
+            DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity
+        } else {
+            val clampedUser = rawMaxAvatarComplexity.coerceIn(
+                AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+                AvatarComplexity.MAX_COMPLEXITY_LIMIT,
+            )
+            if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+                minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity)
+            } else {
+                clampedUser
+            }
+        }
+        val safeScale = if (avatarComplexityScale.isNaN()) {
+            1.0f
+        } else {
+            avatarComplexityScale.coerceIn(0.1f, 1.0f)
+        }
+        if (safeScale >= 0.999f) return tierCapped
+        return (tierCapped * safeScale)
+            .roundToInt()
+            .coerceAtLeast(AvatarComplexity.MIN_COMPLEXITY_LIMIT)
+    }
+
+    fun isMaxAvatarComplexityCapped(
+        rawMaxAvatarComplexity: Int,
+        effectiveMaxAvatarComplexity: Int,
+    ): Boolean = (rawMaxAvatarComplexity > 0 && effectiveMaxAvatarComplexity in 1 until rawMaxAvatarComplexity) ||
+        (rawMaxAvatarComplexity <= 0 && effectiveMaxAvatarComplexity > 0)
+
+    fun frameRateCapBadgeKey(userFrameRateCap: FrameRateCap): GraphicsCapabilityBadgeKey? = when {
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+
+        osPowerSaveMode -> GraphicsCapabilityBadgeKey.OS_POWER_SAVER
+
+        gameModeBattery -> GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY
+
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+
+        tierPolicy.tier == DeviceTier.CONSTRAINED && userFrameRateCap == FrameRateCap.AUTO ->
+            GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+
+        else -> null
     }
     fun effectivePbrMaterialsChecked(rawEnabled: Boolean): Boolean = pbrMaterialsControlEnabled && rawEnabled
 
@@ -393,91 +493,119 @@ fun resolveGraphicsControlCapabilities(
     labels: RenderBackendLabels = RenderBackendLabels(),
     thermalProtectionActive: Boolean = false,
     governorBudgetTier: BudgetTier? = null,
+    osPowerSaveMode: Boolean = false,
+    gameModeBattery: Boolean = false,
+    maxAllowedTextureDimension: Int = TextureMemoryTier.fromDeviceTier(deviceTier).maxAllowedDimension,
 ): GraphicsControlCapabilities {
     val backend = resolveRenderBackendCapabilities(status, labels)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
     val isConstrainedTier = tierPolicy.tier == DeviceTier.CONSTRAINED
+    val effectiveBatterySaver = batterySaverEnabled || osPowerSaveMode || gameModeBattery
+    val resolvedMaxTextureDim = maxAllowedTextureDimension.coerceIn(
+        TextureFetcher.MIN_PRELOAD_MIP_DIM,
+        TextureFetcher.MAX_SUPPORTED_DIMENSION,
+    )
+    val textureCappedByConstrainedTier = isConstrainedTier &&
+        resolvedMaxTextureDim < TextureFetcher.MAX_SUPPORTED_DIMENSION
+    val textureCappedByHardware = !textureCappedByConstrainedTier &&
+        resolvedMaxTextureDim < TextureFetcher.MAX_SUPPORTED_DIMENSION
+    val textureResolutionBadgeKey = when {
+        textureCappedByConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        textureCappedByHardware -> GraphicsCapabilityBadgeKey.HARDWARE_LIMIT
+        else -> null
+    }
+    val textureResolutionSummaryKey = when {
+        textureCappedByConstrainedTier -> TextureResolutionSummaryKey.CONSTRAINED_TIER
+        textureCappedByHardware -> TextureResolutionSummaryKey.HARDWARE_LIMIT
+        else -> TextureResolutionSummaryKey.UNRESTRICTED
+    }
+    val batterySaverEnforcedBySystem = osPowerSaveMode || gameModeBattery
+    val batterySaverBadgeKey = when {
+        osPowerSaveMode -> GraphicsCapabilityBadgeKey.OS_POWER_SAVER
+        gameModeBattery -> GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY
+        else -> null
+    }
 
     val dynamicResolutionLockedOn = backend.dynamicResolutionEnabled &&
-        (batterySaverEnabled || thermalProtectionActive || tierPolicy.forceDynamicResolution)
+        (effectiveBatterySaver || thermalProtectionActive || tierPolicy.forceDynamicResolution)
     val dynamicResolutionEnabled = backend.dynamicResolutionEnabled && !dynamicResolutionLockedOn
     val dynamicResolutionBadgeKey = when {
         !backend.dynamicResolutionEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         tierPolicy.forceDynamicResolution -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
 
-    val predictivePreloadEnabled = !batterySaverEnabled && !thermalProtectionActive && !isConstrainedTier
+    val predictivePreloadEnabled = !effectiveBatterySaver && !thermalProtectionActive && !isConstrainedTier
     val predictivePreloadBadgeKey = when {
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
 
-    val stereoPreviewEnabled = !batterySaverEnabled && !thermalProtectionActive && tierPolicy.allowStereoPreview
+    val stereoPreviewEnabled = !effectiveBatterySaver && !thermalProtectionActive && tierPolicy.allowStereoPreview
     val stereoPreviewBadgeKey = when {
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowStereoPreview -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
 
-    val sunMoonDisabledByPolicy = batterySaverEnabled ||
+    val sunMoonDisabledByPolicy = effectiveBatterySaver ||
         thermalProtectionActive ||
         (backend.isGlesActive && isConstrainedTier)
     val sunMoonShadowEnabled = backend.sunMoonEnabled && !sunMoonDisabledByPolicy
     val sunMoonShadowBadgeKey = when {
         !backend.sunMoonEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val sunMoonShadowSummaryKey = when {
         !backend.sunMoonEnabled -> SunMoonShadowSummaryKey.UNSUPPORTED_ES2
-        batterySaverEnabled -> SunMoonShadowSummaryKey.BATTERY_SAVER
+        effectiveBatterySaver -> SunMoonShadowSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> SunMoonShadowSummaryKey.THERMAL_THROTTLING
         isConstrainedTier -> SunMoonShadowSummaryKey.CONSTRAINED_TIER
         else -> SunMoonShadowSummaryKey.AVAILABLE
     }
 
     val projectorsShadowEnabled = backend.projectorsEnabled &&
-        !batterySaverEnabled &&
+        !effectiveBatterySaver &&
         !thermalProtectionActive &&
         !isConstrainedTier
     val projectorsShadowBadgeKey = when {
         !backend.projectorsEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val projectorsShadowSummaryKey = when {
         !backend.projectorsEnabled -> ProjectorsShadowSummaryKey.UNSUPPORTED_ES2
-        batterySaverEnabled -> ProjectorsShadowSummaryKey.BATTERY_SAVER
+        effectiveBatterySaver -> ProjectorsShadowSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> ProjectorsShadowSummaryKey.THERMAL_THROTTLING
         isConstrainedTier -> ProjectorsShadowSummaryKey.CONSTRAINED_TIER
         else -> ProjectorsShadowSummaryKey.AVAILABLE
     }
 
-    val optionalPostFxEnabled = !batterySaverEnabled && !thermalProtectionActive && !tierPolicy.capOptionalPostFx
+    val optionalPostFxEnabled = !effectiveBatterySaver && !thermalProtectionActive && !tierPolicy.capOptionalPostFx
     val optionalPostFxBadgeKey = when {
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val optionalPostFxSummaryKey = when {
-        batterySaverEnabled -> OptionalPostFxSummaryKey.BATTERY_SAVER
+        effectiveBatterySaver -> OptionalPostFxSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> OptionalPostFxSummaryKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> OptionalPostFxSummaryKey.CONSTRAINED_TIER
         else -> OptionalPostFxSummaryKey.AVAILABLE
     }
     val phototoolsPostFxNoticeKey = when {
-        batterySaverEnabled -> PhototoolsPostFxNoticeKey.BATTERY_SAVER
+        effectiveBatterySaver -> PhototoolsPostFxNoticeKey.BATTERY_SAVER
         thermalProtectionActive -> PhototoolsPostFxNoticeKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> PhototoolsPostFxNoticeKey.CONSTRAINED_TIER
         else -> null
@@ -487,72 +615,72 @@ fun resolveGraphicsControlCapabilities(
     val postProcessingQualityEnabled = !backend.isGles2Only
     val filamentBloomOptionsBadgeKey = when {
         !postProcessingQualityEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val heavyPostAndAaEnabled = postProcessingQualityEnabled &&
-        !batterySaverEnabled &&
+        !effectiveBatterySaver &&
         !thermalProtectionActive &&
         tierPolicy.allowHeavyPostAndAa
     val antiAliasingBadgeKey = when {
         !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val heavyPostBadgeKey = when {
         !postProcessingQualityEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val antiAliasingSummaryKey = when {
         !filamentQualityEnabled -> AntiAliasingSummaryKey.GLES
-        batterySaverEnabled -> AntiAliasingSummaryKey.BATTERY_SAVER
+        effectiveBatterySaver -> AntiAliasingSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> AntiAliasingSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> AntiAliasingSummaryKey.CONSTRAINED_TIER
         else -> AntiAliasingSummaryKey.AVAILABLE
     }
     val ssaoSummaryKey = when {
         !postProcessingQualityEnabled -> SsaoSummaryKey.UNSUPPORTED_ES2
-        batterySaverEnabled -> SsaoSummaryKey.BATTERY_SAVER
+        effectiveBatterySaver -> SsaoSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> SsaoSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> SsaoSummaryKey.CONSTRAINED_TIER
         else -> SsaoSummaryKey.AVAILABLE
     }
     val phototoolsQualityNoteKey = when {
         !postProcessingQualityEnabled -> PhototoolsQualityNoteKey.UNSUPPORTED_ES2
-        batterySaverEnabled -> PhototoolsQualityNoteKey.BATTERY_SAVER
+        effectiveBatterySaver -> PhototoolsQualityNoteKey.BATTERY_SAVER
         thermalProtectionActive -> PhototoolsQualityNoteKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> PhototoolsQualityNoteKey.CONSTRAINED_TIER
         !filamentQualityEnabled -> PhototoolsQualityNoteKey.GLES
         else -> null
     }
 
-    val anisotropyEnabled = !batterySaverEnabled && !thermalProtectionActive && !isConstrainedTier
+    val anisotropyEnabled = !effectiveBatterySaver && !thermalProtectionActive && !isConstrainedTier
     val anisotropyBadgeKey = when {
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val terrainTriplanarEnabled = backend.sunMoonEnabled &&
-        !batterySaverEnabled &&
+        !effectiveBatterySaver &&
         !thermalProtectionActive &&
         !isConstrainedTier
     val terrainTriplanarBadgeKey = when {
         !backend.sunMoonEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val filamentHeavyFeatureEnabled = filamentQualityEnabled &&
-        !batterySaverEnabled &&
+        !effectiveBatterySaver &&
         !thermalProtectionActive &&
         tierPolicy.allowHeavyPostAndAa
     val volumetricCloudsEnabled = filamentHeavyFeatureEnabled
@@ -562,7 +690,7 @@ fun resolveGraphicsControlCapabilities(
     val softShadowPcssBadgeKey = when {
         !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
 
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
 
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
 
@@ -574,7 +702,7 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
     val effectsBudgetBadgeKey = when {
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
@@ -583,7 +711,7 @@ fun resolveGraphicsControlCapabilities(
     val adaptiveExposureEnabled = FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
         requestedEnabled = true,
         es3Supported = !backend.isGles2Only,
-        batterySaverEnabled = batterySaverEnabled,
+        batterySaverEnabled = effectiveBatterySaver,
         thermalThrottling = thermalProtectionActive,
         capOptionalPostFx = tierPolicy.capOptionalPostFx,
         allowOptionalPostFx = true,
@@ -595,11 +723,11 @@ fun resolveGraphicsControlCapabilities(
     }
 
     val effectiveGovernorTier = when {
-        batterySaverEnabled || thermalProtectionActive -> BudgetTier.CONSERVE
+        effectiveBatterySaver || thermalProtectionActive -> BudgetTier.CONSERVE
         else -> governorBudgetTier
     }
     val governorBadgeKey = when {
-        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         effectiveGovernorTier == BudgetTier.CONSERVE -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
         effectiveGovernorTier == BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
@@ -609,7 +737,7 @@ fun resolveGraphicsControlCapabilities(
     return GraphicsControlCapabilities(
         backend = backend,
         tierPolicy = tierPolicy,
-        batterySaverEnabled = batterySaverEnabled,
+        batterySaverEnabled = effectiveBatterySaver,
         thermalProtectionActive = thermalProtectionActive,
         dynamicResolutionEnabled = dynamicResolutionEnabled,
         dynamicResolutionLockedOn = dynamicResolutionLockedOn,
@@ -663,5 +791,12 @@ fun resolveGraphicsControlCapabilities(
         adaptiveExposureBadgeKey = adaptiveExposureBadgeKey,
         governorBudgetTier = effectiveGovernorTier,
         governorBadgeKey = governorBadgeKey,
+        maxAllowedTextureDimension = resolvedMaxTextureDim,
+        textureResolutionBadgeKey = textureResolutionBadgeKey,
+        textureResolutionSummaryKey = textureResolutionSummaryKey,
+        osPowerSaveMode = osPowerSaveMode,
+        gameModeBattery = gameModeBattery,
+        batterySaverEnforcedBySystem = batterySaverEnforcedBySystem,
+        batterySaverBadgeKey = batterySaverBadgeKey,
     )
 }

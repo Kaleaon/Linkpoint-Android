@@ -2,10 +2,15 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 
 class WindowPostureMetricColumnCountTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun resolveAdaptiveMetricColumnCount_stepsDownAcrossWidthAndFontScaleBreakpoints() {
