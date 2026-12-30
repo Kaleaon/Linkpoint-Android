@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.R
@@ -39,6 +40,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -52,6 +54,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class UpdateControllerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val managedScopes = ArrayList<CoroutineScope>()
     private lateinit var app: TestLinkpointApp

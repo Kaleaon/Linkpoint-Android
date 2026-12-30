@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.LinkpointApp
@@ -96,6 +97,8 @@ import android.view.PointerIcon as AndroidPointerIcon
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1440dp-h900dp-land")
 class DesktopFloatersComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

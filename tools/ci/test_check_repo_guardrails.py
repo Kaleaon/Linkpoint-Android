@@ -211,6 +211,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            timeout_rule_allowlist_path = root / "tools/ci/test_timeout_rule_allowlist.txt"
+            timeout_rule_allowlist_path.write_text(
+                "# Stub test timeout rule allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
             if raw_icons_allowlist_dir.exists():
                 shutil.rmtree(raw_icons_allowlist_dir)
@@ -2283,6 +2289,66 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result2 = self._run_guardrails(fixture2)
         self.assertNotEqual(result2.returncode, 0)
         self.assertIn("CODEOWNERS: unexpected pattern \"/docs/\"", result2.stderr)
+
+    def test_fails_when_codeowners_ownerless_exclusions_drift_or_misorder(self) -> None:
+        fixture_missing = self._create_repo_fixture(writable_dirs=(".github",))
+        co_missing = fixture_missing / ".github/CODEOWNERS"
+        content = co_missing.read_text(encoding="utf-8")
+        self.assertIn("/tools/ci/test_*.py\n", content)
+        co_missing.write_text(content.replace("/tools/ci/test_*.py\n", "", 1), encoding="utf-8")
+
+        res_missing = self._run_guardrails(fixture_missing)
+        self.assertNotEqual(res_missing.returncode, 0)
+        self.assertIn(
+            'CODEOWNERS: missing ownerless exclusion pattern "/tools/ci/test_*.py"',
+            res_missing.stderr,
+        )
+
+        fixture_unexpected = self._create_repo_fixture(writable_dirs=(".github",))
+        co_unexpected = fixture_unexpected / ".github/CODEOWNERS"
+        co_unexpected.write_text(
+            co_unexpected.read_text(encoding="utf-8") + "/docs/**\n",
+            encoding="utf-8",
+        )
+        res_unexpected = self._run_guardrails(fixture_unexpected)
+        self.assertNotEqual(res_unexpected.returncode, 0)
+        self.assertIn(
+            'CODEOWNERS: unexpected ownerless pattern "/docs/**"',
+            res_unexpected.stderr,
+        )
+
+        fixture_order = self._create_repo_fixture(writable_dirs=(".github",))
+        co_order = fixture_order / ".github/CODEOWNERS"
+        co_order_text = co_order.read_text(encoding="utf-8")
+        target_owned = "**/*Rlva*.kt @Kaleaon\n"
+        self.assertIn(target_owned, co_order_text)
+        co_order.write_text(
+            co_order_text.replace(target_owned, "", 1) + target_owned,
+            encoding="utf-8",
+        )
+        res_order = self._run_guardrails(fixture_order)
+        self.assertNotEqual(res_order.returncode, 0)
+        self.assertIn(
+            'owned pattern "**/*Rlva*.kt" must not appear after ownerless exclusion override(s)',
+            res_order.stderr,
+        )
+
+        for bad_excludes, expected_err in (
+            ("tools/ci/test_*.py", 'category "security" exclude_paths must be an array'),
+            (["/tools/ci/test_*.py"], 'category "security" has invalid exclude_paths pattern "/tools/ci/test_*.py"'),
+            (["tools/ci/test *.py"], 'category "security" has invalid exclude_paths pattern "tools/ci/test *.py"'),
+            (["tools/ci/test_*.py", "tools/ci/test_*.py"], 'category "security" has duplicate exclude_paths pattern "tools/ci/test_*.py"'),
+        ):
+            with self.subTest(bad_excludes=bad_excludes):
+                fixture_bad = self._create_repo_fixture(writable_dirs=(".github",))
+                policy_path = fixture_bad / ".github/sensitive-paths.json"
+                policy = json.loads(policy_path.read_text(encoding="utf-8"))
+                policy["categories"]["security"]["exclude_paths"] = bad_excludes
+                policy_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
+
+                res_bad = self._run_guardrails(fixture_bad)
+                self.assertNotEqual(res_bad.returncode, 0)
+                self.assertIn(expected_err, res_bad.stderr)
 
     def test_fails_when_sensitive_paths_policy_is_invalid_or_missing_category(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -7136,6 +7202,52 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("FTL dispatch job must gate on needs.ftl-preflight.outputs.ftl_configured == 'true'", result.stderr)
 
+    def test_physical_device_lab_guardrails_reject_missing_preflight_gate_on_build_jobs(self) -> None:
+        gate_line = (
+            "      (needs.ftl-preflight.outputs.ftl_configured == 'true' || "
+            "(github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true)) &&\n"
+        )
+        for job_id, occurrence in (("build-instrumentation-apks", 0), ("build-benchmark-apks", 1)):
+            with self.subTest(job=job_id, case="removes ftl_configured gate"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/physical-device-lab.yml"
+                original = workflow.read_text(encoding="utf-8")
+                parts = original.split(gate_line)
+                self.assertEqual(len(parts), 3, msg="Expected exact ftl_configured build gate on both APK build jobs")
+                mutated = gate_line.join(parts[: occurrence + 1]) + gate_line.join(parts[occurrence + 1 :])
+                workflow.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"physical-device-lab.yml (job {job_id}): build job must gate scheduled runs on needs.ftl-preflight.outputs.ftl_configured == 'true'",
+                    result.stderr,
+                )
+
+            with self.subTest(job=job_id, case="allows unguarded build_only_if_unconfigured bypass"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/physical-device-lab.yml"
+                original = workflow.read_text(encoding="utf-8")
+                parts = original.split(gate_line)
+                self.assertEqual(len(parts), 3)
+                bad_gate = (
+                    "      (needs.ftl-preflight.outputs.ftl_configured == 'true' || "
+                    "inputs.build_only_if_unconfigured == true) &&\n"
+                )
+                mutated = (
+                    gate_line.join(parts[: occurrence + 1])
+                    + bad_gate
+                    + gate_line.join(parts[occurrence + 1 :])
+                )
+                workflow.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"physical-device-lab.yml (job {job_id}): build_only_if_unconfigured bypass must be strictly scoped to github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true",
+                    result.stderr,
+                )
+
     def test_physical_device_lab_guardrails_reject_relaxed_main_gate(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/physical-device-lab.yml"
@@ -7845,8 +7957,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             sensitive_path.write_text(json.dumps(sensitive_data, indent=2) + "\n", encoding="utf-8")
             codeowners_path = fixture / ".github/CODEOWNERS"
             codeowners_content = codeowners_path.read_text(encoding="utf-8")
+            co_anchor = "/macrobenchmark/build.gradle.kts @Kaleaon\n"
+            self.assertIn(co_anchor, codeowners_content)
             codeowners_path.write_text(
-                codeowners_content + f"/{build_rel} @Kaleaon\n",
+                codeowners_content.replace(
+                    co_anchor,
+                    co_anchor + f"/{build_rel} @Kaleaon\n",
+                    1,
+                ),
                 encoding="utf-8",
             )
 
@@ -8019,10 +8137,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "pr-branch-cleanup.yml",
                 "post-merge-push-guard",
-                "    if: >-\n"
-                "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||\n"
-                "      (github.event_name == 'push' && !github.event.deleted)\n"
-                "    environment: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'pr-automation' || '' }}\n",
+                "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n"
+                "    environment: pr-automation\n",
                 "    if: github.event_name == 'workflow_dispatch'\n",
             ),
             (
@@ -8414,6 +8530,81 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"publish.yml (job {job_id})", result.stderr)
                 self.assertIn("must not reference DEBUG_KEYSTORE_* secrets or invoke setup-debug-keystore", result.stderr)
+
+    def test_rejects_piped_tee_subshell_exit_code_leak_in_workflows_and_actions(self) -> None:
+        with self.subTest(case="workflow PR #6761 subshell pattern fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/pss-soak-baseline-refresh.yml"
+            content = workflow.read_text(encoding="utf-8")
+            fixed_open = "          {\n            OVERALL_RC=0\n"
+            fixed_close = '            exit "$OVERALL_RC"\n          } 2>&1 | tee build/reports/pss-soak-gradle.log\n'
+            self.assertIn(fixed_open, content)
+            self.assertIn(fixed_close, content)
+            regressed = content.replace(fixed_open, "          OVERALL_RC=0\n          {\n", 1).replace(
+                fixed_close,
+                '          } 2>&1 | tee build/reports/pss-soak-gradle.log\n\n          exit "$OVERALL_RC"\n',
+                1,
+            )
+            workflow.write_text(regressed, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/workflows/pss-soak-baseline-refresh.yml (job refresh-pss-soak-baseline, "Run canonical multi-teleport PSS soak instrumentation suite"): `{ ... } | tee` piped subshell assigns OVERALL_RC inside the subshell and references it in the parent shell after the pipe',
+                result.stderr,
+            )
+
+        with self.subTest(case="composite action piped subshell variable leak fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            action = fixture / ".github/actions/setup-filament-matc/action.yml"
+            content = action.read_text(encoding="utf-8")
+            bad_step = (
+                "\n    - name: Bad piped subshell step\n"
+                "      shell: bash\n"
+                "      run: |\n"
+                "        set -euo pipefail\n"
+                "        STEP_RC=0\n"
+                "        {\n"
+                "          false || STEP_RC=$?\n"
+                "        } 2>&1 | tee /tmp/step.log\n"
+                '        if [ "$STEP_RC" -ne 0 ]; then\n'
+                '          exit "$STEP_RC"\n'
+                "        fi\n"
+            )
+            action.write_text(content + bad_step, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/actions/setup-filament-matc/action.yml (composite, "Bad piped subshell step"): `{ ... } | tee` piped subshell assigns STEP_RC inside the subshell and references it in the parent shell after the pipe',
+                result.stderr,
+            )
+
+        with self.subTest(case="exit inside piped subshell and parent reassignment pass"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            content = workflow.read_text(encoding="utf-8")
+            good_step = (
+                "\n      - name: Safe piped subshell step\n"
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                "          {\n"
+                "            SLICE_RC=0\n"
+                "            true || SLICE_RC=$?\n"
+                '            exit "$SLICE_RC"\n'
+                "          } 2>&1 | tee /tmp/safe.log\n"
+                "          # Comment mentioning $SLICE_RC is ignored\n"
+                "          SLICE_RC=0\n"
+                '          echo "$SLICE_RC"\n'
+            )
+            workflow.write_text(content + good_step, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected exit code 0 for safe piped subshell.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
 
 
 def load_tests(

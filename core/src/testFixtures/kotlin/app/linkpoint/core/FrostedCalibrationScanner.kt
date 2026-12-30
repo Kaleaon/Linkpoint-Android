@@ -49,13 +49,31 @@ object FrostedCalibrationScanner {
         """(?m)^[ \t]*(?:(?:public|internal|private|inline|override|suspend)\s+)*fun\s+(?:<[^>]+>\s+)?(?:([A-Za-z0-9_.]+)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(""",
     )
 
-    fun resolveAppMainRoot(): File {
-        val candidates = listOf(
-            File("src/main/kotlin"),
-            File("app/src/main/kotlin"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate app/src/main/kotlin from ${File(".").absolutePath}")
+    fun resolveMainKotlinRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveMainKotlinRoots(repoRoot)
+
+    fun resolveAppMainRoot(): File = resolveMainKotlinRoots().first()
+
+    fun scanUncalibratedLiquidGlassDirectories(
+        mainRoots: List<File> = resolveMainKotlinRoots(),
+    ): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        val seenFileNames = HashSet<String>()
+        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(mainRoots)) {
+            seenFileNames += relativePath.substringAfterLast('/')
+            violations += scanUncalibratedLiquidGlassSource(relativePath, file.readText())
+        }
+        for (allowedName in LIQUID_GLASS_ALLOWLIST.sorted()) {
+            if (allowedName !in seenFileNames) {
+                violations += Violation(
+                    kind = ViolationKind.UNCALIBRATED_LIQUID_GLASS,
+                    filePath = allowedName,
+                    lineNumber = 1,
+                    line = allowedName,
+                    detail = "stale LIQUID_GLASS_ALLOWLIST entry (file not found in manifest parent src/main/kotlin roots)",
+                )
+            }
+        }
+        return violations
     }
 
     fun scanUncalibratedLiquidGlassDirectory(mainRoot: File): List<Violation> {
@@ -71,17 +89,27 @@ object FrostedCalibrationScanner {
     }
 
     fun scanGuardedOuterColorSchemeCaptures(
-        mainRoot: File,
+        mainRoots: List<File>,
         guardedTargets: List<Pair<String, String>>,
     ): List<Violation> = guardedTargets.flatMap { (relativePath, functionName) ->
-        val file = File(mainRoot, relativePath)
-        require(file.isFile) { "Missing guarded source file: ${file.path}" }
+        val file = UiSourceRootManifest.findFileInRoots(relativePath, mainRoots)
+        require(file != null) {
+            "Missing guarded source file '$relativePath' across manifest roots: ${mainRoots.map { it.path }}"
+        }
         scanNamedFunctionOuterColorSchemeCaptures(
             filePath = relativePath,
             source = file.readText(),
             functionName = functionName,
         )
     }
+
+    fun scanGuardedOuterColorSchemeCaptures(
+        mainRoot: File,
+        guardedTargets: List<Pair<String, String>>,
+    ): List<Violation> = scanGuardedOuterColorSchemeCaptures(
+        mainRoots = listOf(mainRoot),
+        guardedTargets = guardedTargets,
+    )
 
     fun scanUncalibratedLiquidGlassSource(
         filePath: String,

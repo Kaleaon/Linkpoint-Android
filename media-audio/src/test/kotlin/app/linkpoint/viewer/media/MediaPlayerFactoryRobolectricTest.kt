@@ -12,11 +12,13 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.MemoryBudgetProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +27,8 @@ import org.robolectric.Shadows
 @OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
 class MediaPlayerFactoryRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private companion object {
         const val MIB: Long = 1024L * 1024L

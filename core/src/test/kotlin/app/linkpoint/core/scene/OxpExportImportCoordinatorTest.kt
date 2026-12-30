@@ -6069,6 +6069,292 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
+    fun `import with uploadBundledAssets true falls back to lazy inventory for non-bundled and unsupported contents and warns on unresolved items`() = runTest {
+        val rootFolderId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val nestedObjectAssetId = UUID.randomUUID()
+        val landmarkAssetId = UUID.randomUUID()
+        val unsupportedSoundAssetId = UUID.randomUUID()
+        val nonCopyableAssetId = UUID.randomUUID()
+        val missingAssetId = UUID.randomUUID()
+
+        val nestedObjectInvItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Prop Crate",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = nestedObjectAssetId,
+            ownerId = creatorId,
+        )
+        val landmarkInvItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Home Landmark",
+            assetType = 3,
+            invType = 3,
+            description = "",
+            assetId = landmarkAssetId,
+            ownerId = creatorId,
+        )
+        val soundInvItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Legacy Chime",
+            assetType = OxpArchiveCodec.ASSET_TYPE_SOUND,
+            invType = 1,
+            description = "",
+            assetId = unsupportedSoundAssetId,
+            ownerId = creatorId,
+        )
+        val nonCopyableInvItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "NoCopy Gift",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = nonCopyableAssetId,
+            ownerId = creatorId,
+            ownerMask = 0,
+        )
+        val countingItems = CountingInventoryMap(
+            mapOf(
+                folderId to listOf(
+                    nestedObjectInvItem,
+                    landmarkInvItem,
+                    soundInvItem,
+                    nonCopyableInvItem,
+                ),
+            ),
+        )
+        val inventoryState = InventoryState(
+            rootId = rootFolderId,
+            folders = mapOf(
+                rootFolderId to InventoryFolder(rootFolderId, null, "My Inventory", typeDefault = 8, version = 1),
+                folderId to InventoryFolder(folderId, rootFolderId, "Objects", typeDefault = -1, version = 1),
+            ),
+            items = countingItems,
+        )
+
+        val archive = OxpArchive(
+            name = "Mixed Bundled And Inventory Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Vendor Box",
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = scriptAssetId,
+                            name = "Bundled.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = 10,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = nestedObjectAssetId,
+                            name = "Prop Crate",
+                            assetType = 6,
+                            invType = 6,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = landmarkAssetId,
+                            name = "Home Landmark",
+                            assetType = 3,
+                            invType = 3,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = unsupportedSoundAssetId,
+                            name = "Legacy Chime",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_SOUND,
+                            invType = 1,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = nonCopyableAssetId,
+                            name = "NoCopy Gift",
+                            assetType = 6,
+                            invType = 6,
+                        ),
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = missingAssetId,
+                            name = "Missing Gesture",
+                            assetType = 21,
+                            invType = 21,
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                scriptAssetId to OxpBundledAsset(
+                    assetId = scriptAssetId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    name = "Bundled.lsl",
+                    extension = "lsl",
+                    bytes = "default{}".toByteArray(),
+                ),
+                unsupportedSoundAssetId to OxpBundledAsset(
+                    assetId = unsupportedSoundAssetId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_SOUND,
+                    name = "Legacy Chime",
+                    extension = "wav",
+                    bytes = "RIFF0000WAVEfmt ".toByteArray(),
+                ),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, initialInventory = inventoryState)
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val quote = coordinator.quoteAssetUploads(archive, uploadBundledAssets = true)
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(1, completed.uploadedAssetsCount)
+        assertEquals(4, completed.restoredItemsCount)
+        assertEquals(2, completed.skippedItemsCount)
+        assertEquals(2, completed.skippedContentsCount)
+        assertEquals("Expected single lazy inventory index build", 1, countingItems.entryIterationCount)
+        assertEquals(4, importSession.copiedTaskItems.size)
+        assertEquals("Bundled.lsl", importSession.copiedTaskItems[0].second.name)
+        assertEquals(
+            listOf(nestedObjectInvItem.id, landmarkInvItem.id, soundInvItem.id),
+            importSession.copiedTaskItems.drop(1).map { it.second.id },
+        )
+        assertTrue(
+            "Expected warning naming NoCopy Gift and Vendor Box, got ${completed.warnings}",
+            completed.warnings.any { it.contains("NoCopy Gift") && it.contains("Vendor Box") },
+        )
+        assertTrue(
+            "Expected warning naming Missing Gesture and Vendor Box, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Missing Gesture") && it.contains("Vendor Box") },
+        )
+    }
+
+    @Test
+    fun `import with uploadBundledAssets true skips inventory scan for null or nil asset IDs while recording warnings`() = runTest {
+        val rootFolderId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val countingItems = CountingInventoryMap(
+            mapOf(
+                folderId to listOf(
+                    InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = folderId,
+                        name = "Unused Script",
+                        assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                        invType = 10,
+                        description = "",
+                        assetId = scriptAssetId,
+                        ownerId = creatorId,
+                    ),
+                ),
+            ),
+        )
+        val inventoryState = InventoryState(
+            rootId = rootFolderId,
+            folders = mapOf(
+                rootFolderId to InventoryFolder(rootFolderId, null, "My Inventory", typeDefault = 8, version = 1),
+                folderId to InventoryFolder(folderId, rootFolderId, "Scripts", typeDefault = -1, version = 1),
+            ),
+            items = countingItems,
+        )
+        val archive = OxpArchive(
+            name = "Null And Nil Content Assets",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Empty Prim",
+                    contents = listOf(
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = null, name = "NullAsset", assetType = 6, invType = 6),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = Llsd.NIL_UUID, name = "NilAsset", assetType = 3, invType = 3),
+                    ),
+                ),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, initialInventory = inventoryState)
+        val outcome = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+            .importArchive(archive, uploadBundledAssets = true)
+
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(0, completed.restoredItemsCount)
+        assertEquals(2, completed.skippedItemsCount)
+        assertEquals("Null/nil asset IDs must not scan agent inventory", 0, countingItems.entryIterationCount)
+        assertEquals(2, completed.warnings.size)
+        assertTrue(
+            "Expected warning for NullAsset on Empty Prim, got ${completed.warnings}",
+            completed.warnings.any { it.contains("NullAsset") && it.contains("Empty Prim") },
+        )
+        assertTrue(
+            "Expected warning for NilAsset on Empty Prim, got ${completed.warnings}",
+            completed.warnings.any { it.contains("NilAsset") && it.contains("Empty Prim") },
+        )
+    }
+
+    @Test
+    fun `import caps detailed skipped content warnings and appends one overflow summary`() = runTest {
+        val overflowCount = 3
+        val totalMissing = OxpImportCoordinator.MAX_SKIPPED_CONTENT_WARNINGS + overflowCount
+        val archive = OxpArchive(
+            name = "Many Unresolved Contents",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Crate",
+                    contents = List(totalMissing) { index ->
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = UUID.randomUUID(),
+                            name = "MissingItem-${index + 1}",
+                            assetType = 6,
+                            invType = 6,
+                        )
+                    },
+                ),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId)
+        val outcome = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+            .importArchive(archive, uploadBundledAssets = true)
+
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(0, completed.restoredItemsCount)
+        assertEquals(totalMissing, completed.skippedItemsCount)
+        assertEquals(
+            "Expected ${OxpImportCoordinator.MAX_SKIPPED_CONTENT_WARNINGS} detailed warnings plus 1 overflow summary, got ${completed.warnings}",
+            OxpImportCoordinator.MAX_SKIPPED_CONTENT_WARNINGS + 1,
+            completed.warnings.size,
+        )
+        for (i in 0 until OxpImportCoordinator.MAX_SKIPPED_CONTENT_WARNINGS) {
+            val warning = completed.warnings[i]
+            assertTrue(
+                "Expected detailed warning #$i to name MissingItem-${i + 1} and Crate, got $warning",
+                warning.contains("MissingItem-${i + 1}") && warning.contains("Crate"),
+            )
+        }
+        assertTrue(
+            "Expected final warning to summarize $overflowCount additional skipped items, got ${completed.warnings.last()}",
+            completed.warnings.last().contains("$overflowCount additional content items"),
+        )
+    }
+
+    @Test
     fun `import with uploadBundledAssets false indexes large inventory once across many content items`() = runTest {
         val rootFolderId = UUID.randomUUID()
         val folderCount = 50

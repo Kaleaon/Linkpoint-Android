@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,7 +88,13 @@ data class GroupNoticeComposerSnapshot(
 class GroupNoticeComposerStore(
     private val rootDir: File,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
     private val lock = Any()
     private val json = Json {
         ignoreUnknownKeys = true
@@ -415,6 +422,37 @@ class GroupNoticeComposerStore(
         true
     }
 
+    /** Total bytes currently occupied by persisted group notice composer files across all accounts. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        totalBytesOnDiskLocked()
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes.
+     *
+     * Priority order:
+     * 1. Terminal scheduled notices (`SENT`, `FAILED`, `CANCELLED`) — inactive accounts first, then active.
+     * 2. Oldest inactive account directories.
+     * 3. Active account fallback (`PENDING`/`DUE_OFFLINE` notices, then templates, then drafts).
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val protectedDirs = activeAccountScope?.takeIf { it.isNotBlank() }?.let { scope ->
+                val resolved = resolveFiles(scope)
+                listOfNotNull(resolved.primaryFile.parentFile, resolved.legacyFile?.parentFile)
+            }.orEmpty()
+            reclaimBytesLocked(
+                bytesToFree = bytesToFree,
+                protectedDirs = protectedDirs,
+                allowProtectedFallback = true,
+            )
+        }
+    }
+
     private data class ResolvedSnapshotFiles(
         val primaryFile: File,
         val legacyFile: File?,
@@ -445,6 +483,19 @@ class GroupNoticeComposerStore(
 
     private fun writeSnapshotLocked(accountScope: String, snapshot: GroupNoticeComposerSnapshot) {
         val target = resolveFiles(accountScope)
+        if (snapshot.isEmpty()) {
+            if (target.primaryFile.exists()) {
+                val _ = runCatching { target.primaryFile.delete() }
+                AccountGridStorageHelper.pruneEmptyParents(rootDir, target.primaryFile.parentFile)
+            }
+            val legacy = target.legacyFile
+            if (legacy != null && legacy.exists()) {
+                val _ = runCatching { legacy.delete() }
+                AccountGridStorageHelper.pruneEmptyParents(rootDir, legacy.parentFile)
+            }
+            _revision.update { it + 1L }
+            return
+        }
         val encoded = json.encodeToString(GroupNoticeComposerSnapshot.serializer(), snapshot)
         val saved = AccountGridStorageHelper.writeAtomically(
             target = target.primaryFile,
@@ -458,7 +509,155 @@ class GroupNoticeComposerStore(
                 AccountGridStorageHelper.pruneEmptyParents(rootDir, legacy.parentFile)
             }
         }
+        if (effectiveMaxTotalBytes > 0L) {
+            val excess = totalBytesOnDiskLocked() - effectiveMaxTotalBytes
+            if (excess > 0L) {
+                val _ = reclaimBytesLocked(
+                    bytesToFree = excess,
+                    protectedDirs = listOfNotNull(target.primaryFile.parentFile, target.legacyFile?.parentFile),
+                    allowProtectedFallback = false,
+                )
+            }
+        }
         _revision.update { it + 1L }
+    }
+
+    private fun GroupNoticeComposerSnapshot.isEmpty(): Boolean = drafts.isEmpty() && templates.isEmpty() && scheduledNotices.isEmpty()
+
+    private fun listComposerDirsLocked(): List<File> {
+        if (!rootDir.isDirectory) return emptyList()
+        val dirs = ArrayList<File>()
+        for (child in rootDir.listFiles().orEmpty()) {
+            if (!child.isDirectory) continue
+            if (File(child, FILE_NAME).isFile) {
+                val _ = dirs.add(child)
+            }
+            for (accountDir in child.listFiles().orEmpty()) {
+                if (accountDir.isDirectory && File(accountDir, FILE_NAME).isFile) {
+                    val _ = dirs.add(accountDir)
+                }
+            }
+        }
+        dirs.sortWith(compareBy<File> { File(it, FILE_NAME).lastModified() }.thenBy { it.absolutePath })
+        return dirs
+    }
+
+    private fun totalBytesOnDiskLocked(): Long {
+        var total = 0L
+        for (dir in listComposerDirsLocked()) {
+            total += File(dir, FILE_NAME).length().coerceAtLeast(0L)
+        }
+        return total
+    }
+
+    private fun reclaimBytesLocked(
+        bytesToFree: Long,
+        protectedDirs: List<File>,
+        allowProtectedFallback: Boolean,
+    ): PurgeResult {
+        if (bytesToFree <= 0L || !rootDir.isDirectory) return PurgeResult()
+        val protectedCanonicals = protectedDirs.mapTo(HashSet()) { dir ->
+            runCatching { dir.canonicalFile }.getOrElse { dir.absoluteFile }
+        }
+        val dirs = listComposerDirsLocked()
+        if (dirs.isEmpty()) return PurgeResult()
+
+        val inactiveDirs = ArrayList<File>()
+        val activeDirs = ArrayList<File>()
+        for (dir in dirs) {
+            val canonical = runCatching { dir.canonicalFile }.getOrElse { dir.absoluteFile }
+            if (canonical in protectedCanonicals) {
+                val _ = activeDirs.add(dir)
+            } else {
+                val _ = inactiveDirs.add(dir)
+            }
+        }
+
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        var mutated = false
+
+        fun deleteAccountDir(dir: File, bytes: Long) {
+            if (runCatching { dir.deleteRecursively() }.getOrDefault(false)) {
+                AccountGridStorageHelper.pruneEmptyParents(rootDir, dir.parentFile)
+                filesRemoved += 1
+                bytesFreed += bytes
+                mutated = true
+            }
+        }
+
+        fun rewriteOrDelete(dir: File, updated: GroupNoticeComposerSnapshot) {
+            val file = File(dir, FILE_NAME)
+            val before = file.length().coerceAtLeast(0L)
+            if (updated.isEmpty()) {
+                deleteAccountDir(dir, before)
+            } else {
+                val encoded = json.encodeToString(GroupNoticeComposerSnapshot.serializer(), updated)
+                val _ = AccountGridStorageHelper.writeAtomically(
+                    target = file,
+                    bytes = encoded.toByteArray(Charsets.UTF_8),
+                    fallbackToDirectWrite = true,
+                )
+                val after = file.length().coerceAtLeast(0L)
+                val delta = (before - after).coerceAtLeast(0L)
+                bytesFreed += delta
+                mutated = true
+            }
+        }
+
+        // Pass 1: reclaim terminal scheduled notices (SENT / FAILED / CANCELLED) — inactive first, then active.
+        val terminalStatuses = setOf(
+            ScheduledNoticeStatus.SENT,
+            ScheduledNoticeStatus.FAILED,
+            ScheduledNoticeStatus.CANCELLED,
+        )
+        for (dir in inactiveDirs + activeDirs) {
+            if (bytesFreed >= bytesToFree) break
+            val file = File(dir, FILE_NAME)
+            val snap = readFileLocked(file) ?: continue
+            val remaining = snap.scheduledNotices.filterNot { it.status in terminalStatuses }
+            if (remaining.size < snap.scheduledNotices.size) {
+                rewriteOrDelete(dir, snap.copy(scheduledNotices = remaining))
+            }
+        }
+
+        // Pass 2: evict oldest inactive account directories.
+        for (dir in inactiveDirs) {
+            if (bytesFreed >= bytesToFree) break
+            if (!dir.exists()) continue
+            deleteAccountDir(dir, AccountGridStorageHelper.directoryBytes(dir))
+        }
+
+        // Pass 3: active account fallback (only when allowed, i.e. Tier 4 LOW_DISK_SPACE).
+        if (allowProtectedFallback && bytesFreed < bytesToFree) {
+            for (dir in activeDirs) {
+                if (bytesFreed >= bytesToFree) break
+                val file = File(dir, FILE_NAME)
+                if (!file.isFile) continue
+                var snap = readFileLocked(file)
+                if (snap == null) {
+                    deleteAccountDir(dir, AccountGridStorageHelper.directoryBytes(dir))
+                    continue
+                }
+                if (snap.scheduledNotices.isNotEmpty() && bytesFreed < bytesToFree) {
+                    snap = snap.copy(scheduledNotices = emptyList())
+                    rewriteOrDelete(dir, snap)
+                }
+                if (snap.templates.isNotEmpty() && bytesFreed < bytesToFree && file.isFile) {
+                    snap = snap.copy(templates = emptyMap())
+                    rewriteOrDelete(dir, snap)
+                }
+                if (snap.drafts.isNotEmpty() && bytesFreed < bytesToFree && file.isFile) {
+                    snap = snap.copy(drafts = emptyMap())
+                    rewriteOrDelete(dir, snap)
+                }
+            }
+        }
+
+        if (mutated) {
+            _revision.update { it + 1L }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     private fun resolveFiles(accountScope: String): ResolvedSnapshotFiles {
@@ -511,6 +710,7 @@ class GroupNoticeComposerStore(
         const val SCHEMA_VERSION: Int = 1
         const val DIRECTORY_NAME: String = "group_notice_composer"
         const val DEFAULT_ACCOUNT_SCOPE: String = "default"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
         private const val FILE_NAME: String = "composer.json"
         private const val MAX_TEMPLATES_PER_GROUP: Int = 25
         private const val MAX_SCHEDULED_PER_ACCOUNT: Int = 100

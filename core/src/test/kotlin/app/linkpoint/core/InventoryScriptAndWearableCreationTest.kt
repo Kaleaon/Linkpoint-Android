@@ -25,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.util.UUID
@@ -32,6 +33,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryScriptAndWearableCreationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val scriptsId = UUID.fromString("00000000-0000-4000-8000-000000000010")
@@ -123,12 +126,22 @@ class InventoryScriptAndWearableCreationTest {
                 val folders = reqFolders.mapNotNull { entry ->
                     val folderId = (entry as? Map<*, *>)?.get("folder_id") as? UUID ?: return@mapNotNull null
                     val items = folderItems(folderId)
+                    val categories = if (folderId == rootId) {
+                        listOf(
+                            mapOf("category_id" to scriptsId, "parent_id" to rootId, "name" to "Scripts", "type_default" to 10, "version" to 1),
+                            mapOf("category_id" to clothingId, "parent_id" to rootId, "name" to "Clothing", "type_default" to 5, "version" to 1),
+                            mapOf("category_id" to bodyPartsId, "parent_id" to rootId, "name" to "Body Parts", "type_default" to 13, "version" to 1),
+                            mapOf("category_id" to trashId, "parent_id" to rootId, "name" to "Trash", "type_default" to 14, "version" to 1),
+                        )
+                    } else {
+                        emptyList<Any>()
+                    }
                     mapOf(
                         "folder_id" to folderId,
                         "owner_id" to UUID.fromString("aaaaaaaa-aaaa-4000-8000-000000000001"),
                         "version" to 2,
-                        "descendents" to items.size,
-                        "categories" to emptyList<Any>(),
+                        "descendents" to items.size + categories.size,
+                        "categories" to categories,
                         "items" to items,
                     )
                 }
@@ -258,6 +271,189 @@ class InventoryScriptAndWearableCreationTest {
                     "Timed-out script creation must not insert a synthetic item",
                     session.inventory.value.items[scriptsId].orEmpty().none { it.name == "Ghost Script" },
                 )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createScriptAsyncFromRootRefreshesSecondaryScriptsFolderDuringFallbackPolling() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val routedScriptId = UUID.fromString("cccccccc-3333-4333-8333-333333333333")
+            val fetchedFolders = CopyOnWriteArrayList<UUID>()
+            val http = buildHttp(
+                folderItems = { folderId ->
+                    val _ = fetchedFolders.add(folderId)
+                    if (folderId == scriptsId) {
+                        listOf(
+                            mapOf(
+                                "item_id" to routedScriptId,
+                                "parent_id" to scriptsId,
+                                "name" to "Root Auto-Routed Script",
+                                "type" to 10,
+                                "inv_type" to 10,
+                                "desc" to "",
+                                "asset_id" to Messages.NULL_UUID,
+                            ),
+                        )
+                    } else {
+                        emptyList()
+                    }
+                },
+            )
+            val session = createTestViewerSession(http = http, scope = scope).apply {
+                udpInventoryCreateTimeoutMs = 80L
+                udpInventoryFallbackPollAttempts = 2
+                udpInventoryFallbackPollDelayMs = 20L
+            }
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+
+                val created = session.createScriptAsync(folderId = rootId, name = "Root Auto-Routed Script")
+                assertEquals(routedScriptId, created.id)
+                assertEquals(scriptsId, created.parentId)
+                assertTrue("Expected rootId to be fetched during fallback polling", rootId in fetchedFolders)
+                assertTrue("Expected secondary scriptsId to be fetched during fallback polling", scriptsId in fetchedFolders)
+                assertEquals(
+                    "Fallback polling must never resend CreateInventoryItem",
+                    1,
+                    sim.received.count { it == Msg.CreateInventoryItem },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createScriptAsyncFromRootIgnoresPreExistingSecondaryItemAndTimesOutWhenNoNewItemAppears() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val preExistingId = UUID.fromString("dddddddd-4444-4444-8444-444444444444")
+            val newlyCreatedId = UUID.fromString("eeeeeeee-5555-4555-8555-555555555555")
+            val preExistingMap = mapOf(
+                "item_id" to preExistingId,
+                "parent_id" to scriptsId,
+                "name" to "Duplicate Script",
+                "type" to 10,
+                "inv_type" to 10,
+                "desc" to "",
+                "asset_id" to Messages.NULL_UUID,
+            )
+            val newlyCreatedMap = mapOf(
+                "item_id" to newlyCreatedId,
+                "parent_id" to scriptsId,
+                "name" to "Duplicate Script",
+                "type" to 10,
+                "inv_type" to 10,
+                "desc" to "",
+                "asset_id" to Messages.NULL_UUID,
+            )
+            val scriptsFetchCount = AtomicInteger(0)
+            var includeNewItemAfterPoll = true
+            val http = buildHttp(
+                folderItems = { folderId ->
+                    if (folderId == scriptsId) {
+                        val fetchNumber = scriptsFetchCount.incrementAndGet()
+                        if (includeNewItemAfterPoll && fetchNumber >= 3) {
+                            listOf(preExistingMap, newlyCreatedMap)
+                        } else {
+                            listOf(preExistingMap)
+                        }
+                    } else {
+                        emptyList()
+                    }
+                },
+            )
+            val session = createTestViewerSession(http = http, scope = scope).apply {
+                udpInventoryCreateTimeoutMs = 80L
+                udpInventoryFallbackPollAttempts = 3
+                udpInventoryFallbackPollDelayMs = 20L
+            }
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+
+                // Seed local cache for scriptsId with a pre-existing same-named script (fetch #1).
+                session.fetchInventoryFolder(scriptsId, force = true)
+                assertEquals(listOf(preExistingId), session.inventory.value.items[scriptsId].orEmpty().map { it.id })
+
+                // Fetch #2 still returns only preExistingId (must be ignored via beforeIds); fetch #3 returns newlyCreatedId.
+                val created = session.createScriptAsync(folderId = rootId, name = "Duplicate Script")
+                assertEquals(newlyCreatedId, created.id)
+                assertEquals(scriptsId, created.parentId)
+
+                // When no new item ever appears in rootId or scriptsId, timeout still throws IOException with accurate diagnostics.
+                includeNewItemAfterPoll = false
+                try {
+                    session.createScriptAsync(folderId = rootId, name = "Duplicate Script")
+                    fail("Expected IOException when only pre-existing script exists in scriptsId")
+                } catch (e: IOException) {
+                    val message = e.message.orEmpty()
+                    assertTrue("Expected timeout message, got: $message", message.contains("Timed out"))
+                    assertTrue(
+                        "Expected timeout diagnostics to count secondary folder items, got: $message",
+                        message.contains("folderItems=1"),
+                    )
+                    assertTrue(
+                        "Expected timeout diagnostics to exclude pre-existing item from candidates, got: $message",
+                        message.contains("candidates=0"),
+                    )
+                }
+                assertTrue(
+                    "Timed-out root script creation must not insert a synthetic item in rootId",
+                    session.inventory.value.items[rootId].orEmpty().isEmpty(),
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createScriptAsyncFromRootStillRefreshesSecondaryFolderWhenPrimaryFetchFails() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val routedScriptId = UUID.fromString("ffffffff-6666-4666-8666-666666666666")
+            val http = buildHttp(
+                folderItems = { folderId ->
+                    when (folderId) {
+                        rootId -> throw IOException("simulated root folder fetch failure")
+
+                        scriptsId -> listOf(
+                            mapOf(
+                                "item_id" to routedScriptId,
+                                "parent_id" to scriptsId,
+                                "name" to "Resilient Root Script",
+                                "type" to 10,
+                                "inv_type" to 10,
+                                "desc" to "",
+                                "asset_id" to Messages.NULL_UUID,
+                            ),
+                        )
+
+                        else -> emptyList()
+                    }
+                },
+            )
+            val session = createTestViewerSession(http = http, scope = scope).apply {
+                udpInventoryCreateTimeoutMs = 80L
+                udpInventoryFallbackPollAttempts = 2
+                udpInventoryFallbackPollDelayMs = 20L
+            }
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+
+                val created = session.createScriptAsync(folderId = rootId, name = "Resilient Root Script")
+                assertEquals(routedScriptId, created.id)
+                assertEquals(scriptsId, created.parentId)
             } finally {
                 session.logout()
                 scope.cancel()

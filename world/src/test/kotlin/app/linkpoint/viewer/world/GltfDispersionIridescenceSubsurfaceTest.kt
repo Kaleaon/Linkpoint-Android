@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MatFileParser
@@ -114,6 +115,65 @@ class GltfDispersionIridescenceSubsurfaceTest {
         assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(pbr = unlitDtPbr, hud = false, fullbright = false))
         assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(pbr = dtPbr, hud = true, fullbright = false))
         assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(pbr = dtPbr, hud = false, fullbright = true))
+        assertFalse(
+            isPbrDiffuseTransmissionSubsurfaceFace(
+                pbr = dtPbr,
+                hud = false,
+                fullbright = false,
+                allowExtendedPbrPasses = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `isSubsurfaceShaderFace unifies non-PBR BoM skin and PBR diffuse transmission eligibility`() {
+        val dtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.6f), null)
+        val zeroDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0f), null)
+        val unlitDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.6f, unlit = true), null)
+
+        // PBR diffuse-transmission faces are eligible even when not BoM, unless disabled/HUD/fullbright/unlit/zero.
+        assertTrue(
+            isSubsurfaceShaderFace(
+                isBom = false,
+                bomSlot = null,
+                pbr = dtPbr,
+                hud = false,
+                fullbright = false,
+                allowExtendedPbrPasses = true,
+            ),
+        )
+        assertFalse(
+            isSubsurfaceShaderFace(
+                isBom = false,
+                bomSlot = null,
+                pbr = dtPbr,
+                hud = false,
+                fullbright = false,
+                allowExtendedPbrPasses = false,
+            ),
+        )
+        assertFalse(isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = zeroDtPbr))
+        assertFalse(isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = unlitDtPbr))
+        assertFalse(isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = dtPbr, hud = true))
+        assertFalse(isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = dtPbr, fullbright = true))
+
+        // Non-PBR BoM skin faces stay eligible even when extended PBR passes are disabled.
+        assertTrue(
+            isSubsurfaceShaderFace(
+                isBom = true,
+                bomSlot = AvatarTextureSlots.UPPER_BAKED,
+                pbr = null,
+                allowExtendedPbrPasses = false,
+            ),
+        )
+        // Non-skin BoM slots without PBR diffuse transmission stay ineligible.
+        assertFalse(
+            isSubsurfaceShaderFace(
+                isBom = true,
+                bomSlot = AvatarTextureSlots.EYES_BAKED,
+                pbr = null,
+            ),
+        )
     }
 
     @Test

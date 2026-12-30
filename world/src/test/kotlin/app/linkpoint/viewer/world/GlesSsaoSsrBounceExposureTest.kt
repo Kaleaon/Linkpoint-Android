@@ -1530,4 +1530,69 @@ class GlesSsaoSsrBounceExposureTest {
         assertEquals(SsaoQuality.HIGH, noIbl.ssaoQuality)
         assertFalse(noIbl.ssrEnabled)
     }
+
+    @Test
+    fun es3LitShadersWriteEffectiveClearcoatRoughnessAndDielectricMetallicToRg8MaterialMask() {
+        val standardLitShaders = listOf(
+            "PRIM_LIT" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true),
+            "PRIM_LIT_INSTANCED" to GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT)!!,
+            "RIGGED_MESH" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true),
+        )
+        for ((label, pair) in standardLitShaders) {
+            val fs = pair.fragmentSource
+            assertTrue("$label must declare vec2 fragMaterial for GL_RG8 MRT", fs.contains("layout(location = 1) out vec2 fragMaterial;"))
+            assertTrue(
+                "$label must compute effective clearcoat outRoughness",
+                fs.contains("outRoughness = mix(roughness, min(roughness, clearcoatRoughness), clearcoat);"),
+            )
+            assertTrue(
+                "$label must attenuate outMetallic toward dielectric 0.0 when clearcoat is smoother than base",
+                fs.contains("if (clearcoatRoughness < roughness)") &&
+                    fs.contains("outMetallic *= (1.0 - clearcoat);"),
+            )
+            assertTrue("$label must write outRoughness and outMetallic to fragMaterial", fs.contains("fragMaterial = vec2(outRoughness, outMetallic);"))
+        }
+
+        // Verify the effective RG8 material mask math against SSR pass mode 8 threshold (0.65).
+        fun effectiveMaterialMask(
+            roughness: Float,
+            metallic: Float,
+            clearcoat: Float,
+            clearcoatRoughness: Float,
+        ): Pair<Float, Float> {
+            var outRoughness = roughness
+            var outMetallic = metallic
+            if (clearcoat > 0.001f) {
+                outRoughness = roughness + (minOf(roughness, clearcoatRoughness) - roughness) * clearcoat
+                if (clearcoatRoughness < roughness) {
+                    outMetallic *= (1f - clearcoat)
+                }
+            }
+            return outRoughness to outMetallic
+        }
+
+        // Rough matte wood (0.85) with smooth clearcoat (0.08) passes SSR threshold (< 0.65).
+        val (lacquerRoughness, lacquerMetallic) = effectiveMaterialMask(0.85f, 0.0f, 1.0f, 0.08f)
+        assertEquals(0.08f, lacquerRoughness, 1e-6f)
+        assertTrue("Smooth clearcoat over rough base must pass SSR max roughness 0.65", lacquerRoughness < 0.65f)
+        assertEquals(0.0f, lacquerMetallic, 1e-6f)
+
+        // Rough metal (0.80, metallic 1.0) with smooth clearcoat (0.10) becomes smooth dielectric for SSR Fresnel.
+        val (coatedMetalRoughness, coatedMetalMetallic) = effectiveMaterialMask(0.80f, 1.0f, 1.0f, 0.10f)
+        assertEquals(0.10f, coatedMetalRoughness, 1e-6f)
+        assertEquals(0.0f, coatedMetalMetallic, 1e-6f)
+
+        // Already-smooth chrome (0.10, metallic 1.0) with rougher clearcoat (0.40) preserves base roughness and metallic.
+        val (smoothMetalRoughness, smoothMetalMetallic) = effectiveMaterialMask(0.10f, 1.0f, 1.0f, 0.40f)
+        assertEquals(0.10f, smoothMetalRoughness, 1e-6f)
+        assertEquals(1.0f, smoothMetalMetallic, 1e-6f)
+
+        val constrainedFs = GlesShaderCatalog.shaderPair(
+            GlesShaderProgramId.PRIM_LIT,
+            useEs3 = true,
+            profile = app.linkpoint.viewer.world.gles.GlesShaderProfile.CONSTRAINED,
+        ).fragmentSource
+        assertFalse("CONSTRAINED lit shader must omit outRoughness", constrainedFs.contains("outRoughness"))
+        assertFalse("CONSTRAINED lit shader must omit fragMaterial", constrainedFs.contains("fragMaterial"))
+    }
 }

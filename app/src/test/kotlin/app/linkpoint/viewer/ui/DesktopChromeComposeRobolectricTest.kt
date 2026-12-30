@@ -104,6 +104,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -150,6 +151,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
+import app.linkpoint.viewer.ui.components.ThemedLiquidGlassElement
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
@@ -187,6 +189,8 @@ import kotlin.math.roundToInt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class DesktopChromeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -5308,6 +5312,83 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
     }
 
+    @Test
+    fun win95DesktopModeWithRetroOsPaintsMenuBarAndTaskbarWithPrimarySurface() {
+        var resolvedSurface = Color.Unspecified
+        var resolvedSurfaceContainer = Color.Unspecified
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("retro_os"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                resolvedSurface = MaterialTheme.colorScheme.surface
+                resolvedSurfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+                rootView = LocalView.current
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Text("Retro OS Win95 Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertNotEquals(
+            "retro_os must distinguish primary surface (#C3C7CB) from surfaceContainer (#D6D3CE)",
+            resolvedSurface,
+            resolvedSurfaceContainer,
+        )
+
+        val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val menuButtonsBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row").getUnclippedBoundsInRoot()
+        val telemetryBounds = composeRule.onNodeWithTag("desktop_menu_status_strip").getUnclippedBoundsInRoot()
+        val menuBarBounds = menuBarNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected unoccupied gap between menu buttons (${menuButtonsBounds.right}) and telemetry strip (${telemetryBounds.left})",
+            telemetryBounds.left - menuButtonsBounds.right >= 16.dp,
+        )
+
+        val menuBarBitmap = captureNodeBitmap(rootView, "desktop_menu_bar")
+        val gapFraction = ((menuButtonsBounds.right + telemetryBounds.left) / 2f - menuBarBounds.left) / menuBarBounds.width
+        val sampleX = (menuBarBitmap.width * gapFraction).roundToInt().coerceIn(4, menuBarBitmap.width - 5)
+        val sampleY = (menuBarBitmap.height / 2).coerceIn(4, menuBarBitmap.height - 5)
+        val menuBarBackdropColor = Color(menuBarBitmap.getPixel(sampleX, sampleY))
+        assertEquals(
+            "Retro OS Win95 DesktopMenuBar backdrop must paint cs.surface (#C3C7CB) instead of cs.surfaceContainer (#D6D3CE)",
+            resolvedSurface.toArgb(),
+            menuBarBackdropColor.toArgb(),
+        )
+        assertNotEquals(
+            "Retro OS Win95 DesktopMenuBar backdrop must not fall back to cs.surfaceContainer",
+            resolvedSurfaceContainer.toArgb(),
+            menuBarBackdropColor.toArgb(),
+        )
+
+        val taskbarBitmap = captureNodeBitmap(rootView, "desktop_taskbar")
+        val taskbarBounds = taskbarNode.getUnclippedBoundsInRoot()
+        assertTrue("Expected taskbar bitmap width > 0 (bounds=$taskbarBounds)", taskbarBitmap.width > 16)
+        val taskbarSampleX = (taskbarBitmap.width / 2).coerceIn(4, taskbarBitmap.width - 5)
+        val taskbarSampleY = (taskbarBitmap.height - 6).coerceIn(4, taskbarBitmap.height - 5)
+        val taskbarBackdropColor = Color(taskbarBitmap.getPixel(taskbarSampleX, taskbarSampleY))
+        assertEquals(
+            "Retro OS Win95 DesktopTaskbar backdrop must paint cs.surface (#C3C7CB)",
+            resolvedSurface.toArgb(),
+            taskbarBackdropColor.toArgb(),
+        )
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     @GraphicsMode(GraphicsMode.Mode.LEGACY)
@@ -10131,6 +10212,281 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun stargateDesktopBars_suppressBarBorderWhileRenderingStargateDividers() {
+        val stargatePalettes = listOf(
+            Palettes.byKey("stargate_atlantis"),
+            Palettes.byKey("stargate_sg1"),
+            Palettes.byKey("stargate_destiny"),
+        )
+        var currentPalette by mutableStateOf(stargatePalettes.first())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = LayoutPacks.STARGATE.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Stargate Desktop Body")
+                    }
+                }
+            }
+        }
+
+        for (palette in stargatePalettes) {
+            composeRule.runOnUiThread { currentPalette = palette }
+            composeRule.waitForIdle()
+
+            val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertIsDisplayed()
+
+            val menuBarModifiers = menuBarNode.layoutInfo.getModifierInfo().map { it.modifier.toString() }
+            val taskbarModifiers = taskbarNode.layoutInfo.getModifierInfo().map { it.modifier.toString() }
+            assertFalse(
+                "DesktopMenuBar must suppress 4-sided BorderModifierNodeElement under Stargate (${palette.key}): $menuBarModifiers",
+                menuBarModifiers.any { it.contains("BorderModifierNodeElement") },
+            )
+            assertFalse(
+                "DesktopTaskbar must suppress 4-sided BorderModifierNodeElement under Stargate (${palette.key}): $taskbarModifiers",
+                taskbarModifiers.any { it.contains("BorderModifierNodeElement") },
+            )
+        }
+    }
+
+    @Test
+    fun fullBleedFrostedDesktopBars_suppressFourSidedRimAndRenderViewportHairlines() {
+        var currentPack by mutableStateOf(LayoutPacks.POLISHED)
+        var currentPaletteKey by mutableStateOf("material_design_dark")
+        var glassEnabled by mutableStateOf(true)
+        var forceHighContrastLocal by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = currentPack,
+                glassEffectsEnabled = glassEnabled,
+            ) {
+                CompositionLocalProvider(
+                    LocalHighContrastEnabled provides (LocalHighContrastEnabled.current || forceHighContrastLocal),
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = currentPack.navChrome,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        ) {
+                            Text("Full-Bleed Frosted Desktop Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        val fullBleedFrostedPacks = listOf(
+            LayoutPacks.POLISHED to "material_design_dark",
+            LayoutPacks.PSP_XMB to "xmb_wave",
+        )
+        for ((pack, paletteKey) in fullBleedFrostedPacks) {
+            composeRule.runOnUiThread {
+                currentPack = pack
+                currentPaletteKey = paletteKey
+                glassEnabled = true
+                forceHighContrastLocal = false
+            }
+            composeRule.waitForIdle()
+
+            val menuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertFalse(
+                "${pack.key} full-bleed menu bar must suppress 4-sided frosted rim",
+                menuGlass.drawRim,
+            )
+            assertEquals(0.dp, menuGlass.cornerRadius)
+
+            val taskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertFalse(
+                "${pack.key} full-bleed taskbar must suppress 4-sided frosted rim",
+                taskbarGlass.drawRim,
+            )
+            assertEquals(0.dp, taskbarGlass.cornerRadius)
+
+            val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+            val menuDividerNode = composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider")
+            val _ = menuDividerNode.assertIsDisplayed()
+            val menuDividerBounds = menuDividerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "${pack.key} menu bar hairline divider must sit at the bottom viewport-facing edge " +
+                    "(dividerBottom=${menuDividerBounds.bottom}, menuBottom=${menuBounds.bottom})",
+                kotlin.math.abs((menuBounds.bottom - menuDividerBounds.bottom).value) <= 1f,
+            )
+
+            val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+            val taskbarDividerNode = composeRule.onNodeWithTag("desktop_taskbar_frosted_divider")
+            val _ = taskbarDividerNode.assertIsDisplayed()
+            val taskbarDividerBounds = taskbarDividerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "${pack.key} taskbar hairline divider must sit at the top viewport-facing edge " +
+                    "(dividerTop=${taskbarDividerBounds.top}, taskbarTop=${taskbarBounds.top})",
+                kotlin.math.abs((taskbarDividerBounds.top - taskbarBounds.top).value) <= 1f,
+            )
+
+            // High-contrast mode with glass enabled must keep drawRim = false while retaining viewport hairlines.
+            composeRule.runOnUiThread { forceHighContrastLocal = true }
+            composeRule.waitForIdle()
+            val hcMenuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            val hcTaskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertFalse("${pack.key} high-contrast menu bar must keep drawRim = false", hcMenuGlass.drawRim)
+            assertFalse("${pack.key} high-contrast taskbar must keep drawRim = false", hcTaskbarGlass.drawRim)
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertIsDisplayed()
+
+            // When glass effects are disabled, both bars skip themedLiquidGlass and the frosted hairline dividers.
+            composeRule.runOnUiThread {
+                forceHighContrastLocal = false
+                glassEnabled = false
+            }
+            composeRule.waitForIdle()
+            val fallbackMenuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+            val fallbackTaskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+            assertTrue(
+                "${pack.key} menu bar must skip themedLiquidGlass when glassEnabled = false",
+                fallbackMenuGlass.isEmpty(),
+            )
+            assertTrue(
+                "${pack.key} taskbar must skip themedLiquidGlass when glassEnabled = false",
+                fallbackTaskbarGlass.isEmpty(),
+            )
+            composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun frostedCapsuleDesktopBars_retainFourSidedRimAndOmitFullBleedHairlines() {
+        var currentPack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var currentPaletteKey by mutableStateOf("liquid_glass")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = currentPack,
+                glassEffectsEnabled = true,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Capsule Frosted Desktop Body")
+                    }
+                }
+            }
+        }
+
+        val capsuleFrostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS to "liquid_glass",
+            LayoutPacks.ORBITAL to "orbital_dark",
+        )
+        for ((pack, paletteKey) in capsuleFrostedPacks) {
+            composeRule.runOnUiThread {
+                currentPack = pack
+                currentPaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val menuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertTrue(
+                "${pack.key} floating capsule menu bar must retain 4-sided frosted rim",
+                menuGlass.drawRim,
+            )
+
+            val taskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertTrue(
+                "${pack.key} floating capsule taskbar must retain 4-sided frosted rim",
+                taskbarGlass.drawRim,
+            )
+
+            composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertDoesNotExist()
         }
     }
 
