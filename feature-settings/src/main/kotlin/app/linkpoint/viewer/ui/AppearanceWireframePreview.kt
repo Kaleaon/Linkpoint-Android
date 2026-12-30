@@ -207,6 +207,96 @@ fun computeOrbitalHudWireframeGeometry(
     )
 }
 
+fun swissGridWireframeDividerColor(
+    colorScheme: ColorScheme,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): Color = ColorContrast.ensureMinContrast(
+    colorScheme.outlineVariant,
+    frameBg,
+    ColorContrast.chromeFloor(highContrast),
+)
+
+data class SwissGridWireframeGeometry(
+    val railTopLeft: Offset,
+    val railSize: Size,
+    val dividerX: Float,
+    val dividerStrokeWidth: Float,
+    val topStartCellTopLeft: Offset,
+    val topStartCellSize: Size,
+    val topEndCellTopLeft: Offset,
+    val topEndCellSize: Size,
+    val bottomCellTopLeft: Offset,
+    val bottomCellSize: Size,
+)
+
+/**
+ * Computes density-scaled start-rail, hairline divider, and 2-column grid wireframe geometry for
+ * [NavChrome.SWISS_GRID], mirrored horizontally when [isRtl] is true and thickened when
+ * [highContrast] is enabled.
+ */
+fun computeSwissGridWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float = 1f,
+    isRtl: Boolean = false,
+    highContrast: Boolean = false,
+): SwissGridWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+    val padX = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val padY = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
+    val dividerGap = 1.75f * safeDensity
+    val cellGap = 2f * safeDensity
+    val railWidth = minOf(9f * safeDensity, (safeWidth - padX * 2f).coerceAtLeast(0f))
+    val railHeight = (safeHeight - padY * 2f).coerceAtLeast(0f)
+    val dividerStrokeWidth = resolveHighContrastHairlineWidth(highContrast = highContrast).value * safeDensity
+    val gridWidth = (safeWidth - padX * 2f - railWidth - dividerGap * 2f).coerceAtLeast(0f)
+    val colGap = cellGap.coerceAtMost(gridWidth)
+    val topCellWidth = ((gridWidth - colGap) / 2f).coerceAtLeast(0f)
+    val rowGap = cellGap.coerceAtMost(railHeight)
+    val usableGridHeight = (railHeight - rowGap).coerceAtLeast(0f)
+    val topRowHeight = usableGridHeight * 0.48f
+    val bottomRowTop = (padY + topRowHeight + rowGap).coerceAtMost(safeHeight - padY)
+    val bottomRowHeight = (safeHeight - bottomRowTop - padY).coerceAtLeast(0f)
+
+    val railLeft = if (isRtl) (safeWidth - padX - railWidth).coerceAtLeast(0f) else padX
+    val dividerX = if (isRtl) {
+        (railLeft - dividerGap).coerceIn(0f, safeWidth)
+    } else {
+        (railLeft + railWidth + dividerGap).coerceIn(0f, safeWidth)
+    }
+    val gridLeft = if (isRtl) {
+        padX
+    } else {
+        (dividerX + dividerGap).coerceIn(0f, safeWidth)
+    }
+    val topStartLeft = if (isRtl) {
+        (gridLeft + topCellWidth + colGap).coerceIn(0f, safeWidth)
+    } else {
+        gridLeft
+    }
+    val topEndLeft = if (isRtl) {
+        gridLeft
+    } else {
+        (gridLeft + topCellWidth + colGap).coerceIn(0f, safeWidth)
+    }
+
+    return SwissGridWireframeGeometry(
+        railTopLeft = Offset(railLeft, padY),
+        railSize = Size(railWidth, railHeight),
+        dividerX = dividerX,
+        dividerStrokeWidth = dividerStrokeWidth,
+        topStartCellTopLeft = Offset(topStartLeft, padY),
+        topStartCellSize = Size(topCellWidth, topRowHeight),
+        topEndCellTopLeft = Offset(topEndLeft, padY),
+        topEndCellSize = Size(topCellWidth, topRowHeight),
+        bottomCellTopLeft = Offset(gridLeft, bottomRowTop),
+        bottomCellSize = Size(gridWidth, bottomRowHeight),
+    )
+}
+
 data class CompactDockWireframeRects(
     val railTopLeft: Offset,
     val railSize: Size,
@@ -799,16 +889,56 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.SWISS_GRID -> {
-                // Strict left rail + sharp 2-column grid with hairline rules
-                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(9f, h - 4f))
-                drawLine(color = muted, start = Offset(12.5f, 2f), end = Offset(12.5f, h - 2f), strokeWidth = 1f)
-                val gridX = 14.5f
-                val gridW = w - gridX - 2f
-                val halfW = (gridW - 2f) / 2f
-                val topH = (h - 6f) * 0.48f
-                drawRect(color = surface, topLeft = Offset(gridX, 2f), size = Size(halfW, topH))
-                drawRect(color = surface, topLeft = Offset(gridX + halfW + 2f, 2f), size = Size(halfW, topH))
-                drawRect(color = muted.copy(alpha = 0.65f), topLeft = Offset(gridX, 4f + topH), size = Size(gridW, h - 6f - topH))
+                // Strict start rail + contrast-checked hairline divider + sharp 2-column grid
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val layout = computeSwissGridWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    isRtl = isRtl,
+                    highContrast = highContrast,
+                )
+                val dividerColor = swissGridWireframeDividerColor(
+                    colorScheme = cs,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                if (layout.railSize.width > 0f && layout.railSize.height > 0f) {
+                    drawRect(
+                        color = accent,
+                        topLeft = layout.railTopLeft,
+                        size = layout.railSize,
+                    )
+                }
+                if (layout.bottomCellSize.width > 0f) {
+                    drawLine(
+                        color = dividerColor,
+                        start = Offset(layout.dividerX, layout.railTopLeft.y),
+                        end = Offset(layout.dividerX, layout.railTopLeft.y + layout.railSize.height),
+                        strokeWidth = layout.dividerStrokeWidth,
+                    )
+                    if (layout.topStartCellSize.width > 0f && layout.topStartCellSize.height > 0f) {
+                        drawRect(
+                            color = surface,
+                            topLeft = layout.topStartCellTopLeft,
+                            size = layout.topStartCellSize,
+                        )
+                    }
+                    if (layout.topEndCellSize.width > 0f && layout.topEndCellSize.height > 0f) {
+                        drawRect(
+                            color = surface,
+                            topLeft = layout.topEndCellTopLeft,
+                            size = layout.topEndCellSize,
+                        )
+                    }
+                    if (layout.bottomCellSize.height > 0f) {
+                        drawRect(
+                            color = muted.copy(alpha = 0.65f),
+                            topLeft = layout.bottomCellTopLeft,
+                            size = layout.bottomCellSize,
+                        )
+                    }
+                }
             }
 
             NavChrome.BRUTALIST -> {

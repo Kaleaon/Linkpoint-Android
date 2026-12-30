@@ -32,6 +32,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.SoundHistoryEntry
 import app.linkpoint.core.audio.SoundSourceCategory
 import app.linkpoint.core.model.InventoryItem
@@ -62,6 +63,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class SoundExplorerAndBlacklistUiTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

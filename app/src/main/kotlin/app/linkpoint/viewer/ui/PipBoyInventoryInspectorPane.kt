@@ -45,6 +45,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -123,6 +124,7 @@ internal fun PipBoyInventoryInspectorPane(
     onEditGesture: (InventoryItem) -> Unit = {},
     onApplySettingsLocally: (InventoryItem) -> Unit = {},
     onAttachConflict: ((AttachConflictPreview) -> Unit)? = null,
+    tagEntry: InventoryItemTagEntry? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -396,6 +398,22 @@ internal fun PipBoyInventoryInspectorPane(
                         maxLines = if (isWidePane) 3 else 1,
                         tag = "inventory_pipboy_field_desc",
                     )
+                    tagEntry?.colorLabel?.let { colorLabel ->
+                        PipBoyTelemetryFieldRow(
+                            label = stringResource(R.string.inventory_tags_section_color_label).uppercase(Locale.getDefault()),
+                            value = stringResource(colorLabel.labelRes()),
+                            valueColor = cs.primary,
+                            tag = "inventory_pipboy_field_color_label",
+                        )
+                    }
+                    if (tagEntry != null && tagEntry.tags.isNotEmpty()) {
+                        PipBoyTelemetryFieldRow(
+                            label = stringResource(R.string.inventory_tags_section_tags).uppercase(Locale.getDefault()),
+                            value = tagEntry.tags.joinToString(" ") { "#$it" },
+                            maxLines = if (isWidePane) 3 else 2,
+                            tag = "inventory_pipboy_field_tags",
+                        )
+                    }
                 }
 
                 ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)

@@ -3,12 +3,14 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -16,7 +18,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -33,6 +37,9 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class ThemedTelemetryCardRuleHairlineComposeRobolectricTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -221,5 +228,92 @@ class ThemedTelemetryCardRuleHairlineComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("tactical_telemetry_card").assertIsDisplayed()
         assertNull(capturedPipBoyBorder)
         assertNotNull(capturedCyberpunkColors)
+    }
+
+    @Test
+    fun cyberpunkTelemetryCardAlignsCardAndBadgeCutSizesAndClampsHighContrastTickStroke() {
+        var highContrast by mutableStateOf(false)
+        var capturedCardSpec: ThemedTelemetryCardChromeSpec? = null
+        var capturedBadgeSpec: ThemedTelemetryCardChromeSpec? = null
+        var capturedCardShape: Shape? = null
+        var capturedBadgeShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = highContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                capturedCardShape = look.cardShape
+                capturedBadgeShape = look.badgeShape
+                capturedCardSpec = resolveThemedTelemetryCardChromeSpec(
+                    pack = LayoutPacks.CYBERPUNK,
+                    look = look,
+                    colorScheme = cs,
+                    useBadgeShape = false,
+                    containerColor = cs.surfaceContainerLow,
+                    accentColor = cs.primary,
+                    borderColor = null,
+                    showBorder = true,
+                    backdropColor = look.cardContrastSurface,
+                    highContrast = highContrast,
+                )
+                capturedBadgeSpec = resolveThemedTelemetryCardChromeSpec(
+                    pack = LayoutPacks.CYBERPUNK,
+                    look = look,
+                    colorScheme = cs,
+                    useBadgeShape = true,
+                    containerColor = cs.surfaceContainer,
+                    accentColor = cs.primary,
+                    borderColor = null,
+                    showBorder = true,
+                    backdropColor = cs.surfaceContainerLow,
+                    highContrast = highContrast,
+                )
+
+                Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                    ThemedTelemetryCard(
+                        useBadgeShape = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("cyberpunk_telemetry_card"),
+                    ) {
+                        Text(text = "Region telemetry", modifier = Modifier.padding(8.dp))
+                    }
+                    ThemedTelemetryCard(
+                        useBadgeShape = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("cyberpunk_telemetry_badge"),
+                    ) {
+                        Text(text = "Client 8 ms", modifier = Modifier.padding(4.dp))
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("cyberpunk_telemetry_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("cyberpunk_telemetry_badge").assertIsDisplayed()
+
+        val density = Density(1f)
+        val sampleSize = Size(100f, 100f)
+        val cardCutShape = capturedCardShape as CutCornerShape
+        val badgeCutShape = capturedBadgeShape as CutCornerShape
+        assertEquals(8.dp, capturedCardSpec?.cyberpunkTickCutSize)
+        assertEquals(8f, cardCutShape.topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(4.dp, capturedBadgeSpec?.cyberpunkTickCutSize)
+        assertEquals(4f, badgeCutShape.topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(1.dp, capturedCardSpec?.cyberpunkTickStrokeWidth)
+        assertEquals(1.dp, capturedBadgeSpec?.cyberpunkTickStrokeWidth)
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("cyberpunk_telemetry_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("cyberpunk_telemetry_badge").assertIsDisplayed()
+        assertEquals(2.dp, capturedCardSpec?.cyberpunkTickStrokeWidth)
+        assertEquals(2.dp, capturedBadgeSpec?.cyberpunkTickStrokeWidth)
     }
 }

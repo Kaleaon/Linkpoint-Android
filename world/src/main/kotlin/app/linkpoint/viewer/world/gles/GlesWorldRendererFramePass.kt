@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ThermalHeadroomTier
+import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
 internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
@@ -1613,6 +1614,12 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
     }
+    if (effectiveFilter.showWireframe &&
+        cubemapPoseOverride == null &&
+        GlesGeometryBuilder.wireframeGpuBytesRevision != lastReconciledWireframeBytesRevision
+    ) {
+        reconcileWireframeGpuMemoryAccounting(evictOverflow = true)
+    }
 
     // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
     val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
@@ -1770,6 +1777,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         !studioOverride &&
         effectsBudget.allowWeather &&
         weatherFrame.isPrecipitationVisible &&
+        !weatherFrame.underwater &&
+        !WeatherRenderer.isCameraUnderwater(viewCamPos[2], lighting.waterHeight) &&
         softwareRendererCaps.allowOffscreenPostProcessing &&
         isGlesOptionalPostAllowed(
             batterySaverEnabled = effectiveBatterySaver,
@@ -1788,6 +1797,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             maxDropCount = effectsBudget.maxWeatherDrops,
             linearOutput = linearSceneOutput,
             counters = frameCounters,
+            waterHeight = lighting.waterHeight,
         )
     }
 

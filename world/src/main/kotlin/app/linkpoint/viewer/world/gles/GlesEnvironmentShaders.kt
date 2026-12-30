@@ -685,6 +685,7 @@ internal object GlesEnvironmentShaders {
                 uniform vec2 uWindDrift;
                 uniform vec2 uDropSize;
                 uniform float uSwayAmp;
+                uniform ${d.highp} float uWaterHeight;
                 ${d.vOut} vec2 vUv;
                 ${d.vOut} vec2 vSeed;
                 ${d.vOut} vec3 vWorldPos;
@@ -715,9 +716,11 @@ internal object GlesEnvironmentShaders {
 
                     float sizeScale = (0.75 + 0.55 * aSeed.y) * dropActive;
                     float nearKeep = smoothstep(0.65, 1.45, dist);
+                    float halfDropZ = abs(upAxis.z) * (0.5 * uDropSize.y * sizeScale);
+                    float aboveWater = step(uWaterHeight, dropWorld.z + halfDropZ);
                     vec3 offset = rightAxis * (aUv.x * uDropSize.x * sizeScale)
                                 + upAxis * (aUv.y * uDropSize.y * sizeScale);
-                    vec3 finalWorld = dropWorld + offset * nearKeep;
+                    vec3 finalWorld = dropWorld + offset * nearKeep * aboveWater;
                     vWorldPos = finalWorld;
                     gl_Position = uViewProj * vec4(finalWorld, 1.0);
                 }
@@ -734,6 +737,7 @@ internal object GlesEnvironmentShaders {
                 uniform float uKind;
                 uniform vec3 uTint;
                 uniform float uLightningBoost;
+                uniform ${d.highp} float uWaterHeight;
                 $linearDecl
                 ${d.outDecl}
                 $linearHelper
@@ -752,6 +756,7 @@ internal object GlesEnvironmentShaders {
                         float r = length(vec2(c.x * 1.25, c.y * 0.85));
                         alpha = (1.0 - smoothstep(0.15, 0.95, r)) * 0.52;
                     }
+                    if (vWorldPos.z < uWaterHeight) discard;
                     ${d.highp} float dist = length(vWorldPos - uCameraPos);
                     float nearFade = smoothstep(0.85, 2.1, dist);
                     float farFade = 1.0 - smoothstep(10.0, 16.5, dist);

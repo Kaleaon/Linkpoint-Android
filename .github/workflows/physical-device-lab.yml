@@ -89,6 +89,11 @@ on:
         required: false
         default: ''
         type: string
+      build_only_if_unconfigured:
+        description: 'Allow ARM64 APK assembly jobs to run on manual workflow_dispatch when FTL is unconfigured (FTL dispatch jobs stay skipped)'
+        required: false
+        default: false
+        type: boolean
 
 # Read-only repository permissions: ftl-preflight, build, and report jobs hold only contents: read,
 # while checkout-free FTL dispatch jobs request id-token: write inside the physical-device-lab
@@ -120,12 +125,14 @@ jobs:
         id: check-config
         env:
           EVENT_NAME: ${{ github.event_name }}
+          BUILD_ONLY_IF_UNCONFIGURED: ${{ inputs.build_only_if_unconfigured || false }}
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
           FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
         run: |
           set -euo pipefail
+          BUILD_ONLY="${BUILD_ONLY_IF_UNCONFIGURED:-false}"
           MISSING=()
           ROWS=""
           check_cfg() {
@@ -147,10 +154,12 @@ jobs:
             STATUS_LINE="Configured — Firebase Test Lab dispatch jobs enabled."
           else
             echo "ftl_configured=false" >> "${GITHUB_OUTPUT}"
-            if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${BUILD_ONLY}" = "true" ]; then
+              STATUS_LINE="Unconfigured — APK build jobs will run (build_only_if_unconfigured=true); Firebase Test Lab dispatch jobs will be skipped."
+            elif [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
               STATUS_LINE="Unconfigured — failing fast on manual workflow_dispatch."
             else
-              STATUS_LINE="Unconfigured — APK build jobs will run; Firebase Test Lab dispatch jobs will be skipped."
+              STATUS_LINE="Unconfigured — both APK build jobs and Firebase Test Lab dispatch jobs will be skipped."
             fi
           fi
           {
@@ -165,19 +174,33 @@ jobs:
             printf '%s' "${ROWS}"
             if [ "${#MISSING[@]}" -gt 0 ]; then
               echo ""
-              echo "Provision the missing \`physical-device-lab\` environment settings using [docs/PHYSICAL-DEVICE-LAB.md](https://github.com/Kaleaon/Linkpoint-Android/blob/main/docs/PHYSICAL-DEVICE-LAB.md)."
+              echo "Provision the missing \`physical-device-lab\` environment settings with:"
+              echo ""
+              echo '```bash'
+              echo "./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID> --dry-run"
+              echo "./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>"
+              echo "./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID> --verify"
+              echo '```'
+              echo ""
+              echo "See [docs/PHYSICAL-DEVICE-LAB.md](https://github.com/Kaleaon/Linkpoint-Android/blob/main/docs/PHYSICAL-DEVICE-LAB.md) for details."
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
           if [ "${#MISSING[@]}" -gt 0 ]; then
-            if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
-              echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. See docs/PHYSICAL-DEVICE-LAB.md to provision GCP Workload Identity Federation secrets/variables before dispatching Firebase Test Lab."
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${BUILD_ONLY}" != "true" ]; then
+              echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Run './tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>' (or see docs/PHYSICAL-DEVICE-LAB.md) to provision GCP Workload Identity Federation secrets/variables before dispatching Firebase Test Lab."
               exit 1
+            elif [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "::warning::Physical Device Lab environment 'physical-device-lab' is unconfigured (missing: ${MISSING[*]}). build_only_if_unconfigured=true: APK build jobs (build-instrumentation-apks, build-benchmark-apks) will run; Firebase Test Lab dispatch jobs (ftl-instrumentation, ftl-macrobenchmark, ftl-baseline-profile) will be skipped. Run './tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>' or see docs/PHYSICAL-DEVICE-LAB.md for provisioning instructions."
+            else
+              echo "::warning::Physical Device Lab environment 'physical-device-lab' is unconfigured (missing: ${MISSING[*]}). Both APK build jobs (build-instrumentation-apks, build-benchmark-apks) and Firebase Test Lab dispatch jobs (ftl-instrumentation, ftl-macrobenchmark, ftl-baseline-profile) will be skipped. Run './tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>' or see docs/PHYSICAL-DEVICE-LAB.md for provisioning instructions."
             fi
-            echo "::warning::Physical Device Lab environment 'physical-device-lab' is unconfigured (missing: ${MISSING[*]}). APK build jobs will still run; Firebase Test Lab dispatch jobs (ftl-instrumentation, ftl-macrobenchmark, ftl-baseline-profile) will be skipped. See docs/PHYSICAL-DEVICE-LAB.md for provisioning instructions."
           fi
 
       - name: Check main build health and resolve target commit
         id: check-build-health
+        if: >-
+          steps.check-config.outputs.ftl_configured == 'true' ||
+          (github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -272,6 +295,7 @@ jobs:
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main' &&
+      (needs.ftl-preflight.outputs.ftl_configured == 'true' || (github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true)) &&
       (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'instrumentation')
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -409,6 +433,7 @@ jobs:
     if: >-
       github.repository == 'Kaleaon/Linkpoint-Android' &&
       github.ref == 'refs/heads/main' &&
+      (needs.ftl-preflight.outputs.ftl_configured == 'true' || (github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true)) &&
       (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'macrobenchmark' || inputs.suite == 'baseline-profile')
     runs-on: ubuntu-latest
     timeout-minutes: 45

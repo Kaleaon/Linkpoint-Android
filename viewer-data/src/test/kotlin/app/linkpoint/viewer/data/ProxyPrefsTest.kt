@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.OtherHttpProxyMode
 import app.linkpoint.core.net.ProxyConfig
 import app.linkpoint.core.net.Socks5AuthMode
@@ -10,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,6 +19,8 @@ import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 class ProxyPrefsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun testPrefs(): Prefs {
         val ctx = ApplicationProvider.getApplicationContext<Context>()

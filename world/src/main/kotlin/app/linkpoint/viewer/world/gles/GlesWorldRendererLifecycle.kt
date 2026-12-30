@@ -816,9 +816,53 @@ internal fun GlesWorldRenderer.applyPostFrameGovernorResult(
     }
 }
 
+internal fun GlesWorldRenderer.reconcileWireframeGpuMemoryAccounting(
+    evictOverflow: Boolean = false,
+) {
+    val currentRevision = GlesGeometryBuilder.wireframeGpuBytesRevision
+    if (!evictOverflow && currentRevision == lastReconciledWireframeBytesRevision) return
+    lastReconciledWireframeBytesRevision = currentRevision
+    val prim: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = primCache
+    val foliage: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = foliageCache
+    val mesh: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = meshCache
+    val rigged: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = riggedMeshCache
+    val sculpt: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = sculptCache
+    val _ = prim?.reconcileEstimatedBytes(evictOverflow = evictOverflow)
+    val _ = foliage?.reconcileEstimatedBytes(evictOverflow = evictOverflow)
+    val _ = mesh?.reconcileEstimatedBytes(evictOverflow = evictOverflow)
+    val _ = rigged?.reconcileEstimatedBytes(evictOverflow = evictOverflow)
+    val _ = sculpt?.reconcileEstimatedBytes(evictOverflow = evictOverflow)
+    val tracker: GlesOwnedGeometryTracker? = ownedDrawnGeometryTracker
+    val drawnMap: Map<Long, GlesDrawnObject>? = drawn
+    val neighborMap: Map<*, GlesDrawnObject>? = neighborDrawn
+    if (tracker != null && (drawnMap != null || neighborMap != null)) {
+        val _ = tracker.reconcile(
+            drawn = drawnMap?.values ?: emptyList(),
+            neighborDrawn = neighborMap?.values ?: emptyList(),
+        )
+    }
+    if (evictOverflow &&
+        (
+            (prim?.pendingRetirementCount ?: 0) > 0 ||
+                (foliage?.pendingRetirementCount ?: 0) > 0 ||
+                (mesh?.pendingRetirementCount ?: 0) > 0 ||
+                (rigged?.pendingRetirementCount ?: 0) > 0 ||
+                (sculpt?.pendingRetirementCount ?: 0) > 0
+            )
+    ) {
+        val activeBuffers = collectActiveMeshBuffers()
+        val _ = prim?.sweepPending(activeBuffers) { it.destroy() }
+        val _ = foliage?.sweepPending(activeBuffers) { it.destroy() }
+        val _ = mesh?.sweepPending(activeBuffers) { it.destroy() }
+        val _ = rigged?.sweepPending(activeBuffers) { it.destroy() }
+        val _ = sculpt?.sweepPending(activeBuffers) { it.destroy() }
+    }
+}
+
 internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
     out: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown = gpuMemoryBreakdown,
 ): app.linkpoint.viewer.world.shared.GpuMemoryBreakdown {
+    reconcileWireframeGpuMemoryAccounting(evictOverflow = false)
     val tex = textures
     val sharedGeometryBytes =
         primCache.totalEstimatedBytes +
@@ -1360,30 +1404,48 @@ internal fun GlesWorldRenderer.evictWireframeBuffersAndIndices(
 ) {
     val allBuffers: MutableSet<GlesMeshBuffer> = Collections.newSetFromMap(IdentityHashMap())
     allBuffers.addAll(activeBuffers)
-    primCache.collectAllFaces(allBuffers)
-    foliageCache.collectAllFaces(allBuffers)
-    meshCache.collectAllFaces(allBuffers)
-    riggedMeshCache.collectAllFaces(allBuffers)
-    DeferredSharedBufferRetirement.collectAll(
-        current = jellyDollSilhouetteBufs,
-        pendingRetirement = pendingRetiredJellyDollSilhouetteBufs,
-        out = allBuffers,
-    )
-    sculptCache.collectAllFaces(allBuffers)
+    val prim: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = primCache
+    val foliage: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = foliageCache
+    val mesh: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = meshCache
+    val rigged: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = riggedMeshCache
+    val sculpt: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = sculptCache
+    prim?.collectAllFaces(allBuffers)
+    foliage?.collectAllFaces(allBuffers)
+    mesh?.collectAllFaces(allBuffers)
+    rigged?.collectAllFaces(allBuffers)
+    val pendingJellyDoll: MutableSet<GlesMeshBuffer>? = pendingRetiredJellyDollSilhouetteBufs
+    if (pendingJellyDoll != null) {
+        DeferredSharedBufferRetirement.collectAll(
+            current = jellyDollSilhouetteBufs,
+            pendingRetirement = pendingJellyDoll,
+            out = allBuffers,
+        )
+    } else {
+        jellyDollSilhouetteBufs?.let { allBuffers.addAll(it) }
+    }
+    sculpt?.collectAllFaces(allBuffers)
     for (buf in allBuffers) {
         buf.destroyWireframeBuffers()
     }
+    reconcileWireframeGpuMemoryAccounting(evictOverflow = false)
 }
 
 internal fun GlesWorldRenderer.collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
     val active: MutableSet<GlesMeshBuffer> = Collections.newSetFromMap(IdentityHashMap())
-    for (d in drawn.values) {
-        active.addAll(d.faces)
+    val drawnMap: Map<Long, GlesDrawnObject>? = drawn
+    if (drawnMap != null) {
+        for (d in drawnMap.values) {
+            active.addAll(d.faces)
+        }
     }
-    for (d in neighborDrawn.values) {
-        active.addAll(d.faces)
+    val neighborMap: Map<*, GlesDrawnObject>? = neighborDrawn
+    if (neighborMap != null) {
+        for (d in neighborMap.values) {
+            active.addAll(d.faces)
+        }
     }
-    waterPrimRenderer.collectActiveMeshBuffers(active)
+    val waterPrims: GlesWaterPrimRenderer? = waterPrimRenderer
+    waterPrims?.collectActiveMeshBuffers(active)
     return active
 }
 
