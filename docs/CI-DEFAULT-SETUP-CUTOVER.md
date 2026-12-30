@@ -57,6 +57,7 @@ Switching from Default Setup to Advanced Setup stops `dynamic/github-code-scanni
 1. Open **Settings → Code security → Code scanning → CodeQL analysis** (on older GitHub navigation layouts: **Settings → Code security and analysis → Code scanning → CodeQL analysis**) in `Kaleaon/Linkpoint-Android`.
 2. Click the **`...`** menu next to **CodeQL analysis** and select **Switch to advanced** (or **Disable** Default Setup if already prompted).
 3. Confirm that Default Setup shows as **Not configured** / **Advanced** and that `.github/workflows/codeql.yml` is listed as the active CodeQL workflow.
+4. Set repository variable `CODEQL_ADVANCED_ENABLED=true` (**Settings → Secrets and variables → Actions → Variables**) to enable automatic `pull_request`, `merge_group`, and weekly `schedule` runs of `.github/workflows/codeql.yml` (manual `workflow_dispatch` runs are always available).
 
 ### Option B — GitHub REST API (`gh api`)
 
@@ -93,9 +94,9 @@ Disabling Automatic Dependency Submission stops `dynamic/dependency-graph/auto-s
 
 After toggling both settings off, existing queued `dynamic/*` runs remain in the Actions queue until cancelled. Drain them immediately so `ci.yml`, `pr-audit.yml`, `prune-actions-caches.yml`, `publish.yml`, and `branch-hygiene.yml` recover right away.
 
-### Option A — Manual `workflow_dispatch` Queue-Drain Workflow (Recommended)
+### Option A — Scheduled & Manual Queue-Drain Workflow (Recommended)
 
-Use `.github/workflows/drain-dynamic-runs.yml` (backed by `tools/ci/drain_dynamic_runs.py`). It triggers **only** on `workflow_dispatch`, defaults to `dry_run: true` and `include_in_progress: false`, and cancels **only** `queued` runs (or both `queued` and `in_progress` runs when `include_in_progress: true`) whose path starts with `dynamic/` (never cancelling repository workflows under `.github/workflows/`):
+Use `.github/workflows/drain-dynamic-runs.yml` (backed by `tools/ci/drain_dynamic_runs.py`). It runs every 15 minutes on `refs/heads/main` (unless repository variable `AUTO_DRAIN_DYNAMIC_RUNS` is set to `false`) in live mode (`--no-dry-run`) to cancel **only** `queued` `dynamic/*` runs whenever depth exceeds `10` (never cancelling `in_progress` runs on schedule). For manual `workflow_dispatch`, it defaults to `dry_run: true` and `include_in_progress: false`, and cancels **only** `queued` runs (or both `queued` and `in_progress` runs when `include_in_progress: true`) whose path starts with `dynamic/` (never cancelling repository workflows under `.github/workflows/`):
 
 1. **Preview matching `dynamic/*` run IDs (`dry_run: true`):**
    - **GitHub Web UI:** Open **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, leave `dry_run` checked (`true`), set `min_queued_threshold` to `0` (to preview all matching `dynamic/*` runs) or keep `10`, optionally check `include_in_progress` (`true`) to include running `dynamic/*` jobs, and click **Run workflow**. Inspect `GITHUB_STEP_SUMMARY` for the run-ID preview.
@@ -203,7 +204,7 @@ python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android --chec
 4. **Confirm core & scheduled workflows are completing (including dual-workflow & queue-saturation telemetry):**
    - `.github/workflows/ci.yml` completes on `main` pushes and ready pull requests instead of cancelling in a backlog.
    - `.github/workflows/pr-audit.yml`, `.github/workflows/prune-actions-caches.yml`, `.github/workflows/publish.yml`, and `.github/workflows/branch-hygiene.yml` start within 15 minutes of schedule.
-   - `.github/workflows/prune-actions-caches.yml` passes its hourly `--check-legacy-auto-submission --fail-on-legacy-auto-submission` drift check and reports **both** `dynamic/dependency-graph/auto-submission` and `dynamic/github-code-scanning/codeql` as disabled/not found, `0` queued `dynamic/*` runs, and `0.0 MiB` of `non-main-temurin-gradle` caches in `GITHUB_STEP_SUMMARY`. If either Default Setup workflow is ever re-enabled, the hourly run still prunes stale caches first, prints these cutover steps in `GITHUB_STEP_SUMMARY`, and fails to alert maintainers.
+   - `.github/workflows/prune-actions-caches.yml` always passes `--check-legacy-auto-submission` to prune stale caches first and report drift in `GITHUB_STEP_SUMMARY`, exiting green by default while Default Setup cutover is pending. After cutover completes, optionally set repository variable `STRICT_LEGACY_DRIFT_CHECK=true` so scheduled runs also pass `--fail-on-legacy-auto-submission` and fail if either Default Setup workflow is ever re-enabled.
    - `.github/workflows/pr-audit.yml` reports `OK` in its **Actions Queue Health (`dynamic/*` Workflows)** `GITHUB_STEP_SUMMARY` section (and surfaces a non-blocking `WARNING` banner linking back to this runbook whenever queued `dynamic/*` runs exceed the warning threshold, default `10`).
 
 5. **Post-Cutover Verification Gate (Required Before Resolving Cutover Issues):**

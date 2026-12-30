@@ -9,22 +9,27 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelObjectOwner
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -74,6 +79,19 @@ class SplitInspectorContractsComposeRobolectricTest {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
         field.set(session, value)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionWornWearables(
+        session: ViewerSession,
+        value: Map<WearableType, List<WornWearable>>,
+    ) {
+        val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore")
+        storeField.isAccessible = true
+        val store = storeField.get(session)
+        val field = store.javaClass.getDeclaredField("_wornWearables")
+        field.isAccessible = true
+        (field.get(store) as MutableStateFlow<Map<WearableType, List<WornWearable>>>).value = value
     }
 
     private fun attachTestCircuit(session: ViewerSession): Pair<CoroutineScope, Circuit> {
@@ -496,5 +514,300 @@ class SplitInspectorContractsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("detail_inspector_radar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
         assertEquals(avatarId, selectionState.selectedRadarAvatarId)
+    }
+
+    @Test
+    fun outfitsDefaultWornSubView_showsActiveWornSummaryAndSelectedWearableInsteadOfSavedPrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val activeOutfitId = UUID.randomUUID()
+        val shirtId = UUID.randomUUID()
+
+        setSessionFlow(
+            session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                    myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                    activeOutfitId to InventoryFolder(activeOutfitId, myOutfitsId, "Harbor Casual", 47, 1),
+                ),
+                items = mapOf(
+                    cofId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = cofId,
+                            name = "Harbor Casual",
+                            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+                            invType = 0,
+                            description = "",
+                            assetId = activeOutfitId,
+                        ),
+                    ),
+                ),
+                loaded = setOf(rootId, cofId, myOutfitsId),
+            ),
+        )
+        setSessionWornWearables(
+            session,
+            mapOf(
+                WearableType.SHIRT to listOf(
+                    WornWearable(
+                        wearableType = WearableType.SHIRT,
+                        itemId = shirtId,
+                        assetId = UUID.randomUUID(),
+                        name = "Linen Henley",
+                    ),
+                ),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        val selectionState = NonWorldSplitSelectionState()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.OUTFITS,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.MAP,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        selectionState = selectionState,
+                    ) {
+                        OutfitsAppearanceScreen(host = app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(OutfitsDetailSubView.WORN, selectionState.activeOutfitsSubView)
+            composeRule.onNodeWithText(app.getString(R.string.split_detail_empty_outfits)).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_outfit_worn_summary").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_outfit_name").assertTextContains("Harbor Casual")
+
+            // Tapping a worn wearable row publishes WornWearableItem and updates inspector
+            composeRule.onNodeWithTag("outfits_content_grid")
+                .performScrollToNode(hasTestTag("worn_wearable_row_shirt_$shirtId"))
+            val _ = composeRule.onNodeWithTag("worn_wearable_row_shirt_$shirtId").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                OutfitsDetailSelection.WornWearableItem(shirtId, WearableType.SHIRT),
+                selectionState.selectedOutfitsDetail,
+            )
+            val _ = composeRule.onNodeWithTag("detail_outfit_worn_wearable").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_outfit_name").assertTextContains("Linen Henley")
+            val _ = composeRule.onNodeWithTag("detail_worn_action_edit").assertExists()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_take_off").assertExists()
+        } finally {
+            setSessionWornWearables(session, emptyMap())
+            setSessionFlow(session, "_inventory", InventoryState())
+        }
+    }
+
+    @Test
+    fun outfitsStartersSubView_tappingStarterCardShowsItemsAndWearWithoutPinOrRemove() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val rootId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val initialOutfitsId = UUID.randomUUID()
+        val starterFolderId = UUID.randomUUID()
+        val starterShirtId = UUID.randomUUID()
+
+        setSessionFlow(
+            session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                libraryRootId = libraryRootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                    clothingId to InventoryFolder(clothingId, libraryRootId, "Clothing", 5, 1),
+                    initialOutfitsId to InventoryFolder(initialOutfitsId, clothingId, "Initial Outfits", -1, 1),
+                    starterFolderId to InventoryFolder(starterFolderId, initialOutfitsId, "NUX Classic Explorer", 47, 1),
+                ),
+                items = mapOf(
+                    starterFolderId to listOf(
+                        InventoryItem(
+                            id = starterShirtId,
+                            parentId = starterFolderId,
+                            name = "Explorer Jacket",
+                            assetType = 5,
+                            invType = 18,
+                            description = "",
+                            assetId = UUID.randomUUID(),
+                        ),
+                    ),
+                ),
+                loaded = setOf(rootId, libraryRootId, clothingId, initialOutfitsId, starterFolderId),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+        val selectionState = NonWorldSplitSelectionState()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.OUTFITS,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.MAP,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        selectionState = selectionState,
+                    ) {
+                        OutfitsAppearanceScreen(host = app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(OutfitsDetailSubView.STARTERS, selectionState.activeOutfitsSubView)
+            val _ = composeRule.onNodeWithTag("detail_outfit_starters_summary").assertIsDisplayed()
+
+            // Tap starter card -> publishes StarterOutfit and shows items + Wear without Pin/Remove/Add
+            val _ = composeRule.onNodeWithTag("starter_card_$starterFolderId").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(OutfitsDetailSelection.StarterOutfit(starterFolderId), selectionState.selectedOutfitsDetail)
+            val _ = composeRule.onNodeWithTag("detail_outfit_name").assertTextContains("NUX Classic Explorer")
+            val _ = composeRule.onNodeWithText("Explorer Jacket").assertExists()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_wear").assertExists()
+            composeRule.onNodeWithTag("detail_outfit_action_pin").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_outfit_action_remove").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_outfit_action_add").assertDoesNotExist()
+        } finally {
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+            setSessionFlow(session, "_inventory", InventoryState())
+        }
+    }
+
+    @Test
+    fun outfitsDetailInspector_routesAllSubViewsAndCompositeKeyChangesOnEveryTransition() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selectionState = NonWorldSplitSelectionState()
+
+        val keys = mutableListOf<Any?>()
+        keys += resolveNonWorldDetailSelectionKey(NavDestination.OUTFITS, selectionState)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldDetailSidePane(
+                    host = app.host,
+                    destination = NavDestination.OUTFITS,
+                    selectionState = selectionState,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("detail_outfit_worn_summary").assertIsDisplayed()
+
+        // Saved
+        composeRule.runOnUiThread { selectionState.selectOutfitsSubView(OutfitsDetailSubView.SAVED) }
+        composeRule.waitForIdle()
+        keys += resolveNonWorldDetailSelectionKey(NavDestination.OUTFITS, selectionState)
+        val _ = composeRule.onNodeWithText(app.getString(R.string.split_detail_empty_outfits)).assertIsDisplayed()
+
+        // Favorites
+        composeRule.runOnUiThread { selectionState.selectOutfitsSubView(OutfitsDetailSubView.FAVORITES) }
+        composeRule.waitForIdle()
+        keys += resolveNonWorldDetailSelectionKey(NavDestination.OUTFITS, selectionState)
+        val _ = composeRule.onNodeWithTag("detail_outfit_favorites_summary").assertIsDisplayed()
+
+        // Appearance
+        composeRule.runOnUiThread { selectionState.selectAppearanceSlot(WearableType.HAIR, null) }
+        composeRule.waitForIdle()
+        keys += resolveNonWorldDetailSelectionKey(NavDestination.OUTFITS, selectionState)
+        val _ = composeRule.onNodeWithTag("detail_outfit_appearance_slot").assertIsDisplayed()
+
+        // BoM Layer Manager
+        composeRule.runOnUiThread { selectionState.selectBomChannel(null) }
+        composeRule.waitForIdle()
+        keys += resolveNonWorldDetailSelectionKey(NavDestination.OUTFITS, selectionState)
+        val _ = composeRule.onNodeWithTag("detail_outfit_bom_summary").assertIsDisplayed()
+
+        // Specific BoM bake channel (slot 8 = HEAD)
+        composeRule.runOnUiThread { selectionState.selectBomChannel(8) }
+        composeRule.waitForIdle()
+        keys += resolveNonWorldDetailSelectionKey(NavDestination.OUTFITS, selectionState)
+        val _ = composeRule.onNodeWithTag("detail_outfit_bom_channel").assertIsDisplayed()
+
+        // Every subview/selection transition produced a distinct composite key
+        assertEquals(keys.size, keys.toSet().size)
+    }
+
+    @Test
+    fun outfitsPhoneSinglePane_doesNotPublishSplitSelectionWhenDetailPaneInactive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val rootId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val initialOutfitsId = UUID.randomUUID()
+        val starterFolderId = UUID.randomUUID()
+
+        setSessionFlow(
+            session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                libraryRootId = libraryRootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                    clothingId to InventoryFolder(clothingId, libraryRootId, "Clothing", 5, 1),
+                    initialOutfitsId to InventoryFolder(initialOutfitsId, clothingId, "Initial Outfits", -1, 1),
+                    starterFolderId to InventoryFolder(starterFolderId, initialOutfitsId, "Phone Starter", 47, 1),
+                ),
+                loaded = setOf(rootId, libraryRootId, clothingId, initialOutfitsId, starterFolderId),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+        val inactiveSelectionState = NonWorldSplitSelectionState().apply {
+            isSplitDetailPaneActive = false
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalNonWorldSplitSelection provides inactiveSelectionState,
+                    ) {
+                        OutfitsAppearanceScreen(host = app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Inactive split pane -> subview and starter tap must NOT mutate split selection
+            val _ = composeRule.onNodeWithTag("starter_card_$starterFolderId").assertExists()
+            assertEquals(OutfitsDetailSubView.WORN, inactiveSelectionState.activeOutfitsSubView)
+            assertEquals(null, inactiveSelectionState.selectedOutfitsDetail)
+        } finally {
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+            setSessionFlow(session, "_inventory", InventoryState())
+        }
     }
 }

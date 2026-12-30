@@ -46,6 +46,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
@@ -343,7 +344,7 @@ internal fun InventoryTexturePickerDialog(
         },
     ) {
         val contentCs = MaterialTheme.colorScheme
-        ThemedTextField(
+        ThemedSearchTextField(
             value = query,
             onValueChange = { query = it },
             label = { Text(stringResource(R.string.social_texture_picker_search_label)) },
