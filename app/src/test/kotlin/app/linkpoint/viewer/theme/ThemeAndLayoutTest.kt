@@ -1044,10 +1044,35 @@ class ThemeAndLayoutTest {
                 "${pack.key}.topSheetShape must be CutCornerShape, got ${topSheet::class.simpleName}",
                 topSheet is CutCornerShape,
             )
-            assertTrue("${pack.key}.topSheetShape topStart must be > 0px", topSheet.topStart.toPx(sampleSize, density) > 0f)
-            assertTrue("${pack.key}.topSheetShape topEnd must be > 0px", topSheet.topEnd.toPx(sampleSize, density) > 0f)
-            assertTrue("${pack.key}.topSheetShape bottomStart must be > 0px", topSheet.bottomStart.toPx(sampleSize, density) > 0f)
-            assertTrue("${pack.key}.topSheetShape bottomEnd must be > 0px", topSheet.bottomEnd.toPx(sampleSize, density) > 0f)
+            if (pack == LayoutPacks.CYBERPUNK) {
+                assertEquals(ChamferMode.ASYMMETRIC_TWO_CORNER, pack.chamferMode)
+                assertEquals(0f, topSheet.topStart.toPx(sampleSize, density), 0.001f)
+                assertTrue("${pack.key}.topSheetShape topEnd must be > 0px", topSheet.topEnd.toPx(sampleSize, density) > 0f)
+                assertTrue("${pack.key}.topSheetShape bottomStart must be > 0px", topSheet.bottomStart.toPx(sampleSize, density) > 0f)
+                assertEquals(0f, topSheet.bottomEnd.toPx(sampleSize, density), 0.001f)
+                assertEquals(
+                    cyberpunkChamferShape(pack.cameraHud.buttonRadius.coerceAtLeast(2.dp)),
+                    pack.cameraHudButtonShape(),
+                )
+                assertEquals(
+                    cyberpunkChamferShape(pack.desktopAdaptation.cameraHud.buttonRadius.coerceAtLeast(2.dp)),
+                    pack.cameraHudButtonShape(pack.desktopAdaptation.cameraHud),
+                )
+            } else {
+                assertEquals(ChamferMode.SYMMETRIC_FOUR_CORNER, pack.chamferMode)
+                assertTrue("${pack.key}.topSheetShape topStart must be > 0px", topSheet.topStart.toPx(sampleSize, density) > 0f)
+                assertTrue("${pack.key}.topSheetShape topEnd must be > 0px", topSheet.topEnd.toPx(sampleSize, density) > 0f)
+                assertTrue("${pack.key}.topSheetShape bottomStart must be > 0px", topSheet.bottomStart.toPx(sampleSize, density) > 0f)
+                assertTrue("${pack.key}.topSheetShape bottomEnd must be > 0px", topSheet.bottomEnd.toPx(sampleSize, density) > 0f)
+                assertEquals(
+                    CutCornerShape(pack.cameraHud.buttonRadius.coerceAtLeast(2.dp)),
+                    pack.cameraHudButtonShape(),
+                )
+                assertEquals(
+                    CutCornerShape(pack.desktopAdaptation.cameraHud.buttonRadius.coerceAtLeast(2.dp)),
+                    pack.cameraHudButtonShape(pack.desktopAdaptation.cameraHud),
+                )
+            }
 
             val drawer = pack.startDockedDrawerShape()
             assertTrue(
@@ -3765,16 +3790,49 @@ class ThemeAndLayoutTest {
         )
         assertEquals(
             RectangleShape,
+            LookResolver.resolveDesktopCornerShape(
+                radius = 6.dp,
+                forceSharp = true,
+                chamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+            ),
+        )
+        assertEquals(
+            RectangleShape,
             LookResolver.resolveDesktopCornerShape(radius = 0.dp, forceSharp = false, isChamfer = true),
+        )
+        assertEquals(
+            RectangleShape,
+            LookResolver.resolveDesktopCornerShape(
+                radius = 0.dp,
+                forceSharp = false,
+                chamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+            ),
         )
         assertEquals(
             RectangleShape,
             LookResolver.resolveDesktopCornerShape(radius = (-2).dp, forceSharp = false, isChamfer = true),
         )
-        // Chamfer enabled with positive radius resolves CutCornerShape
+        // Legacy isChamfer = true without explicit chamferMode falls back to symmetric CutCornerShape
         assertEquals(
             CutCornerShape(6.dp),
             LookResolver.resolveDesktopCornerShape(radius = 6.dp, forceSharp = false, isChamfer = true),
+        )
+        // Typed ChamferMode resolves asymmetric vs symmetric vs rounded shapes
+        assertEquals(
+            cyberpunkChamferShape(6.dp),
+            LookResolver.resolveDesktopCornerShape(
+                radius = 6.dp,
+                forceSharp = false,
+                chamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+            ),
+        )
+        assertEquals(
+            CutCornerShape(6.dp),
+            LookResolver.resolveDesktopCornerShape(
+                radius = 6.dp,
+                forceSharp = false,
+                chamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
+            ),
         )
         // Default / non-chamfer resolves RoundedCornerShape
         assertEquals(
@@ -3782,19 +3840,37 @@ class ThemeAndLayoutTest {
             LookResolver.resolveDesktopCornerShape(radius = 6.dp, forceSharp = false, isChamfer = false),
         )
 
-        // Both CardStyle.CHAMFER packs resolve CutCornerShape across menu bar, taskbar, and camera HUD
+        // Both CardStyle.CHAMFER packs dispatch on chamferMode across menu bar, taskbar, and camera HUD
         for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
             assertEquals(CardStyle.CHAMFER, pack.look.card)
-            val menu = LookResolver.resolveDesktopMenuBarChrome(pack.desktopAdaptation, isSharpBevel = false, isChamfer = true)
-            val taskbar = LookResolver.resolveDesktopTaskbarChrome(pack.desktopAdaptation, isSharpBevel = false, isChamfer = true)
-            val hud = LookResolver.resolveDesktopCameraHudChrome(pack.desktopAdaptation, isSharpBevel = false, isChamfer = true)
+            val menu = LookResolver.resolveDesktopMenuBarChrome(
+                pack.desktopAdaptation,
+                isSharpBevel = false,
+                isChamfer = true,
+                chamferMode = pack.chamferMode,
+            )
+            val taskbar = LookResolver.resolveDesktopTaskbarChrome(
+                pack.desktopAdaptation,
+                isSharpBevel = false,
+                isChamfer = true,
+                chamferMode = pack.chamferMode,
+            )
+            val hud = LookResolver.resolveDesktopCameraHudChrome(
+                pack.desktopAdaptation,
+                isSharpBevel = false,
+                isChamfer = true,
+                chamferMode = pack.chamferMode,
+            )
+            val expectedShape = { radius: androidx.compose.ui.unit.Dp ->
+                if (pack == LayoutPacks.CYBERPUNK) cyberpunkChamferShape(radius) else CutCornerShape(radius)
+            }
 
-            assertEquals("${pack.key} menu controlShape", CutCornerShape(4.dp), menu.controlShape)
-            assertEquals("${pack.key} menu dropdownShape", CutCornerShape(6.dp), menu.dropdownShape)
-            assertEquals("${pack.key} taskbar buttonShape", CutCornerShape(4.dp), taskbar.buttonShape)
-            assertEquals("${pack.key} taskbar quickChatShape", CutCornerShape(4.dp), taskbar.quickChatShape)
-            assertEquals("${pack.key} hud panelShape", CutCornerShape(6.dp), hud.panelShape)
-            assertEquals("${pack.key} hud buttonShape", CutCornerShape(4.dp), hud.buttonShape)
+            assertEquals("${pack.key} menu controlShape", expectedShape(4.dp), menu.controlShape)
+            assertEquals("${pack.key} menu dropdownShape", expectedShape(6.dp), menu.dropdownShape)
+            assertEquals("${pack.key} taskbar buttonShape", expectedShape(4.dp), taskbar.buttonShape)
+            assertEquals("${pack.key} taskbar quickChatShape", expectedShape(4.dp), taskbar.quickChatShape)
+            assertEquals("${pack.key} hud panelShape", expectedShape(6.dp), hud.panelShape)
+            assertEquals("${pack.key} hud buttonShape", expectedShape(4.dp), hud.buttonShape)
         }
 
         // Sharp bevel packs retain RectangleShape even if isChamfer were ever true
@@ -3887,29 +3963,33 @@ class ThemeAndLayoutTest {
         // CanonicalLayoutPacks.CYBERPUNK: CardStyle.CHAMFER with DEFAULT_DESKTOP_ADAPTATION (10.dp panels/dropdowns, 8.dp controls/buttons)
         val cyberpunk = CanonicalLayoutPacks.CYBERPUNK
         assertEquals(CardStyle.CHAMFER, cyberpunk.look.card)
+        assertEquals(ChamferMode.ASYMMETRIC_TWO_CORNER, cyberpunk.chamferMode)
         val cyberpunkMenu = LookResolver.resolveDesktopMenuBarChrome(
             desktopAdaptation = cyberpunk.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunk),
             isChamfer = cyberpunk.look.card == CardStyle.CHAMFER,
+            chamferMode = cyberpunk.chamferMode,
         )
-        assertEquals(CutCornerShape(8.dp), cyberpunkMenu.controlShape)
-        assertEquals(CutCornerShape(10.dp), cyberpunkMenu.dropdownShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkMenu.controlShape)
+        assertEquals(cyberpunkChamferShape(10.dp), cyberpunkMenu.dropdownShape)
 
         val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
             desktopAdaptation = cyberpunk.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunk),
             isChamfer = cyberpunk.look.card == CardStyle.CHAMFER,
+            chamferMode = cyberpunk.chamferMode,
         )
-        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.buttonShape)
-        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.quickChatShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkTaskbar.quickChatShape)
 
         val cyberpunkHud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = cyberpunk.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunk),
             isChamfer = cyberpunk.look.card == CardStyle.CHAMFER,
+            chamferMode = cyberpunk.chamferMode,
         )
-        assertEquals(CutCornerShape(10.dp), cyberpunkHud.panelShape)
-        assertEquals(CutCornerShape(8.dp), cyberpunkHud.buttonShape)
+        assertEquals(cyberpunkChamferShape(10.dp), cyberpunkHud.panelShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkHud.buttonShape)
 
         // Sharp bevel packs (WIN95, WINAMP) stay RectangleShape
         listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP).forEach { sharpPack ->

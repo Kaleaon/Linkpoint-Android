@@ -15,6 +15,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
+ * Typed chamfer geometry policy for [LayoutPack] and [ResolvedLook].
+ *
+ * Distinguishes two-corner asymmetric blade cuts ([LayoutPacks.CYBERPUNK]) from symmetric
+ * four-corner cuts (sibling [CardStyle.CHAMFER] packs such as [LayoutPacks.STARGATE]) and
+ * non-chamfered packs.
+ */
+enum class ChamferMode {
+    NONE,
+    SYMMETRIC_FOUR_CORNER,
+    ASYMMETRIC_TWO_CORNER,
+}
+
+/**
  * Semantic slider track geometry driven by [ResolvedLook.sliderTrackStyle].
  */
 enum class SliderTrackStyle {
@@ -1114,6 +1127,19 @@ data class ResolvedLook(
     val macAquaPinstripeForeground: Color = Color.Unspecified,
     val macAquaPinstripeSecondaryForeground: Color = Color.Unspecified,
 ) {
+    /**
+     * Typed chamfer geometry policy derived from [look] and [layoutKey]:
+     * [ChamferMode.ASYMMETRIC_TWO_CORNER] for [LayoutPacks.CYBERPUNK],
+     * [ChamferMode.SYMMETRIC_FOUR_CORNER] for other [CardStyle.CHAMFER] packs such as
+     * [LayoutPacks.STARGATE], and [ChamferMode.NONE] for all other packs.
+     */
+    val chamferMode: ChamferMode
+        get() = when {
+            look.card != CardStyle.CHAMFER -> ChamferMode.NONE
+            layoutKey == LayoutPacks.CYBERPUNK.key -> ChamferMode.ASYMMETRIC_TWO_CORNER
+            else -> ChamferMode.SYMMETRIC_FOUR_CORNER
+        }
+
     /**
      * Treatment-aware card backdrop surfaces for contrast calibration of translucent tinted
      * surfaces (badges, filter chips, and feedback icon boxes) rendered inside themed cards.

@@ -141,6 +141,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
@@ -5675,7 +5676,7 @@ class DesktopChromeComposeRobolectricTest {
             resolveDesktopDropdownMenuItemShape(stargateLook),
         )
         assertEquals(
-            CutCornerShape(cyberpunkLook.desktopAdaptation.menuBar.dropdownRadius),
+            cyberpunkChamferShape(cyberpunkLook.desktopAdaptation.menuBar.dropdownRadius),
             resolveDesktopDropdownMenuItemShape(cyberpunkLook),
         )
 
@@ -5858,17 +5859,18 @@ class DesktopChromeComposeRobolectricTest {
         val win95Look = resolveLookFor(LayoutPacks.WIN95)
         val polishedLook = resolveLookFor(LayoutPacks.POLISHED)
 
-        // Dropdown menu item shape resolves CutCornerShape for chamfer packs, RectangleShape for sharp bevel, RoundedCornerShape for rounded
+        // Dropdown menu item shape resolves two-corner cyberpunkChamferShape for Cyberpunk, four-corner CutCornerShape for Stargate, RectangleShape for sharp bevel, RoundedCornerShape for rounded
         assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(stargateLook))
-        assertEquals(CutCornerShape(10.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+        assertEquals(cyberpunkChamferShape(10.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
         assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is RoundedCornerShape)
 
-        // Menu bar & taskbar chrome resolvers match CardStyle.CHAMFER
+        // Menu bar & taskbar chrome resolvers match ChamferMode
         val stargateMenu = LookResolver.resolveDesktopMenuBarChrome(
             desktopAdaptation = stargateLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(stargateLook),
             isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+            chamferMode = stargateLook.chamferMode,
         )
         assertEquals(CutCornerShape(4.dp), stargateMenu.controlShape)
         assertEquals(CutCornerShape(6.dp), stargateMenu.dropdownShape)
@@ -5877,6 +5879,7 @@ class DesktopChromeComposeRobolectricTest {
             desktopAdaptation = stargateLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(stargateLook),
             isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+            chamferMode = stargateLook.chamferMode,
         )
         assertEquals(CutCornerShape(4.dp), stargateTaskbar.buttonShape)
         assertEquals(CutCornerShape(4.dp), stargateTaskbar.quickChatShape)
@@ -5885,17 +5888,19 @@ class DesktopChromeComposeRobolectricTest {
             desktopAdaptation = cyberpunkLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
             isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+            chamferMode = cyberpunkLook.chamferMode,
         )
-        assertEquals(CutCornerShape(8.dp), cyberpunkMenu.controlShape)
-        assertEquals(CutCornerShape(10.dp), cyberpunkMenu.dropdownShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkMenu.controlShape)
+        assertEquals(cyberpunkChamferShape(10.dp), cyberpunkMenu.dropdownShape)
 
         val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
             desktopAdaptation = cyberpunkLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
             isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+            chamferMode = cyberpunkLook.chamferMode,
         )
-        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.buttonShape)
-        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.quickChatShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkTaskbar.quickChatShape)
 
         // Render full DesktopMenuBar (with open dropdown) and DesktopTaskbar across Stargate, Cyberpunk, Win95, and Polished
         var activePack by mutableStateOf(LayoutPacks.STARGATE)
@@ -6579,17 +6584,19 @@ class DesktopChromeComposeRobolectricTest {
             desktopAdaptation = cyberpunkLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
             isChamfer = cyberpunkLook.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+            chamferMode = cyberpunkLook.chamferMode,
         )
         val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
             desktopAdaptation = cyberpunkLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
             isChamfer = cyberpunkLook.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+            chamferMode = cyberpunkLook.chamferMode,
         )
-        assertEquals(CutCornerShape(4.dp), cyberpunkMenuBar.controlShape)
-        assertEquals(CutCornerShape(6.dp), cyberpunkMenuBar.dropdownShape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkTaskbar.buttonShape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkTaskbar.quickChatShape)
-        assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkMenuBar.controlShape)
+        assertEquals(cyberpunkChamferShape(6.dp), cyberpunkMenuBar.dropdownShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkTaskbar.quickChatShape)
+        assertEquals(cyberpunkChamferShape(6.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
 
         // Open View menu dropdown and verify menu bar, dropdown item, inline chat, pills, and CAM HUD toggle are interactive
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertIsDisplayed().performClick()
@@ -6616,8 +6623,18 @@ class DesktopChromeComposeRobolectricTest {
             val resolved = requireNotNull(capturedLook)
             val isSharp = LookResolver.isSharpBevel(resolved)
             val isChamfer = resolved.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER
-            val menu = LookResolver.resolveDesktopMenuBarChrome(resolved.desktopAdaptation, isSharp, isChamfer)
-            val taskbar = LookResolver.resolveDesktopTaskbarChrome(resolved.desktopAdaptation, isSharp, isChamfer)
+            val menu = LookResolver.resolveDesktopMenuBarChrome(
+                resolved.desktopAdaptation,
+                isSharp,
+                isChamfer,
+                chamferMode = resolved.chamferMode,
+            )
+            val taskbar = LookResolver.resolveDesktopTaskbarChrome(
+                resolved.desktopAdaptation,
+                isSharp,
+                isChamfer,
+                chamferMode = resolved.chamferMode,
+            )
             when (pack.key) {
                 LayoutPacks.WIN95.key -> {
                     assertEquals(RectangleShape, menu.dropdownShape)
@@ -6625,8 +6642,8 @@ class DesktopChromeComposeRobolectricTest {
                 }
 
                 LayoutPacks.CYBERPUNK.key -> {
-                    assertEquals(CutCornerShape(6.dp), menu.dropdownShape)
-                    assertEquals(CutCornerShape(4.dp), taskbar.buttonShape)
+                    assertEquals(cyberpunkChamferShape(6.dp), menu.dropdownShape)
+                    assertEquals(cyberpunkChamferShape(4.dp), taskbar.buttonShape)
                 }
 
                 else -> {

@@ -69,10 +69,12 @@ fun resolveChamferShape(
     layout: LayoutPack,
     cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
     symmetricCutSize: Dp = cyberpunkCutSize,
-): CutCornerShape = if (layout.key == LayoutPacks.CYBERPUNK.key) {
-    cyberpunkChamferShape(cyberpunkCutSize)
-} else {
-    CutCornerShape(symmetricCutSize)
+): CutCornerShape = when (layout.chamferMode) {
+    ChamferMode.ASYMMETRIC_TWO_CORNER -> cyberpunkChamferShape(cyberpunkCutSize)
+
+    ChamferMode.SYMMETRIC_FOUR_CORNER,
+    ChamferMode.NONE,
+    -> CutCornerShape(symmetricCutSize)
 }
 
 fun applyPaletteOverlayIfEnabled(
@@ -1041,7 +1043,14 @@ fun resolveInputShape(layout: LayoutPack): Shape = when (layout.look.card) {
 
     CardStyle.CAP -> LcarsChromeTokens.Default.inputShape
 
-    CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+    CardStyle.CHAMFER -> {
+        val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+        resolveChamferShape(
+            layout = layout,
+            cyberpunkCutSize = cutSize,
+            symmetricCutSize = cutSize,
+        )
+    }
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
@@ -1060,7 +1069,14 @@ fun resolveTrackShape(layout: LayoutPack): Shape = when (layout.look.card) {
 
     CardStyle.CAP, CardStyle.TONAL -> LookResolver.PILL_CORNER_SHAPE
 
-    CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+    CardStyle.CHAMFER -> {
+        val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+        resolveChamferShape(
+            layout = layout,
+            cyberpunkCutSize = cutSize,
+            symmetricCutSize = cutSize,
+        )
+    }
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 

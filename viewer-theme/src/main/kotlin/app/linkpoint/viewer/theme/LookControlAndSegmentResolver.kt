@@ -548,9 +548,9 @@ fun resolveControlTrackShape(layout: LayoutPack): Shape = when (layout.navChrome
     NavChrome.LEFT_RAIL,
     -> RectangleShape
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(4.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(4.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(4.dp)
 
     NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
 
@@ -585,9 +585,9 @@ fun resolveControlThumbShape(layout: LayoutPack): Shape = when (layout.navChrome
 
     NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(3.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(3.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(3.dp)
 
     NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(2.dp)
 
@@ -619,9 +619,9 @@ fun resolveCheckboxShape(layout: LayoutPack): Shape = when (layout.navChrome) {
 
     NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(4.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(4.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(4.dp)
 
     NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
 
@@ -655,9 +655,9 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
 
     NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(5.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(5.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(5.dp)
 
     NavChrome.LCARS_SPLIT_FRAME -> LookResolver.PILL_CORNER_SHAPE
 
@@ -727,9 +727,9 @@ fun resolveAvatarClipShape(layout: LayoutPack): Shape = when (layout.navChrome) 
     NavChrome.WIN95_CLASSIC,
     -> RectangleShape
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(6.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(6.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(6.dp)
 
     NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
 
