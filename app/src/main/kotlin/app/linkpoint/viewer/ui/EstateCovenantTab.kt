@@ -106,6 +106,7 @@ internal fun EstateCovenantTabContent(
             .fillMaxWidth()
             .testTag("estate_admin_covenant_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             modifier = Modifier.padding(densityTokens.cardPadding),
@@ -114,14 +115,14 @@ internal fun EstateCovenantTabContent(
                 Text(
                     text = stringResource(R.string.settings_estate_tools_estate, estateName),
                     style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.testTag("estate_admin_covenant_estate_name"),
                 )
                 if (ownerLabel != null) {
                     Text(
                         text = stringResource(R.string.settings_estate_tools_estate_owner, ownerLabel),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("estate_admin_covenant_owner"),
                     )
                 }
@@ -132,7 +133,7 @@ internal fun EstateCovenantTabContent(
                     Text(
                         text = stringResource(R.string.settings_estate_tools_covenant_updated, dateStr),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("estate_admin_covenant_updated"),
                     )
                 }
@@ -184,7 +185,7 @@ internal fun EstateCovenantTabContent(
                     onClick = { confirmResetCovenant = true },
                     enabled = canEdit,
                     variant = ThemedButtonVariant.OUTLINED,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
                     modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("estate_admin_covenant_reset_btn"),
@@ -266,13 +267,14 @@ internal fun EstateCovenantTabContent(
                 }
             },
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Text(
                 text = stringResource(
                     R.string.settings_estate_admin_covenant_confirm_assign_message,
                     item.name,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = frostedCs.onSurfaceVariant,
             )
         }
     }
@@ -395,7 +397,6 @@ internal fun EstateMessageDialog(
     onDismiss: () -> Unit,
     onStatus: (String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     var draftMessage by remember { mutableStateOf("") }
@@ -486,13 +487,14 @@ internal fun EstateMessageDialog(
                 }
             },
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Text(
                 text = stringResource(
                     R.string.settings_estate_admin_estate_message_confirm_message,
                     confirmMessage,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
         }
     }

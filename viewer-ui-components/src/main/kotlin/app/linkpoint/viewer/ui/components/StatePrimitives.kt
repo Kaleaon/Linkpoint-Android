@@ -424,9 +424,10 @@ fun LinkpointStateBlock(
 
 @Composable
 private fun rememberSkeletonShimmerAlpha(): Float {
+    val motion = rememberEffectiveLinkpointMotion()
     val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
         requested = true,
-        reducedMotion = rememberReducedMotionEnabled(),
+        reducedMotion = motion.isMotionCollapsed,
         decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
     )
     if (!shouldAnimate) {

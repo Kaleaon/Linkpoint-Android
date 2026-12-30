@@ -93,6 +93,7 @@ fun BuildStudioGridFrameBar(
             .fillMaxWidth()
             .testTag("build_grid_frame_bar"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -102,7 +103,7 @@ fun BuildStudioGridFrameBar(
             Text(
                 text = viewerStringResource("world_build_studio_grid_frame_title", "Grid & Frame"),
                 style = MaterialTheme.typography.labelLarge,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

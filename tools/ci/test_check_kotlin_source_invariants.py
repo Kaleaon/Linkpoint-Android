@@ -28,6 +28,7 @@ from check_kotlin_source_invariants import (
     VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
     VIEWER_THEME_MAIN_KOTLIN_REL_PATH,
     WORLD_HUD_DRAWER_ALLOWED_FILES,
+    WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
@@ -54,6 +55,7 @@ from check_kotlin_source_invariants import (
     find_unguarded_compose_focus_requester_violations,
     find_width_in_before_fractional_fill_max_width,
     find_world_hud_drawer_scope_violations,
+    find_world_hud_pane_window_class_violations,
     is_package_level_wildcard,
     load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
@@ -5627,6 +5629,148 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         # StaleClean.kt has 0 hits, must fail with stale entry message.
         self.assertTrue(any("StaleClean.kt:1: stale test_allowlist entry" in v for v in violations), msg=f"Missing stale failure: {violations}")
 
+    def test_motion_token_bypass_scanner_flags_bypasses_and_accepts_tokenized_patterns(self) -> None:
+        from ui_semantic_token_invariants import find_motion_token_bypass_violations
+
+        bypass_src = "\n".join(
+            [
+                "@Composable fun Demo(expanded: Boolean, active: Boolean) {",
+                "    AnimatedVisibility(visible = expanded) {}",
+                "    AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {}",
+                "    val v by animateFloatAsState(targetValue = if (active) 1f else 0f, label = \"v\")",
+                "    val d by animateDpAsState(targetValue = 4.dp, animationSpec = tween(160), label = \"d\")",
+                "    val t = rememberInfiniteTransition(label = \"pulse\")",
+                "}",
+            ]
+        )
+        hits = find_motion_token_bypass_violations(bypass_src, "Sample.kt")
+        self.assertEqual(len(hits), 5, msg=f"Expected 5 motion bypass hits, got: {hits}")
+        self.assertIn("Sample.kt:2: AnimatedVisibility bypasses LocalLinkpointMotion", hits[0])
+        self.assertIn("Sample.kt:3: AnimatedVisibility bypasses LocalLinkpointMotion", hits[1])
+        self.assertIn("Sample.kt:4: animate*AsState bypasses LocalLinkpointMotion", hits[2])
+        self.assertIn("Sample.kt:5: animate*AsState bypasses LocalLinkpointMotion", hits[3])
+        self.assertIn("Sample.kt:6: rememberInfiniteTransition is not gated", hits[4])
+
+        compliant_src = "\n".join(
+            [
+                "@Composable fun Demo(expanded: Boolean, active: Boolean) {",
+                "    val motion = rememberEffectiveLinkpointMotion()",
+                "    AnimatedVisibility(",
+                "        visible = expanded,",
+                "        enter = motion.expandEnterTransition(),",
+                "        exit = motion.shrinkExitTransition(),",
+                "    ) {}",
+                "    val v by animateFloatAsState(",
+                "        targetValue = if (active) 1f else 0f,",
+                "        animationSpec = motion.toggleSlideSpec(),",
+                "        label = \"v\",",
+                "    )",
+                "    if (active && !motion.isMotionCollapsed) {",
+                "        val t = rememberInfiniteTransition(label = \"pulse\")",
+                "    }",
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_motion_token_bypass_violations(compliant_src, "Compliant.kt"),
+            [],
+        )
+
+        bad_switch_src = "val x by animateDpAsState(targetValue = 4.dp, animationSpec = tween(160), label = \"x\")\n"
+        switch_hits = find_motion_token_bypass_violations(
+            bad_switch_src,
+            "components/SkinSwitchControl.kt",
+            rel_ui="components/SkinSwitchControl.kt",
+        )
+        self.assertTrue(
+            any("toggleSlideSpec" in h for h in switch_hits),
+            msg=f"Expected toggleSlideSpec violation, got: {switch_hits}",
+        )
+        self.assertTrue(
+            any("hardcoded tween/spring/keyframes" in h for h in switch_hits),
+            msg=f"Expected hardcoded tween violation, got: {switch_hits}",
+        )
+
+    def test_motion_guardrail_exempt_files_multi_module_and_stale_pruning(self) -> None:
+        from dataclasses import replace
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings_ui = root / "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui"
+            settings_ui.mkdir(parents=True)
+            unlisted_src = (
+                "@Composable fun X(v: Boolean) {\n"
+                "    AnimatedVisibility(visible = v) {}\n"
+                "    AnimatedVisibility(visible = !v) {}\n"
+                "}\n"
+            )
+            clean_src = (
+                "@Composable fun Y(v: Boolean) {\n"
+                "    val motion = rememberEffectiveLinkpointMotion()\n"
+                "    AnimatedVisibility(visible = v, enter = motion.expandEnterTransition(), exit = motion.shrinkExitTransition()) {}\n"
+                "}\n"
+            )
+            (settings_ui / "UnlistedMotion.kt").write_text(unlisted_src, encoding="utf-8")
+            (settings_ui / "CleanMotion.kt").write_text(clean_src, encoding="utf-8")
+            ui_sources = {
+                "UnlistedMotion.kt": unlisted_src,
+                "CleanMotion.kt": clean_src,
+            }
+
+            base_manifest = replace(
+                default_ui_token_exemption_manifest(),
+                ui_kotlin_source_roots=("feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",),
+                motion_guardrail_exempt_files=frozenset(),
+            )
+            violations = check_ui_semantic_token_invariants(
+                root,
+                ui_sources,
+                manifest=base_manifest,
+                strict_manifest_checks=False,
+            )
+            motion_violations = [v for v in violations if "LocalLinkpointMotion" in v]
+            self.assertEqual(len(motion_violations), 2, msg=f"Unexpected motion violations: {motion_violations}")
+
+            # File-level exemption suppresses any number of hits in the exempt file (zero count ceiling).
+            exempt_manifest = replace(
+                base_manifest,
+                motion_guardrail_exempt_files=frozenset({"UnlistedMotion.kt"}),
+            )
+            exempt_violations = check_ui_semantic_token_invariants(
+                root,
+                ui_sources,
+                manifest=exempt_manifest,
+                strict_manifest_checks=False,
+            )
+            self.assertEqual(
+                [v for v in exempt_violations if "LocalLinkpointMotion" in v],
+                [],
+            )
+
+            # Nonexistent and stale entries in motion_guardrail_exempt_files fail under strict_manifest_checks.
+            stale_manifest = replace(
+                base_manifest,
+                motion_guardrail_exempt_files=frozenset({"UnlistedMotion.kt", "CleanMotion.kt", "DoesNotExist.kt"}),
+            )
+            stale_violations = check_ui_semantic_token_invariants(
+                root,
+                ui_sources,
+                manifest=stale_manifest,
+                strict_manifest_checks=True,
+            )
+            self.assertTrue(
+                any("CleanMotion.kt:1: stale motion_guardrail_exempt_files entry" in v for v in stale_violations),
+                msg=f"Missing stale clean file failure: {stale_violations}",
+            )
+            self.assertTrue(
+                any("DoesNotExist.kt:1: stale motion_guardrail_exempt_files entry (file not found)" in v for v in stale_violations),
+                msg=f"Missing nonexistent file failure: {stale_violations}",
+            )
+
     def test_viewer_ui_components_theme_directory_is_scanned(self) -> None:
         from ui_semantic_token_invariants import (
             THEME_KOTLIN_REL_PATHS,
@@ -5865,6 +6009,66 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             find_unguarded_compose_focus_requester_violations(
                 wrapper_source,
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleFocusAndTextField.kt",
+            ),
+            [],
+        )
+
+    def test_world_hud_pane_window_class_guardrail_flags_direct_classification_and_respects_allowlist(
+        self,
+    ) -> None:
+        self.assertEqual(WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST, frozenset())
+
+        bad_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import androidx.compose.foundation.layout.BoxWithConstraints",
+                "@Composable",
+                "fun WorldStandardHudOverlayHost() {",
+                "    BoxWithConstraints {",
+                "        val hudWindowClass = classifyLinkpointWindowClass(",
+                "            widthDp = maxWidth.value,",
+                "            heightDp = maxHeight.value,",
+                "        )",
+                "    }",
+                "}",
+            ]
+        )
+        target_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportOverlaySections.kt"
+        violations = find_world_hud_pane_window_class_violations(bad_source, target_path)
+        self.assertEqual(len(violations), 1)
+        self.assertIn(f"{target_path}:6:", violations[0])
+        self.assertIn("currentLinkpointWindowClass()", violations[0])
+
+        # Explicit file-level allowlist exempts listed files.
+        self.assertEqual(
+            find_world_hud_pane_window_class_violations(
+                bad_source,
+                target_path,
+                allowlist=frozenset({target_path}),
+            ),
+            [],
+        )
+
+        # Window-level currentLinkpointWindowClass(), comments, strings, and non-World UI files are allowed.
+        good_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "// Never call classifyLinkpointWindowClass(maxWidth.value, maxHeight.value) here.",
+                "@Composable",
+                "fun WorldStandardHudOverlayHost() {",
+                "    val windowClass = currentLinkpointWindowClass()",
+                '    val note = "classifyLinkpointWindowClass(maxWidth.value, maxHeight.value)"',
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_world_hud_pane_window_class_violations(good_source, target_path),
+            [],
+        )
+        self.assertEqual(
+            find_world_hud_pane_window_class_violations(
+                bad_source,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt",
             ),
             [],
         )

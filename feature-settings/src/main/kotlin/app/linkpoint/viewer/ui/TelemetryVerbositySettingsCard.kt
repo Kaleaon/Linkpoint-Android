@@ -53,6 +53,7 @@ fun TelemetryVerbositySettingsCard(
             .fillMaxWidth()
             .testTag("settings_telemetry_verbosity_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -64,7 +65,7 @@ fun TelemetryVerbositySettingsCard(
                 Text(
                     text = viewerStringResource("settings_graphics_telemetry_verbosity_summary", "Choose plain-language labels or raw protocol telemetry for world overlays."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -101,14 +102,14 @@ fun TelemetryVerbositySettingsCard(
                 Text(
                     text = viewerStringResource("settings_graphics_telemetry_verbosity_preview_label", "World readout preview"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
 
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.panelShape,
-                    containerColor = cs.surfaceContainerLowest,
-                    contentColor = cs.onSurface,
+                    containerColor = contentCs.surfaceContainerLowest,
+                    contentColor = contentCs.onSurface,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -123,7 +124,7 @@ fun TelemetryVerbositySettingsCard(
                         Text(
                             text = viewerStringResource("settings_graphics_telemetry_verbosity_preview_region", "Heliotrope (Center)"),
                             style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -142,7 +143,7 @@ fun TelemetryVerbositySettingsCard(
                                 )
                             },
                             style = MaterialTheme.typography.bodySmall.withTelemetryTabularMono(),
-                            color = cs.primary,
+                            color = contentCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("settings_telemetry_verbosity_preview_line"),

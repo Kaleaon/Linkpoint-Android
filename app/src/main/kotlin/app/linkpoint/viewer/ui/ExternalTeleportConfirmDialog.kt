@@ -145,23 +145,24 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = dest.toDisplayLabel(),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = cs.primary,
+            color = contentCs.primary,
         )
         if (!dest.gridHost.isNullOrBlank()) {
             Text(
                 text = stringResource(R.string.shell_root_grid_host, dest.gridHost.orEmpty()),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
         }
         Text(
             text = stringResource(R.string.shell_root_an_external_link_requested_an),
             style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
         )
         if (hopAudit != null && hopAudit.hasWarnings) {
             HypergridHopWarningCard(
@@ -222,7 +223,7 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 Text(
                     text = notice,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     modifier = Modifier.testTag("hypergrid_copy_to_suitcase_notice"),
                 )
             }
@@ -231,14 +232,14 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
             Text(
                 text = stringResource(R.string.shell_root_teleport_blocked_disconnected),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+                color = contentCs.error,
                 modifier = Modifier.testTag("external_teleport_blocked_reason"),
             )
         } else if (!canTeleportLocation) {
             Text(
                 text = stringResource(R.string.shell_root_teleport_blocked_rlva),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+                color = contentCs.error,
                 modifier = Modifier.testTag("external_teleport_blocked_reason"),
             )
         }

@@ -125,6 +125,7 @@ internal fun ScheduledNoticesSummaryStrip(
             .fillMaxWidth()
             .testTag("group_scheduled_notices_summary_strip"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -138,13 +139,13 @@ internal fun ScheduledNoticesSummaryStrip(
             Icon(
                 imageVector = LinkpointIcons.Nav.History,
                 contentDescription = null,
-                tint = if (dueOfflineCount > 0) cs.error else cs.primary,
+                tint = if (dueOfflineCount > 0) contentCs.error else contentCs.primary,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = summaryText,
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -437,7 +438,6 @@ internal fun BulkMemberSafetyConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val title = when (actionKind) {
         BulkMemberActionKind.EJECT -> pluralStringResource(
             R.plurals.group_bulk_eject_confirm_title,
@@ -475,11 +475,12 @@ internal fun BulkMemberSafetyConfirmDialog(
         title = title,
         onDismissRequest = onDismiss,
         confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
             ThemedButton(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
-                    contentColor = cs.onError,
+                    containerColor = contentCs.error,
+                    contentColor = contentCs.onError,
                 ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -535,7 +536,6 @@ internal fun BulkAssignRolesDialog(
     onApply: (addRoleIds: Set<UUID>, removeRoleIds: Set<UUID>) -> String?,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val canAssign = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_ASSIGN_MEMBER)
     val canRemove = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_REMOVE_MEMBER)
     var addMode by remember { mutableStateOf(canAssign || !canRemove) }
@@ -582,6 +582,7 @@ internal fun BulkAssignRolesDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -634,7 +635,7 @@ internal fun BulkAssignRolesDialog(
                 Text(
                     text = stringResource(R.string.group_assign_roles_empty),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 editableRoles.forEach { role ->
@@ -726,6 +727,7 @@ internal fun ScheduledNoticesQueueCard(
                         .fillMaxWidth()
                         .testTag("group_scheduled_notice_card_${notice.id}"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.microSpacing),
@@ -741,16 +743,16 @@ internal fun ScheduledNoticesQueueCard(
                             text = statusLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = when (notice.status) {
-                                ScheduledNoticeStatus.DUE_OFFLINE, ScheduledNoticeStatus.FAILED -> cs.error
-                                ScheduledNoticeStatus.SENT -> cs.primary
-                                else -> cs.onSurfaceVariant
+                                ScheduledNoticeStatus.DUE_OFFLINE, ScheduledNoticeStatus.FAILED -> contentCs.error
+                                ScheduledNoticeStatus.SENT -> contentCs.primary
+                                else -> contentCs.onSurfaceVariant
                             },
                         )
                         if (!notice.attachmentName.isNullOrBlank()) {
                             Text(
                                 text = notice.attachmentName.orEmpty(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.secondary,
+                                color = contentCs.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

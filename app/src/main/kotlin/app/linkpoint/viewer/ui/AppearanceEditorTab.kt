@@ -712,6 +712,7 @@ internal fun AppearanceEditorTab(
                     containerColor = cs.surfaceContainer,
                     modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.screenPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -728,7 +729,7 @@ internal fun AppearanceEditorTab(
                                 Text(
                                     text = cardTitle,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -737,9 +738,9 @@ internal fun AppearanceEditorTab(
                                     style = MaterialTheme.typography.bodySmall,
                                     color =
                                     when {
-                                        errorMessage != null -> cs.error
-                                        isSlotDirty -> cs.primary
-                                        else -> cs.onSurfaceVariant
+                                        errorMessage != null -> contentCs.error
+                                        isSlotDirty -> contentCs.primary
+                                        else -> contentCs.onSurfaceVariant
                                     },
                                     modifier = Modifier.linkpointPoliteStatus().testTag("appearance_status_text"),
                                 )
@@ -1392,6 +1393,7 @@ internal fun AppearanceEditorTab(
                                     .fillMaxWidth()
                                     .testTag("appearance_physics_group_$category"),
                             ) {
+                                val frostedCs = MaterialTheme.colorScheme
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     ThemedClickableSurface(
                                         onClick = {
@@ -1402,8 +1404,8 @@ internal fun AppearanceEditorTab(
                                             }
                                         },
                                         shape = LocalLinkpointLook.current.tileShape,
-                                        color = cs.surfaceContainer,
-                                        contentColor = cs.onSurface,
+                                        color = frostedCs.surfaceContainer,
+                                        contentColor = frostedCs.onSurface,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
@@ -1429,7 +1431,7 @@ internal fun AppearanceEditorTab(
                                                     text = shapeCategoryLabel(category),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = cs.onSurface,
+                                                    color = frostedCs.onSurface,
                                                 )
                                                 Text(
                                                     text = pluralStringResource(
@@ -1438,7 +1440,7 @@ internal fun AppearanceEditorTab(
                                                         sliders.size,
                                                     ),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = cs.onSurfaceVariant,
+                                                    color = frostedCs.onSurfaceVariant,
                                                 )
                                             }
                                             Icon(
@@ -1455,7 +1457,7 @@ internal fun AppearanceEditorTab(
                                                     },
                                                     shapeCategoryLabel(category),
                                                 ),
-                                                tint = cs.onSurfaceVariant,
+                                                tint = frostedCs.onSurfaceVariant,
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }
@@ -1618,6 +1620,7 @@ internal fun AppearanceEditorTab(
                         containerColor = cs.surfaceContainer,
                         modifier = Modifier.fillMaxWidth().testTag("appearance_textures_card"),
                     ) {
+                        val innerCs = MaterialTheme.colorScheme
                         Column(modifier = Modifier.fillMaxWidth()) {
                             textureSlots.forEachIndexed { index, slotSpec ->
                                 if (index > 0) {
@@ -1655,14 +1658,14 @@ internal fun AppearanceEditorTab(
                                         Text(
                                             text = wearableTextureSlotLabel(slotSpec),
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurface,
+                                            color = innerCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = currentTexLabel,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = innerCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )

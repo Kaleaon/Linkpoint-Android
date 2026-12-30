@@ -512,6 +512,7 @@ fun VisualLensCropOverlay(
                     .fillMaxWidth()
                     .testTag("visual_lens_crop_header"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.padding(density.cardContentPadding),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
@@ -520,7 +521,7 @@ fun VisualLensCropOverlay(
                     Text(
                         text = fallbackBannerText ?: stringResource(R.string.visual_lens_crop_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = if (fallbackBannerText != null) {
                             Modifier
                                 .linkpointPoliteStatus()
@@ -543,6 +544,7 @@ fun VisualLensCropOverlay(
                     .fillMaxWidth()
                     .testTag("visual_lens_crop_action_bar"),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -642,7 +644,7 @@ fun VisualLensCropOverlay(
                             label = scanLabel,
                             icon = LinkpointIcons.Action.ScanDocument,
                             active = true,
-                            accent = cs.primary,
+                            accent = frostedCs.primary,
                             onClick = onConfirmScan,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

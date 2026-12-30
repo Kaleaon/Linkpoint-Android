@@ -225,6 +225,7 @@ fun McpControlCenterScreen(
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -232,7 +233,7 @@ fun McpControlCenterScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary)
+                        Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = contentCs.primary)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.settings_mcp_control_center_mcp_server_internet_bridge),
@@ -271,7 +272,7 @@ fun McpControlCenterScreen(
                             Text(
                                 text = statusSummary,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (status is McpRuntimeStatus.Failed) cs.error else cs.onSurfaceVariant,
+                                color = if (status is McpRuntimeStatus.Failed) contentCs.error else contentCs.onSurfaceVariant,
                             )
                         }
                     }
@@ -287,7 +288,7 @@ fun McpControlCenterScreen(
                     Text(
                         text = stringResource(R.string.settings_mcp_control_center_network_access_scope),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     ThemedFlowActionRow(
                         modifier = Modifier.selectableGroup(),
@@ -322,7 +323,7 @@ fun McpControlCenterScreen(
                     Text(
                         text = stringResource(accessScope.summaryRes()),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
 
                     if (accessScope == McpAccessScope.LAN ||
@@ -331,8 +332,8 @@ fun McpControlCenterScreen(
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.opaqueContainerColors(ContainerTone.TERTIARY).container,
-                            contentColor = cs.opaqueContainerColors(ContainerTone.TERTIARY).content,
+                            containerColor = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).container,
+                            contentColor = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).content,
                             shape = look.cardShape,
                             useDefaultBorder = false,
                             modifier = Modifier.fillMaxWidth(),
@@ -343,7 +344,7 @@ fun McpControlCenterScreen(
                                     R.string.settings_mcp_control_center_internet_security_active_tls_https,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.opaqueContainerColors(ContainerTone.TERTIARY).content,
+                                color = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).content,
                                 modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                             )
                         }
@@ -499,7 +500,7 @@ fun McpControlCenterScreen(
                             },
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     McpCodeBlockSurface {
                         Column(modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
@@ -518,7 +519,7 @@ fun McpControlCenterScreen(
                                     MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                     ),
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -529,7 +530,7 @@ fun McpControlCenterScreen(
                         Text(
                             text = stringResource(R.string.settings_mcp_control_center_tls_cert_fingerprint),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         McpCodeBlockSurface {
                             Text(
@@ -564,7 +565,7 @@ fun McpControlCenterScreen(
                     Text(
                         stringResource(R.string.settings_mcp_control_center_bearer_token_android_keystore),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     McpCodeBlockSurface {
                         Text(
@@ -578,7 +579,7 @@ fun McpControlCenterScreen(
                         Text(
                             text = stringResource(R.string.settings_mcp_control_center_relay_registration_token),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         McpCodeBlockSurface {
                             Text(
@@ -590,7 +591,7 @@ fun McpControlCenterScreen(
                         Text(
                             text = stringResource(R.string.settings_mcp_control_center_relay_token_separation_note),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         ThemedFlowActionRow {
                             ThemedButton(
@@ -774,7 +775,7 @@ fun McpControlCenterScreen(
                         Text(
                             text = msg,
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             modifier =
                             Modifier
                                 .linkpointPoliteStatus(msg)
@@ -790,6 +791,7 @@ fun McpControlCenterScreen(
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -801,7 +803,7 @@ fun McpControlCenterScreen(
                     Text(
                         text = stringResource(R.string.settings_mcp_control_center_approval_timeout_summary),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = frostedCs.onSurfaceVariant,
                     )
                     ThemedFlowActionRow(
                         modifier = Modifier.selectableGroup(),
@@ -828,6 +830,7 @@ fun McpControlCenterScreen(
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val innerCs = MaterialTheme.colorScheme
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -839,7 +842,7 @@ fun McpControlCenterScreen(
                     Text(
                         text = stringResource(R.string.settings_mcp_control_center_switch_quickly_between_locked_down),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = innerCs.onSurfaceVariant,
                     )
                     ThemedFlowActionRow {
                         for (profile in McpPermissionProfile.entries) {
@@ -866,7 +869,7 @@ fun McpControlCenterScreen(
                         Text(
                             text = msg,
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
+                            color = innerCs.primary,
                             modifier =
                             Modifier
                                 .linkpointPoliteStatus(msg)
@@ -912,6 +915,7 @@ fun McpControlCenterScreen(
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val surfaceCs = MaterialTheme.colorScheme
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -929,14 +933,14 @@ fun McpControlCenterScreen(
                             Text(
                                 text = stringResource(tool.category.labelRes()),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
+                                color = surfaceCs.primary,
                             )
                         },
                     )
                     Text(
                         text = tool.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = surfaceCs.onSurfaceVariant,
                     )
                     FlowRow(
                         modifier =
@@ -965,7 +969,7 @@ fun McpControlCenterScreen(
                                 R.string.settings_mcp_control_center_safety_floor_world_building_tools,
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.tertiary,
+                            color = surfaceCs.tertiary,
                         )
                     }
                 }
@@ -1029,6 +1033,7 @@ fun McpControlCenterScreen(
                     shape = look.cardShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    val sheetCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1056,7 +1061,7 @@ fun McpControlCenterScreen(
                         Text(
                             text = "${entry.clientName} — ${entry.summary}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = sheetCs.onSurfaceVariant,
                         )
                     }
                 }
@@ -1103,12 +1108,12 @@ fun McpControlCenterScreen(
 
 @Composable
 private fun QuickRoutinesMcpCard(host: ViewerHost) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mcp_quick_routines_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -1120,7 +1125,7 @@ private fun QuickRoutinesMcpCard(host: ViewerHost) {
             Text(
                 text = stringResource(R.string.quick_routines_mcp_card_summary),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             QuickRoutinesSection(
                 host = host,
@@ -1136,13 +1141,13 @@ private fun AppFunctionsControlCard(
     killEngaged: Boolean,
     onToggleEnabled: (Boolean) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mcp_app_functions_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
@@ -1150,7 +1155,7 @@ private fun AppFunctionsControlCard(
                 horizontalSpacing = look.densityTokens.listSpacing,
                 verticalSpacing = look.densityTokens.compactSpacing,
                 leading = {
-                    Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary)
+                    Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = contentCs.primary)
                 },
                 title = {
                     Text(
@@ -1181,16 +1186,16 @@ private fun AppFunctionsControlCard(
                     Text(
                         text = syncSummary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (killEngaged) cs.error else cs.onSurfaceVariant,
+                        color = if (killEngaged) contentCs.error else contentCs.onSurfaceVariant,
                     )
                 },
                 trailing = {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         containerColor = if (syncState.enabledFunctionCount > 0) {
-                            cs.primaryContainer
+                            contentCs.primaryContainer
                         } else {
-                            cs.surfaceVariant
+                            contentCs.surfaceVariant
                         },
                         shape = look.cardShape,
                         useDefaultBorder = false,
@@ -1205,9 +1210,9 @@ private fun AppFunctionsControlCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (syncState.enabledFunctionCount > 0) {
-                                cs.onPrimaryContainer
+                                contentCs.onPrimaryContainer
                             } else {
-                                cs.onSurfaceVariant
+                                contentCs.onSurfaceVariant
                             },
                             modifier = Modifier
                                 .padding(
@@ -1232,7 +1237,7 @@ private fun AppFunctionsControlCard(
                 Text(
                     text = stringResource(R.string.settings_mcp_appfunctions_requires_api36),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }
@@ -1268,13 +1273,13 @@ private fun ExternalRoutineIntentCard(
     onCopyToken: () -> Unit,
     onRotateToken: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mcp_external_routine_intent_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -1286,7 +1291,7 @@ private fun ExternalRoutineIntentCard(
             Text(
                 text = stringResource(R.string.external_routine_intent_card_summary),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             ThemedSwitchRow(
                 title = stringResource(R.string.external_routine_intent_toggle_label),
@@ -1298,7 +1303,7 @@ private fun ExternalRoutineIntentCard(
                 Text(
                     text = stringResource(R.string.external_routine_intent_token_label),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 val maskedToken = if (triggerToken.length >= 8) {
                     "${triggerToken.take(4)}••••••••${triggerToken.takeLast(4)}"
@@ -1473,6 +1478,7 @@ private fun McpKillSwitchCard(
         accentBarColor = if (killEngaged) cs.error else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val density = LocalLinkpointLook.current.densityTokens
         Column(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1486,7 +1492,7 @@ private fun McpKillSwitchCard(
                     contentDescription = stringResource(
                         if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
                     ),
-                    tint = if (killEngaged) errorColors.content else cs.primary,
+                    tint = if (killEngaged) errorColors.content else contentCs.primary,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -1499,7 +1505,7 @@ private fun McpKillSwitchCard(
                         ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (killEngaged) cs.onErrorContainer else cs.onSurface,
+                        color = if (killEngaged) contentCs.onErrorContainer else contentCs.onSurface,
                     )
                     Text(
                         text = stringResource(
@@ -1510,7 +1516,7 @@ private fun McpKillSwitchCard(
                             },
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (killEngaged) cs.onErrorContainer else cs.onSurfaceVariant,
+                        color = if (killEngaged) contentCs.onErrorContainer else contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -1530,8 +1536,8 @@ private fun McpKillSwitchCard(
                         onClick = onTriggerKillSwitch,
                         colors =
                         ButtonDefaults.buttonColors(
-                            containerColor = cs.error,
-                            contentColor = cs.onError,
+                            containerColor = contentCs.error,
+                            contentColor = contentCs.onError,
                         ),
                         modifier =
                         Modifier

@@ -484,6 +484,7 @@ private fun RentLeaseCard(
             .fillMaxWidth()
             .testTag("rent_lease_card_${lease.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -499,7 +500,7 @@ private fun RentLeaseCard(
                     text = lease.displayTitle(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -508,7 +509,7 @@ private fun RentLeaseCard(
                     text = countdown,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isUrgent) cs.error else cs.primary,
+                    color = if (isUrgent) contentCs.error else contentCs.primary,
                 )
             }
             Text(
@@ -518,13 +519,13 @@ private fun RentLeaseCard(
                     lease.cycleDurationDays,
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             if (lease.slurl.isNotBlank()) {
                 Text(
                     text = lease.slurl,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

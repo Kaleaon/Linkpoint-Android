@@ -1,8 +1,12 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptInfo
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -11,7 +15,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 class StudioProjectStoreTest {
 
@@ -729,6 +735,333 @@ class StudioProjectStoreTest {
         assertEquals(26f, primsById.getValue(20L).z, 1e-4f)
         assertEquals(PCode.GRASS, primsById.getValue(21L).pcode)
         assertEquals(2, primsById.getValue(21L).treeSpecies)
+    }
+
+    @Test
+    fun typedJournalReplaysSidecarMeshBakeTaskTextAssetsAndWorkspaceSettings() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-typed-replay"))
+        val basePrim = LocalScenePrim(
+            localId = 10L,
+            name = "Hero Mesh",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val baseProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Typed Replay"),
+            regionName = "Typed Replay",
+            prims = listOf(basePrim),
+        )
+        val _ = store.saveAtomic(baseProject, clearJournal = true)
+
+        val meshBytes = byteArrayOf(0x4C, 0x4C, 0x4D, 0x31, 0x01, 0x02, 0x03, 0x04)
+        val meshAssetId = UUID.nameUUIDFromBytes(meshBytes)
+        val sidecarFileName = store.stageJournalAsset(meshBytes, PfsAssetKind.MESH.defaultExtension)
+        assertTrue(File(store.journalAssetsDir, sidecarFileName).isFile)
+
+        val scriptId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val noteId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val scriptText = "default { state_entry() { llOwnerSay(\"hello\"); } }\n"
+        val noteText = "Line 1\nLine 2"
+        val updatedSettings = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(
+                frame = BuildCoordinateFrame.LOCAL,
+                snapEnabled = true,
+                gridUnitMeters = 0.25f,
+            ),
+            targetParcelBudget = 750,
+            copySelectionKeepTool = true,
+            copySelectionCenterCopy = false,
+            copySelectionRotateCopy = false,
+        )
+
+        val _ = store.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = "",
+                afterJson = "",
+                sessionId = "s1",
+                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
+                assetId = meshAssetId.toString(),
+                assetKind = PfsAssetKind.MESH.name,
+                assetExtension = PfsAssetKind.MESH.defaultExtension,
+                sidecarFileName = sidecarFileName,
+                sculptType = StudioProjectStore.DEFAULT_MESH_SCULPT_TYPE,
+            ),
+        )
+        val _ = store.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 0L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodeTaskTextJson(scriptText),
+                sessionId = "s1",
+                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_TASK_TEXT_ASSET,
+                assetId = scriptId.toString(),
+                assetKind = PfsAssetKind.SCRIPT.name,
+                assetExtension = PfsAssetKind.SCRIPT.defaultExtension,
+            ),
+        )
+        val _ = store.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 0L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodeTaskTextJson(noteText),
+                sessionId = "s1",
+                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_TASK_TEXT_ASSET,
+                assetId = noteId.toString(),
+                assetKind = PfsAssetKind.NOTECARD.name,
+                assetExtension = PfsAssetKind.NOTECARD.defaultExtension,
+            ),
+        )
+        val _ = store.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 0L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodeWorkspaceSettingsJson(updatedSettings),
+                sessionId = "s1",
+                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_WORKSPACE_SETTINGS,
+            ),
+        )
+
+        val recovered = store.openWithRecovery()
+        val replayed = store.replayJournalEntries(
+            project = recovered.project,
+            entries = recovered.replayedJournalEntries,
+        )
+        assertEquals(4, replayed.appliedEntries.size)
+        val project = replayed.project!!
+        assertEquals(SculptInfo(assetId = meshAssetId, type = 5), project.prims.single().sculpt)
+        assertArrayEquals(meshBytes, project.assets[meshAssetId]?.bytes)
+        assertEquals(PfsAssetKind.MESH, project.assets[meshAssetId]?.kind)
+        assertEquals(scriptText, String(project.assets[scriptId]!!.bytes, Charsets.UTF_8))
+        assertEquals(PfsAssetKind.SCRIPT, project.assets[scriptId]!!.kind)
+        assertEquals(noteText, String(project.assets[noteId]!!.bytes, Charsets.UTF_8))
+        assertEquals(PfsAssetKind.NOTECARD, project.assets[noteId]!!.kind)
+        assertEquals(updatedSettings, project.workspaceSettings)
+
+        // Explicit MESH_CLEAR clears prim.sculpt.
+        val cleared = store.replayJournalEntries(
+            project = project,
+            entries = listOf(
+                StudioJournalEntry(
+                    sequence = 5L,
+                    localId = 10L,
+                    editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
+                    beforeJson = "",
+                    afterJson = "",
+                    sessionId = "s1",
+                    recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_CLEAR,
+                ),
+            ),
+        )
+        assertNull(cleared.project!!.prims.single().sculpt)
+    }
+
+    @Test
+    fun legacyPrimOnlyUpdateWithNullSculptPreservesSavedCustomMesh() {
+        val meshId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val meshBytes = byteArrayOf(0x10, 0x20, 0x30, 0x40)
+        val savedPrim = LocalScenePrim(
+            localId = 10L,
+            name = "Custom Mesh",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+        )
+        val savedProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Legacy Mesh"),
+            regionName = "Legacy Mesh",
+            prims = listOf(savedPrim),
+            assets = mapOf(
+                meshId to PfsBundledAsset(
+                    id = meshId,
+                    extension = PfsAssetKind.MESH.defaultExtension,
+                    bytes = meshBytes,
+                    kind = PfsAssetKind.MESH,
+                ),
+            ),
+        )
+        val legacyMovedPrim = savedPrim.copy(x = 140f, sculpt = null)
+        val legacyEntry = StudioJournalEntry(
+            sequence = 1L,
+            localId = 10L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+            beforeJson = PrimforgeProjectCodec.encodePrimJson(savedPrim.copy(sculpt = null)),
+            afterJson = PrimforgeProjectCodec.encodePrimJson(legacyMovedPrim),
+            sessionId = null,
+            recordKind = null,
+        )
+
+        val replayed = StudioProjectStore.replayJournalEntries(
+            project = savedProject,
+            entries = listOf(legacyEntry),
+        )
+        val restoredPrim = replayed.project!!.prims.single()
+        assertEquals(140f, restoredPrim.x, 1e-4f)
+        assertEquals(SculptInfo(assetId = meshId, type = 5), restoredPrim.sculpt)
+        assertArrayEquals(meshBytes, replayed.project.assets[meshId]?.bytes)
+    }
+
+    @Test
+    fun saveAtomicPrunesSupersededJournalAssetsAndReclaimBytesFreesBackupsBeforeStagedAssets() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-sidecar-gc"), maxBackups = 2)
+        val _ = store.saveAtomic(sampleProject("v1", x = 10f), clearJournal = true)
+        val _ = store.saveAtomic(sampleProject("v2", x = 20f), clearJournal = true)
+        assertTrue(store.backupFile(1).isFile)
+
+        val mesh1 = ByteArray(1024) { 0x11 }
+        val mesh2 = ByteArray(1024) { 0x22 }
+        val sidecar1 = store.stageJournalAsset(mesh1, PfsAssetKind.MESH.defaultExtension)
+        val sidecar2 = store.stageJournalAsset(mesh2, PfsAssetKind.MESH.defaultExtension)
+        val entry1 = store.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 1L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = "",
+                afterJson = "",
+                sessionId = "s1",
+                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
+                assetId = UUID.nameUUIDFromBytes(mesh1).toString(),
+                assetKind = PfsAssetKind.MESH.name,
+                assetExtension = PfsAssetKind.MESH.defaultExtension,
+                sidecarFileName = sidecar1,
+                sculptType = 5,
+            ),
+        )
+        val entry2 = store.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 1L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = "",
+                afterJson = "",
+                sessionId = "s1",
+                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
+                assetId = UUID.nameUUIDFromBytes(mesh2).toString(),
+                assetKind = PfsAssetKind.MESH.name,
+                assetExtension = PfsAssetKind.MESH.defaultExtension,
+                sidecarFileName = sidecar2,
+                sculptType = 5,
+            ),
+        )
+
+        // totalBytesOnDisk includes journal-assets/.
+        val bytesWithoutAssets = store.projectFile.length() + store.backupFile(1).length() + store.journalFile.length()
+        assertEquals(bytesWithoutAssets + 2048L, store.totalBytesOnDisk())
+
+        // Reclaiming only up to backup size must NOT delete staged journal assets.
+        val backupSize = store.backupFile(1).length()
+        val partialPurge = store.reclaimBytes(bytesToFree = backupSize)
+        assertEquals(backupSize, partialPurge.bytesFreed)
+        assertFalse(store.backupFile(1).exists())
+        assertTrue(File(store.journalAssetsDir, sidecar1).isFile)
+        assertTrue(File(store.journalAssetsDir, sidecar2).isFile)
+
+        // saveAtomic with watermark at entry1 removes sidecar1 while keeping sidecar2.
+        val _ = store.saveAtomic(
+            project = sampleProject("v3", x = 30f),
+            clearJournal = true,
+            clearJournalThroughSequence = entry1.sequence,
+            clearJournalSessionId = "s1",
+        )
+        assertFalse(File(store.journalAssetsDir, sidecar1).exists())
+        assertTrue(File(store.journalAssetsDir, sidecar2).isFile)
+
+        // saveAtomic with watermark at entry2 removes sidecar2 as well.
+        val _ = store.saveAtomic(
+            project = sampleProject("v4", x = 40f),
+            clearJournal = true,
+            clearJournalThroughSequence = entry2.sequence,
+            clearJournalSessionId = "s1",
+        )
+        assertFalse(File(store.journalAssetsDir, sidecar2).exists())
+
+        // Extreme reclaimBytes clears remaining journal + staged assets while preserving projectFile.
+        val mesh3 = ByteArray(512) { 0x33 }
+        val sidecar3 = store.stageJournalAsset(mesh3, PfsAssetKind.MESH.defaultExtension)
+        val _ = store.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 1L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = "",
+                afterJson = "",
+                sessionId = "s2",
+                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
+                assetId = UUID.nameUUIDFromBytes(mesh3).toString(),
+                assetKind = PfsAssetKind.MESH.name,
+                assetExtension = PfsAssetKind.MESH.defaultExtension,
+                sidecarFileName = sidecar3,
+                sculptType = 5,
+            ),
+        )
+        val primaryBytes = store.projectFile.length()
+        val fullPurge = store.reclaimBytes(Long.MAX_VALUE / 4L)
+        assertTrue(fullPurge.bytesFreed >= 512L)
+        assertFalse(File(store.journalAssetsDir, sidecar3).exists())
+        assertEquals(primaryBytes, store.totalBytesOnDisk())
+    }
+
+    @Test
+    fun pruneJournalEntriesForSessionRemovesOnlyPrunedSessionSidecars() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-session-sidecar-prune"))
+        val prevMesh = ByteArray(256) { 0x0A }
+        val currMesh = ByteArray(256) { 0x0B }
+        val prevSidecar = store.stageJournalAsset(prevMesh, PfsAssetKind.MESH.defaultExtension)
+        val currSidecar = store.stageJournalAsset(currMesh, PfsAssetKind.MESH.defaultExtension)
+
+        val _ = store.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 1L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = "",
+                afterJson = "",
+                sessionId = "session-prev",
+                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
+                assetId = UUID.nameUUIDFromBytes(prevMesh).toString(),
+                assetKind = PfsAssetKind.MESH.name,
+                assetExtension = PfsAssetKind.MESH.defaultExtension,
+                sidecarFileName = prevSidecar,
+                sculptType = 5,
+            ),
+        )
+        val _ = store.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 2L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = "",
+                afterJson = "",
+                sessionId = "session-current",
+                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
+                assetId = UUID.nameUUIDFromBytes(currMesh).toString(),
+                assetKind = PfsAssetKind.MESH.name,
+                assetExtension = PfsAssetKind.MESH.defaultExtension,
+                sidecarFileName = currSidecar,
+                sculptType = 5,
+            ),
+        )
+
+        assertEquals(1, store.pruneJournalEntriesForSession("session-current"))
+        assertTrue(File(store.journalAssetsDir, prevSidecar).isFile)
+        assertFalse(File(store.journalAssetsDir, currSidecar).exists())
     }
 
     private fun sampleProject(name: String, x: Float): PrimforgeProject = PrimforgeProject(

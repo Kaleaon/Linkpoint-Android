@@ -342,6 +342,7 @@ internal fun ScriptDialogInteractionContent(
                                         )
                                         .testTag("script_dialog_button_${item.wireIndex}"),
                                 ) {
+                                    val contentCs = MaterialTheme.colorScheme
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -363,7 +364,7 @@ internal fun ScriptDialogInteractionContent(
                                             Icon(
                                                 imageVector = LinkpointIcons.Action.Pin,
                                                 contentDescription = pinnedIndicatorCd,
-                                                tint = cs.primary,
+                                                tint = contentCs.primary,
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
                                                     .size(13.dp)

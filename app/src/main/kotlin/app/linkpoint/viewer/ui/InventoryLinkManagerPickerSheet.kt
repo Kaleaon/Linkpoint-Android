@@ -80,7 +80,6 @@ internal fun LinkManagerItemPickerSheet(
     onSelect: (InventoryItem) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by rememberSaveable { mutableStateOf("") }
     var scanResult by remember { mutableStateOf(PickerScanResult()) }
@@ -130,6 +129,7 @@ internal fun LinkManagerItemPickerSheet(
         modifier = Modifier.testTag("link_manager_item_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
@@ -147,7 +147,7 @@ internal fun LinkManagerItemPickerSheet(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier
                         .weight(1f)
                         .linkpointHeading(),
@@ -165,7 +165,7 @@ internal fun LinkManagerItemPickerSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.link_manager_close_cd),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -198,7 +198,7 @@ internal fun LinkManagerItemPickerSheet(
                         Icon(
                             imageVector = LinkpointIcons.Status.Info,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -209,7 +209,7 @@ internal fun LinkManagerItemPickerSheet(
                                 scanResult.totalMatchCount,
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                     }
                 }
@@ -230,20 +230,20 @@ internal fun LinkManagerItemPickerSheet(
                         Icon(
                             imageVector = LinkpointIcons.Inventory.Object,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.name,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = breadcrumb,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

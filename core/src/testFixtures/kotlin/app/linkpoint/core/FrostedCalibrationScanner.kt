@@ -3,17 +3,23 @@ package app.linkpoint.core
 import java.io.File
 
 /**
- * Static CI scanner preventing `:app` production code from bypassing `FrostedSurfaceContentTheme`
+ * Static CI scanner preventing production UI code from bypassing `FrostedSurfaceContentTheme`
  * contrast calibration on Liquid Glass surfaces.
  *
  * Enforces two invariants:
  * 1. Production composables calling `themedLiquidGlass(` outside the self-calibrating / canvas-only
  *    allowlist (`ThemedSurfacesAndCards.kt`, `ThemedTextFields.kt`, `WorldRadialPieMenu.kt`) must
  *    pair it with `ThemedFrostedGlassHost(` or `FrostedBackdropScope(`.
- * 2. `ThemedSurface(...) { ... }` content lambdas must not read an outer
- *    `MaterialTheme.colorScheme` variable for foreground tokens (`onSurface`, `onSurfaceVariant`,
- *    `primary`, `secondary`, `tertiary`, `error`), while keeping outer `MaterialTheme.colorScheme`
- *    reads legal for `ThemedSurface(...)` parameter arguments (`containerColor`, `border`, etc.).
+ * 2. Frosted host composables (`ThemedSurface`, `ThemedCard`, `ThemedClickableSurface`,
+ *    `ThemedDialog`, `ThemedAlertDialog`, `ThemedBottomSheet`, `ThemedDropdownMenu`,
+ *    `ThemedExposedDropdownMenu`, `FrostedBackdropScope`, `ThemedFrostedGlassHost`) must not read
+ *    an outer `MaterialTheme.colorScheme` or `LocalLinkpointColorScheme.current` variable for the
+ *    six recalibrated foreground tokens (`onSurface`, `onSurfaceVariant`, `primary`, `secondary`,
+ *    `tertiary`, `error`) inside trailing content lambdas or named slot lambdas (`footer`,
+ *    `headerActions`, `actions`, `header`, `title`, `text`, `confirmButton`, `dismissButton`,
+ *    `icon`, `content`), while keeping outer `ColorScheme` reads legal for host parameter arguments
+ *    (`containerColor`, `border`, `contentColor`) and allowing captures already taken inside an
+ *    enclosing frosted host when no deeper recalibration occurs.
  */
 object FrostedCalibrationScanner {
 
@@ -38,12 +44,52 @@ object FrostedCalibrationScanner {
         "WorldRadialPieMenu.kt",
     )
 
+    val FROSTED_HOST_COMPOSABLES: Set<String> = setOf(
+        "ThemedSurface",
+        "ThemedCard",
+        "ThemedClickableSurface",
+        "ThemedDialog",
+        "ThemedAlertDialog",
+        "ThemedBottomSheet",
+        "ThemedDropdownMenu",
+        "ThemedExposedDropdownMenu",
+        "FrostedBackdropScope",
+        "ThemedFrostedGlassHost",
+    )
+
+    val FROSTED_HOST_NAMED_SLOTS: Set<String> = setOf(
+        "footer",
+        "headerActions",
+        "actions",
+        "header",
+        "title",
+        "text",
+        "confirmButton",
+        "dismissButton",
+        "icon",
+        "content",
+    )
+
+    val CALIBRATED_FOREGROUND_TOKENS: Set<String> = setOf(
+        "onSurface",
+        "onSurfaceVariant",
+        "primary",
+        "secondary",
+        "tertiary",
+        "error",
+    )
+
     private val LIQUID_GLASS_CALL_REGEX = Regex("""(?<![A-Za-z0-9_])themedLiquidGlass\s*\(""")
     private val CALIBRATED_HOST_REGEX = Regex("""(?<![A-Za-z0-9_])(ThemedFrostedGlassHost|FrostedBackdropScope)\s*\(""")
-    private val THEMED_SURFACE_CALL_REGEX = Regex("""(?<![A-Za-z0-9_])ThemedSurface\s*\(""")
-    private val COLOR_SCHEME_VAL_REGEX = Regex("""\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*MaterialTheme\.colorScheme\b""")
+    private val FROSTED_HOST_CALL_REGEX = Regex(
+        """(?<![A-Za-z0-9_.])(${FROSTED_HOST_COMPOSABLES.joinToString("|")})\s*(?=[({])""",
+    )
+    private val NAMED_ARG_PREFIX_REGEX = Regex("""^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=""")
+    private val COLOR_SCHEME_VAL_REGEX = Regex(
+        """\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[A-Za-z0-9_.<>?]+)?\s*=\s*(?:MaterialTheme\.colorScheme|LocalLinkpointColorScheme\.current)\b""",
+    )
     private val FOREGROUND_TOKEN_REGEX = Regex(
-        """\b([A-Za-z_][A-Za-z0-9_]*)\.(onSurface|onSurfaceVariant|primary|secondary|tertiary|error)\b""",
+        """(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)\.(${CALIBRATED_FOREGROUND_TOKENS.joinToString("|")})\b""",
     )
     private val FUN_DECL_REGEX = Regex(
         """(?m)^[ \t]*(?:(?:public|internal|private|inline|override|suspend)\s+)*fun\s+(?:<[^>]+>\s+)?(?:([A-Za-z0-9_.]+)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(""",
@@ -85,6 +131,16 @@ object FrostedCalibrationScanner {
                 val relativePath = file.relativeTo(mainRoot).path.replace('\\', '/')
                 violations += scanUncalibratedLiquidGlassSource(relativePath, file.readText())
             }
+        return violations
+    }
+
+    fun scanOuterColorSchemeCapturesDirectories(
+        mainRoots: List<File> = resolveMainKotlinRoots(),
+    ): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(mainRoots)) {
+            violations += scanOuterColorSchemeCapturesSource(relativePath, file.readText())
+        }
         return violations
     }
 
@@ -154,7 +210,7 @@ object FrostedCalibrationScanner {
         return violations
     }
 
-    fun scanThemedSurfaceOuterColorSchemeCaptures(
+    fun scanOuterColorSchemeCapturesSource(
         filePath: String,
         source: String,
     ): List<Violation> {
@@ -174,6 +230,11 @@ object FrostedCalibrationScanner {
         }
         return violations
     }
+
+    fun scanThemedSurfaceOuterColorSchemeCaptures(
+        filePath: String,
+        source: String,
+    ): List<Violation> = scanOuterColorSchemeCapturesSource(filePath, source)
 
     fun scanNamedFunctionOuterColorSchemeCaptures(
         filePath: String,
@@ -200,6 +261,30 @@ object FrostedCalibrationScanner {
         return violations
     }
 
+    private data class BraceSpan(
+        val start: Int,
+        val end: Int,
+    )
+
+    private data class ColorSchemeDecl(
+        val varName: String,
+        val offset: Int,
+        val blockStart: Int,
+        val blockEnd: Int,
+    )
+
+    private data class SlotLambdaSpan(
+        val slotName: String,
+        val start: Int,
+        val end: Int,
+    )
+
+    private data class FrostedHostCall(
+        val hostName: String,
+        val callOffset: Int,
+        val slotLambdas: List<SlotLambdaSpan>,
+    )
+
     private fun scanFunctionRangeForOuterColorSchemeCaptures(
         filePath: String,
         source: String,
@@ -210,52 +295,199 @@ object FrostedCalibrationScanner {
     ): List<Violation> {
         val violations = mutableListOf<Violation>()
         val fnSlice = sanitized.substring(rangeStart, rangeEnd + 1)
+        val braceSpans = buildBraceSpans(sanitized, rangeStart, rangeEnd)
 
-        for (match in THEMED_SURFACE_CALL_REGEX.findAll(fnSlice)) {
+        val hostCalls = mutableListOf<FrostedHostCall>()
+        for (match in FROSTED_HOST_CALL_REGEX.findAll(fnSlice)) {
             val callOffset = rangeStart + match.range.first
-            val openParen = sanitized.indexOf('(', callOffset)
-            if (openParen == -1 || openParen > rangeEnd) continue
-            val closeParen = findMatchingDelimiter(sanitized, openParen, '(', ')', rangeEnd)
-            if (closeParen == -1) continue
-
-            var lambdaStart = closeParen + 1
-            while (lambdaStart <= rangeEnd && sanitized[lambdaStart].isWhitespace()) {
-                lambdaStart++
+            val prefixStart = (callOffset - 24).coerceAtLeast(rangeStart)
+            val prefix = sanitized.substring(prefixStart, callOffset)
+            if (prefix.contains("fun ")) {
+                continue
             }
-            if (lambdaStart > rangeEnd || sanitized[lambdaStart] != '{') continue
-            val lambdaEnd = findMatchingDelimiter(sanitized, lambdaStart, '{', '}', rangeEnd)
-            if (lambdaEnd == -1) continue
+            val hostName = match.groupValues[1]
+            val afterName = rangeStart + match.range.last + 1
+            if (afterName > rangeEnd) continue
 
-            val beforeCall = sanitized.substring(rangeStart, callOffset)
-            val outerCsVars = COLOR_SCHEME_VAL_REGEX.findAll(beforeCall)
-                .map { it.groupValues[1] }
-                .toSet()
-            if (outerCsVars.isEmpty()) continue
+            val slotLambdas = mutableListOf<SlotLambdaSpan>()
+            when (sanitized[afterName]) {
+                '(' -> {
+                    val closeParen = findMatchingDelimiter(sanitized, afterName, '(', ')', rangeEnd)
+                    if (closeParen == -1) continue
+                    slotLambdas += extractNamedSlotLambdas(sanitized, afterName, closeParen)
+                    var trailing = closeParen + 1
+                    while (trailing <= rangeEnd && sanitized[trailing].isWhitespace()) {
+                        trailing++
+                    }
+                    if (trailing <= rangeEnd && sanitized[trailing] == '{') {
+                        val lambdaEnd = findMatchingDelimiter(sanitized, trailing, '{', '}', rangeEnd)
+                        if (lambdaEnd != -1) {
+                            slotLambdas += SlotLambdaSpan("content", trailing, lambdaEnd)
+                        }
+                    }
+                }
 
-            val lambdaBody = sanitized.substring(lambdaStart + 1, lambdaEnd)
-            val reboundVars = COLOR_SCHEME_VAL_REGEX.findAll(lambdaBody)
-                .map { it.groupValues[1] }
-                .toSet()
-            val uncalibratedOuterVars = outerCsVars - reboundVars
-            if (uncalibratedOuterVars.isEmpty()) continue
-
-            for (fgMatch in FOREGROUND_TOKEN_REGEX.findAll(lambdaBody)) {
-                val varName = fgMatch.groupValues[1]
-                if (varName !in uncalibratedOuterVars) continue
-                val absoluteOffset = lambdaStart + 1 + fgMatch.range.first
-                val lineNumber = countNewlinesBefore(source, absoluteOffset) + 1
-                val tokenName = fgMatch.groupValues[2]
-                violations += Violation(
-                    kind = ViolationKind.OUTER_COLOR_SCHEME_CAPTURE,
-                    filePath = filePath,
-                    lineNumber = lineNumber,
-                    line = rawLines.getOrElse(lineNumber - 1) { "" },
-                    detail = "outer MaterialTheme.colorScheme variable '$varName.$tokenName' read inside ThemedSurface content lambda; " +
-                        "read MaterialTheme.colorScheme inside the content lambda instead",
+                '{' -> {
+                    val lambdaEnd = findMatchingDelimiter(sanitized, afterName, '{', '}', rangeEnd)
+                    if (lambdaEnd != -1) {
+                        slotLambdas += SlotLambdaSpan("content", afterName, lambdaEnd)
+                    }
+                }
+            }
+            if (slotLambdas.isNotEmpty()) {
+                hostCalls += FrostedHostCall(
+                    hostName = hostName,
+                    callOffset = callOffset,
+                    slotLambdas = slotLambdas,
                 )
             }
         }
+        if (hostCalls.isEmpty()) return emptyList()
+
+        val allHostLambdas = hostCalls.flatMap { it.slotLambdas }
+        val colorSchemeDecls = mutableListOf<ColorSchemeDecl>()
+        for (declMatch in COLOR_SCHEME_VAL_REGEX.findAll(fnSlice)) {
+            val offset = rangeStart + declMatch.range.first
+            val varName = declMatch.groupValues[1]
+            val enclosing = braceSpans
+                .filter { offset in it.start..it.end }
+                .minByOrNull { it.end - it.start }
+                ?: BraceSpan(rangeStart, rangeEnd)
+            colorSchemeDecls += ColorSchemeDecl(
+                varName = varName,
+                offset = offset,
+                blockStart = enclosing.start,
+                blockEnd = enclosing.end,
+            )
+        }
+        if (colorSchemeDecls.isEmpty()) return emptyList()
+
+        for (call in hostCalls) {
+            // Skip nested frosted hosts inside an already-calibrated outer frosted host lambda;
+            // any uncalibrated outer capture from outside the outermost host is already checked
+            // by the outermost host's lambda scan, while captures taken inside the outer host
+            // remain legal inside nested hosts.
+            val nestedInOuterHost = allHostLambdas.any { span ->
+                call.callOffset > span.start && call.callOffset < span.end
+            }
+            if (nestedInOuterHost) continue
+
+            val outerCsVars = colorSchemeDecls
+                .filter { decl ->
+                    decl.offset < call.callOffset &&
+                        call.callOffset in decl.blockStart..decl.blockEnd
+                }
+                .map { it.varName }
+                .toSet()
+            if (outerCsVars.isEmpty()) continue
+
+            for (slot in call.slotLambdas) {
+                val innerRebinds = colorSchemeDecls.filter { decl ->
+                    decl.offset in slot.start..slot.end
+                }
+                val lambdaBody = sanitized.substring(slot.start + 1, slot.end)
+                for (fgMatch in FOREGROUND_TOKEN_REGEX.findAll(lambdaBody)) {
+                    val varName = fgMatch.groupValues[1]
+                    if (varName !in outerCsVars) continue
+                    val absoluteOffset = slot.start + 1 + fgMatch.range.first
+                    val isRebound = innerRebinds.any { rebind ->
+                        rebind.varName == varName &&
+                            rebind.offset < absoluteOffset &&
+                            absoluteOffset in rebind.blockStart..rebind.blockEnd
+                    }
+                    if (isRebound) continue
+
+                    val lineNumber = countNewlinesBefore(source, absoluteOffset) + 1
+                    val tokenName = fgMatch.groupValues[2]
+                    val slotLabel = if (slot.slotName == "content") {
+                        "${call.hostName} content lambda"
+                    } else {
+                        "${call.hostName} '${slot.slotName}' slot lambda"
+                    }
+                    violations += Violation(
+                        kind = ViolationKind.OUTER_COLOR_SCHEME_CAPTURE,
+                        filePath = filePath,
+                        lineNumber = lineNumber,
+                        line = rawLines.getOrElse(lineNumber - 1) { "" },
+                        detail = "outer ColorScheme variable '$varName.$tokenName' read inside $slotLabel; " +
+                            "re-read MaterialTheme.colorScheme inside the frosted lambda instead",
+                    )
+                }
+            }
+        }
         return violations
+    }
+
+    private fun buildBraceSpans(
+        sanitized: String,
+        rangeStart: Int,
+        rangeEnd: Int,
+    ): List<BraceSpan> {
+        val stack = ArrayDeque<Int>()
+        val spans = mutableListOf<BraceSpan>()
+        for (i in rangeStart..rangeEnd) {
+            when (sanitized[i]) {
+                '{' -> stack.addLast(i)
+
+                '}' -> if (stack.isNotEmpty()) {
+                    spans += BraceSpan(stack.removeLast(), i)
+                }
+            }
+        }
+        return spans
+    }
+
+    private fun extractNamedSlotLambdas(
+        sanitized: String,
+        openParen: Int,
+        closeParen: Int,
+    ): List<SlotLambdaSpan> {
+        val lambdas = mutableListOf<SlotLambdaSpan>()
+        val args = mutableListOf<Pair<Int, Int>>()
+        var i = openParen + 1
+        var parenDepth = 0
+        var braceDepth = 0
+        var argStart = i
+        while (i < closeParen) {
+            when (sanitized[i]) {
+                '(' -> parenDepth++
+
+                ')' -> parenDepth--
+
+                '{' -> braceDepth++
+
+                '}' -> braceDepth--
+
+                ',' -> if (parenDepth == 0 && braceDepth == 0) {
+                    args += argStart to i
+                    argStart = i + 1
+                }
+            }
+            i++
+        }
+        if (argStart < closeParen) {
+            args += argStart to closeParen
+        }
+
+        for ((aStart, aEnd) in args) {
+            val segment = sanitized.substring(aStart, aEnd)
+            val prefixMatch = NAMED_ARG_PREFIX_REGEX.find(segment) ?: continue
+            val slotName = prefixMatch.groupValues[1]
+            if (slotName !in FROSTED_HOST_NAMED_SLOTS) continue
+            var j = aStart + prefixMatch.range.last + 1
+            while (j < aEnd) {
+                if (sanitized[j] == '{') {
+                    val blockEnd = findMatchingDelimiter(sanitized, j, '{', '}', aEnd - 1)
+                    if (blockEnd != -1) {
+                        lambdas += SlotLambdaSpan(slotName, j, blockEnd)
+                        j = blockEnd + 1
+                        continue
+                    }
+                }
+                j++
+            }
+        }
+        return lambdas
     }
 
     private data class FunctionSpan(

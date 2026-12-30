@@ -87,7 +87,6 @@ internal fun ChatMessageActionSheet(
     onOpenLink: ((String) -> Unit)? = null,
     onCopyLink: ((String) -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val residentFallback = stringResource(R.string.notif_fallback_resident)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val detectedLinks = remember(target.bodyText) { SlurlParser.extractInlineLinks(target.bodyText) }
@@ -101,6 +100,7 @@ internal fun ChatMessageActionSheet(
         modifier = modifier.testTag("chat_message_action_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (target.senderId != null) {
             ThemedButton(
                 onClick = {
@@ -119,11 +119,11 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, tint = cs.onSurfaceVariant)
+                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, tint = contentCs.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.social_chat_open_profile),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
@@ -146,11 +146,11 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, tint = cs.onSurfaceVariant)
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, tint = contentCs.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.social_chat_send_im),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
@@ -172,11 +172,11 @@ internal fun ChatMessageActionSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Icon(LinkpointIcons.Action.Copy, contentDescription = null, tint = cs.onSurfaceVariant)
+                Icon(LinkpointIcons.Action.Copy, contentDescription = null, tint = contentCs.onSurfaceVariant)
                 Text(
                     text = stringResource(R.string.social_chat_copy_message),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
             }
         }
@@ -213,11 +213,11 @@ internal fun ChatMessageActionSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, tint = cs.primary)
+                        Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, tint = contentCs.primary)
                         Text(
                             text = openLabel,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -241,11 +241,11 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null, tint = cs.primary)
+                    Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null, tint = contentCs.primary)
                     Text(
                         text = copyLabel,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -286,17 +286,17 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(LinkpointIcons.System.Locale, contentDescription = null, tint = cs.primary)
+                    Icon(LinkpointIcons.System.Locale, contentDescription = null, tint = contentCs.primary)
                     Text(
                         text = actionLabel,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
         }
         if (target.canBlock && target.senderId != null) {
-            val actionColor = if (target.isMuted) cs.primary else cs.error
+            val actionColor = if (target.isMuted) contentCs.primary else contentCs.error
             ThemedButton(
                 onClick = {
                     onToggleBlock(target.senderId, target.senderName, target.isObject, target.isMuted)
@@ -464,7 +464,6 @@ internal fun ImComposeResidentSheet(
     val disconnectedAddMessage = stringResource(R.string.chat_im_compose_disconnected_add_friend)
     val disconnectedSearchMessage = stringResource(R.string.shell_reconnecting_action_unavailable)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
@@ -479,6 +478,7 @@ internal fun ImComposeResidentSheet(
         modifier = Modifier.testTag("im_compose_resident_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedSegmentedSubViewBar(
             entries = tabEntries,
             selectedId = selectedTab.id,
@@ -679,7 +679,7 @@ internal fun ImComposeResidentSheet(
             Text(
                 text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = density.cardPadding)
@@ -783,7 +783,6 @@ internal fun ConferenceParticipantPickerSheet(
         }
     }
 
-    val cs = MaterialTheme.colorScheme
     ThemedBottomSheet(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = title,
@@ -811,6 +810,7 @@ internal fun ConferenceParticipantPickerSheet(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
@@ -829,7 +829,7 @@ internal fun ConferenceParticipantPickerSheet(
                     Text(
                         text = infoNote,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
@@ -917,7 +917,7 @@ internal fun ConferenceParticipantPickerSheet(
                         },
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = LocalLinkpointDensity.current.cardPadding)
@@ -970,8 +970,8 @@ internal fun ConferenceParticipantPickerSheet(
                                 ThemedInitialsBadge(
                                     text = residentMonogramInitials(suggestion.name),
                                     baseSize = 40.dp,
-                                    containerColor = cs.surfaceContainerHighest,
-                                    contentColor = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                    containerColor = contentCs.surfaceContainerHighest,
+                                    contentColor = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                                     shape = LocalLinkpointLook.current.chipShape,
                                     textStyle = MaterialTheme.typography.labelLarge,
                                 )
@@ -989,7 +989,7 @@ internal fun ConferenceParticipantPickerSheet(
                                 Text(
                                     text = suggestion.source,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

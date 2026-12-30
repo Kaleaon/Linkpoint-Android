@@ -43,7 +43,6 @@ internal fun TeleportMessageDialog(
 ) {
     val defaultMessage = stringResource(mode.defaultMessageRes)
     var message by remember(recipientName, mode, defaultMessage) { mutableStateOf(defaultMessage) }
-    val cs = MaterialTheme.colorScheme
     val fallbackRecipient = stringResource(R.string.social_people_resident_fallback)
     val resolvedRecipient = recipientName.ifBlank { fallbackRecipient }
     val titleRes = when (mode) {
@@ -98,11 +97,12 @@ internal fun TeleportMessageDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = recipientLine,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("teleport_message_recipient"),
             )
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
@@ -118,7 +118,7 @@ internal fun TeleportMessageDialog(
                 Text(
                     text = stringResource(helperRes),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("teleport_message_helper"),
                 )
             }
@@ -132,7 +132,7 @@ internal fun TeleportMessageDialog(
                         Text(
                             text = stringResource(R.string.social_teleport_dialog_friend_policy_title),
                             style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                         ThemedSwitchRow(
                             title = stringResource(R.string.social_presence_auto_accept_friend_tp_title),

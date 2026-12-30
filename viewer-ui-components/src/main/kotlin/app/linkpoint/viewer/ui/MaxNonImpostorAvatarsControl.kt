@@ -223,6 +223,7 @@ fun MaxNonImpostorAvatarsSliderCard(
         containerColor = cs.surfaceContainer,
         modifier = modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -266,17 +267,17 @@ fun MaxNonImpostorAvatarsSliderCard(
                 Text(
                     text = viewerStringResource("settings_graphics_max_non_impostor_avatars_tick_auto", "Auto"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Text(
                     text = viewerStringResource("settings_graphics_max_non_impostor_avatars_tick_range", "1–65"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Text(
                     text = viewerStringResource("settings_graphics_max_non_impostor_avatars_unlimited", "Unlimited"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }
@@ -448,6 +449,7 @@ fun AvatarQualityBudgetControls(
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
@@ -492,12 +494,12 @@ fun AvatarQualityBudgetControls(
                     Text(
                         text = matchWorldLodLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     Text(
                         text = viewerStringResource("settings_graphics_avatar_lod_tick_range", "0.5x–4.0x"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -508,6 +510,7 @@ fun AvatarQualityBudgetControls(
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
@@ -520,7 +523,7 @@ fun AvatarQualityBudgetControls(
                     Text(
                         text = viewerStringResource("settings_graphics_avatar_pbr_mode_label", "Avatar PBR Materials"),
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = frostedCs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     when {
@@ -544,7 +547,7 @@ fun AvatarQualityBudgetControls(
                     Text(
                         text = readout,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = frostedCs.primary,
                         modifier = Modifier.testTag("${testTagPrefix}_avatar_pbr_mode_effective_value"),
                     )
                 }
@@ -563,7 +566,7 @@ fun AvatarQualityBudgetControls(
                             viewerStringResource("settings_graphics_avatar_pbr_mode_summary", "Controls glTF 2.0 PBR materials on avatar attachments independently of world prims and terrain. Base Color skips normal, ORM, and emissive maps.")
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = frostedCs.onSurfaceVariant,
                 )
                 FlowRow(
                     modifier = Modifier
@@ -590,6 +593,7 @@ fun AvatarQualityBudgetControls(
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val innerCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
@@ -634,12 +638,12 @@ fun AvatarQualityBudgetControls(
                     Text(
                         text = matchWorldDistLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = innerCs.onSurfaceVariant,
                     )
                     Text(
                         text = viewerStringResource("settings_graphics_avatar_draw_distance_tick_range", "16–512 m"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = innerCs.onSurfaceVariant,
                     )
                 }
             }
@@ -649,6 +653,7 @@ fun AvatarQualityBudgetControls(
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
@@ -696,17 +701,17 @@ fun AvatarQualityBudgetControls(
                     Text(
                         text = viewerStringResource("settings_graphics_max_attachments_per_avatar_tick_auto", "Auto"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = surfaceCs.onSurfaceVariant,
                     )
                     Text(
                         text = viewerStringResource("settings_graphics_max_attachments_per_avatar_tick_range", "1–64"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = surfaceCs.onSurfaceVariant,
                     )
                     Text(
                         text = unlimitedAttachLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = surfaceCs.onSurfaceVariant,
                     )
                 }
             }

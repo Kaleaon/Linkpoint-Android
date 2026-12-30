@@ -292,7 +292,6 @@ fun CameraTextureCaptureDialog(
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
     val previewCap = minOf(clampedCap, PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION)
@@ -769,6 +768,7 @@ fun CameraTextureCaptureDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -784,8 +784,8 @@ fun CameraTextureCaptureDialog(
                 }
                 val imageBitmap = remember(activeDisplayBmp) { activeDisplayBmp.asImageBitmap() }
                 ThemedSurface(
-                    containerColor = cs.surface,
-                    contentColor = cs.onSurface,
+                    containerColor = contentCs.surface,
+                    contentColor = contentCs.onSurface,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
@@ -892,7 +892,7 @@ fun CameraTextureCaptureDialog(
                 Text(
                     text = viewerStringResource("upload_camera_frame_hint", "Align surface inside the 1:1 square frame"),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Box(
                     modifier = Modifier
@@ -962,7 +962,7 @@ fun CameraTextureCaptureDialog(
                 ) {
                     Text(
                         text = err,
-                        color = cs.error,
+                        color = contentCs.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f).testTag("camera_capture_error"),
                     )
