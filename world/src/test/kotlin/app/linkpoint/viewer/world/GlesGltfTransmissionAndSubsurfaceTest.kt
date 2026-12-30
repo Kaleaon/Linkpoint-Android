@@ -19,6 +19,7 @@ import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.ensureGlesRefractionSnapshot
 import app.linkpoint.viewer.world.gles.isGlesAvatarSkinSubsurfaceAllowed
 import app.linkpoint.viewer.world.gles.isGlesTransmissiveDrawItem
+import app.linkpoint.viewer.world.gles.resolveGlesDiffuseTransmissionSubsurfaceUniforms
 import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
 import app.linkpoint.viewer.world.gles.uploadGlesSubsurfaceUniforms
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
@@ -148,7 +149,7 @@ class GlesGltfTransmissionAndSubsurfaceTest {
             pbrMaterialsEnabled = true,
         )
         val expectedAbsorption = pbr.computeAbsorption()
-        val expectedSss = resolveSubsurfaceUniforms(pbr)
+        val expectedSss = resolveGlesDiffuseTransmissionSubsurfaceUniforms(pbr)
 
         assertEquals(0.85f, resolved.transmissionFactor, 1e-6f)
         assertEquals(0.4f, resolved.thicknessFactor, 1e-6f)
@@ -208,7 +209,7 @@ class GlesGltfTransmissionAndSubsurfaceTest {
             diffuseTransmissionColorFactor = floatArrayOf(0.25f, 0.85f, 0.15f),
             thicknessFactor = 0f,
         )
-        val expectedSss = resolveSubsurfaceUniforms(leafPbr)
+        val expectedSss = resolveGlesDiffuseTransmissionSubsurfaceUniforms(leafPbr)
         val leafItem = drawItem(
             localId = 1L,
             pbrDiffuseTransmissionSubsurface = true,

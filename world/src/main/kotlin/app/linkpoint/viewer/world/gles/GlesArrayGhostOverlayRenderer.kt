@@ -23,9 +23,11 @@ internal class GlesArrayGhostOverlayRenderer {
 
     internal val estimatedGeometryBytes: Long
         get() {
+            val buffers: List<GlesMeshBuffer>? = cachedBuffers
+            if (buffers == null) return 0L
             var total = 0L
-            for (i in cachedBuffers.indices) {
-                total += cachedBuffers[i].estimatedGpuBytes()
+            for (i in 0 until buffers.size) {
+                total += buffers[i].estimatedGpuBytes()
             }
             return total.coerceAtLeast(0L)
         }

@@ -405,7 +405,10 @@ fun GridConsoleScreen(
             val pauseButtonLabel = when {
                 !isPaused -> viewerStringResource("dest_grid_console_pause", "PAUSE")
 
-                bufferedWhilePaused > 0 -> viewerPluralStringResource("dest_grid_console_resume_buffered", "RESUME (+%1\$d new)", "RESUME (+%1\$d new)",
+                bufferedWhilePaused > 0 -> viewerPluralStringResource(
+                    "dest_grid_console_resume_buffered",
+                    "RESUME (+%1\$d new)",
+                    "RESUME (+%1\$d new)",
                     bufferedWhilePaused,
                     bufferedWhilePaused,
                 )
@@ -653,14 +656,20 @@ fun GridConsoleScreen(
                                 )
                             }
 
-                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> viewerStringResource("dest_grid_console_empty_all_severities_off", "All severity filters are off. Enable a level or clear filters to view buffered logs.",
+                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> viewerStringResource(
+                                "dest_grid_console_empty_all_severities_off",
+                                "All severity filters are off. Enable a level or clear filters to view buffered logs.",
                             )
 
-                            GridConsoleEmptyState.QUERY_NO_MATCH -> viewerStringResource("dest_grid_console_empty_query_no_match", "No buffered logs match \"%1\$s\".",
+                            GridConsoleEmptyState.QUERY_NO_MATCH -> viewerStringResource(
+                                "dest_grid_console_empty_query_no_match",
+                                "No buffered logs match \"%1\$s\".",
                                 filterQuery.trim(),
                             )
 
-                            GridConsoleEmptyState.FILTER_NO_MATCH -> viewerStringResource("dest_grid_console_empty_filter_no_match", "No buffered logs match the active severity and search filters.",
+                            GridConsoleEmptyState.FILTER_NO_MATCH -> viewerStringResource(
+                                "dest_grid_console_empty_filter_no_match",
+                                "No buffered logs match the active severity and search filters.",
                             )
                         }
                         val isNoLogs = emptyState == GridConsoleEmptyState.NO_LOGS
