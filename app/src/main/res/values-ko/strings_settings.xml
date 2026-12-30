@@ -856,7 +856,9 @@
     <string name="settings_cache_shared_exports_label">공유 내보내기</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_gesture_soundboard_label">제스처 사운드보드</string>
+    <string name="settings_cache_shared_group_notice_composer_label">그룹 공지 초안 및 예약</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid 여권</string>
     <string name="settings_cache_shared_inbound_shares_label">수신된 공유 이미지</string>
     <string name="settings_cache_shared_inventory_item_tags_label">인벤토리 항목 태그</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">인벤토리 스마트 컬렉션</string>
@@ -963,6 +965,9 @@
     <string name="settings_chat_behavior_subtitle_default">입력 표시 및 말풍선 꺼짐</string>
     <string name="settings_chat_behavior_subtitle_dictation">받아쓰기 자동 전송</string>
     <string name="settings_chat_behavior_subtitle_font_size">글자 크기: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">그룹 미러링</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IM 미러링</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IM 및 그룹 미러링</string>
     <string name="settings_chat_behavior_subtitle_timestamps">타임스탬프</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">타임스탬프(초 포함)</string>
     <string name="settings_chat_behavior_subtitle_typing">입력 표시기</string>
@@ -1675,6 +1680,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">아바타 PBR 머티리얼</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">월드 프림 및 지형과 별개로 아바타 부착물의 glTF 2.0 PBR 머티리얼을 제어합니다. 기본 색상은 노멀, ORM, 발광 맵을 건너뜁니다.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">현재 기기 등급, 발열 보호 또는 배터리 절약 모드가 아바타의 보조 PBR 맵을 비활성화하고 있습니다.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Vulkan 1.2 미만 드라이버에서 자동으로 비활성화됨 — 아바타 부착물은 기존 Blinn-Phong 재질을 사용합니다.</string>
     <string name="settings_graphics_avatar_physics_label">아바타 물리</string>
     <string name="settings_graphics_avatar_physics_summary">아바타 물리 웨어러블(가슴, 복부, 엉덩이)의 실시간 탄성 및 흔들림 시뮬레이션.</string>
     <string name="settings_graphics_avatar_physics_summary_off">비활성화됨 (0%) — 정적 충돌 볼륨.</string>
@@ -1687,9 +1693,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">단순 실루엣</string>
     <string name="settings_graphics_avatar_silhouette_title">아바타 로딩 실루엣</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">동적 해상도 스케일링에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">동적 하늘 이미지 기반 조명(IBL)에는 Filament PBR 엔진이 필요합니다</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 활성 · 동적 해상도, 스팟 프로젝터 및 후처리 효과는 ES 3.0+가 필요하며, Sky IBL과 안티앨리어싱은 Filament PBR이 필요합니다</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 활성 · Sky IBL과 안티앨리어싱은 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">동적 하늘 이미지 기반 조명(IBL)에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 활성 · 동적 해상도, 스팟 프로젝터, Sky IBL 및 후처리 효과는 ES 3.0+가 필요하며, 안티앨리어싱은 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 활성 · 안티앨리어싱은 Filament PBR이 필요합니다</string>
     <string name="settings_graphics_backend_projectors_summary_filament">방향성 CSM + 접촉 그림자 + 스폿 프로젝터</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0의 단일 맵 PCF 방향성 및 스팟 프로젝터 그림자</string>
     <string name="settings_graphics_backend_status_line">감지된 GPU: %1$s · 활성: %2$s · %3$s</string>
@@ -2942,8 +2948,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">타임스탬프에 초 표시</string>
     <string name="settings_show_chat_timestamps_summary">주변, IM, 그룹 및 회의 채팅에 메시지 시간을 표시합니다</string>
     <string name="settings_show_chat_timestamps_title">채팅 타임스탬프 표시</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">활성 그룹 채팅을 로컬 채팅에 함께 표시합니다</string>
+    <string name="settings_show_group_chat_in_local_chat_title">로컬 채팅에 그룹 채팅 표시</string>
     <string name="settings_show_huds_in_mouselook_summary">RLVa가 차단하지 않는 한 1인칭 마우스룩에서도 착용 중인 HUD를 표시하고 조작할 수 있습니다.</string>
     <string name="settings_show_huds_in_mouselook_title">마우스룩에서 HUD 표시</string>
+    <string name="settings_show_ims_in_local_chat_summary">수신된 1:1 및 회의 IM을 로컬 채팅에 함께 표시합니다</string>
+    <string name="settings_show_ims_in_local_chat_title">로컬 채팅에 IM 표시</string>
     <string name="settings_sound_3d_ambient">3D 오브젝트 및 환경음</string>
     <string name="settings_sound_music_stream_summary">Media3 엔진 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS 및 .pls/.m3u 지원</string>
     <string name="settings_sound_music_stream_title">음악 스트림</string>

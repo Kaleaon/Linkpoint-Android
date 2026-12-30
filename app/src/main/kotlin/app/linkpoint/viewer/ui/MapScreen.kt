@@ -1290,7 +1290,6 @@ internal fun MapPortraitActionFooter(
             .testTag("map_portrait_footer"),
         shape = RectangleShape,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
     ) {
         AdaptiveCardActionBar(
             actions = listOf(

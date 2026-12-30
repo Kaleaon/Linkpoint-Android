@@ -241,7 +241,6 @@ internal fun ProfilePortraitEditCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

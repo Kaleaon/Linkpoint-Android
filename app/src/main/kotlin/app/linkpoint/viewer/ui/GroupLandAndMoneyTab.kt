@@ -184,9 +184,8 @@ internal fun GroupLandTierContributionCard(
         modifier = Modifier.testTag("group_land_tier_panel"),
     ) {
         ThemedSurface(
-            shape = MaterialTheme.shapes.small,
+            shape = LocalLinkpointLook.current.tileShape,
             containerColor = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             AdaptiveActionButtonGroup(
@@ -520,9 +519,8 @@ private fun GroupAccountingCard(
         }
 
         ThemedSurface(
-            shape = MaterialTheme.shapes.small,
+            shape = LocalLinkpointLook.current.tileShape,
             containerColor = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

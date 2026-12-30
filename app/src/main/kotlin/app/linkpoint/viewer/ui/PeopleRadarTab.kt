@@ -825,9 +825,7 @@ internal fun RadarScreenContent(
                                                 .fillMaxWidth()
                                                 .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp)
                                                 .testTag("radar_portrait_collapsed_bar"),
-                                            shape = MaterialTheme.shapes.small,
                                             containerColor = cs.surfaceContainer,
-                                            borderColor = cs.outlineVariant,
                                         ) {
                                             Row(
                                                 modifier = Modifier

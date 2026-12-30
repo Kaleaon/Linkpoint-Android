@@ -90,10 +90,42 @@ internal fun avatarReskinMaxDistanceSq(
 ): Float = if (isGpuSkinned) maxGpuSkinD2 else maxSkinD2
 
 /**
+ * Strips extended glTF 2.0 PBR properties (refraction/transmission/thickness/volume/dispersion,
+ * diffuse-transmission subsurface, clearcoat, sheen, anisotropy, and iridescence) while preserving
+ * base color, metallic, roughness, alpha mode/cutoff, double-sided, unlit, emissive, and base-color
+ * texture transforms for `BASE_COLOR_ONLY` or safety-clamped avatar attachments.
+ */
+internal fun ResolvedPbr.withoutExtendedPbrPasses(): ResolvedPbr = copy(
+    clearcoatFactor = 0f,
+    clearcoatRoughnessFactor = 0f,
+    clearcoatNormalScale = 1f,
+    sheenColorFactor = floatArrayOf(0f, 0f, 0f),
+    sheenRoughnessFactor = 0f,
+    anisotropyStrength = 0f,
+    anisotropyRotation = 0f,
+    transmissionFactor = 0f,
+    transmissionTextureId = null,
+    transmissionTextureTransform = TextureTransform(),
+    thicknessFactor = 0f,
+    thicknessTextureId = null,
+    thicknessTextureTransform = TextureTransform(),
+    attenuationDistance = Float.POSITIVE_INFINITY,
+    attenuationColor = floatArrayOf(1f, 1f, 1f),
+    iridescenceFactor = 0f,
+    iridescenceIor = GltfMaterial.DEFAULT_IRIDESCENCE_IOR,
+    iridescenceThicknessMinimum = GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM,
+    iridescenceThicknessMaximum = GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM,
+    diffuseTransmissionFactor = 0f,
+    diffuseTransmissionColorFactor = floatArrayOf(1f, 1f, 1f),
+    dispersion = 0f,
+)
+
+/**
  * Resolve the effective [ResolvedPbr] passed to Filament's lit material builders for one face.
  *
  * Strict precedence:
- * 1. Explicit glTF 2.0 PBR material or `0x4175` override ([pbr]).
+ * 1. Explicit glTF 2.0 PBR material or `0x4175` override ([pbr]), stripped of extended PBR passes
+ *    when [allowExtendedPbrPasses] is `false`.
  * 2. Legacy Blinn-Phong `RenderMaterials` ([legacyMaterial]) converted to dielectric PBR (`metallic = 0.0f`).
  * 3. Legacy `FaceAppearance.shininess` (`1..3`) mapped to bounded dielectric roughness (`metallic = 0.0f`).
  * 4. Matte dielectric fallback: [WorldRenderer.AVATAR_SKIN_PBR] for BoM / GPU-skinned faces,
@@ -106,8 +138,9 @@ internal fun resolveEffectiveFacePbr(
     isGpuSkinned: Boolean = false,
     hud: Boolean = false,
     shininess: Int = 0,
+    allowExtendedPbrPasses: Boolean = true,
 ): ResolvedPbr {
-    if (pbr != null) return pbr
+    if (pbr != null) return if (allowExtendedPbrPasses) pbr else pbr.withoutExtendedPbrPasses()
     if (!hud && legacyMaterial != null) return legacyMaterial.toDielectricPbr()
     if (!hud) {
         LegacySurfaceMaterial.toDielectricPbr(shininess)?.let { return it }
@@ -149,13 +182,16 @@ internal fun isNonPbrBomSkinFace(
 /**
  * Returns `true` for explicit glTF 2.0 PBR faces authoring `KHR_materials_diffuse_transmission`
  * (`diffuseTransmissionFactor > 0`) that should route through Filament's `subsurface` shading
- * model (`avatar_skin_sss` / `avatar_skin_sss_mask`) when rendered on opaque or masked lit paths.
+ * model (`avatar_skin_sss` / `avatar_skin_sss_mask`) when rendered on opaque or masked lit paths
+ * and [allowExtendedPbrPasses] is `true`.
  */
 internal fun isPbrDiffuseTransmissionSubsurfaceFace(
     pbr: ResolvedPbr?,
     hud: Boolean = false,
     fullbright: Boolean = false,
-): Boolean = !hud &&
+    allowExtendedPbrPasses: Boolean = true,
+): Boolean = allowExtendedPbrPasses &&
+    !hud &&
     !fullbright &&
     pbr != null &&
     !pbr.unlit &&

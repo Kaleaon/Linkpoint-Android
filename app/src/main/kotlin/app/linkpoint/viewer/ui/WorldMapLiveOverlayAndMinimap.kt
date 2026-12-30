@@ -540,7 +540,6 @@ internal fun MiniMapNearbyCountBadge(
             modifier = modifier,
             shape = look.chipShape,
             containerColor = cs.hudOverlaySurface(look),
-            borderColor = cs.outlineVariant,
         ) {
             Text(
                 text = pluralStringResource(R.plurals.world_map_mini_status, nearbyCount, nearbyCount),

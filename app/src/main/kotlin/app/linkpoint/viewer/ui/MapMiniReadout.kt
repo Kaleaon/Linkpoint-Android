@@ -149,7 +149,6 @@ internal fun MapMiniReadout(
         shape = look.cardShape,
         containerColor = containerColor,
         border = look.cardBorder,
-        borderColor = cs.outlineVariant,
     ) {
         Column(
             modifier = Modifier
