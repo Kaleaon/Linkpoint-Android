@@ -927,6 +927,14 @@ class VoiceAudioFocusControllerTest {
                 events += "clearCommDevice"
             }
 
+            override fun registerCommunicationDeviceDescriptorListener(
+                onChanged: (VoiceAudioFocusController.AudioDeviceDescriptor?) -> Unit,
+            ) {
+                registerCommunicationDeviceListener { type ->
+                    onChanged(type?.let { VoiceAudioFocusController.AudioDeviceDescriptor(it) })
+                }
+            }
+
             override fun registerCommunicationDeviceListener(onChanged: (Int?) -> Unit) {
                 commListenerReg = true
                 commListener = onChanged
