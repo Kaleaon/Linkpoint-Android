@@ -13505,7 +13505,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_notif_linden_sales_min_threshold_any">Cualquiera</string>
     <string name="sound_notif_linden_sales_min_threshold_label">Umbral mínimo de alerta en L$</string>
     <string name="sound_notif_os_settings">Ajustes del SO</string>
-    <string name="sound_notif_panel_subtitle">5 canales unificados de Android</string>
+    <string name="sound_notif_panel_subtitle">15 canales unificados de Android</string>
     <string name="sound_notif_panel_title">Alertas de notificación y tonos</string>
     <string name="sound_notif_picker_title">Elegir tono para %1$s</string>
     <string name="sound_notif_preview">Probar</string>

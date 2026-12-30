@@ -13104,7 +13104,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_notif_linden_sales_min_threshold_any">Alle</string>
     <string name="sound_notif_linden_sales_min_threshold_label">Mindestbetrag für L$-Benachrichtigungen</string>
     <string name="sound_notif_os_settings">OS-Einstellungen</string>
-    <string name="sound_notif_panel_subtitle">5 einheitliche Android-Kanäle</string>
+    <string name="sound_notif_panel_subtitle">15 einheitliche Android-Kanäle</string>
     <string name="sound_notif_panel_title">Benachrichtigungshinweise &amp; Töne</string>
     <string name="sound_notif_picker_title">Ton wählen für %1$s</string>
     <string name="sound_notif_preview">Vorschau</string>

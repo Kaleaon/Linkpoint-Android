@@ -12703,7 +12703,7 @@
     <string name="sound_notif_linden_sales_min_threshold_any">전체</string>
     <string name="sound_notif_linden_sales_min_threshold_label">최소 L$ 알림 기준</string>
     <string name="sound_notif_os_settings">OS 설정</string>
-    <string name="sound_notif_panel_subtitle">통합 Android 채널 5개</string>
+    <string name="sound_notif_panel_subtitle">통합 Android 채널 15개</string>
     <string name="sound_notif_panel_title">알림 경고 및 알림음</string>
     <string name="sound_notif_picker_title">%1$s 알림음 선택</string>
     <string name="sound_notif_preview">미리 듣기</string>

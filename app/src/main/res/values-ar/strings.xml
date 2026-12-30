@@ -14708,7 +14708,7 @@
     <string name="sound_notif_linden_sales_min_threshold_any">أي مبلغ</string>
     <string name="sound_notif_linden_sales_min_threshold_label">الحد الأدنى لتنبيه ⁦L$⁩</string>
     <string name="sound_notif_os_settings">إعدادات النظام</string>
-    <string name="sound_notif_panel_subtitle">5 قنوات Android موحدة</string>
+    <string name="sound_notif_panel_subtitle">15 قناة Android موحدة</string>
     <string name="sound_notif_panel_title">تنبيهات الإشعارات والنغمات</string>
     <string name="sound_notif_picker_title">اختر نغمة لـ %1$s</string>
     <string name="sound_notif_preview">معاينة</string>

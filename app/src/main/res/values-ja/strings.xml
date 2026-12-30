@@ -12703,7 +12703,7 @@
     <string name="sound_notif_linden_sales_min_threshold_any">すべて</string>
     <string name="sound_notif_linden_sales_min_threshold_label">L$ 通知の最小しきい値</string>
     <string name="sound_notif_os_settings">OS設定</string>
-    <string name="sound_notif_panel_subtitle">5つの統合Androidチャンネル</string>
+    <string name="sound_notif_panel_subtitle">15個の統合Androidチャンネル</string>
     <string name="sound_notif_panel_title">通知アラートと通知音</string>
     <string name="sound_notif_picker_title">%1$sの通知音を選択</string>
     <string name="sound_notif_preview">試聴</string>

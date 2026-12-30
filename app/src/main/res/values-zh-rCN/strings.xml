@@ -12703,7 +12703,7 @@
     <string name="sound_notif_linden_sales_min_threshold_any">不限</string>
     <string name="sound_notif_linden_sales_min_threshold_label">最低 L$ 提醒阈值</string>
     <string name="sound_notif_os_settings">系统设置</string>
-    <string name="sound_notif_panel_subtitle">5 个统一的 Android 渠道</string>
+    <string name="sound_notif_panel_subtitle">15 个统一的 Android 渠道</string>
     <string name="sound_notif_panel_title">通知提醒与提示音</string>
     <string name="sound_notif_picker_title">为 %1$s 选择提示音</string>
     <string name="sound_notif_preview">试听</string>
