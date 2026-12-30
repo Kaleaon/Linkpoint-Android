@@ -92,9 +92,12 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -104,7 +107,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
-import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -451,61 +453,28 @@ internal fun AlphaBodyMapSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.surfaceContainerLow,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .selectableGroup()
-                                .testTag("alpha_body_map_view_toggle"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AlphaBodyView.entries.forEach { view ->
-                                val selected = state.activeView == view
-                                val tabBg = when {
-                                    saving && selected -> stateTokens.chipDisabledSelectedContainerColor
-                                    saving -> stateTokens.chipDisabledContainerColor
-                                    selected -> cs.surfaceContainerHigh
-                                    else -> cs.surfaceContainerLow
-                                }
-                                val tabTextColor = when {
-                                    saving && selected -> stateTokens.chipDisabledSelectedContentColor
-                                    saving -> stateTokens.chipDisabledContentColor
-                                    selected -> cs.primary
-                                    else -> cs.onSurfaceVariant
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                                        .clip(look.tileShape)
-                                        .background(tabBg)
-                                        .themedAudioSelectable(
-                                            selected = selected,
-                                            enabled = !saving,
-                                            role = Role.Tab,
-                                            shape = look.tileShape,
-                                            stateTokens = stateTokens,
-                                            onClick = {
-                                                state = state.withView(view)
-                                                focusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(view, focusedZone)
-                                            },
-                                        )
-                                        .padding(horizontal = density.controlHorizontalPadding)
-                                        .testTag("alpha_body_map_view_${view.name.lowercase()}"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(view.labelRes()),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = tabTextColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ThemedSegmentedSelector(
+                        options = AlphaBodyView.entries.map { view ->
+                            ThemedSegmentedOption(
+                                value = view,
+                                label = stringResource(view.labelRes()),
+                                enabled = !saving,
+                                testTag = "alpha_body_map_view_${view.name.lowercase()}",
+                            )
+                        },
+                        selectedValue = state.activeView,
+                        onSelect = { view ->
+                            state = state.withView(view)
+                            focusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(view, focusedZone)
+                        },
+                        role = Role.Tab,
+                        fillMaxWidth = false,
+                        compact = true,
+                        minTouchTargetHeight = 48.dp,
+                        rowTestTag = "alpha_body_map_view_toggle",
+                        sound = UiInteractionSound.SELECTION_TICK,
+                        drawBottomHairline = false,
+                    )
 
                     val mirrorInteractionSource = remember { MutableInteractionSource() }
                     val mirrorHovered by mirrorInteractionSource.collectIsHoveredAsState()

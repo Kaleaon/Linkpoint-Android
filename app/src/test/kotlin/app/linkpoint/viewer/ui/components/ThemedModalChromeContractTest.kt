@@ -730,11 +730,19 @@ class ThemedModalChromeContractTest {
     fun themedModalPrimitivesPreserveAccessibilityAndConfirmDestructiveContract() {
         fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
-        val dialogSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
-        val sheetSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
-        val confirmSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
-        val overlaySrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
-        val controlsSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val componentsDir = File(
+            resolveRepoRoot(),
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components",
+        )
+        val dialogSrc = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui.components")
+        val sheetSrc = dialogSrc
+        val confirmFile = File(componentsDir, "ConfirmDestructiveDialog.kt")
+        assertTrue("Expected ConfirmDestructiveDialog.kt at ${confirmFile.path}", confirmFile.isFile)
+        val confirmSrc = confirmFile.readText()
+        val overlayFile = File(componentsDir, "AccessibleModalOverlayHost.kt")
+        assertTrue("Expected AccessibleModalOverlayHost.kt at ${overlayFile.path}", overlayFile.isFile)
+        val overlaySrc = overlayFile.readText()
+        val controlsSrc = dialogSrc
         val eventReminderSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         fun assertAllPresent(source: String, requirements: List<Pair<String, String>>) {
@@ -764,11 +772,14 @@ class ThemedModalChromeContractTest {
             dialogSrc.split("SyncDialogWindowSystemBars()").size >= 3,
         )
 
-        // AccessibleModalOverlayHost & ThemedAlertDialog system bar sync contracts
+        // AccessibleModalOverlayHost & ThemedAlertDialog system bar, dim, blur, and modal-window contracts
         assertAllPresent(
             overlaySrc,
             listOf(
                 "SyncDialogWindowSystemBars()" to "AccessibleModalOverlayHost must invoke SyncDialogWindowSystemBars()",
+                "SyncDialogWindowDimBehind(dimBehind = false)" to "AccessibleModalOverlayHost must clear native dialog dim behind",
+                "RegisterBackdropBlurOverlay(" to "AccessibleModalOverlayHost must register backdrop blur for scrimmed overlays",
+                "LocalInsideModalWindow provides true" to "AccessibleModalOverlayHost must provide LocalInsideModalWindow = true",
             ),
         )
         assertAllPresent(

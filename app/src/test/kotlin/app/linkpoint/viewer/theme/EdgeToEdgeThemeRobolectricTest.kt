@@ -204,7 +204,6 @@ class EdgeToEdgeThemeRobolectricTest {
 
     @Test
     @Config(qualifiers = "+night")
-    @Suppress("DEPRECATION")
     fun syncDialogWindowSystemBarsUpdatesPolarityAndDisablesContrastEnforcement() {
         var activePalette by mutableStateOf(lightPalette)
         var capturedDialogWindow: Window? = null
@@ -237,12 +236,6 @@ class EdgeToEdgeThemeRobolectricTest {
             "Dialog navigation bar icons must be dark for light palette under OS Dark mode",
             controller.isAppearanceLightNavigationBars,
         )
-        @Suppress("DEPRECATION")
-        val statusBarContrastEnforced = dialogWindow.isStatusBarContrastEnforced
-        assertFalse(
-            "SyncDialogWindowSystemBars must disable status bar contrast enforcement",
-            statusBarContrastEnforced,
-        )
         assertFalse(
             "SyncDialogWindowSystemBars must disable navigation bar contrast enforcement",
             dialogWindow.isNavigationBarContrastEnforced,
@@ -254,8 +247,6 @@ class EdgeToEdgeThemeRobolectricTest {
         )
 
         // Switch to dark palette while dialog remains open.
-        @Suppress("DEPRECATION")
-        dialogWindow.isStatusBarContrastEnforced = true
         dialogWindow.isNavigationBarContrastEnforced = true
         dialogWindow.attributes = WindowManager.LayoutParams().apply {
             val _ = copyFrom(dialogWindow.attributes)
@@ -272,12 +263,6 @@ class EdgeToEdgeThemeRobolectricTest {
             "Dialog navigation bar icons must switch to light for dark palette",
             controller.isAppearanceLightNavigationBars,
         )
-        @Suppress("DEPRECATION")
-        val darkStatusBarContrastEnforced = dialogWindow.isStatusBarContrastEnforced
-        assertFalse(
-            "SyncDialogWindowSystemBars must keep status bar contrast enforcement disabled",
-            darkStatusBarContrastEnforced,
-        )
         assertFalse(
             "SyncDialogWindowSystemBars must keep navigation bar contrast enforcement disabled",
             dialogWindow.isNavigationBarContrastEnforced,
@@ -290,9 +275,9 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
-    @Suppress("DEPRECATION")
     fun configureDialogWindowSystemBarsUsesShortEdgesCutoutModeOnApi29() {
         val window = composeRule.activity.window
+        @Suppress("DEPRECATION")
         window.isStatusBarContrastEnforced = true
         window.isNavigationBarContrastEnforced = true
         window.attributes = WindowManager.LayoutParams().apply {
@@ -320,9 +305,11 @@ class EdgeToEdgeThemeRobolectricTest {
             expectedFlags,
             window.attributes.flags,
         )
+        @Suppress("DEPRECATION")
+        val statusBarContrastEnforced = window.isStatusBarContrastEnforced
         assertFalse(
             "API 29 must disable status bar contrast enforcement",
-            window.isStatusBarContrastEnforced,
+            statusBarContrastEnforced,
         )
         assertFalse(
             "API 29 must disable navigation bar contrast enforcement",
@@ -333,9 +320,9 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
-    @Suppress("DEPRECATION")
     fun configureDialogWindowSystemBarsUsesAlwaysCutoutModeOnApi30() {
         val window = composeRule.activity.window
+        @Suppress("DEPRECATION")
         window.isStatusBarContrastEnforced = true
         window.isNavigationBarContrastEnforced = true
         window.attributes = WindowManager.LayoutParams().apply {
@@ -363,9 +350,11 @@ class EdgeToEdgeThemeRobolectricTest {
             expectedFlags,
             window.attributes.flags,
         )
+        @Suppress("DEPRECATION")
+        val statusBarContrastEnforced = window.isStatusBarContrastEnforced
         assertFalse(
-            "API 30+ must disable status bar contrast enforcement",
-            window.isStatusBarContrastEnforced,
+            "API 30-34 must disable status bar contrast enforcement",
+            statusBarContrastEnforced,
         )
         assertFalse(
             "API 30+ must disable navigation bar contrast enforcement",
@@ -373,6 +362,53 @@ class EdgeToEdgeThemeRobolectricTest {
         )
         assertFalse(controller.isAppearanceLightStatusBars)
         assertFalse(controller.isAppearanceLightNavigationBars)
+    }
+
+    @Test
+    fun configureDialogWindowSystemBarsSkipsStatusBarContrastSetterOnApi35() {
+        val window = composeRule.activity.window
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+        @Suppress("DEPRECATION")
+        window.isStatusBarContrastEnforced = true
+        window.isNavigationBarContrastEnforced = true
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            flags = flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        val expectedFlags = window.attributes.flags
+
+        configureDialogWindowSystemBars(
+            window = window,
+            view = window.decorView,
+            isLightUi = true,
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+        )
+
+        assertEquals(
+            "API 35+ must configure LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS",
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            window.attributes.layoutInDisplayCutoutMode,
+        )
+        assertEquals(
+            "Reassigning window.attributes must preserve existing WindowManager.LayoutParams flags",
+            expectedFlags,
+            window.attributes.flags,
+        )
+        @Suppress("DEPRECATION")
+        val statusBarContrastEnforced = window.isStatusBarContrastEnforced
+        assertTrue(
+            "API 35+ must skip the deprecated status bar contrast setter",
+            statusBarContrastEnforced,
+        )
+        assertFalse(
+            "API 35+ must still disable navigation bar contrast enforcement",
+            window.isNavigationBarContrastEnforced,
+        )
+        assertTrue(controller.isAppearanceLightStatusBars)
+        assertTrue(controller.isAppearanceLightNavigationBars)
     }
 
     @Test

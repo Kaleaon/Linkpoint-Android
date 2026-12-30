@@ -520,16 +520,17 @@ object ScheduledGroupNoticeCoordinator {
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val localized = LocalizedContextProvider.wrap(context)
         val title = if (shouldRedact) {
-            context.getString(R.string.privacy_shield_redacted_notification_title)
+            localized.getString(R.string.privacy_shield_redacted_notification_title)
         } else {
-            val groupLabel = notice.groupName.ifBlank { context.getString(R.string.cmd_palette_shortcut_open_groups_title) }
-            context.getString(R.string.group_scheduled_notice_reminder_title, groupLabel)
+            val groupLabel = notice.groupName.ifBlank { localized.getString(R.string.cmd_palette_shortcut_open_groups_title) }
+            localized.getString(R.string.group_scheduled_notice_reminder_title, groupLabel)
         }
         val body = if (shouldRedact) {
-            context.getString(R.string.privacy_shield_redacted_notification_body)
+            localized.getString(R.string.privacy_shield_redacted_notification_body)
         } else {
-            context.getString(R.string.group_scheduled_notice_reminder_body, notice.subject)
+            localized.getString(R.string.group_scheduled_notice_reminder_body, notice.subject)
         }
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_my_calendar)

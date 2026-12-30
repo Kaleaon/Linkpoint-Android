@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +22,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
@@ -53,7 +51,6 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -657,16 +654,10 @@ internal fun ParcelTextureSelectorRow(
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        AdaptiveContentActionRow(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            content = {
                 ProfileTexturePreview(
                     host = host,
                     textureId = validTextureId,
@@ -674,6 +665,7 @@ internal fun ParcelTextureSelectorRow(
                     previewSize = 48.dp,
                     modifier = Modifier.size(48.dp),
                 )
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = displayTitle,
@@ -693,13 +685,8 @@ internal fun ParcelTextureSelectorRow(
                         )
                     }
                 }
-            }
-            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            ThemedFlowActionRow(
-                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                fillMaxWidth = false,
-            ) {
+            },
+            actions = {
                 ThemedButton(
                     onClick = onChoose,
                     enabled = canManage,
@@ -720,8 +707,8 @@ internal fun ParcelTextureSelectorRow(
                 ) {
                     Text(stringResource(R.string.settings_parcel_admin_media_texture_clear))
                 }
-            }
-        }
+            },
+        )
     }
 }
 
