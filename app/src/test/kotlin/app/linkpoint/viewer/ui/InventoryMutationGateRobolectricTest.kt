@@ -941,4 +941,81 @@ class InventoryMutationGateRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("attach_picker_point_1").assertIsNotEnabled()
     }
+
+    @Test
+    fun postUnpackTriageSheetRespectsOfflineAndBusyMutationGate() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("inventory_gate_triage_test", ConnectionState.CONNECTED)
+        val unpackedFolderId = UUID.fromString("10000000-0000-4000-8000-000000000199")
+        val clothingFolderId = UUID.fromString("10000000-0000-4000-8000-000000000105")
+        val landmarkItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000299"),
+            parentId = unpackedFolderId,
+            name = "Store Landmark",
+            assetType = 3,
+            invType = 3,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000299"),
+            baseMask = InventoryItem.PERM_ALL,
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+        val triageInventory = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                clothingFolderId to InventoryFolder(clothingFolderId, rootId, "Clothing", 5, 1),
+                trashFolderId to trashFolder,
+                unpackedFolderId to InventoryFolder(unpackedFolderId, rootId, "Cyber Box", -1, 1),
+            ),
+            items = linkedMapOf(unpackedFolderId to listOf(landmarkItem)),
+            loaded = setOf(rootId, clothingFolderId, trashFolderId, unpackedFolderId),
+        )
+        setSessionFlow(host.session, "_inventory", triageInventory)
+
+        val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
+        val busyNotice = app.getString(R.string.inventory_mutation_busy_notice)
+        var gateState by mutableStateOf(InventoryMutationGateState(isConnected = false, isBusy = false))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                PostUnpackTriageSheet(
+                    host = host,
+                    folderId = unpackedFolderId,
+                    sourceBoxItemId = null,
+                    onDismiss = {},
+                    onCompleted = {},
+                    mutationGate = gateState,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Disconnected -> offline notice displayed, confirm disabled.
+        val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(offlineNotice, substring = true)
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm")
+            .performScrollTo()
+            .assertIsNotEnabled()
+
+        // Connected + external mutation busy -> busy notice displayed, confirm disabled.
+        gateState = InventoryMutationGateState(isConnected = true, isBusy = true)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(busyNotice, substring = true)
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm")
+            .performScrollTo()
+            .assertIsNotEnabled()
+
+        // Connected + idle -> notice clears, confirm enables.
+        gateState = InventoryMutationGateState(isConnected = true, isBusy = false)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_mutation_gate_notice").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm")
+            .performScrollTo()
+            .assertIsEnabled()
+    }
 }

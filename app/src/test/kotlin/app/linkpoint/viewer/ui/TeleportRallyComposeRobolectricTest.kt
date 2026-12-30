@@ -302,9 +302,9 @@ class TeleportRallyComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("teleport_rally_progress_bar").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("teleport_rally_progress_text").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("teleport_rally_offline_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("teleport_rally_progress_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("teleport_rally_progress_text").assertDoesNotExist()
+        composeRule.onNodeWithTag("teleport_rally_offline_badge").assertDoesNotExist()
     }
 
     @Test

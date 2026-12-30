@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -156,6 +158,26 @@ private const val CONTACT_SHEET_TILE_ASPECT_RATIO = 0.82f
 internal const val CONTACT_SHEET_GRID_COMPACT_HEIGHT_FRACTION = 0.60f
 internal val CONTACT_SHEET_GRID_COMPACT_MIN_HEIGHT = 160.dp
 
+internal fun resolveContactSheetBackdropColor(
+    studioBackdrop: StudioBackdropMode,
+    colorScheme: ColorScheme,
+): Color = if (studioBackdrop.overridesWorldSky) {
+    Color(studioBackdrop.clearR, studioBackdrop.clearG, studioBackdrop.clearB)
+} else {
+    colorScheme.surfaceContainerHighest
+}
+
+internal fun resolveContactSheetEmptySlotTextColor(
+    backdropColor: Color,
+    colorScheme: ColorScheme,
+    highContrast: Boolean,
+): Color = ColorContrast.bestOnColor(
+    container = backdropColor,
+    preferred = colorScheme.onSurfaceVariant,
+    alternate = colorScheme.onSurface,
+    minRatio = ColorContrast.textFloor(highContrast),
+)
+
 @Composable
 internal fun ContactSheetGridPreview(
     tiles: List<ContactSheetTile>,
@@ -177,11 +199,15 @@ internal fun ContactSheetGridPreview(
     val swapSourceStateDesc = stringResource(R.string.contact_sheet_swap_source_state)
     val cols = preset.columns.coerceAtLeast(1)
     val rows = preset.rows.coerceAtLeast(1)
-    val backdropColor = if (studioBackdrop.overridesWorldSky) {
-        Color(studioBackdrop.clearR, studioBackdrop.clearG, studioBackdrop.clearB)
-    } else {
-        cs.surfaceContainerHighest
-    }
+    val backdropColor = resolveContactSheetBackdropColor(
+        studioBackdrop = studioBackdrop,
+        colorScheme = cs,
+    )
+    val emptySlotTextColor = resolveContactSheetEmptySlotTextColor(
+        backdropColor = backdropColor,
+        colorScheme = cs,
+        highContrast = look.highContrast,
+    )
     val ambientLayout = LocalWindowLayoutClass.current
     val effectiveWindowHeightDp = if (ambientLayout != WindowLayoutClass.DEFAULT) {
         ambientLayout.heightDp.dp
@@ -242,8 +268,9 @@ internal fun ContactSheetGridPreview(
                                         if (isSelected || isSwapSource) {
                                             Modifier.themedBorder(
                                                 width = look.emphasisBorderWidth(2.dp),
-                                                color = if (isSwapSource) cs.tertiary else cs.primaryContainer,
+                                                color = if (isSwapSource) cs.tertiary else cs.primary,
                                                 shape = look.tileShape,
+                                                containerColor = backdropColor,
                                             )
                                         } else {
                                             Modifier
@@ -288,7 +315,7 @@ internal fun ContactSheetGridPreview(
                                             Text(
                                                 text = stringResource(R.string.contact_sheet_empty_slot),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = cs.onSurfaceVariant,
+                                                color = emptySlotTextColor,
                                             )
                                         }
                                     }

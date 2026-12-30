@@ -3097,6 +3097,9 @@ class TryOnAndOutfitStateHardeningTest {
                     assertEquals(OutfitActionResult.NotConnected.toUserMessage(), result.failureMessage)
                     assertEquals(1, result.detachedAttachmentCount)
                     assertEquals(0, result.restoredAttachmentCount)
+                    val _ = sim.awaitState(what = "first DetachAttachmentIntoInv packet") { s ->
+                        s.packets.drop(packetsBefore).firstOrNull { it.first == Msg.DetachAttachmentIntoInv }
+                    }
                     val sent = sim.packets.drop(packetsBefore)
                     assertEquals(
                         "Only the first attachment before disconnect should send DetachAttachmentIntoInv",
