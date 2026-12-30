@@ -2463,4 +2463,6 @@
     <string name="tab_transactions">Транзакции</string>
     <string name="tab_world">Мир</string>
     <string name="tab_world_rail">3D-мир</string>
+    <string name="time_picker_switch_to_dial_cd">Переключиться на циферблат</string>
+    <string name="time_picker_switch_to_input_cd">Переключиться на текстовый ввод</string>
 </resources>

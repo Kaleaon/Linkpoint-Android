@@ -2309,4 +2309,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_transactions">Transaktionen</string>
     <string name="tab_world">Welt</string>
     <string name="tab_world_rail">3D-Welt</string>
+    <string name="time_picker_switch_to_dial_cd">Zur Zifferblattauswahl wechseln</string>
+    <string name="time_picker_switch_to_input_cd">Zur Texteingabe wechseln</string>
 </resources>

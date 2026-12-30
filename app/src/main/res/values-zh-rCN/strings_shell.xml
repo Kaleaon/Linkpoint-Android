@@ -2232,4 +2232,6 @@
     <string name="tab_transactions">交易记录</string>
     <string name="tab_world">世界</string>
     <string name="tab_world_rail">3D 世界</string>
+    <string name="time_picker_switch_to_dial_cd">切换到时钟表盘</string>
+    <string name="time_picker_switch_to_input_cd">切换到文本输入</string>
 </resources>

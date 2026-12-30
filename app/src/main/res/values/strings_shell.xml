@@ -2322,4 +2322,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_transactions">Transactions</string>
     <string name="tab_world">World</string>
     <string name="tab_world_rail">3D World</string>
+    <string name="time_picker_switch_to_dial_cd">Switch to clock dial</string>
+    <string name="time_picker_switch_to_input_cd">Switch to text input</string>
 </resources>

@@ -2617,4 +2617,6 @@
     <string name="tab_transactions">المعاملات</string>
     <string name="tab_world">العالم</string>
     <string name="tab_world_rail">العالم ثلاثي الأبعاد</string>
+    <string name="time_picker_switch_to_dial_cd">التبديل إلى قرص الساعة</string>
+    <string name="time_picker_switch_to_input_cd">التبديل إلى الإدخال النصي</string>
 </resources>
