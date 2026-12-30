@@ -21,7 +21,13 @@ branches expire on ``--closed-sha-mismatch-max-age-days`` (default: 14 days),
 conflicting drift (``>= --min-commits-behind`` and ``>= --orphan-min-age-days``),
 or severe drift (``>= --orphan-severe-drift-commits`` and
 ``>= --orphan-min-age-days``). Every non-noop orphan expiry pushes and verifies
-an archive tag under ``refs/tags/archive/`` before remote deletion.
+an archive ref under ``refs/archives/`` before remote deletion.
+
+Archive ref TTL pruning mode (``--prune-archive-refs``) scans ``refs/archives/*``
+and legacy ``refs/tags/archive/*`` refs on ``--remote``, deletes refs whose
+commit timestamp is older than ``--archive-ref-ttl-days`` (default: 30 days) up
+to ``--archive-ref-max-deletions`` (default: 50) per run, and never touches
+non-archive release tags under ``refs/tags/*``.
 
 Event-driven modes support `.github/workflows/pr-branch-cleanup.yml`:
 - ``--handle-pr-close``: deletes a same-repository closed PR head branch when
@@ -94,6 +100,11 @@ DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES = 50
 DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS = DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS
 DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS = 1.0
 DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS = 12.0
+DEFAULT_ARCHIVE_REF_PREFIX = "refs/archives/post-merge/"
+DEFAULT_ARCHIVE_REF_TTL_DAYS = 30.0
+DEFAULT_ARCHIVE_REF_MAX_DELETIONS = 50
+ALLOWED_ARCHIVE_PRUNE_PREFIXES: tuple[str, ...] = ("refs/archives/", "refs/tags/archive/")
+ARCHIVE_REF_FETCH_BATCH_SIZE = 50
 KEEP_DRAFT_LABEL = "keep-draft"
 KEEP_OPEN_LABEL = "keep-open"
 AUTOMATED_PR_EXPIRY_WARNING_MARKER_PREFIX = "automated-pr-expiry-warning"
@@ -3016,12 +3027,12 @@ def normalize_archive_ref(branch: str, archive_prefix: str) -> str:
 
 
 def resolve_archive_prefix_for_reason(reason: str, archive_prefix: str = "") -> str:
-    """Resolve an archive ref prefix under ``refs/tags/archive/<category>/`` for an expiry reason."""
+    """Resolve an archive ref prefix under ``refs/archives/<category>/`` for an expiry reason."""
     category = ARCHIVE_CATEGORY_BY_REASON.get(reason, "orphaned")
     cleaned = archive_prefix.strip().rstrip("/")
     if not cleaned:
-        return f"archive/{category}"
-    if cleaned in ("archive", "refs/tags/archive"):
+        return f"refs/archives/{category}"
+    if cleaned in ("archive", "refs/tags/archive", "refs/archives"):
         return f"{cleaned}/{category}"
     if cleaned.endswith("/post-merge") and category != "post-merge":
         return f"{cleaned[: -len('/post-merge')]}/{category}"
@@ -3073,6 +3084,353 @@ def verify_archive_ref(
         if len(parts) >= 2 and parts[0] == expected_sha and parts[1] == archive_ref:
             return True
     return False
+
+
+def is_prunable_archive_ref(ref: str) -> bool:
+    """Return True iff ``ref`` is strictly under ``refs/archives/*`` or ``refs/tags/archive/*``."""
+    if not ref or ref.endswith("^{}"):
+        return False
+    if any(bad in ref for bad in ("..", " ", "\t", "\n", "\r", "~", "^", ":", "?", "*", "[", "\\")):
+        return False
+    for prefix in ALLOWED_ARCHIVE_PRUNE_PREFIXES:
+        if ref.startswith(prefix) and len(ref) > len(prefix):
+            return True
+    return False
+
+
+@dataclass(frozen=True)
+class ArchiveRefEntry:
+    ref: str
+    sha: str
+    age_days: float
+    committer_ts: int
+    is_legacy_tag: bool
+
+
+@dataclass(frozen=True)
+class ArchivePruneResult:
+    remote: str
+    dry_run: bool
+    ttl_days: float
+    max_deletions: int
+    scanned_total: int
+    scanned_archives: int
+    scanned_legacy_tags: int
+    eligible: tuple[ArchiveRefEntry, ...]
+    kept_within_ttl: int
+    skipped_unresolvable: int
+    deleted: tuple[ArchiveRefEntry, ...]
+    deferred: int
+    failed: int
+
+
+def list_remote_archive_refs(
+    remote: str,
+    *,
+    token: str | None = None,
+    cwd: Path | None = None,
+) -> list[tuple[str, str]]:
+    """List remote ``(ref, sha)`` pairs strictly under ``refs/archives/*`` and ``refs/tags/archive/*``."""
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
+    patterns = [f"{prefix}*" for prefix in ALLOWED_ARCHIVE_PRUNE_PREFIXES]
+    proc = run_git(["ls-remote", remote, *patterns], cwd=cwd, env=auth_env)
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or proc.stdout.strip()
+        raise PruneError(f"failed to list archive refs on '{remote}': {detail}")
+    refs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for line in proc.stdout.splitlines():
+        parts = line.strip().split()
+        if len(parts) < 2:
+            continue
+        sha, ref = parts[0], parts[1]
+        if not _HEX_OID_RE.match(sha):
+            continue
+        if not is_prunable_archive_ref(ref) or ref in seen:
+            continue
+        seen.add(ref)
+        refs.append((ref, sha))
+    return refs
+
+
+def _read_local_commit_timestamp(sha: str, *, cwd: Path | None = None) -> int | None:
+    """Return Unix committer timestamp for ``sha`` if the commit object is available locally."""
+    proc = run_git(["log", "-1", "--format=%ct", sha], cwd=cwd)
+    if proc.returncode != 0:
+        return None
+    raw = proc.stdout.strip()
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
+
+
+def _fetch_missing_archive_ref_objects(
+    remote: str,
+    missing_refs: Sequence[str],
+    *,
+    token: str | None = None,
+    cwd: Path | None = None,
+) -> None:
+    """Fetch commit objects for ``missing_refs`` without creating local refs or pulling tags."""
+    if not missing_refs:
+        return
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
+    for start in range(0, len(missing_refs), ARCHIVE_REF_FETCH_BATCH_SIZE):
+        batch = list(missing_refs[start : start + ARCHIVE_REF_FETCH_BATCH_SIZE])
+        proc = run_git(["fetch", "--no-tags", remote, *batch], cwd=cwd, env=auth_env)
+        if proc.returncode != 0 and len(batch) > 1:
+            # Fall back to single-ref fetches so one concurrently deleted ref does not abort the batch.
+            for single_ref in batch:
+                run_git(["fetch", "--no-tags", remote, single_ref], cwd=cwd, env=auth_env)
+
+
+def prune_expired_archive_refs(
+    remote: str = DEFAULT_REMOTE,
+    *,
+    ttl_days: float = DEFAULT_ARCHIVE_REF_TTL_DAYS,
+    max_deletions: int = DEFAULT_ARCHIVE_REF_MAX_DELETIONS,
+    dry_run: bool = False,
+    token: str | None = None,
+    now: float | None = None,
+    cwd: Path | None = None,
+) -> ArchivePruneResult:
+    """Scan and optionally delete expired archive refs under ``refs/archives/*`` and ``refs/tags/archive/*``."""
+    remote_refs = list_remote_archive_refs(remote, token=token, cwd=cwd)
+    scanned_archives = sum(1 for ref, _ in remote_refs if ref.startswith("refs/archives/"))
+    scanned_legacy_tags = sum(1 for ref, _ in remote_refs if ref.startswith("refs/tags/archive/"))
+
+    timestamps: dict[str, int] = {}
+    missing_refs: list[str] = []
+    for ref, sha in remote_refs:
+        if sha in timestamps:
+            continue
+        ts = _read_local_commit_timestamp(sha, cwd=cwd)
+        if ts is not None:
+            timestamps[sha] = ts
+        else:
+            missing_refs.append(ref)
+
+    if missing_refs:
+        _fetch_missing_archive_ref_objects(remote, missing_refs, token=token, cwd=cwd)
+        for _, sha in remote_refs:
+            if sha in timestamps:
+                continue
+            ts = _read_local_commit_timestamp(sha, cwd=cwd)
+            if ts is not None:
+                timestamps[sha] = ts
+
+    current_ts = time.time() if now is None else now
+    eligible_list: list[ArchiveRefEntry] = []
+    kept_within_ttl = 0
+    skipped_unresolvable = 0
+
+    for ref, sha in remote_refs:
+        ts = timestamps.get(sha)
+        if ts is None:
+            skipped_unresolvable += 1
+            print(
+                f"prune_merged_branches warning: unable to resolve commit timestamp for archive ref '{ref}' "
+                f"(sha={sha}); preserving.",
+                file=sys.stderr,
+            )
+            continue
+        age_days = max(0.0, (current_ts - ts) / 86400.0)
+        if age_days >= ttl_days:
+            eligible_list.append(
+                ArchiveRefEntry(
+                    ref=ref,
+                    sha=sha,
+                    age_days=age_days,
+                    committer_ts=ts,
+                    is_legacy_tag=ref.startswith("refs/tags/archive/"),
+                )
+            )
+        else:
+            kept_within_ttl += 1
+
+    # Oldest expired refs first, then lexicographically by ref name for deterministic caps.
+    eligible_list.sort(key=lambda item: (-item.age_days, item.ref))
+    selected = eligible_list[:max_deletions] if max_deletions >= 0 else eligible_list
+    deferred = max(0, len(eligible_list) - len(selected))
+
+    if dry_run:
+        return ArchivePruneResult(
+            remote=remote,
+            dry_run=True,
+            ttl_days=ttl_days,
+            max_deletions=max_deletions,
+            scanned_total=len(remote_refs),
+            scanned_archives=scanned_archives,
+            scanned_legacy_tags=scanned_legacy_tags,
+            eligible=tuple(eligible_list),
+            kept_within_ttl=kept_within_ttl,
+            skipped_unresolvable=skipped_unresolvable,
+            deleted=(),
+            deferred=deferred,
+            failed=0,
+        )
+
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
+    deleted_list: list[ArchiveRefEntry] = []
+    failed = 0
+    for entry in selected:
+        # Defense-in-depth: never delete anything outside refs/archives/* or refs/tags/archive/*.
+        if not is_prunable_archive_ref(entry.ref):
+            failed += 1
+            print(
+                f"prune_merged_branches error: refusing to delete non-archive ref '{entry.ref}'.",
+                file=sys.stderr,
+            )
+            continue
+        push_proc = run_git(
+            ["push", f"--force-with-lease={entry.ref}:{entry.sha}", remote, f":{entry.ref}"],
+            cwd=cwd,
+            env=auth_env,
+        )
+        if push_proc.returncode == 0:
+            deleted_list.append(entry)
+            print(
+                f"[prune_merged_branches] Deleted archive ref '{entry.ref}' on '{remote}' "
+                f"(sha={entry.sha}; age_days={entry.age_days:.1f})."
+            )
+        else:
+            combined_output = f"{push_proc.stderr}\n{push_proc.stdout}"
+            absent = "remote ref does not exist" in combined_output.lower()
+            if "stale info" in combined_output.lower():
+                probe = run_git(["ls-remote", "--exit-code", remote, entry.ref], cwd=cwd, env=auth_env)
+                absent = probe.returncode == 2
+            if absent:
+                print(
+                    f"prune_merged_branches warning: archive ref '{entry.ref}' on '{remote}' "
+                    "does not exist (may already be deleted).",
+                    file=sys.stderr,
+                )
+            else:
+                failed += 1
+                detail = push_proc.stderr.strip() or push_proc.stdout.strip()
+                print(
+                    f"prune_merged_branches error: failed to delete archive ref '{entry.ref}' on '{remote}' "
+                    f"(exit {push_proc.returncode}): {detail}",
+                    file=sys.stderr,
+                )
+
+    return ArchivePruneResult(
+        remote=remote,
+        dry_run=False,
+        ttl_days=ttl_days,
+        max_deletions=max_deletions,
+        scanned_total=len(remote_refs),
+        scanned_archives=scanned_archives,
+        scanned_legacy_tags=scanned_legacy_tags,
+        eligible=tuple(eligible_list),
+        kept_within_ttl=kept_within_ttl,
+        skipped_unresolvable=skipped_unresolvable,
+        deleted=tuple(deleted_list),
+        deferred=deferred,
+        failed=failed,
+    )
+
+
+def run_archive_ref_pruning(
+    *,
+    remote: str = DEFAULT_REMOTE,
+    ttl_days: float = DEFAULT_ARCHIVE_REF_TTL_DAYS,
+    max_deletions: int = DEFAULT_ARCHIVE_REF_MAX_DELETIONS,
+    dry_run: bool = False,
+    report_json: Path | None = None,
+    token: str | None = None,
+    now: float | None = None,
+    cwd: Path | None = None,
+) -> int:
+    """CLI handler for ``--prune-archive-refs``."""
+    result = prune_expired_archive_refs(
+        remote=remote,
+        ttl_days=ttl_days,
+        max_deletions=max_deletions,
+        dry_run=dry_run,
+        token=token,
+        now=now,
+        cwd=cwd,
+    )
+
+    eligible_archives = sum(1 for item in result.eligible if not item.is_legacy_tag)
+    eligible_legacy_tags = sum(1 for item in result.eligible if item.is_legacy_tag)
+    deleted_archives = sum(1 for item in result.deleted if not item.is_legacy_tag)
+    deleted_legacy_tags = sum(1 for item in result.deleted if item.is_legacy_tag)
+
+    if report_json is not None:
+        report_json.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "mode": "prune-archive-refs",
+            "remote": result.remote,
+            "dry_run": result.dry_run,
+            "ttl_days": result.ttl_days,
+            "max_deletions": result.max_deletions,
+            "scanned_total": result.scanned_total,
+            "scanned_archives": result.scanned_archives,
+            "scanned_legacy_tags": result.scanned_legacy_tags,
+            "eligible_total": len(result.eligible),
+            "eligible_archives": eligible_archives,
+            "eligible_legacy_tags": eligible_legacy_tags,
+            "kept_within_ttl": result.kept_within_ttl,
+            "skipped_unresolvable": result.skipped_unresolvable,
+            "deleted": len(result.deleted),
+            "deleted_archives": deleted_archives,
+            "deleted_legacy_tags": deleted_legacy_tags,
+            "deferred": result.deferred,
+            "failed": result.failed,
+            "eligible_refs": [
+                {
+                    "ref": item.ref,
+                    "sha": item.sha,
+                    "age_days": round(item.age_days, 2),
+                    "is_legacy_tag": item.is_legacy_tag,
+                }
+                for item in result.eligible
+            ],
+            "deleted_refs": [
+                {
+                    "ref": item.ref,
+                    "sha": item.sha,
+                    "age_days": round(item.age_days, 2),
+                    "is_legacy_tag": item.is_legacy_tag,
+                }
+                for item in result.deleted
+            ],
+        }
+        report_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    if not result.eligible:
+        print(
+            f"[prune_merged_branches] No expired archive refs found on '{remote}' "
+            f"(scanned={result.scanned_total}, archives={result.scanned_archives}, "
+            f"legacy_tags={result.scanned_legacy_tags}, ttl_days={result.ttl_days:g})."
+        )
+        return 0
+
+    if result.dry_run:
+        print(
+            f"[prune_merged_branches] Dry-run: {len(result.eligible)} expired archive ref(s) "
+            f"eligible for deletion on '{remote}' "
+            f"(ttl_days={result.ttl_days:g}, max_deletions={result.max_deletions}, "
+            f"archives={eligible_archives}, legacy_tags={eligible_legacy_tags}, "
+            f"deferred={result.deferred}):"
+        )
+        for item in result.eligible:
+            kind_label = "legacy-tag" if item.is_legacy_tag else "archive-ref"
+            print(f"  {item.ref} (sha={item.sha}, age_days={item.age_days:.1f}, kind={kind_label})")
+        return 0
+
+    selected_count = len(result.eligible) - result.deferred
+    print(
+        f"[prune_merged_branches] Deleted {len(result.deleted)}/{selected_count} expired archive ref(s) "
+        f"on '{remote}' (archives={deleted_archives}, legacy_tags={deleted_legacy_tags}, "
+        f"deferred={result.deferred}, ttl_days={result.ttl_days:g})."
+    )
+    return 1 if result.failed > 0 else 0
 
 
 def build_compare_url(repo: str, base_branch: str, head_branch: str) -> str:
@@ -4508,7 +4866,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="Additional branch name to protect from deletion (may be repeated).",
     )
-    parser.add_argument("--fetch", action="store_true", help="Run 'git fetch --prune <remote>' first.")
+    parser.add_argument("--fetch", action="store_true", help="Run 'git fetch --prune --no-tags <remote>' first.")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -4591,9 +4949,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--archive-ref-prefix",
         default="",
         help=(
-            "Optional prefix for lightweight archive refs/tags (e.g. 'archive/orphaned' or "
-            "'refs/tags/archive/orphaned') pushed before deleting expired clean post-merge branches "
-            "when PR_CREATE_TOKEN is absent (disabled by default)."
+            "Optional prefix for lightweight archive refs (e.g. 'refs/archives/post-merge/' or "
+            "'refs/archives/') pushed before deleting expired branches (defaults to "
+            "'refs/archives/<category>/' when archive-backed expiry runs)."
         ),
     )
     parser.add_argument(
@@ -4779,6 +5137,32 @@ def build_parser() -> argparse.ArgumentParser:
             f"(default: {DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS:g})."
         ),
     )
+    parser.add_argument(
+        "--prune-archive-refs",
+        action="store_true",
+        help=(
+            "Opt-in bounded TTL pruning pass for archive refs under refs/archives/* and legacy "
+            "refs/tags/archive/* older than --archive-ref-ttl-days (never touches release tags)."
+        ),
+    )
+    parser.add_argument(
+        "--archive-ref-ttl-days",
+        type=float,
+        default=DEFAULT_ARCHIVE_REF_TTL_DAYS,
+        help=(
+            "Minimum commit age in days before archive refs under refs/archives/* or legacy "
+            f"refs/tags/archive/* expire (default: {DEFAULT_ARCHIVE_REF_TTL_DAYS:g})."
+        ),
+    )
+    parser.add_argument(
+        "--archive-ref-max-deletions",
+        type=int,
+        default=DEFAULT_ARCHIVE_REF_MAX_DELETIONS,
+        help=(
+            "Maximum expired archive refs to delete per --prune-archive-refs run "
+            f"(default: {DEFAULT_ARCHIVE_REF_MAX_DELETIONS})."
+        ),
+    )
     return parser
 
 
@@ -4797,16 +5181,44 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.recover_from_report is not None,
             args.expire_stale_drafts,
             args.expire_stale_automated_prs,
+            args.prune_archive_refs,
         )
     )
     if active_modes > 1 or (
-        (args.expire_stale_drafts or args.expire_stale_automated_prs) and args.prune_stale_without_pr
+        (args.expire_stale_drafts or args.expire_stale_automated_prs or args.prune_archive_refs)
+        and args.prune_stale_without_pr
     ):
         print(
-            "prune_merged_branches error: --handle-pr-close, --handle-post-merge-push, --recover-from-report, --expire-stale-drafts, --expire-stale-automated-prs, and --prune-stale-without-pr are mutually exclusive.",
+            "prune_merged_branches error: --handle-pr-close, --handle-post-merge-push, --recover-from-report, --expire-stale-drafts, --expire-stale-automated-prs, --prune-archive-refs, and --prune-stale-without-pr are mutually exclusive.",
             file=sys.stderr,
         )
         return 2
+
+    if args.prune_archive_refs:
+        if not math.isfinite(args.archive_ref_ttl_days) or args.archive_ref_ttl_days < 0:
+            print(
+                "prune_merged_branches error: --archive-ref-ttl-days must be finite and non-negative.",
+                file=sys.stderr,
+            )
+            return 2
+        if args.archive_ref_max_deletions < 0:
+            print(
+                "prune_merged_branches error: --archive-ref-max-deletions must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            return run_archive_ref_pruning(
+                remote=args.remote,
+                ttl_days=args.archive_ref_ttl_days,
+                max_deletions=args.archive_ref_max_deletions,
+                dry_run=args.dry_run,
+                report_json=args.report_json,
+                token=token,
+            )
+        except PruneError as exc:
+            print(f"prune_merged_branches error: {exc}", file=sys.stderr)
+            return 1
 
     if args.expire_stale_automated_prs:
         if args.min_commits_behind < 0:
@@ -4868,10 +5280,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"prune_merged_branches error: {exc}", file=sys.stderr)
             return 2
         if args.fetch:
-            fetch_proc = run_git(["fetch", "--prune", args.remote])
+            fetch_proc = run_git(["fetch", "--prune", "--no-tags", args.remote])
             if fetch_proc.returncode != 0:
                 print(
-                    f"prune_merged_branches error: git fetch --prune '{args.remote}' failed: "
+                    f"prune_merged_branches error: git fetch --prune --no-tags '{args.remote}' failed: "
                     f"{fetch_proc.stderr.strip()}",
                     file=sys.stderr,
                 )
@@ -4934,10 +5346,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"prune_merged_branches error: {exc}", file=sys.stderr)
             return 2
         if args.fetch:
-            fetch_proc = run_git(["fetch", "--prune", args.remote])
+            fetch_proc = run_git(["fetch", "--prune", "--no-tags", args.remote])
             if fetch_proc.returncode != 0:
                 print(
-                    f"prune_merged_branches error: git fetch --prune '{args.remote}' failed: "
+                    f"prune_merged_branches error: git fetch --prune --no-tags '{args.remote}' failed: "
                     f"{fetch_proc.stderr.strip()}",
                     file=sys.stderr,
                 )
@@ -5101,10 +5513,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     prefixes: tuple[str, ...] = tuple(args.prefix) if args.prefix is not None else (DEFAULT_PREFIX,)
 
     if args.fetch:
-        fetch_proc = run_git(["fetch", "--prune", args.remote])
+        fetch_proc = run_git(["fetch", "--prune", "--no-tags", args.remote])
         if fetch_proc.returncode != 0:
             print(
-                f"prune_merged_branches error: git fetch --prune '{args.remote}' failed: "
+                f"prune_merged_branches error: git fetch --prune --no-tags '{args.remote}' failed: "
                 f"{fetch_proc.stderr.strip()}",
                 file=sys.stderr,
             )
