@@ -552,6 +552,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">Tutti (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Tour acquisti avviato con %1$d tappe</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">Impossibile avviare il tour acquisti: nessun articolo da acquistare ha una posizione negozio valida.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Lista desideri</string>
     <string name="commerce_wishlist_close_cd">Chiudi lista acquisti</string>
@@ -570,6 +571,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Scollega demo</string>
     <string name="commerce_wishlist_empty_body">Fissa venditori dal mondo o da Ricerca area per confrontare demo, monitorare la spesa prevista e avviare un tour acquisti.</string>
     <string name="commerce_wishlist_empty_title">Nessun venditore fissato</string>
+    <string name="commerce_wishlist_item_removed_undo">%1$s rimosso dalla lista desideri</string>
     <string name="commerce_wishlist_launch_buy_tour">Avvia tour acquisti (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Collega demo</string>
     <string name="commerce_wishlist_mark_purchased_body">Hai appena acquistato \"%1$s\". Segnarlo come Acquistato nella lista acquisti?</string>
@@ -583,6 +585,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Rimuovi %1$s dalla lista</string>
     <string name="commerce_wishlist_teleport_cd">Teletrasportati a %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">Impossibile teletrasportarsi a %1$s: nessuna posizione negozio valida.</string>
     <string name="commerce_wishlist_title">Lista acquisti</string>
     <string name="commerce_wishlist_today_spent">Oggi: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -592,8 +595,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Nessuna demo saltata non indossata da cestinare.</string>
     <string name="commerce_wishlist_trash_skipped">Cestina saltate (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Spostamento nel cestino…</string>
     <string name="commerce_wishlist_wear_demo">Indossa demo</string>
     <string name="commerce_wishlist_wear_demo_started">Indossando demo: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Indossando…</string>
     <string name="enum_classified_category_employment">Lavoro</string>
     <string name="enum_classified_category_land_rental">Affitto terreni</string>
     <string name="enum_classified_category_new_products">Nuovi prodotti</string>

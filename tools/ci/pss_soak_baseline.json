@@ -14,7 +14,7 @@
       "teleport-churn": "bd1ed4609fa718591dc3b121e17a5fd7c14e21adf4dbd3ad8320bd35a0ceaf69"
     },
     "pendingCalibration": {
-      "targetManifestSha256": "423871d1a026e429d9a3c64d1bdcd36a280fe6caee6b16a09fbe1040a75677d0",
+      "targetManifestSha256": "fc033788b8b275ec337c10d2dec7b086a9d49937104486addb98064de72a8590",
       "targetTierFingerprints": {
         "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c"
       },

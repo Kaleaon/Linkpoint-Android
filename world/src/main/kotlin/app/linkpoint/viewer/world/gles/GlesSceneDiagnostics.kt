@@ -92,13 +92,19 @@ internal class GlesDrawnObject(
     val hasOwnedFaces: Boolean =
         SplitAvatarBodyOwnership.hasOwnedFaces(faces.size, ownsFaces, ownedFaces)
 
-    val ownedGeometryBytes: Long =
-        SplitAvatarBodyOwnership.computeOwnedGeometryBytes(
-            faces = faces,
-            ownsFaces = ownsFaces,
-            ownedFaces = ownedFaces,
-            estimatedBytesOf = { it.estimatedGpuBytes() },
-        )
+    val ownedGeometryBytes: Long
+        get() = if (!hasOwnedFaces) {
+            0L
+        } else {
+            SplitAvatarBodyOwnership.computeOwnedGeometryBytes(
+                faces = faces,
+                ownsFaces = ownsFaces,
+                ownedFaces = ownedFaces,
+                estimatedBytesOf = { it.estimatedGpuBytes() },
+            )
+        }
+
+    internal var trackedOwnedGeometryBytes: Long = ownedGeometryBytes
 
     fun destroy() {
         for (i in faces.indices) {
@@ -344,13 +350,60 @@ internal class GlesOwnedGeometryTracker {
         old: GlesDrawnObject?,
         replacement: GlesDrawnObject,
     ) {
-        val removed = old?.ownedGeometryBytes ?: 0L
-        totalBytes = (totalBytes - removed + replacement.ownedGeometryBytes).coerceAtLeast(0L)
+        val removed = old?.trackedOwnedGeometryBytes ?: 0L
+        if (old != null) {
+            old.trackedOwnedGeometryBytes = 0L
+        }
+        val added = replacement.ownedGeometryBytes
+        replacement.trackedOwnedGeometryBytes = added
+        totalBytes = (totalBytes - removed + added).coerceAtLeast(0L)
     }
 
     fun onRemove(removed: GlesDrawnObject?) {
         if (removed == null) return
-        totalBytes = (totalBytes - removed.ownedGeometryBytes).coerceAtLeast(0L)
+        val previous = removed.trackedOwnedGeometryBytes
+        removed.trackedOwnedGeometryBytes = 0L
+        totalBytes = (totalBytes - previous).coerceAtLeast(0L)
+    }
+
+    /**
+     * Reconcile a single live [GlesDrawnObject]'s current [GlesDrawnObject.ownedGeometryBytes]
+     * against its previously tracked contribution (for example after lazy wireframe IBO creation
+     * or destruction). Returns the signed byte delta applied to [totalBytes].
+     */
+    fun reconcile(d: GlesDrawnObject): Long {
+        val current = d.ownedGeometryBytes
+        val delta = current - d.trackedOwnedGeometryBytes
+        if (delta != 0L) {
+            d.trackedOwnedGeometryBytes = current
+            totalBytes = (totalBytes + delta).coerceAtLeast(0L)
+        }
+        return delta
+    }
+
+    /**
+     * Reconcile [totalBytes] across all live [drawn] and [neighborDrawn] objects so lazy
+     * wireframe IBO allocations and evictions are reflected accurately without drift.
+     * Returns the signed net change applied to [totalBytes].
+     */
+    fun reconcile(
+        drawn: Collection<GlesDrawnObject>,
+        neighborDrawn: Collection<GlesDrawnObject> = emptyList(),
+    ): Long {
+        val previous = totalBytes
+        var recomputed = 0L
+        for (d in drawn) {
+            val current = d.ownedGeometryBytes
+            d.trackedOwnedGeometryBytes = current
+            recomputed += current
+        }
+        for (d in neighborDrawn) {
+            val current = d.ownedGeometryBytes
+            d.trackedOwnedGeometryBytes = current
+            recomputed += current
+        }
+        totalBytes = recomputed
+        return recomputed - previous
     }
 
     fun clear() {

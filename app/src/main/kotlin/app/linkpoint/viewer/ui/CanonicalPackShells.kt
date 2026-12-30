@@ -196,7 +196,7 @@ internal fun SwissGridShell(
                     surfaceColor = cs.surfaceContainerLow,
                 )
                 state.navLayout.wideItems.forEach { dest ->
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val tabColors = resolveSwissGridTabColors(cs, active)
                     Row(
@@ -408,7 +408,7 @@ internal fun BrutalistShell(
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
                 }
                 state.navLayout.wideItems.forEach { dest ->
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,
@@ -608,7 +608,7 @@ internal fun SkeuomorphShell(
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
                 state.navLayout.wideItems.forEach { dest ->
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val tabInteractionSource = remember(dest) { MutableInteractionSource() }
                     val tabBevelRaised = rememberSkeuomorphBevelRaised(
                         look = state.look,
@@ -1030,7 +1030,7 @@ internal fun CyberpunkShell(
                     )
                 }
                 state.navLayout.wideItems.forEach { dest ->
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,

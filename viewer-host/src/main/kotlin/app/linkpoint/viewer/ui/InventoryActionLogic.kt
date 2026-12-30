@@ -19,6 +19,8 @@ import app.linkpoint.core.model.PreparedInventoryQuery
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -562,6 +564,26 @@ object InventoryActionLogic {
                 cofItem.id == targetId ||
                 (cofItem.assetType == ASSET_LINK && (cofItem.assetId == item.id || cofItem.assetId == targetId))
         }
+    }
+
+    /**
+     * Resolves the live attached [SimObject] worn by the local avatar ([selfId]) matching
+     * [targetId] or, when distinct, [itemId]. Returns `null` when [selfId] is `null` or
+     * the local avatar is not yet present in [scene] to prevent cross-avatar UUID collisions.
+     */
+    fun findSelfAttachedSceneObject(
+        scene: SceneStore,
+        selfId: UUID?,
+        targetId: UUID,
+        itemId: UUID,
+    ): SimObject? {
+        val selfLocalId = selfId?.let { scene.findByFullId(it)?.localId } ?: return null
+        return scene.findByAttachItemId(targetId, ownerLocalId = selfLocalId)
+            ?: if (itemId != targetId) {
+                scene.findByAttachItemId(itemId, ownerLocalId = selfLocalId)
+            } else {
+                null
+            }
     }
 
     /**

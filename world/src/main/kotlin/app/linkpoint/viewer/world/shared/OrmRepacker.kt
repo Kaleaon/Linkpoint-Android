@@ -9,22 +9,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Cache key for a CPU-repacked linear `RGBA8` ORM (Occlusion-Roughness-Metallic) texture combining
- * a separate `occlusionTexture` (R) with a `metallicRoughnessTexture` (G, B).
+ * a separate `occlusionTexture` (R) with an optional `metallicRoughnessTexture` (G, B), including
+ * each source's `KHR_texture_transform` so differing UV transforms never collide in cache.
  */
 data class OrmRepackKey(
-    val mrTextureId: UUID,
+    val mrTextureId: UUID?,
     val occlusionTextureId: UUID,
     val targetMaxDimension: Int,
+    val mrTransform: TextureTransform = TextureTransform(),
+    val occlusionTransform: TextureTransform = TextureTransform(),
 )
 
 /** True when either source id in this key is disallowed (null UUID, BoM sentinel, or invisible). */
-fun OrmRepackKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(mrTextureId) ||
+fun OrmRepackKey.hasDisallowedTextureId(): Boolean = (mrTextureId != null && isDisallowedSplitSpecularTextureId(mrTextureId)) ||
     isDisallowedSplitSpecularTextureId(occlusionTextureId)
 
 /** True when this repacked ORM entry depends on [sourceId] as either its MR or occlusion source. */
@@ -33,7 +38,7 @@ fun OrmRepackKey.referencesSourceTexture(sourceId: UUID): Boolean = mrTextureId 
 /**
  * True when a separate `occlusionTexture` and `metallicRoughnessTexture` share the exact same UV
  * transform (including both being identity) and can therefore be packed into a single ORM texture
- * sampled through `uMetallicRoughnessMap` (`OCCLUSION_MODE_PACKED_MR_R`).
+ * without baking `KHR_texture_transform` into texels.
  */
 fun canRepackOrm(
     mrTransform: TextureTransform,
@@ -72,8 +77,9 @@ data class ProgressiveOrmSelection<T>(
 /**
  * Pure-Kotlin progressive ORM repacking resolver for extended PBR faces.
  *
- * Only activates when both [mrTextureId] and [occlusionTextureId] are present, distinct,
- * [occlusionStrength] > 0, and [canRepackOrm] holds for their UV transforms.
+ * Activates whenever [occlusionTextureId] is present, [occlusionStrength] > 0, and the face is not
+ * already a naturally packed ORM texture (`!(mrTextureId == occlusionTextureId && mrTransform == occlusionTransform)`).
+ * Supports standalone occlusion maps ([mrTextureId] == null) as well as mismatched UV transforms.
  */
 fun <T> resolveProgressiveOrm(
     mrTextureId: UUID?,
@@ -86,11 +92,9 @@ fun <T> resolveProgressiveOrm(
     packedOrmTexture: T?,
     packedTransform: TextureTransform?,
 ): ProgressiveOrmSelection<T> {
-    val eligible = mrTextureId != null &&
-        occlusionTextureId != null &&
-        mrTextureId != occlusionTextureId &&
+    val eligible = occlusionTextureId != null &&
         occlusionStrength > 0f &&
-        canRepackOrm(mrTransform, occlusionTransform)
+        !(mrTextureId == occlusionTextureId && mrTransform == occlusionTransform)
     if (!eligible) {
         return ProgressiveOrmSelection(
             mrTexture = mrTexture,
@@ -101,7 +105,12 @@ fun <T> resolveProgressiveOrm(
         )
     }
     if (packedOrmTexture != null) {
-        val outTransform = packedTransform ?: mrTransform
+        val defaultPackedTransform = when {
+            mrTextureId == null -> occlusionTransform
+            mrTransform == occlusionTransform -> mrTransform
+            else -> TextureTransform()
+        }
+        val outTransform = packedTransform ?: defaultPackedTransform
         return ProgressiveOrmSelection(
             mrTexture = packedOrmTexture,
             occlusionTexture = packedOrmTexture,
@@ -120,37 +129,56 @@ fun <T> resolveProgressiveOrm(
 }
 
 /**
- * Pure-Kotlin CPU repacker that combines a separate `occlusionTexture` (`R`) with a
+ * Pure-Kotlin CPU repacker that combines a separate `occlusionTexture` (`R`) with an optional
  * `metallicRoughnessTexture` (`G`, `B`) into a single bottom-up linear `RGBA8` ORM texture
- * (`R = occlusion.r`, `G = mr.g`, `B = mr.b`, `A = 255`) with a linear 2x2 box-filter mip chain.
+ * (`R = occlusion.r`, `G = mr.g` or `255`, `B = mr.b` or `255`, `A = 255`) with a linear 2x2
+ * box-filter mip chain.
  *
- * - Output dimensions are `(max(mrW, occW), max(mrH, occH))`, proportionally clamped to
- *   [maxDimension], so smaller occlusion or MR maps are smoothly bilinearly resampled onto the
- *   larger map's resolution.
- * - Takes a zero-resample byte-copy fast path when both inputs already match the output
- *   dimensions and are bottom-up.
+ * - When [mrData] is `null`, writes `R = occlusion.r, G = 255, B = 255, A = 255` and preserves
+ *   [occlusionTransform] in [OrmRepackResult.outputTransform].
+ * - When [mrData] is present and [mrTransform] == [occlusionTransform], preserves the shared
+ *   transform without baking and takes a zero-resample byte-copy fast path when dimensions and
+ *   bottom-up orientation already match.
+ * - When [mrData] is present and [mrTransform] != [occlusionTransform], bakes each source's
+ *   `KHR_texture_transform` (matching `khrUv()` in shaders) during bilinear resampling and returns
+ *   identity [TextureTransform] in [OrmRepackResult.outputTransform].
  */
 fun packOrmRgba(
-    mrData: TextureData,
+    mrData: TextureData?,
     occlusionData: TextureData,
-    sharedTransform: TextureTransform = TextureTransform(),
+    mrTransform: TextureTransform = TextureTransform(),
+    occlusionTransform: TextureTransform = mrTransform,
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
 ): OrmRepackResult? {
-    val mrStride = mrByteStride(mrData.pixelFormat) ?: return null
     val occStride = occlusionByteStride(occlusionData.pixelFormat) ?: return null
-    val mw = mrData.width
-    val mh = mrData.height
     val ow = occlusionData.width
     val oh = occlusionData.height
-    if (mw <= 0 || mh <= 0 || ow <= 0 || oh <= 0) return null
-    val mrSrc = mrData.levels.firstOrNull() ?: return null
+    if (ow <= 0 || oh <= 0) return null
     val occSrc = occlusionData.levels.firstOrNull() ?: return null
-    if (mrSrc.size < mw * mh * mrStride || occSrc.size < ow * oh * occStride) return null
+    if (occSrc.size < ow * oh * occStride) return null
+
+    val mrStride: Int
+    val mw: Int
+    val mh: Int
+    val mrSrc: ByteArray?
+    if (mrData != null) {
+        mrStride = mrByteStride(mrData.pixelFormat) ?: return null
+        mw = mrData.width
+        mh = mrData.height
+        if (mw <= 0 || mh <= 0) return null
+        mrSrc = mrData.levels.firstOrNull() ?: return null
+        if (mrSrc.size < mw * mh * mrStride) return null
+    } else {
+        mrStride = 0
+        mw = 0
+        mh = 0
+        mrSrc = null
+    }
 
     val limit = maxDimension.coerceAtLeast(1)
-    val rawW = max(mw, ow)
-    val rawH = max(mh, oh)
+    val rawW = if (mrData != null) max(mw, ow) else ow
+    val rawH = if (mrData != null) max(mh, oh) else oh
     val maxRaw = max(rawW, rawH)
     val (outW, outH) = if (maxRaw <= limit) {
         rawW to rawH
@@ -160,11 +188,30 @@ fun packOrmRgba(
             max(1, (rawH * scale).roundToInt()).coerceAtMost(limit)
     }
 
-    val outRgba = ByteArray(outW * outH * 4)
-    val mrExact = mw == outW && mh == outH && !mrData.isTopDown
-    val occExact = ow == outW && oh == outH && !occlusionData.isTopDown
+    val bakeTransforms = mrData != null && mrTransform != occlusionTransform
+    val outputTransform = when {
+        mrData == null -> occlusionTransform
+        bakeTransforms -> TextureTransform()
+        else -> mrTransform
+    }
 
-    if (mrExact && occExact) {
+    val outRgba = ByteArray(outW * outH * 4)
+    val occExact = !bakeTransforms && ow == outW && oh == outH && !occlusionData.isTopDown
+    val mrExact = !bakeTransforms && mrData != null && mw == outW && mh == outH && !mrData.isTopDown
+
+    if (mrSrc == null && occExact) {
+        var occOff = 0
+        var dstOff = 0
+        val pixelCount = outW * outH
+        for (p in 0 until pixelCount) {
+            outRgba[dstOff] = occSrc[occOff]
+            outRgba[dstOff + 1] = 0xFF.toByte()
+            outRgba[dstOff + 2] = 0xFF.toByte()
+            outRgba[dstOff + 3] = 0xFF.toByte()
+            occOff += occStride
+            dstOff += 4
+        }
+    } else if (mrSrc != null && mrExact && occExact) {
         var mrOff = 0
         var occOff = 0
         var dstOff = 0
@@ -179,12 +226,37 @@ fun packOrmRgba(
             dstOff += 4
         }
     } else {
+        val mrCos = if (bakeTransforms) cos(mrTransform.rotation.toDouble()).toFloat() else 1f
+        val mrSin = if (bakeTransforms) sin(mrTransform.rotation.toDouble()).toFloat() else 0f
+        val occCos = if (bakeTransforms) cos(occlusionTransform.rotation.toDouble()).toFloat() else 1f
+        val occSin = if (bakeTransforms) sin(occlusionTransform.rotation.toDouble()).toFloat() else 0f
         val invOutW = 1f / outW.toFloat()
         val invOutH = 1f / outH.toFloat()
         for (y in 0 until outH) {
             val v = (y + 0.5f) * invOutH
             for (x in 0 until outW) {
                 val u = (x + 0.5f) * invOutW
+                val mu: Float
+                val mv: Float
+                val ou: Float
+                val ov: Float
+                if (bakeTransforms) {
+                    val mKuvX = u * mrTransform.scaleU
+                    val mKuvY = v * mrTransform.scaleV
+                    mu = mKuvX * mrCos + mKuvY * mrSin + mrTransform.offsetU
+                    mv = -mKuvX * mrSin + mKuvY * mrCos + mrTransform.offsetV
+
+                    val oKuvX = u * occlusionTransform.scaleU
+                    val oKuvY = v * occlusionTransform.scaleV
+                    ou = oKuvX * occCos + oKuvY * occSin + occlusionTransform.offsetU
+                    ov = -oKuvX * occSin + oKuvY * occCos + occlusionTransform.offsetV
+                } else {
+                    mu = u
+                    mv = v
+                    ou = u
+                    ov = v
+                }
+
                 val dst = (y * outW + x) * 4
                 val occR = if (occExact) {
                     occSrc[(y * outW + x) * occStride]
@@ -196,13 +268,16 @@ fun packOrmRgba(
                         stride = occStride,
                         channelOffset = 0,
                         isTopDown = occlusionData.isTopDown,
-                        u = u,
-                        v = v,
+                        u = ou,
+                        v = ov,
                     )
                 }
                 val mrG: Byte
                 val mrB: Byte
-                if (mrExact) {
+                if (mrSrc == null) {
+                    mrG = 0xFF.toByte()
+                    mrB = 0xFF.toByte()
+                } else if (mrExact) {
                     val mIdx = (y * outW + x) * mrStride
                     mrG = mrSrc[mIdx + 1]
                     mrB = mrSrc[mIdx + 2]
@@ -213,9 +288,9 @@ fun packOrmRgba(
                         height = mh,
                         stride = mrStride,
                         channelOffset = 1,
-                        isTopDown = mrData.isTopDown,
-                        u = u,
-                        v = v,
+                        isTopDown = mrData!!.isTopDown,
+                        u = mu,
+                        v = mv,
                     )
                     mrB = sampleBilinearChannel(
                         src = mrSrc,
@@ -224,8 +299,8 @@ fun packOrmRgba(
                         stride = mrStride,
                         channelOffset = 2,
                         isTopDown = mrData.isTopDown,
-                        u = u,
-                        v = v,
+                        u = mu,
+                        v = mv,
                     )
                 }
                 outRgba[dst] = occR
@@ -259,7 +334,7 @@ fun packOrmRgba(
     )
     return OrmRepackResult(
         data = packedData,
-        outputTransform = sharedTransform,
+        outputTransform = outputTransform,
         estimatedBytes = totalBytes,
     )
 }
@@ -397,27 +472,31 @@ class OrmRepackCache(
 
     /**
      * Returns the cached [OrmRepackResult] for [key] if resident, or enqueues a single
-     * deduplicated background worker job that fetches both uncompressed source textures via
-     * [fetchUncompressed], repacks them with [packOrmRgba], and stores the result.
+     * deduplicated background worker job that fetches the required uncompressed source texture(s)
+     * via [fetchUncompressed], repacks them with [packOrmRgba], and stores the result.
      */
     fun getOrEnqueue(
         key: OrmRepackKey,
-        sharedTransform: TextureTransform = TextureTransform(),
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
         onReady: ((OrmRepackKey) -> Unit)? = null,
     ): OrmRepackResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
-        val mrData = fetchUncompressed(k.mrTextureId, k.targetMaxDimension)
-        val occData = fetchUncompressed(k.occlusionTextureId, k.targetMaxDimension)
-        if (mrData != null && occData != null) {
-            packOrmRgba(
-                mrData = mrData,
-                occlusionData = occData,
-                sharedTransform = sharedTransform,
-                maxDimension = k.targetMaxDimension,
-            )
+        val occData = fetchUncompressed(k.occlusionTextureId, k.targetMaxDimension) ?: return@getOrEnqueue null
+        val mrData = if (k.mrTextureId != null) {
+            if (k.mrTextureId == k.occlusionTextureId) {
+                occData
+            } else {
+                fetchUncompressed(k.mrTextureId, k.targetMaxDimension) ?: return@getOrEnqueue null
+            }
         } else {
             null
         }
+        packOrmRgba(
+            mrData = mrData,
+            occlusionData = occData,
+            mrTransform = k.mrTransform,
+            occlusionTransform = k.occlusionTransform,
+            maxDimension = k.targetMaxDimension,
+        )
     }
 
     /**

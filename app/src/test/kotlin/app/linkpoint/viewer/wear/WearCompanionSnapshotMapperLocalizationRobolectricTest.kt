@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.wear
 
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
@@ -15,12 +16,15 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.locale.AppLocaleController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class WearCompanionSnapshotMapperLocalizationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val app: TestLinkpointApp
         get() = ApplicationProvider.getApplicationContext()

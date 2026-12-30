@@ -545,21 +545,7 @@ internal suspend fun ViewerSession.removeInventoryItemAsyncImpl(itemId: UUID) {
             "Items in Current Outfit cannot be deleted directly. Take off or detach the worn item instead.",
             SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.DELETE),
         )
-        val protectingFolder = state.protectingUserFolder(it.parentId)
-        if (protectingFolder != null) {
-            val msg = "Item \"${it.name}\" is inside protected folder \"${protectingFolder.name}\" and cannot be deleted. Unprotect \"${protectingFolder.name}\" first."
-            val typedReason = SessionNoticeReason.ItemInsideProtectedFolder(
-                itemName = it.name,
-                protectedFolderName = protectingFolder.name,
-            )
-            val _ = _notices.tryEmit(
-                ViewerNotice.Error(
-                    text = msg,
-                    typedReason = typedReason,
-                ),
-            )
-            throw InventoryGuardException(typedReason, msg)
-        }
+        requireItemNotInProtectedFolder(it, actionDescription = "deleted", state = state)
     }
     requireItemNotActivelyWorn(itemId, source, WornItemBlockedAction.DELETE)
     requireRlvaItemMutationAllowed(itemId, source, InventoryRlvaGuard.ItemMutationAction.DELETE)
@@ -1355,6 +1341,7 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
         WornItemBlockedAction.EMPTY,
         WornItemBlockedAction.TRASH,
         WornItemBlockedAction.SHARE,
+        WornItemBlockedAction.ADD_TO_OBJECT,
         -> InventoryRlvaGuard.FolderMutationAction.PURGE
     }
     requireRlvaFolderMutationAllowed(folderId, rlvaAction)

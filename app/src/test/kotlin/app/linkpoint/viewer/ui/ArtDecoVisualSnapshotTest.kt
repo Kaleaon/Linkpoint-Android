@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -136,7 +137,9 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
  *   gradients) with disabled decorative motion (`decorativeMotionAllowed = false`), plus a
  *   dedicated high-contrast golden (`highContrast = true`) verifying the solid chrome fallback,
  *   and native graphics (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
- * - Uses the canonical 1% perceptual diff threshold (`VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS`).
+ * - Uses the canonical 1% perceptual diff threshold (`VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS`)
+ *   for phone/tablet captures and the strict 0.2% desktop threshold
+ *   (`VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS`) for `1440x900` desktop captures.
  *
  * Local commands:
  * - Record / update ONLY Art Deco golden PNGs under `app/src/test/snapshots/`:
@@ -147,6 +150,8 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ArtDecoVisualSnapshotTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -194,7 +199,6 @@ class ArtDecoVisualSnapshotTest {
             composeRule = composeRule,
             surfaceId = configName,
             configName = configName,
-            roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
         )
     }
 
@@ -209,7 +213,6 @@ class ArtDecoVisualSnapshotTest {
             surfaceId = configName,
             configName = configName,
             useDialogRootIfPresent = true,
-            roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
         )
     }
 

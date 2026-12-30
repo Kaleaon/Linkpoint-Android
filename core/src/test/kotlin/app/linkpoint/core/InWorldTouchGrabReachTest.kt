@@ -19,10 +19,13 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class InWorldTouchGrabReachTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun updateTouchObjectAbortsWithDeGrabAndNoticeWhenMovingOutOfRlvaReach() = runBlocking {
@@ -236,7 +239,7 @@ class InWorldTouchGrabReachTest {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, logoutTimeoutMs = 100L)
             try {
                 val login = LoginClient.login(
                     http,

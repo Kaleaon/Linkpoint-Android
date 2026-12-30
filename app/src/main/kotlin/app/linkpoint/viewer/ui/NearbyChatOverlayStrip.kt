@@ -33,13 +33,17 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -48,7 +52,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
@@ -227,13 +233,53 @@ internal fun formatNearbyChatToastPreview(
     redactedSender: String,
     redactedBody: String,
     labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    hideNames: Boolean = false,
+    selfId: UUID? = null,
+    anonymousResidentLabel: String = PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME,
 ): Pair<String, String> = if (privacyShieldActive) {
     redactedSender to redactedBody
 } else {
-    val sender = AccessibleControlsDefaults.formatChatSenderHeader(entry, labels)
-    val body = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(entry, labels)
+    val displaySender = NearbyChatNamePolicy.displayChatEntrySender(
+        entry = entry,
+        selfId = selfId,
+        canShowNames = !hideNames,
+        localizedFallback = anonymousResidentLabel,
+        systemNoticeLabel = labels.systemNotice,
+    )
+    val sender = AccessibleControlsDefaults.formatChatSenderHeader(
+        fromName = displaySender,
+        outgoing = entry.outgoing,
+        labels = labels,
+    )
+    val rawBody = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(entry, labels)
+    val body = if (entry.kind == ChatKind.SYSTEM && hideNames) {
+        PrivacyShieldPolicy.redactSystemChatText(
+            rawText = rawBody,
+            hideNames = true,
+            residentFallback = anonymousResidentLabel,
+        )
+    } else {
+        rawBody
+    }
     sender to body
 }
+
+internal data class NearbyChatToastCyberpunkTickSpec(
+    val cutSize: Dp,
+    val strokeWidth: Dp,
+)
+
+internal fun resolveNearbyChatToastCyberpunkTickSpec(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    highContrast: Boolean = look.highContrast,
+): NearbyChatToastCyberpunkTickSpec = NearbyChatToastCyberpunkTickSpec(
+    cutSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
+    strokeWidth = look.cornerTickStrokeWidth(
+        baseWidth = 1.5.dp,
+        highContrast = highContrast || look.highContrast,
+    ),
+)
 
 @Composable
 internal fun NearbyChatOverlayStrip(
@@ -244,6 +290,8 @@ internal fun NearbyChatOverlayStrip(
     onTapToast: () -> Unit,
     modifier: Modifier = Modifier,
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
+    hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
+    selfId: UUID? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -263,6 +311,7 @@ internal fun NearbyChatOverlayStrip(
     val openHistoryActionLabel = stringResource(R.string.world_chat_toast_open_history_action)
     val redactedSender = stringResource(R.string.privacy_shield_redacted_chat_sender)
     val redactedBody = stringResource(R.string.privacy_shield_redacted_chat_body)
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
 
     Column(
         modifier = modifier
@@ -296,6 +345,9 @@ internal fun NearbyChatOverlayStrip(
                 redactedSender = redactedSender,
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
+                hideNames = hideNames,
+                selfId = selfId,
+                anonymousResidentLabel = anonymousResidentLabel,
             )
             val basePillContainerAlpha = resolveNearbyChatToastSurfaceAlpha(
                 pack = pack,
@@ -399,24 +451,30 @@ internal fun NearbyChatOverlayStrip(
                         Modifier.stargateTacticalFrame(
                             borderColor = tactical.border,
                             chevronColor = tactical.chevronActive,
-                            chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                            chamferSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
                             strokeWidth = 1.25.dp,
                             showChevronNotches = false,
                         )
                     }
 
-                    NearbyChatToastChromeStyle.CYBERPUNK_TICKS ->
+                    NearbyChatToastChromeStyle.CYBERPUNK_TICKS -> {
+                        val tickSpec = resolveNearbyChatToastCyberpunkTickSpec(
+                            pack = pack,
+                            look = look,
+                            highContrast = effectiveHighContrast,
+                        )
                         Modifier.cyberpunkCornerTicks(
                             color = resolveWorldChatBarCyberpunkTickColor(
                                 colorScheme = cs,
                                 surfaceBackground = pillContainerColor,
                                 inputFocused = false,
-                                highContrast = highContrast || look.highContrast,
+                                highContrast = effectiveHighContrast,
                             ),
-                            cutSize = 5.dp,
+                            cutSize = tickSpec.cutSize,
                             armLength = 6.dp,
-                            strokeWidth = 1.5.dp,
+                            strokeWidth = tickSpec.strokeWidth,
                         )
+                    }
 
                     NearbyChatToastChromeStyle.ART_DECO_STEPPED ->
                         Modifier.artDecoSteppedFrame(
