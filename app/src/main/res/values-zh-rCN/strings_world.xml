@@ -684,6 +684,9 @@
     <string name="my_land_tier_percent_used">已使用 %1$s%%</string>
     <string name="my_land_tier_used_of_total">已使用 %1$s / %2$s m²</string>
     <string name="offline_build_asset_picker_textures_only">离线浏览仅支持本地纹理。</string>
+    <string name="offline_build_sub_object_unsupported_foliage">植物对象无法转换为可编辑网格。</string>
+    <string name="offline_build_sub_object_unsupported_geometry">不支持的网格几何体</string>
+    <string name="offline_build_sub_object_unsupported_loading">必须先完成网格或雕塑几何体加载，才能转换为可编辑网格。</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
@@ -1819,6 +1822,7 @@
     <plurals name="world_build_array_status_cleaned_partial">
         <item quantity="other">已删除 %1$d 个部分图元。</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">无法提交生成的阵列。</string>
     <string name="world_build_array_status_failed">阵列生成失败。</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="other">已生成 %1$d 个图元。</item>
@@ -1864,12 +1868,39 @@
     <string name="world_build_edit_kind_transform">变换</string>
     <string name="world_build_foliage_grass">草丛</string>
     <string name="world_build_foliage_grass_catalog_hint">6 种草丛或随机</string>
+    <string name="world_build_foliage_grass_species_0">草地 0</string>
+    <string name="world_build_foliage_grass_species_1">草地 1</string>
+    <string name="world_build_foliage_grass_species_2">草地 2</string>
+    <string name="world_build_foliage_grass_species_3">草地 3</string>
+    <string name="world_build_foliage_grass_species_4">草地 4</string>
+    <string name="world_build_foliage_grass_species_5">林下灌丛 1</string>
     <string name="world_build_foliage_rez_grass">创建草丛 (%1$s)</string>
     <string name="world_build_foliage_rez_tree">创建树木 (%1$s)</string>
     <string name="world_build_foliage_species_label">品种</string>
     <string name="world_build_foliage_species_random">随机</string>
     <string name="world_build_foliage_tree">树木</string>
     <string name="world_build_foliage_tree_catalog_hint">21 种树木或随机</string>
+    <string name="world_build_foliage_tree_species_0">松树 1</string>
+    <string name="world_build_foliage_tree_species_1">橡树</string>
+    <string name="world_build_foliage_tree_species_10">鸡蛋花</string>
+    <string name="world_build_foliage_tree_species_11">冬松 1</string>
+    <string name="world_build_foliage_tree_species_12">冬杨</string>
+    <string name="world_build_foliage_tree_species_13">冬松 2</string>
+    <string name="world_build_foliage_tree_species_14">桉树</string>
+    <string name="world_build_foliage_tree_species_15">蕨类植物</string>
+    <string name="world_build_foliage_tree_species_16">大叶藻</string>
+    <string name="world_build_foliage_tree_species_17">海剑草</string>
+    <string name="world_build_foliage_tree_species_18">海带 1</string>
+    <string name="world_build_foliage_tree_species_19">海滩草 1</string>
+    <string name="world_build_foliage_tree_species_2">热带灌木 1</string>
+    <string name="world_build_foliage_tree_species_20">海带 2</string>
+    <string name="world_build_foliage_tree_species_3">棕榈树 1</string>
+    <string name="world_build_foliage_tree_species_4">山茱萸</string>
+    <string name="world_build_foliage_tree_species_5">热带灌木 2</string>
+    <string name="world_build_foliage_tree_species_6">棕榈树 2</string>
+    <string name="world_build_foliage_tree_species_7">柏树 1</string>
+    <string name="world_build_foliage_tree_species_8">柏树 2</string>
+    <string name="world_build_foliage_tree_species_9">松树 2</string>
     <string name="world_build_import_oxp_linkset">导入链接组 (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
@@ -1902,6 +1933,9 @@
     <string name="world_build_rez_studio_plan_budget_label">目标预算：%1$d LI（剩余 %2$d）</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">参考估算（~%1$d LI）超出目标预算（%2$d LI）%3$d LI。</string>
     <string name="world_build_rez_studio_plan_cancel_button">取消</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="other">已取消生成。已保存 %1$d 个图元。点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">已取消生成。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -1967,6 +2001,9 @@
         <item quantity="other">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="other">生成失败（%2$s）。已保存 %1$d 个图元。点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
     </plurals>
@@ -1983,6 +2020,9 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">在上传第 %1$d/%2$d 个 PBR 材质前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">在上传第 %1$d/%2$d 张纹理前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">生成期间连接丢失。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="other">连接已断开（%2$s）。已保存 %1$d 个图元。重新连接后点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">连接中断（%2$s）。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -2033,6 +2073,7 @@
     <plurals name="world_build_rez_studio_plan_removed_prims_count">
         <item quantity="other">自上次同步以来，已从此计划中移除 %1$d 个图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">继续生成</string>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
     <string name="world_build_rez_studio_plan_section_external_import">导入的项目标识</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>

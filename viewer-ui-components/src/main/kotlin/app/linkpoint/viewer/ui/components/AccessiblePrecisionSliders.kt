@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -281,23 +282,19 @@ fun ThemedLabeledSlider(
                                     }
                                 },
                         ) {
-                            val pillColors = rememberSliderNumericValueChipColors(
-                                enabled = enabled,
-                                colorScheme = cs,
-                                border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
-                                containerColor = cs.surfaceContainerLowest,
-                            )
+                            val pillBorder = LocalLinkpointLook.current.borderStroke(cs.outlineVariant)
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
-                                containerColor = pillColors.containerColor,
-                                contentColor = pillColors.contentColor,
-                                border = pillColors.border,
+                                containerColor = cs.surfaceContainerLowest,
+                                contentColor = cs.onSurface,
+                                border = pillBorder,
+                                enabled = enabled,
                             ) {
                                 val contentCs = MaterialTheme.colorScheme
                                 Text(
                                     text = formattedValue,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (enabled) contentCs.primary else pillColors.contentColor,
+                                    color = if (enabled) contentCs.primary else LocalContentColor.current,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -681,6 +678,7 @@ private fun SteppedSkinSlider(
                 containerColor = cs.surfaceContainer,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
+                enabled = canDecrease,
             ) {
                 val contentCs = MaterialTheme.colorScheme
                 ThemedIconButton(
@@ -728,6 +726,7 @@ private fun SteppedSkinSlider(
                 containerColor = cs.surfaceContainer,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
+                enabled = canIncrease,
             ) {
                 val frostedCs = MaterialTheme.colorScheme
                 ThemedIconButton(
@@ -847,18 +846,13 @@ private fun SliderNumericValueChip(
     if (hasDefaultValue) {
         val resetActionLabel = viewerStringResource("shell_slider_reset_default_action", "Reset %1\$s to default", label)
         val chipInteractionSource = remember { MutableInteractionSource() }
-        val resolvedChipColors = rememberSliderNumericValueChipColors(
-            enabled = enabled,
-            colorScheme = cs,
-            border = chipBorder,
-            containerColor = chipContainerColor,
-        )
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
-            containerColor = resolvedChipColors.containerColor,
-            contentColor = resolvedChipColors.contentColor,
-            border = resolvedChipColors.border,
+            containerColor = chipContainerColor,
+            contentColor = cs.onSurface,
+            border = chipBorder,
+            enabled = enabled,
             modifier = Modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,

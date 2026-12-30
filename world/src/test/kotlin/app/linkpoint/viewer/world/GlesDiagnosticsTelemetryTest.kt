@@ -1137,4 +1137,47 @@ class GlesDiagnosticsTelemetryTest {
             scope.cancel()
         }
     }
+
+    @Test(timeout = 10_000L)
+    fun toRenderPipelineTelemetryPropagatesPboCountersDefaultsAndClampsNegatives() {
+        val snapshot = GlesPostPassTelemetrySnapshot()
+
+        val active = snapshot.toRenderPipelineTelemetry(
+            isEs3 = true,
+            dynamicResolutionEnabled = false,
+            maxRenderScalePercent = 100,
+            auroraSkyActive = false,
+            pboStagingBytes = 1_048_576L,
+            pboUploadCount = 31L,
+            pboCpuFallbackCount = 2L,
+        )
+        assertEquals("OpenGL ES 3.0", active.backendLabel)
+        assertEquals(1_048_576L, active.pboStagingBytes)
+        assertEquals(31L, active.pboUploadCount)
+        assertEquals(2L, active.pboCpuFallbackCount)
+
+        val defaulted = snapshot.toRenderPipelineTelemetry(
+            isEs3 = false,
+            dynamicResolutionEnabled = false,
+            maxRenderScalePercent = 100,
+            auroraSkyActive = false,
+        )
+        assertEquals("OpenGL ES 2.0", defaulted.backendLabel)
+        assertEquals(0L, defaulted.pboStagingBytes)
+        assertEquals(0L, defaulted.pboUploadCount)
+        assertEquals(0L, defaulted.pboCpuFallbackCount)
+
+        val clamped = snapshot.toRenderPipelineTelemetry(
+            isEs3 = true,
+            dynamicResolutionEnabled = false,
+            maxRenderScalePercent = 100,
+            auroraSkyActive = false,
+            pboStagingBytes = -512L,
+            pboUploadCount = -9L,
+            pboCpuFallbackCount = -3L,
+        )
+        assertEquals(0L, clamped.pboStagingBytes)
+        assertEquals(0L, clamped.pboUploadCount)
+        assertEquals(0L, clamped.pboCpuFallbackCount)
+    }
 }
