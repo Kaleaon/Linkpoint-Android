@@ -1255,8 +1255,8 @@ class PruneMergedBranchesTest(unittest.TestCase):
         pr_cleanup_wf = (REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml").read_text(encoding="utf-8")
         self.assertIn("pull_request:", pr_cleanup_wf)
         self.assertIn("types: [closed]", pr_cleanup_wf)
-        self.assertIn("  push:", pr_cleanup_wf)
-        self.assertIn("branches-ignore:", pr_cleanup_wf)
+        self.assertNotIn("  push:", pr_cleanup_wf)
+        self.assertNotIn("branches-ignore:", pr_cleanup_wf)
         self.assertNotIn("pull_request_target", pr_cleanup_wf)
         self.assertIn("contents: write", pr_cleanup_wf)
         self.assertIn("pull-requests: write", pr_cleanup_wf)
@@ -2121,10 +2121,11 @@ class PruneMergedBranchesTest(unittest.TestCase):
         # Ruby YAML 1.1 safe_load parses unquoted `on:` as boolean key `true`.
         triggers = workflow.get("on") if "on" in workflow else workflow.get("true", {})
         self.assertIsInstance(triggers, dict)
-        self.assertIn("push", triggers, "pr-branch-cleanup.yml must trigger on non-protected branch pushes")
-        ignored_branches = triggers["push"].get("branches-ignore", [])
-        for protected in ("main", "master", "stitch/pr-assets", "import-build", "tests-only"):
-            self.assertIn(protected, ignored_branches)
+        self.assertNotIn(
+            "push",
+            triggers,
+            "pr-branch-cleanup.yml must not trigger on branch pushes; scheduled recovery runs in branch-hygiene.yml",
+        )
         self.assertIn("pull_request", triggers)
         self.assertIn("workflow_dispatch", triggers)
 
@@ -2135,11 +2136,9 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertNotIn("!github.event.pull_request.merged", close_if)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", close_if)
         guard_if = " ".join(str(jobs["post-merge-push-guard"].get("if") or "").split())
-        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", guard_if)
-        self.assertIn("github.event_name == 'push' && !github.event.deleted", guard_if)
+        self.assertEqual(guard_if, "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'")
         guard_env = str(jobs["post-merge-push-guard"].get("environment") or "").strip()
-        self.assertIn("pr-automation", guard_env)
-        self.assertIn("github.event.repository.default_branch", guard_env)
+        self.assertEqual(guard_env, "pr-automation")
         close_conc = jobs["pr-close-cleanup"].get("concurrency")
         guard_conc = jobs["post-merge-push-guard"].get("concurrency")
 
