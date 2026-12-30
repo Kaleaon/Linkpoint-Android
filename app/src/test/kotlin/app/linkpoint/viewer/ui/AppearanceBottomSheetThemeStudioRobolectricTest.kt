@@ -15,6 +15,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -53,6 +55,8 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -1815,5 +1819,91 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             .performScrollToNode(hasTestTag("appearance_layout_packs_recessed_container"))
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun terminalPreviewCardInnerBorderUsesPrimaryWireframeHueAndEnforcesHighContrastWidth() {
+        val palette = Palettes.byKey("ink")
+        for (pack in listOf(LayoutPacks.PIP_BOY, LayoutPacks.TERMINAL)) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+
+                assertEquals(
+                    "${pack.key} must resolve to TERMINAL_CRT chromeProfile",
+                    ChromeProfile.TERMINAL_CRT,
+                    look.chromeProfile,
+                )
+                assertEquals(
+                    "${pack.key} rawBorderColor must resolve to primary",
+                    cs.primary,
+                    look.rawBorderColor,
+                )
+
+                val innerContainer = previewCardInnerContainerColor(
+                    useEditorialInkRules = false,
+                    colorScheme = cs,
+                    previewCardChrome = look.previewCardChrome,
+                )
+                val opaqueInnerContainer = innerContainer.compositeOver(cs.surface).copy(alpha = 1f)
+                val innerBorder = requireNotNull(
+                    previewCardInnerBorder(
+                        useEditorialInkRules = false,
+                        previewLook = look,
+                        colorScheme = cs,
+                        containerColor = opaqueInnerContainer,
+                    ),
+                )
+                val expectedBorder = look.borderStroke(
+                    color = look.rawBorderColor,
+                    width = look.controlBorderWidth,
+                    containerColor = opaqueInnerContainer,
+                    enforceMinWidth = true,
+                )
+
+                assertEquals(
+                    "${pack.key} (highContrast=$highContrast) inner border width must match controlBorderWidth",
+                    expectedBorder.width,
+                    innerBorder.width,
+                )
+                assertEquals(
+                    "${pack.key} (highContrast=$highContrast) inner border color must match primary wireframe token",
+                    (expectedBorder.brush as SolidColor).value,
+                    (innerBorder.brush as SolidColor).value,
+                )
+                if (highContrast) {
+                    assertTrue(
+                        "${pack.key} High Contrast inner border must be >= 2.dp, got ${innerBorder.width}",
+                        innerBorder.width >= 2.dp,
+                    )
+                }
+                val minRatio = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+                val actualRatio = ColorContrast.contrastRatio(
+                    (innerBorder.brush as SolidColor).value,
+                    opaqueInnerContainer,
+                )
+                assertTrue(
+                    "${pack.key} (highContrast=$highContrast) inner border contrast $actualRatio must be >= $minRatio",
+                    actualRatio >= minRatio,
+                )
+            }
+        }
+
+        // Non-Terminal fallback enforces >= 2.dp in High Contrast while preserving 0.75.dp in standard mode
+        val defaultHcCs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT, highContrast = true)
+        val defaultHcExtra = buildLinkpointExtraColors(palette, LayoutPacks.DEFAULT, highContrast = true)
+        val defaultHcLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultHcCs, defaultHcExtra, highContrast = true)
+        val defaultHcInnerBorder = requireNotNull(
+            previewCardInnerBorder(
+                useEditorialInkRules = false,
+                previewLook = defaultHcLook,
+                colorScheme = defaultHcCs,
+            ),
+        )
+        assertTrue(
+            "Default pack High Contrast inner border must be >= 2.dp, got ${defaultHcInnerBorder.width}",
+            defaultHcInnerBorder.width >= 2.dp,
+        )
     }
 }

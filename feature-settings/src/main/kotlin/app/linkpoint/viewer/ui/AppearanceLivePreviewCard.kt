@@ -180,6 +180,7 @@ fun previewCardInnerBorder(
     useEditorialInkRules: Boolean,
     previewLook: ResolvedLook,
     colorScheme: ColorScheme,
+    containerColor: Color? = null,
 ): BorderStroke? = when {
     useEditorialInkRules -> null
 
@@ -190,7 +191,19 @@ fun previewCardInnerBorder(
         enforceMinWidth = true,
     )
 
-    else -> previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)
+    previewLook.previewCardChrome == PreviewCardChrome.CRT_TERMINAL ||
+        previewLook.chromeProfile == ChromeProfile.TERMINAL_CRT -> previewLook.borderStroke(
+        color = previewLook.rawBorderColor,
+        width = previewLook.controlBorderWidth,
+        containerColor = containerColor,
+        enforceMinWidth = true,
+    )
+
+    else -> previewLook.borderStroke(
+        color = colorScheme.outlineVariant,
+        width = 0.75.dp,
+        enforceMinWidth = previewLook.highContrast,
+    )
 }
 
 fun previewCardTitleStyle(
@@ -449,7 +462,12 @@ fun LiveDesignPreviewCard(
                                     shape = previewLook.cardShape,
                                     containerColor = innerContainerColor,
                                     contentColor = if (isFrostedPreview && !outerCardIsFrostedHost) previewLook.liquidGlassForeground else null,
-                                    border = previewCardInnerBorder(useHairlineInnerFrame, previewLook, cs),
+                                    border = previewCardInnerBorder(
+                                        useEditorialInkRules = useHairlineInnerFrame,
+                                        previewLook = previewLook,
+                                        colorScheme = cs,
+                                        containerColor = opaqueInnerContainerColor,
+                                    ),
                                     useDefaultBorder = false,
                                     applySurfaceTreatment = !useHairlineInnerFrame,
                                     modifier = Modifier

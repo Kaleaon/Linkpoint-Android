@@ -2601,4 +2601,59 @@ class TonalBorderlessSurfaceContractTest {
             }
         }
     }
+
+    @Test
+    fun unselectedAppearanceTilesUseTerminalPrimaryWireframeBorderToken() {
+        val palette = Palettes.byKey("ink")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, pack, highContrast = false)
+            val resolved = LookResolver.resolve(pack, cs, extra, highContrast = false)
+
+            val layoutTileBorder = resolveLayoutPackTileBorder(pack, resolved, selected = false, colorScheme = cs)
+            val materialYouTileBorder = resolveMaterialYouPaletteTileBorder(resolved, selected = false, colorScheme = cs)
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} unselected layout tile must stay borderless", layoutTileBorder)
+                assertNull("${pack.key} unselected Material You tile must stay borderless", materialYouTileBorder)
+                continue
+            }
+
+            val expectedLayoutBorder = resolved.borderStroke(
+                color = resolved.rawBorderColor,
+                width = app.linkpoint.viewer.ui.layoutPackTileBorderWidth(pack, selected = false),
+            )
+            val expectedMaterialYouBorder = resolved.borderStroke(
+                color = resolved.rawBorderColor,
+                width = 1.dp,
+            )
+
+            assertNotNull("${pack.key} unselected layout tile border must be non-null", layoutTileBorder)
+            assertNotNull("${pack.key} unselected Material You tile border must be non-null", materialYouTileBorder)
+            assertEquals(
+                "${pack.key} unselected layout tile must use rawBorderColor",
+                (expectedLayoutBorder.brush as SolidColor).value,
+                (requireNotNull(layoutTileBorder).brush as SolidColor).value,
+            )
+            assertEquals(
+                "${pack.key} unselected Material You tile must use rawBorderColor",
+                (expectedMaterialYouBorder.brush as SolidColor).value,
+                (requireNotNull(materialYouTileBorder).brush as SolidColor).value,
+            )
+
+            if (resolved.chromeProfile == ChromeProfile.TERMINAL_CRT || pack.look.card == CardStyle.CHAMFER) {
+                assertEquals(
+                    "${pack.key} rawBorderColor must resolve to primary wireframe hue",
+                    cs.primary,
+                    resolved.rawBorderColor,
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} rawBorderColor must remain outlineVariant",
+                    cs.outlineVariant,
+                    resolved.rawBorderColor,
+                )
+            }
+        }
+    }
 }

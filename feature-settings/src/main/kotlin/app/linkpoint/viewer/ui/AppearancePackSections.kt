@@ -734,7 +734,7 @@ fun resolveLayoutPackTileBorder(
 ): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
-    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    val borderColor = if (selected) colorScheme.primary else look.rawBorderColor
     look.borderStroke(borderColor, width = layoutPackTileBorderWidth(activeLayout, selected))
 }
 
@@ -745,7 +745,7 @@ fun resolveMaterialYouPaletteTileBorder(
 ): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
-    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    val borderColor = if (selected) colorScheme.primary else look.rawBorderColor
     look.borderStroke(
         color = borderColor,
         width = if (selected) 2.dp else 1.dp,
