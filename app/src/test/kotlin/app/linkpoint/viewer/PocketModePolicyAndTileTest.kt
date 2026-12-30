@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.service.quicksettings.Tile
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.tiles.handlePocketModeTileClick
 import app.linkpoint.viewer.tiles.mapPocketModeTileState
@@ -10,12 +11,15 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PocketModePolicyAndTileTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun shouldMountWorldViewportReturnsFalseWheneverPocketModeIsEnabled() {

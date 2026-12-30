@@ -44,6 +44,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
@@ -73,6 +74,9 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 class LocalGridServerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun xmlRpcMethodCallsCanBeParsedAndAnswered() {
         val request = XmlRpc.methodCall("login_to_simulator", mapOf("first" to "Ada", "last" to "Resident"))

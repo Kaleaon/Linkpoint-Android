@@ -176,7 +176,6 @@ fun InventoryUnpackStatusBanner(
                 if (!wearWarningText.isNullOrBlank()) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
-                        shape = MaterialTheme.shapes.small,
                         containerColor = inlineAlertColors.containerColor,
                         contentColor = inlineAlertColors.contentColor,
                         borderColor = inlineAlertColors.borderColor,
@@ -212,7 +211,6 @@ fun InventoryUnpackStatusBanner(
                 if (!triageErrorText.isNullOrBlank()) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
-                        shape = MaterialTheme.shapes.small,
                         containerColor = inlineAlertColors.containerColor,
                         contentColor = inlineAlertColors.contentColor,
                         borderColor = inlineAlertColors.borderColor,

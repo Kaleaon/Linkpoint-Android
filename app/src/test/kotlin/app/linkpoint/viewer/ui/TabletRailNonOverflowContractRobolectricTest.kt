@@ -45,6 +45,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -83,6 +84,8 @@ import kotlin.math.abs
 @Config(qualifiers = "w1024dp-h768dp-land")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TabletRailNonOverflowContractRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -115,6 +118,9 @@ class TabletRailNonOverflowContractRobolectricTest {
         onLogout = {},
         selectedDestination = selected,
         onSelectDestination = onSelect,
+        // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+        // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+        navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         packGeometry = LpLayoutModel.geometryFor(pack.key),

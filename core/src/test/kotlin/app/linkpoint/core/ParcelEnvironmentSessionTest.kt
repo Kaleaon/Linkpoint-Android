@@ -7,6 +7,7 @@ import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.*
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -23,6 +24,8 @@ import java.util.concurrent.TimeUnit
  * and is verified by the full `all` run wherever sockets work.
  */
 class ParcelEnvironmentSessionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test fun sessionFetchesRegionThenParcelEnvironment() = runBlocking {
         val releaseRegion = CountDownLatch(1)

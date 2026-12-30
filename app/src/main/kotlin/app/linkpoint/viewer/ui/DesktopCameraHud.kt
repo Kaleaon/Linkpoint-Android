@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -69,6 +71,18 @@ import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+
+/**
+ * Deterministically maps [CameraMode] to an active chevron index (`0..6`) for the
+ * Stargate Command [StargateChevronTelemetryAccent] strip in [DesktopCameraHud].
+ */
+internal fun resolveStargateCameraHudChevronActiveIndex(camMode: CameraMode): Int = when (camMode) {
+    CameraMode.ORBIT -> 2
+    CameraMode.MOUSELOOK -> 5
+    CameraMode.FOCUS -> 4
+    CameraMode.FREE_PAN -> 6
+}
 
 /**
  * Resolves the button [CornerBasedShape] for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
@@ -115,6 +129,7 @@ internal fun DesktopCameraHud(
         resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
     }
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
+    val isStargateCommand = layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = hudChrome.showElbowBar
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -122,6 +137,14 @@ internal fun DesktopCameraHud(
             surfaceBackground = look.cardSurface,
             accentBand = hudChrome.accentBand,
             highContrast = look.highContrast,
+        )
+    } else {
+        null
+    }
+    val stargateColors = if (isStargateCommand) {
+        stargateTacticalColors(
+            colorScheme = MaterialTheme.colorScheme,
+            surfaceBackground = look.viewportOverlaySurface,
         )
     } else {
         null
@@ -324,6 +347,27 @@ internal fun DesktopCameraHud(
             } else if (isMacAqua) {
                 ThemedHorizontalDivider(
                     modifier = Modifier.testTag("desktop_camera_hud_header_divider"),
+                )
+            } else if (stargateColors != null) {
+                StargateChevronTelemetryAccent(
+                    activeIndex = resolveStargateCameraHudChevronActiveIndex(camMode),
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            bottom = LocalLinkpointDensity.current.microSpacing,
+                        )
+                        .height(4.dp)
+                        .clearAndSetSemantics {
+                            testTag = "desktop_camera_hud_stargate_chevron_accent"
+                        },
+                )
+                ThemedHorizontalDivider(
+                    thickness = resolveShellRuleWidth(layout.borderWidth),
+                    color = stargateColors.divider,
+                    modifier = Modifier.testTag("desktop_camera_hud_stargate_divider"),
                 )
             }
 

@@ -11,6 +11,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.ExternalStorageReclaimPolicy
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
@@ -125,6 +126,7 @@ object ViewerHostBridge {
             id = AssetCacheManager.CONTRIBUTOR_OFFLINE_STUDIO_PROJECT,
             purgePriority = 14,
             bytesUsedProvider = { 0L },
+            reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("Offline build studio bridge is not installed"),
         )
     }
 
