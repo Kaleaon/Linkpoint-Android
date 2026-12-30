@@ -1156,6 +1156,10 @@
         <item quantity="many">%1$,d сообщений</item>
         <item quantity="other">%1$,d сообщений</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Не удалось очистить историю: %1$s</string>
+    <string name="settings_clear_history_error_load">Не удалось загрузить счетчики истории: %1$s</string>
+    <string name="settings_clear_history_error_partial">Не удалось очистить %1$s; повторите попытку.</string>
+    <string name="settings_clear_history_retry">Повторить</string>
     <string name="settings_clear_history_scope_active">Активный грид (%1$s)</string>
     <string name="settings_clear_history_scope_all">Все гриды</string>
     <string name="settings_clear_history_sheet_subtitle">Кэши 3D-текстур и мешей останутся нетронутыми.</string>

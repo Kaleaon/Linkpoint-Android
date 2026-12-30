@@ -640,7 +640,7 @@ class HudOverlayLayoutPreviewGeometryTest {
     }
 
     @Test
-    fun nonClusterOverlayIndicatorsReflectSoundRadarInlineCamGfxAndSideDockRails() {
+    fun nonClusterOverlayIndicatorsReflectSoundRadarAndInlineCamGfx() {
         val radarOnVisibility = HudClusterVisibilitySettings.DEFAULT.copy(
             soundRadarMode = SoundRadarMode.ALWAYS_ON,
             showInlineCamGfxOverlay = true,
@@ -658,8 +658,6 @@ class HudOverlayLayoutPreviewGeometryTest {
             setOf(
                 HudOverlayPreviewIndicatorKind.SOUND_RADAR,
                 HudOverlayPreviewIndicatorKind.INLINE_CAM_GFX,
-                HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_LEFT,
-                HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_RIGHT,
             ),
             kinds,
         )
@@ -680,19 +678,33 @@ class HudOverlayLayoutPreviewGeometryTest {
             assertTrue(indicator.bottom <= safeArea.bottom + 1e-3f)
         }
 
-        // Turning Sound Radar OFF removes only the Sound Radar ring.
+        // Disabling both Sound Radar and Inline CAM/GFX returns an empty indicator list
+        // without affecting previewBlocks.
+        val bothOffVisibility = radarOnVisibility.copy(
+            soundRadarMode = SoundRadarMode.OFF,
+            showInlineCamGfxOverlay = false,
+        )
         val radarOffIndicators = computeHudOverlayPreviewIndicators(
             settings = HudOverlayLayoutSettings.DEFAULT,
-            visibility = radarOnVisibility.copy(soundRadarMode = SoundRadarMode.OFF, showInlineCamGfxOverlay = false),
+            visibility = bothOffVisibility,
             orientation = Hud2dLayoutOrientation.PORTRAIT,
             canvasWidthPx = canvasWidthPx,
             canvasHeightPx = canvasHeightPx,
             density = density,
         )
-        assertFalse(radarOffIndicators.any { it.kind == HudOverlayPreviewIndicatorKind.SOUND_RADAR })
-        assertFalse(radarOffIndicators.any { it.kind == HudOverlayPreviewIndicatorKind.INLINE_CAM_GFX })
+        assertTrue("Disabling both Sound Radar and Inline CAM/GFX must emit no indicators", radarOffIndicators.isEmpty())
+        val blocksWithIndicatorsOff = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = bothOffVisibility,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        )
+        assertTrue("Disabling non-cluster indicators must not clear cluster preview blocks", blocksWithIndicatorsOff.isNotEmpty())
 
-        // Portrait one-handed mode suppresses Inline CAM/GFX and Side Dock Rails while keeping Sound Radar.
+        // Portrait one-handed mode suppresses Inline CAM/GFX while keeping Sound Radar.
         val oneHandedIndicators = computeHudOverlayPreviewIndicators(
             settings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB),
             visibility = radarOnVisibility,
@@ -759,7 +771,44 @@ class HudOverlayLayoutPreviewGeometryTest {
             density = density,
             toolbarLayout = HudToolbarLayoutSettings.DEFAULT,
         )
-        assertTrue(baseline.none { it.toolbarDockEdge != null })
+        assertEquals(
+            "Default empty side docks must emit zero side toolbar rails",
+            0,
+            baseline.count { it.toolbarDockEdge != null },
+        )
+
+        // Single-edge layouts emit exactly one rail on the active edge.
+        val leftOnlyLayout = HudToolbarLayoutSettings.DEFAULT.withButtons(
+            HudToolbarDockEdge.LEFT,
+            listOf(HudToolbarActionIds.SHORTCUT_INVENTORY),
+        )
+        val leftOnlyRails = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+            toolbarLayout = leftOnlyLayout,
+        ).filter { it.toolbarDockEdge != null }
+        assertEquals(listOf(HudToolbarDockEdge.LEFT), leftOnlyRails.map { it.toolbarDockEdge })
+
+        val rightOnlyLayout = HudToolbarLayoutSettings.DEFAULT.withButtons(
+            HudToolbarDockEdge.RIGHT,
+            listOf(HudToolbarActionIds.SHORTCUT_FRIENDS),
+        )
+        val rightOnlyRails = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = null,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+            toolbarLayout = rightOnlyLayout,
+        ).filter { it.toolbarDockEdge != null }
+        assertEquals(listOf(HudToolbarDockEdge.RIGHT), rightOnlyRails.map { it.toolbarDockEdge })
 
         val withRails = computeHudOverlayPreviewBlocks(
             settings = HudOverlayLayoutSettings.DEFAULT,
@@ -771,6 +820,12 @@ class HudOverlayLayoutPreviewGeometryTest {
             density = density,
             toolbarLayout = toolbarLayout,
         )
+        val dualEdgeRails = withRails.filter { it.toolbarDockEdge != null }
+        assertEquals(
+            setOf(HudToolbarDockEdge.LEFT, HudToolbarDockEdge.RIGHT),
+            dualEdgeRails.map { it.toolbarDockEdge }.toSet(),
+        )
+        assertEquals(2, dualEdgeRails.size)
         val leftRail = requireNotNull(withRails.firstOrNull { it.toolbarDockEdge == HudToolbarDockEdge.LEFT })
         val rightRail = requireNotNull(withRails.firstOrNull { it.toolbarDockEdge == HudToolbarDockEdge.RIGHT })
         assertTrue("Active LEFT toolbar rail must have null clusterId", leftRail.clusterId == null)
@@ -785,25 +840,56 @@ class HudOverlayLayoutPreviewGeometryTest {
             movementWithRails.left >= movementBaseline.left && movementWithRails.left >= leftRail.right - 1e-3f,
         )
 
-        val scaledUp = computeHudOverlayPreviewBlocks(
-            settings = HudOverlayLayoutSettings.DEFAULT.copy(sideToolbarScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE),
-            visibility = null,
-            thumbstickPlacement = ThumbstickPlacement.LEFT,
+        val safeArea = computeHudOverlayPreviewSafeArea(
+            settings = HudOverlayLayoutSettings.DEFAULT,
             orientation = Hud2dLayoutOrientation.PORTRAIT,
             canvasWidthPx = canvasWidthPx,
             canvasHeightPx = canvasHeightPx,
-            density = density,
-            toolbarLayout = toolbarLayout,
         )
-        val scaledLeftRail = scaledUp.first { it.toolbarDockEdge == HudToolbarDockEdge.LEFT }
-        assertTrue(
-            "Increasing sideToolbarScale must widen or maintain rail preview inside safe area",
-            scaledLeftRail.width >= leftRail.width - 1e-3f && scaledLeftRail.right <= canvasWidthPx,
+        val scaleSamples = listOf(
+            HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            1.0f,
+            HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
         )
+        var prevLeftWidth = 0f
+        var prevRightWidth = 0f
+        for (scale in scaleSamples) {
+            val scaledBlocks = computeHudOverlayPreviewBlocks(
+                settings = HudOverlayLayoutSettings.DEFAULT.copy(sideToolbarScale = scale),
+                visibility = null,
+                thumbstickPlacement = ThumbstickPlacement.LEFT,
+                orientation = Hud2dLayoutOrientation.PORTRAIT,
+                canvasWidthPx = canvasWidthPx,
+                canvasHeightPx = canvasHeightPx,
+                density = density,
+                toolbarLayout = toolbarLayout,
+            )
+            val scaledRails = scaledBlocks.filter { it.toolbarDockEdge != null }
+            assertEquals("Dual-edge layout at scale $scale must emit exactly 2 rails", 2, scaledRails.size)
+            for (rail in scaledRails) {
+                assertTrue(rail.left >= safeArea.left - 1e-3f)
+                assertTrue(rail.top >= safeArea.top - 1e-3f)
+                assertTrue(rail.right <= safeArea.right + 1e-3f)
+                assertTrue(rail.bottom <= safeArea.bottom + 1e-3f)
+            }
+            val scaledLeft = scaledRails.first { it.toolbarDockEdge == HudToolbarDockEdge.LEFT }
+            val scaledRight = scaledRails.first { it.toolbarDockEdge == HudToolbarDockEdge.RIGHT }
+            assertTrue(
+                "Increasing sideToolbarScale must widen or maintain LEFT rail preview",
+                scaledLeft.width >= prevLeftWidth - 1e-3f,
+            )
+            assertTrue(
+                "Increasing sideToolbarScale must widen or maintain RIGHT rail preview",
+                scaledRight.width >= prevRightWidth - 1e-3f,
+            )
+            prevLeftWidth = scaledLeft.width
+            prevRightWidth = scaledRight.width
+        }
 
-        // Portrait one-handed mode suppresses side toolbar rails.
+        // Portrait one-handed mode suppresses side toolbar rails and Inline CAM/GFX while keeping Sound Radar.
+        val oneHandedSettings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
         val oneHandedBlocks = computeHudOverlayPreviewBlocks(
-            settings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB),
+            settings = oneHandedSettings,
             visibility = null,
             thumbstickPlacement = ThumbstickPlacement.LEFT,
             orientation = Hud2dLayoutOrientation.PORTRAIT,
@@ -812,6 +898,21 @@ class HudOverlayLayoutPreviewGeometryTest {
             density = density,
             toolbarLayout = toolbarLayout,
         )
-        assertTrue(oneHandedBlocks.none { it.toolbarDockEdge != null })
+        assertEquals(0, oneHandedBlocks.count { it.toolbarDockEdge != null })
+        val oneHandedIndicators = computeHudOverlayPreviewIndicators(
+            settings = oneHandedSettings,
+            visibility = HudClusterVisibilitySettings.DEFAULT.copy(
+                soundRadarMode = SoundRadarMode.ALWAYS_ON,
+                showInlineCamGfxOverlay = true,
+            ),
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+        )
+        assertEquals(
+            setOf(HudOverlayPreviewIndicatorKind.SOUND_RADAR),
+            oneHandedIndicators.map { it.kind }.toSet(),
+        )
     }
 }

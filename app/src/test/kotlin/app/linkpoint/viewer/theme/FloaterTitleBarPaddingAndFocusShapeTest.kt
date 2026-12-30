@@ -2,7 +2,9 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.resolveTerminalBarHeaderRuleStrokeWidth
@@ -282,5 +284,48 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun lcarsElbowBadgeTopStartRadiusDoesNotExceedOuterFrameCornerRadius() {
+        val density = Density(1f)
+        val probeSize = Size(320f, 240f)
+        for (isShaded in listOf(false, true)) {
+            val chrome = resolveChrome(LayoutPacks.LCARS, isShaded = isShaded)
+            assertTrue("LCARS elbow badge must be visible (shaded=$isShaded)", chrome.elbowBadge.visible)
+            val frameShape = chrome.shape as RoundedCornerShape
+            val badgeShape = chrome.elbowBadge.shape as RoundedCornerShape
+            val frameTopStartPx = frameShape.topStart.toPx(probeSize, density)
+            val badgeTopStartPx = badgeShape.topStart.toPx(probeSize, density)
+            assertTrue(
+                "LCARS elbowBadge.shape topStart ($badgeTopStartPx) must not exceed chrome.shape topStart ($frameTopStartPx) when shaded=$isShaded",
+                badgeTopStartPx <= frameTopStartPx,
+            )
+            assertEquals(
+                "LCARS elbowBadge.shape must match 22dp frame topStart corner when shaded=$isShaded",
+                RoundedCornerShape(topStart = 22.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+                badgeShape,
+            )
+            assertEquals(
+                "LCARS elbowBadge.titleCapRadius token must remain 999.dp",
+                999.dp,
+                chrome.elbowBadge.titleCapRadius,
+            )
+        }
+
+        // Edge case: isSweepDesk with panelRadius = 0.dp must resolve elbowBadge.shape to RectangleShape.
+        val zeroPanelRadiusAdaptation = LayoutPacks.LCARS.desktopAdaptation.copy(
+            windowChrome = LayoutPacks.LCARS.desktopAdaptation.windowChrome.copy(panelRadius = 0.dp),
+        )
+        val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+        val zeroRadiusChrome = resolveFloaterChromeInternal(
+            layout = LayoutPacks.LCARS,
+            colorScheme = colorScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = zeroPanelRadiusAdaptation,
+        )
+        assertEquals(RectangleShape, zeroRadiusChrome.shape)
+        assertEquals(RectangleShape, zeroRadiusChrome.elbowBadge.shape)
     }
 }

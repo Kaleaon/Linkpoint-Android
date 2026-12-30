@@ -1057,6 +1057,10 @@
     <plurals name="settings_clear_history_count_messages">
         <item quantity="other">%1$,d 件のメッセージ</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">履歴を消去できませんでした: %1$s</string>
+    <string name="settings_clear_history_error_load">履歴件数を読み込めませんでした: %1$s</string>
+    <string name="settings_clear_history_error_partial">%1$sを消去できなかったため、もう一度お試しください。</string>
+    <string name="settings_clear_history_retry">再試行</string>
     <string name="settings_clear_history_scope_active">アクティブグリッド (%1$s)</string>
     <string name="settings_clear_history_scope_all">すべてのグリッド</string>
     <string name="settings_clear_history_sheet_subtitle">3D テクスチャとメッシュキャッシュは保持されます。</string>

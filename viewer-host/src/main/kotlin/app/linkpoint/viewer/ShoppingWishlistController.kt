@@ -274,6 +274,12 @@ class ShoppingWishlistController(
         }
     }
 
+    fun restoreItem(item: ShoppingWishlistItem, index: Int) {
+        val _ = mutateSnapshot { snap ->
+            ShoppingWishlistReducer.restoreItem(snap, item, index)
+        }
+    }
+
     /**
      * Checks whether a completed purchase from `ObjectBuySheet` or `LindenPaymentModal` matches a
      * non-purchased wishlist entry and stages a confirmation prompt to mark it [WishlistDecision.PURCHASED].

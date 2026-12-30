@@ -1096,6 +1096,10 @@
         <item quantity="one">%1$,d message</item>
         <item quantity="other">%1$,d messages</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Could not clear history: %1$s</string>
+    <string name="settings_clear_history_error_load">Could not load history counts: %1$s</string>
+    <string name="settings_clear_history_error_partial">Could not clear %1$s; please try again.</string>
+    <string name="settings_clear_history_retry">Retry</string>
     <string name="settings_clear_history_scope_active">Active Grid (%1$s)</string>
     <string name="settings_clear_history_scope_all">All Grids</string>
     <string name="settings_clear_history_sheet_subtitle">3D texture and mesh caches stay intact.</string>

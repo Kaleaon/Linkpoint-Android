@@ -1057,6 +1057,10 @@
     <plurals name="settings_clear_history_count_messages">
         <item quantity="other">%1$,d개 메시지</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">기록을 삭제할 수 없습니다: %1$s</string>
+    <string name="settings_clear_history_error_load">기록 개수를 불러올 수 없습니다: %1$s</string>
+    <string name="settings_clear_history_error_partial">%1$s 항목을 삭제할 수 없으므로 다시 시도해 주세요.</string>
+    <string name="settings_clear_history_retry">다시 시도</string>
     <string name="settings_clear_history_scope_active">활성 그리드 (%1$s)</string>
     <string name="settings_clear_history_scope_all">모든 그리드</string>
     <string name="settings_clear_history_sheet_subtitle">3D 텍스처와 메시 캐시는 그대로 유지됩니다.</string>

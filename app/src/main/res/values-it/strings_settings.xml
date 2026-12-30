@@ -1123,6 +1123,10 @@
         <item quantity="many">%1$,d messaggi</item>
         <item quantity="other">%1$,d messaggi</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Impossibile cancellare la cronologia: %1$s</string>
+    <string name="settings_clear_history_error_load">Impossibile caricare i conteggi della cronologia: %1$s</string>
+    <string name="settings_clear_history_error_partial">Impossibile cancellare %1$s; riprova.</string>
+    <string name="settings_clear_history_retry">Riprova</string>
     <string name="settings_clear_history_scope_active">Grid attiva (%1$s)</string>
     <string name="settings_clear_history_scope_all">Tutte le grid</string>
     <string name="settings_clear_history_sheet_subtitle">Le cache di texture e mesh 3D rimangono intatte.</string>

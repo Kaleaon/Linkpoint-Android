@@ -448,6 +448,15 @@ data class NavigationLayoutProjection(
      */
     fun compactSelectionFor(destination: NavDestination): NavDestination = destination.compactSelection(compactItems)
 
+    /**
+     * Resolves which destination should be highlighted in wide navigation rails and taskbars for
+     * [destination]: prefers [destination] directly when visible in [wideItems], projects
+     * [NavDestination.RADAR] to [NavDestination.FRIENDS] when visible, falls back to
+     * [NavDestination.MORE] when visible, and finally to the first visible wide item so active
+     * selection is never lost.
+     */
+    fun wideSelectionFor(destination: NavDestination): NavDestination = destination.compactSelection(wideItems)
+
     companion object {
         val DEFAULT: NavigationLayoutProjection = NavigationLayoutSettings.DEFAULT.toProjection()
     }

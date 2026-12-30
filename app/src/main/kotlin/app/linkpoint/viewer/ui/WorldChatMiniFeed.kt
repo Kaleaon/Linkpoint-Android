@@ -43,6 +43,7 @@ import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
@@ -55,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
@@ -344,7 +346,7 @@ internal fun WorldChatMiniFeed(
             Modifier.stargateTacticalFrame(
                 borderColor = tactical.border,
                 chevronColor = tactical.chevronActive,
-                chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                chamferSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
                 showChevronNotches = false,
             )
         }
@@ -354,7 +356,7 @@ internal fun WorldChatMiniFeed(
                 accentColor = cs.primary,
                 containerColor = containerColor,
                 colorScheme = cs,
-                cutSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                cutSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
                 showTopEdgeTicks = false,
                 highContrast = look.highContrast,
             )
