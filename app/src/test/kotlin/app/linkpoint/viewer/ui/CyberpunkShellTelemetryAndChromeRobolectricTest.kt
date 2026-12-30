@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -62,6 +64,13 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.chromeElevationFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2354,5 +2363,92 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             "Compact-height non-rail top bar bottom (${ruleBounds.bottom}) must stay within 48.dp budget",
             ruleBounds.bottom <= 48.5.dp,
         )
+    }
+
+    @Test
+    fun cyberpunkDialogs_renderCyberpunkTelemetryFooterRuleAboveActionRowOnlyForCyberpunkPack() {
+        var activePack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var highContrast by mutableStateOf(false)
+        var showAlertDialog by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (showAlertDialog) {
+                        ThemedAlertDialog(
+                            onDismissRequest = {},
+                            title = { Text("Cyberpunk Alert") },
+                            text = { Text("Alert body") },
+                            confirmButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Confirm")
+                                }
+                            },
+                            playTransitionSound = false,
+                        )
+                    } else {
+                        ThemedDialog(
+                            title = "Cyberpunk Dialog",
+                            onDismissRequest = {},
+                            playTransitionSound = false,
+                            confirmButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Confirm")
+                                }
+                            },
+                        ) {
+                            Text("Dialog body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Standard Cyberpunk ThemedDialog: renders Cyberpunk footer rule directly above action row.
+        val dividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val actionRowBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Cyberpunk footer divider bottom (${dividerBounds.bottom}) must sit above action row top (${actionRowBounds.top})",
+            dividerBounds.bottom <= actionRowBounds.top + 0.5.dp,
+        )
+        composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+
+        // High-contrast Cyberpunk + ThemedAlertDialog delegation: still renders Cyberpunk footer rule.
+        composeRule.runOnIdle {
+            highContrast = true
+            showAlertDialog = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertIsDisplayed()
+
+        // Sibling pack (Swiss Grid): keeps Swiss hairline divider and omits Cyberpunk footer rule.
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.SWISS
+            highContrast = false
+            showAlertDialog = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+
+        // Sibling pack (Default): omits Cyberpunk footer rule.
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG).assertDoesNotExist()
     }
 }

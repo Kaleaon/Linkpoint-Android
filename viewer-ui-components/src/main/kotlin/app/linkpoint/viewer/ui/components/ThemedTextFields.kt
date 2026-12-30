@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
@@ -326,10 +327,11 @@ data class MacAquaTextFieldColors(
  * Pure WCAG-checked color resolver for Mac OS X Aqua recessed text-field wells.
  *
  * Derives container, border, focus halo, text, label, placeholder, supporting, and error colors
- * while enforcing [ColorContrast.textFloor] (4.5:1 standard / 7.0:1 high-contrast) for text and
- * [ColorContrast.chromeFloor] (3.0:1 standard / 4.5:1 high-contrast) for borders, focus halos,
- * icons, and disabled chrome. When [glassEnabled] is `false`, returns opaque flat container fills,
- * suppresses translucent inner shadows/catchlights, and renders opaque focus rings.
+ * while enforcing [MacAquaAccessibilityPolicy.textFloor] (4.5:1 standard / 7.0:1 high-contrast)
+ * for text and [MacAquaAccessibilityPolicy.chromeFloor] (3.0:1 standard / 4.5:1 high-contrast)
+ * for borders, focus halos, icons, and disabled chrome. When [highContrast] is `true` or
+ * [glassEnabled] is `false`, returns opaque flat container fills, suppresses translucent inner
+ * shadows/catchlights, and renders opaque focus rings.
  */
 fun resolveMacAquaTextFieldColors(
     look: ResolvedLook,
@@ -338,8 +340,13 @@ fun resolveMacAquaTextFieldColors(
     glassEnabled: Boolean,
     highContrast: Boolean,
 ): MacAquaTextFieldColors {
-    val textFloor = ColorContrast.textFloor(highContrast)
-    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val policy = MacAquaAccessibilityPolicy.from(
+        highContrast = highContrast,
+        glassEnabled = glassEnabled,
+    )
+    val textFloor = policy.textFloor
+    val chromeFloor = policy.chromeFloor
+    val allowSpecular = policy.allowGelSpecular
     val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = highContrast)
     val hostSurface = colorScheme.surface.copy(alpha = 1f)
 
@@ -359,12 +366,12 @@ fun resolveMacAquaTextFieldColors(
         if (highContrast) 0.16f else 0.24f,
     )
 
-    val innerShadowColor = if (glassEnabled) {
+    val innerShadowColor = if (allowSpecular) {
         colorScheme.scrim.copy(alpha = if (look.isLight) 0.14f else 0.26f)
     } else {
         Color.Transparent
     }
-    val bottomCatchlightColor = if (glassEnabled) {
+    val bottomCatchlightColor = if (allowSpecular) {
         specularHighlight.copy(alpha = if (look.isLight) 0.35f else 0.14f)
     } else {
         Color.Transparent
@@ -400,8 +407,8 @@ fun resolveMacAquaTextFieldColors(
         bg = hostSurface,
         minRatio = chromeFloor,
     )
-    val focusHaloColor = if (glassEnabled) {
-        focusHaloBase.copy(alpha = if (highContrast) 0.50f else 0.36f)
+    val focusHaloColor = if (allowSpecular) {
+        focusHaloBase.copy(alpha = 0.36f)
     } else {
         focusHaloBase
     }
@@ -410,8 +417,8 @@ fun resolveMacAquaTextFieldColors(
         bg = hostSurface,
         minRatio = chromeFloor,
     )
-    val errorFocusHaloColor = if (glassEnabled) {
-        errorFocusHaloBase.copy(alpha = if (highContrast) 0.50f else 0.36f)
+    val errorFocusHaloColor = if (allowSpecular) {
+        errorFocusHaloBase.copy(alpha = 0.36f)
     } else {
         errorFocusHaloBase
     }
@@ -1214,6 +1221,10 @@ private fun MacAquaTextFieldDecoration(
         isFocused || isError -> 1.75.dp
         else -> 1.dp
     }
+    val policy = MacAquaAccessibilityPolicy.from(
+        highContrast = highContrast,
+        glassEnabled = glassEnabled,
+    )
     val activeHaloColor = when {
         !enabled || !isFocused -> Color.Transparent
         isError -> aquaColors.errorFocusHaloColor
@@ -1230,7 +1241,7 @@ private fun MacAquaTextFieldDecoration(
         .drawBehind {
             if (activeHaloColor != Color.Transparent) {
                 val outline = shape.createOutline(size, layoutDirection, this)
-                if (glassEnabled) {
+                if (policy.allowGelSpecular) {
                     drawOutline(
                         outline = outline,
                         color = activeHaloColor.copy(alpha = activeHaloColor.alpha * 0.55f),
@@ -1253,7 +1264,7 @@ private fun MacAquaTextFieldDecoration(
         .clip(shape)
         .background(color = wellFillColor, shape = shape)
         .drawWithContent {
-            if (glassEnabled && enabled && size.height > 0f) {
+            if (policy.allowGelSpecular && enabled && size.height > 0f) {
                 val outline = shape.createOutline(size, layoutDirection, this)
                 if (aquaColors.innerShadowColor.alpha > 0f) {
                     drawOutline(

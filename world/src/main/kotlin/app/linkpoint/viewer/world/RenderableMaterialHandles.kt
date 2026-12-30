@@ -23,3 +23,31 @@ internal fun collectActiveRenderableMaterialHandles(
         }
     }
 }
+
+/**
+ * Collects all non-zero native material handles retained directly in [retainedMaterials] as well as
+ * all handles bound to live Filament renderables in [entities] across every primitive slot.
+ */
+internal fun <M> collectRetainedAndRenderableMaterialHandles(
+    retainedMaterials: Iterable<M>,
+    entities: Iterable<Int>,
+    out: MutableSet<Long>,
+    materialNativeObjectOf: (M) -> Long,
+    instanceOf: (Int) -> Int,
+    primitiveCountOf: (Int) -> Int,
+    materialHandleAt: (Int, Int) -> Long,
+) {
+    for (material in retainedMaterials) {
+        val handle = materialNativeObjectOf(material)
+        if (handle != 0L) {
+            out += handle
+        }
+    }
+    collectActiveRenderableMaterialHandles(
+        entities = entities,
+        out = out,
+        instanceOf = instanceOf,
+        primitiveCountOf = primitiveCountOf,
+        materialHandleAt = materialHandleAt,
+    )
+}

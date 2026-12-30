@@ -468,6 +468,7 @@ internal fun DesktopMenuBar(
     )
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
+    val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
@@ -523,7 +524,7 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isStargateCommand) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -630,11 +631,13 @@ internal fun DesktopMenuBar(
                     }
                 }
                 DesktopBarViewportDividers(
+                    state = state,
                     tagPrefix = "desktop_menu_bar",
                     lcarsSweepColors = lcarsSweepColors,
                     lcarsEndCapShape = menuBarChrome.titleCapShape,
                     stargateDividerColor = stargateColors?.divider,
                     isArtDeco = isArtDeco,
+                    isCyberpunk = isCyberpunk,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
                     chromeRuleWidth = chromeRuleWidth,
                     barContainerColor = barContainerColor,
@@ -804,7 +807,7 @@ internal fun DesktopMenuButtonsRow(
                 showStart = canScrollBackward,
                 showEnd = canScrollForward,
                 enabled = useFlatWireframeOverflowChrome,
-                dividerColor = cs.outline,
+                dividerColor = resolveFlatWireframeOverflowDividerColor(look, cs, surfaceBackground),
                 dividerWidth = overflowRuleWidth,
             ),
         contentAlignment = Alignment.CenterStart,
@@ -1437,6 +1440,7 @@ internal fun DesktopTaskbar(
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
+    val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = taskbarChrome.showElbowBar
     val lcarsLeadingCapWidth = if (showLcarsSweep && leadingContent == null && !isFrutigerAero && !isWin95Classic) {
@@ -1482,7 +1486,7 @@ internal fun DesktopTaskbar(
         paletteOverlayBlendMode = overlayBlendMode,
         minTextContrast = state.look.textFloor,
     )
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isStargateCommand) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -1584,11 +1588,13 @@ internal fun DesktopTaskbar(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 DesktopBarViewportDividers(
+                    state = state,
                     tagPrefix = "desktop_taskbar",
                     lcarsSweepColors = lcarsSweepColors,
                     lcarsEndCapShape = taskbarChrome.titleCapShape,
                     stargateDividerColor = stargateColors?.divider,
                     isArtDeco = isArtDeco,
+                    isCyberpunk = isCyberpunk,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
                     chromeRuleWidth = chromeRuleWidth,
                     barContainerColor = barContainerColor,
@@ -1738,6 +1744,7 @@ internal fun DesktopTaskbar(
                         val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
                         val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome()
                         val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
+                        val overflowDividerColor = resolveFlatWireframeOverflowDividerColor(look, cs, barContainerColor)
                         val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
                             colorScheme = cs,
                             look = look,
@@ -1756,7 +1763,7 @@ internal fun DesktopTaskbar(
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
                             skipEdgeFadeMask = skipEdgeFadeMask,
-                            dividerColor = cs.outline,
+                            dividerColor = overflowDividerColor,
                             ruleWidth = overflowRuleWidth,
                             chevronTint = overflowChevronTint,
                             barContainerColor = barContainerColor,
@@ -1831,7 +1838,7 @@ internal fun DesktopTaskbar(
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
                             skipEdgeFadeMask = skipEdgeFadeMask,
-                            dividerColor = cs.outline,
+                            dividerColor = overflowDividerColor,
                             ruleWidth = overflowRuleWidth,
                             chevronTint = overflowChevronTint,
                             barContainerColor = barContainerColor,
@@ -1897,12 +1904,8 @@ private fun DesktopTaskbarOverflowStrip(
     content: @Composable RowScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
-    val canScrollBackward by remember(scrollState) {
-        derivedStateOf { scrollState.canScrollBackward }
-    }
-    val canScrollForward by remember(scrollState) {
-        derivedStateOf { scrollState.canScrollForward }
-    }
+    val canScrollBackward by remember(scrollState) { derivedStateOf { scrollState.canScrollBackward } }
+    val canScrollForward by remember(scrollState) { derivedStateOf { scrollState.canScrollForward } }
     Box(
         modifier = modifier.desktopDockFlatOverflowEdgeDividers(
             showStart = canScrollBackward,

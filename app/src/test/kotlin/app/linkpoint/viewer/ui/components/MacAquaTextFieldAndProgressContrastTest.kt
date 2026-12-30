@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -31,8 +32,12 @@ class MacAquaTextFieldAndProgressContrastTest {
 
             for (glassEnabled in listOf(true, false)) {
                 for (highContrast in listOf(false, true)) {
-                    val textFloor = ColorContrast.textFloor(highContrast)
-                    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                    val policy = MacAquaAccessibilityPolicy.from(
+                        highContrast = highContrast,
+                        glassEnabled = glassEnabled,
+                    )
+                    val textFloor = policy.textFloor
+                    val chromeFloor = policy.chromeFloor
                     val colors = resolveMacAquaTextFieldColors(
                         look = look,
                         colorScheme = cs,
@@ -79,20 +84,20 @@ class MacAquaTextFieldAndProgressContrastTest {
                     assertContrast(tag, "cursorColor", colors.cursorColor, colors.containerColor, chromeFloor)
                     assertContrast(tag, "errorCursorColor", colors.errorCursorColor, colors.errorContainerColor, chromeFloor)
 
-                    // Glass-off opaque fallback invariants
-                    if (!glassEnabled) {
+                    // Policy-gated reduced-effects / High-Contrast opaque fallback invariants
+                    if (!policy.allowGelSpecular) {
                         assertEquals("$tag containerColor must be opaque", 1f, colors.containerColor.alpha, 1e-6f)
                         assertEquals("$tag disabledContainerColor must be opaque", 1f, colors.disabledContainerColor.alpha, 1e-6f)
                         assertEquals("$tag errorContainerColor must be opaque", 1f, colors.errorContainerColor.alpha, 1e-6f)
-                        assertEquals("$tag innerShadowColor must be transparent when glass off", 0f, colors.innerShadowColor.alpha, 1e-6f)
-                        assertEquals("$tag bottomCatchlightColor must be transparent when glass off", 0f, colors.bottomCatchlightColor.alpha, 1e-6f)
-                        assertEquals("$tag focusHaloColor must be opaque when glass off", 1f, colors.focusHaloColor.alpha, 1e-6f)
-                        assertEquals("$tag errorFocusHaloColor must be opaque when glass off", 1f, colors.errorFocusHaloColor.alpha, 1e-6f)
+                        assertEquals("$tag innerShadowColor must be transparent when specular disallowed", 0f, colors.innerShadowColor.alpha, 1e-6f)
+                        assertEquals("$tag bottomCatchlightColor must be transparent when specular disallowed", 0f, colors.bottomCatchlightColor.alpha, 1e-6f)
+                        assertEquals("$tag focusHaloColor must be opaque when specular disallowed", 1f, colors.focusHaloColor.alpha, 1e-6f)
+                        assertEquals("$tag errorFocusHaloColor must be opaque when specular disallowed", 1f, colors.errorFocusHaloColor.alpha, 1e-6f)
                         assertContrast(tag, "opaque focusHaloColor", colors.focusHaloColor, hostSurface, chromeFloor)
                         assertContrast(tag, "opaque errorFocusHaloColor", colors.errorFocusHaloColor, hostSurface, chromeFloor)
                     } else {
-                        assertTrue("$tag innerShadowColor should be visible when glass on", colors.innerShadowColor.alpha > 0f)
-                        assertTrue("$tag focusHaloColor should be translucent when glass on", colors.focusHaloColor.alpha in 0.1f..0.9f)
+                        assertTrue("$tag innerShadowColor should be visible when specular allowed", colors.innerShadowColor.alpha > 0f)
+                        assertTrue("$tag focusHaloColor should be translucent when specular allowed", colors.focusHaloColor.alpha in 0.1f..0.9f)
                     }
                 }
             }
@@ -111,7 +116,11 @@ class MacAquaTextFieldAndProgressContrastTest {
 
             for (glassEnabled in listOf(true, false)) {
                 for (highContrast in listOf(false, true)) {
-                    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                    val policy = MacAquaAccessibilityPolicy.from(
+                        highContrast = highContrast,
+                        glassEnabled = glassEnabled,
+                    )
+                    val chromeFloor = policy.chromeFloor
                     val colors = resolveMacAquaProgressColors(
                         colorScheme = cs,
                         specularHighlight = lp.specularHighlight,
@@ -130,24 +139,29 @@ class MacAquaTextFieldAndProgressContrastTest {
                     assertContrast(tag, "activeGel.base vs trackFill", colors.activeGel.base.copy(alpha = 1f), colors.trackFill, chromeFloor)
                     assertContrast(tag, "activeGel.base vs hostSurface", colors.activeGel.base.copy(alpha = 1f), hostSurface, chromeFloor)
 
-                    if (!glassEnabled) {
+                    assertEquals("$tag stripeColor must be opaque", 1f, colors.stripeColor.alpha, 1e-6f)
+                    val compositedStripe = ColorContrast.compositeOver(colors.stripeColor, colors.activeFlatFill)
+                    assertContrast(tag, "composited stripeColor vs activeFlatFill", compositedStripe, colors.activeFlatFill, chromeFloor)
+
+                    if (!policy.allowGelSpecular) {
                         assertEquals("$tag trackFill must be opaque", 1f, colors.trackFill.alpha, 1e-6f)
                         assertEquals("$tag trackBorder must be opaque", 1f, colors.trackBorder.alpha, 1e-6f)
                         assertEquals("$tag trackInnerShadow must be transparent", 0f, colors.trackInnerShadow.alpha, 1e-6f)
                         assertEquals("$tag activeFlatFill must be opaque", 1f, colors.activeFlatFill.alpha, 1e-6f)
+                        assertEquals("$tag activeGel.highlight must be transparent", 0f, colors.activeGel.highlight.alpha, 1e-6f)
                         val flatPalette = macAquaGelColorStops(
                             base = colors.activeGel.base,
                             highlight = colors.activeGel.highlight,
-                            glassEnabled = false,
+                            glassEnabled = policy.allowGelSpecular,
                         )
                         assertEquals(colors.activeGel.base, flatPalette.flatFillColor)
                         assertTrue(flatPalette.specularStops.isEmpty())
                     } else {
-                        assertTrue("$tag trackInnerShadow should be visible when glass on", colors.trackInnerShadow.alpha > 0f)
+                        assertTrue("$tag trackInnerShadow should be visible when specular allowed", colors.trackInnerShadow.alpha > 0f)
                         val gelPalette = macAquaGelColorStops(
                             base = colors.activeGel.base,
                             highlight = colors.activeGel.highlight,
-                            glassEnabled = true,
+                            glassEnabled = policy.allowGelSpecular,
                         )
                         assertTrue(gelPalette.bodyStops.isNotEmpty())
                         assertTrue(gelPalette.specularStops.isNotEmpty())

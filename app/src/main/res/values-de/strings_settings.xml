@@ -1715,6 +1715,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Avatar-Sichtweite</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Wie Welt</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Begrenzt die Sichtweite für entfernte Avatare und ihre Anhänge, ohne die Weltsichtweite zu verringern. Ihr eigener Avatar bleibt immer sichtbar.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Weltsichtweite, Frame-Regler oder RLVa begrenzen derzeit die aktive Sichtweite entfernter Avatare.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 Meter</string>
     <string name="settings_graphics_avatar_lod_label">Avatar-Mesh-Detail (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Wie Welt</string>
@@ -1754,6 +1755,7 @@
     <string name="settings_graphics_badge_governor_balanced">Regler: Ausgewogen</string>
     <string name="settings_graphics_badge_governor_conserve">Regler: Sparen</string>
     <string name="settings_graphics_badge_hardware_limit">Hardwarelimit</string>
+    <string name="settings_graphics_badge_high_end_tier">High-End-Stufe</string>
     <string name="settings_graphics_badge_thermal_limit">Thermisches Limit</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Energiesparmodus (30 FPS)"</string>
