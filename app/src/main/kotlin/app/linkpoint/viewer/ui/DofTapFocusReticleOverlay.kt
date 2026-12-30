@@ -8,24 +8,35 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -45,6 +56,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** Active target slot when Tap Focus mode is intercepting viewport taps. */
@@ -52,6 +65,43 @@ enum class DofTapFocusCaptureSlot {
     ACTIVE,
     POINT_A,
     POINT_B,
+}
+
+/**
+ * Computes the clamped top-left pixel offset for a horizontally centered DoF focus marker column
+ * so the reticle canvas stays centered on `(normX, normY)` while the full column (reticle,
+ * distance badge, and optional tracking chip) remains inside the resolved safe drawing bounds.
+ */
+internal fun computeDofMarkerOffsetPx(
+    normX: Float,
+    normY: Float,
+    widthPx: Float,
+    heightPx: Float,
+    reticleSizePx: Float,
+    measuredWidthPx: Int,
+    measuredHeightPx: Int,
+    safeInsetLeftPx: Float = 0f,
+    safeInsetTopPx: Float = 0f,
+    safeInsetRightPx: Float = 0f,
+    safeInsetBottomPx: Float = 0f,
+): IntOffset {
+    val safeReticleSizePx = reticleSizePx.coerceAtLeast(0f)
+    val effectiveWidthPx = maxOf(safeReticleSizePx, measuredWidthPx.coerceAtLeast(0).toFloat())
+    val effectiveHeightPx = maxOf(safeReticleSizePx, measuredHeightPx.coerceAtLeast(0).toFloat())
+    val minX = ceil(safeInsetLeftPx.coerceAtLeast(0f)).toInt()
+    val maxX = floor(widthPx - safeInsetRightPx.coerceAtLeast(0f) - effectiveWidthPx)
+        .toInt()
+        .coerceAtLeast(minX)
+    val minY = ceil(safeInsetTopPx.coerceAtLeast(0f)).toInt()
+    val maxY = floor(heightPx - safeInsetBottomPx.coerceAtLeast(0f) - effectiveHeightPx)
+        .toInt()
+        .coerceAtLeast(minY)
+    val rawX = normX * widthPx - effectiveWidthPx * 0.5f
+    val rawY = normY * heightPx - safeReticleSizePx * 0.5f
+    return IntOffset(
+        x = rawX.roundToInt().coerceIn(minX, maxX),
+        y = rawY.roundToInt().coerceIn(minY, maxY),
+    )
 }
 
 /**
@@ -70,6 +120,8 @@ internal fun DofTapFocusReticleOverlay(
     onDoneTapFocus: () -> Unit,
     onToggleTrackSubject: () -> Unit,
     modifier: Modifier = Modifier,
+    safeAreaInsets: WindowInsets = WindowInsets.safeDrawing,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
 ) {
     val tapTarget = cinematicLook.dofTapFocusTarget
     val rack = cinematicLook.dofRackFocus
@@ -80,6 +132,7 @@ internal fun DofTapFocusReticleOverlay(
     if (!tapFocusPickMode && !hasPrimaryMarker && !hasPointBMarker) return
 
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val densityTokens = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
@@ -88,6 +141,27 @@ internal fun DofTapFocusReticleOverlay(
     val reticleAccent = lp.warn
     val reticleSecondaryInk = cs.onSurfaceVariant
     val reticleRingFill = cs.scrim.copy(alpha = 0.25f)
+    val uncoveredSafeDrawingSides = resolveWorldHudSafeDrawingSides(
+        shellOverlayInsets = shellOverlayInsets,
+        layoutDirection = layoutDirection,
+    )
+    val filteredSafeAreaInsets = uncoveredSafeDrawingSides?.let { safeAreaInsets.only(it) }
+    val safeInsetLeftPx = (
+        (filteredSafeAreaInsets?.getLeft(density, layoutDirection)?.toFloat() ?: 0f) +
+            with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
+        ).coerceAtLeast(0f)
+    val safeInsetTopPx = (
+        (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f) +
+            with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
+        ).coerceAtLeast(0f)
+    val safeInsetRightPx = (
+        (filteredSafeAreaInsets?.getRight(density, layoutDirection)?.toFloat() ?: 0f) +
+            with(density) { shellOverlayInsets.calculateRightPadding(layoutDirection).toPx() }
+        ).coerceAtLeast(0f)
+    val safeInsetBottomPx = (
+        (filteredSafeAreaInsets?.getBottom(density)?.toFloat() ?: 0f) +
+            with(density) { shellOverlayInsets.calculateBottomPadding().toPx() }
+        ).coerceAtLeast(0f)
 
     BoxWithConstraints(
         modifier = modifier
@@ -103,13 +177,36 @@ internal fun DofTapFocusReticleOverlay(
             val by = rack.pointBScreenNormY!!
             val bDist = rack.pointBDistanceMeters!!
             val ringSizeDp = 36.dp
-            val halfRingPx = with(density) { (ringSizeDp / 2f).toPx() }
-            val offsetX = (bx * widthPx - halfRingPx).roundToInt().coerceIn(0, (widthPx - 1f).roundToInt())
-            val offsetY = (by * heightPx - halfRingPx).roundToInt().coerceIn(0, (heightPx - 1f).roundToInt())
+            val ringSizePx = with(density) { ringSizeDp.toPx() }
+            var pointBMeasuredWidthPx by remember { mutableIntStateOf(0) }
+            var pointBMeasuredHeightPx by remember { mutableIntStateOf(0) }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .offset { IntOffset(offsetX, offsetY) }
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset {
+                        computeDofMarkerOffsetPx(
+                            normX = bx,
+                            normY = by,
+                            widthPx = widthPx,
+                            heightPx = heightPx,
+                            reticleSizePx = ringSizePx,
+                            measuredWidthPx = pointBMeasuredWidthPx,
+                            measuredHeightPx = pointBMeasuredHeightPx,
+                            safeInsetLeftPx = safeInsetLeftPx,
+                            safeInsetTopPx = safeInsetTopPx,
+                            safeInsetRightPx = safeInsetRightPx,
+                            safeInsetBottomPx = safeInsetBottomPx,
+                        )
+                    }
+                    .onSizeChanged { size ->
+                        if (size.width != pointBMeasuredWidthPx) {
+                            pointBMeasuredWidthPx = size.width
+                        }
+                        if (size.height != pointBMeasuredHeightPx) {
+                            pointBMeasuredHeightPx = size.height
+                        }
+                    }
                     .testTag("dof_rack_marker_b"),
             ) {
                 Canvas(modifier = Modifier.size(ringSizeDp)) {
@@ -174,9 +271,9 @@ internal fun DofTapFocusReticleOverlay(
                 tapTarget.distanceMeters
             }
             val reticleSizeDp = 80.dp
-            val halfReticlePx = with(density) { (reticleSizeDp / 2f).toPx() }
-            val offsetX = (ax * widthPx - halfReticlePx).roundToInt().coerceIn(0, (widthPx - 1f).roundToInt())
-            val offsetY = (ay * heightPx - halfReticlePx).roundToInt().coerceIn(0, (heightPx - 1f).roundToInt())
+            val reticleSizePx = with(density) { reticleSizeDp.toPx() }
+            var primaryMeasuredWidthPx by remember { mutableIntStateOf(0) }
+            var primaryMeasuredHeightPx by remember { mutableIntStateOf(0) }
             val isTracking = cinematicLook.dofFocusMode == DofFocusMode.TRACK_SUBJECT && tapTarget.trackSubject
             val isPointALabeled = rack.pointADistanceMeters != null
             val badgeText = if (isPointALabeled) {
@@ -188,7 +285,30 @@ internal fun DofTapFocusReticleOverlay(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .offset { IntOffset(offsetX, offsetY) }
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset {
+                        computeDofMarkerOffsetPx(
+                            normX = ax,
+                            normY = ay,
+                            widthPx = widthPx,
+                            heightPx = heightPx,
+                            reticleSizePx = reticleSizePx,
+                            measuredWidthPx = primaryMeasuredWidthPx,
+                            measuredHeightPx = primaryMeasuredHeightPx,
+                            safeInsetLeftPx = safeInsetLeftPx,
+                            safeInsetTopPx = safeInsetTopPx,
+                            safeInsetRightPx = safeInsetRightPx,
+                            safeInsetBottomPx = safeInsetBottomPx,
+                        )
+                    }
+                    .onSizeChanged { size ->
+                        if (size.width != primaryMeasuredWidthPx) {
+                            primaryMeasuredWidthPx = size.width
+                        }
+                        if (size.height != primaryMeasuredHeightPx) {
+                            primaryMeasuredHeightPx = size.height
+                        }
+                    }
                     .testTag("dof_focus_reticle"),
             ) {
                 Canvas(modifier = Modifier.size(reticleSizeDp)) {
