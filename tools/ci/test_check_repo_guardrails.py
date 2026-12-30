@@ -2284,6 +2284,66 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result2.returncode, 0)
         self.assertIn("CODEOWNERS: unexpected pattern \"/docs/\"", result2.stderr)
 
+    def test_fails_when_codeowners_ownerless_exclusions_drift_or_misorder(self) -> None:
+        fixture_missing = self._create_repo_fixture(writable_dirs=(".github",))
+        co_missing = fixture_missing / ".github/CODEOWNERS"
+        content = co_missing.read_text(encoding="utf-8")
+        self.assertIn("/tools/ci/test_*.py\n", content)
+        co_missing.write_text(content.replace("/tools/ci/test_*.py\n", "", 1), encoding="utf-8")
+
+        res_missing = self._run_guardrails(fixture_missing)
+        self.assertNotEqual(res_missing.returncode, 0)
+        self.assertIn(
+            'CODEOWNERS: missing ownerless exclusion pattern "/tools/ci/test_*.py"',
+            res_missing.stderr,
+        )
+
+        fixture_unexpected = self._create_repo_fixture(writable_dirs=(".github",))
+        co_unexpected = fixture_unexpected / ".github/CODEOWNERS"
+        co_unexpected.write_text(
+            co_unexpected.read_text(encoding="utf-8") + "/docs/**\n",
+            encoding="utf-8",
+        )
+        res_unexpected = self._run_guardrails(fixture_unexpected)
+        self.assertNotEqual(res_unexpected.returncode, 0)
+        self.assertIn(
+            'CODEOWNERS: unexpected ownerless pattern "/docs/**"',
+            res_unexpected.stderr,
+        )
+
+        fixture_order = self._create_repo_fixture(writable_dirs=(".github",))
+        co_order = fixture_order / ".github/CODEOWNERS"
+        co_order_text = co_order.read_text(encoding="utf-8")
+        target_owned = "**/*Rlva*.kt @Kaleaon\n"
+        self.assertIn(target_owned, co_order_text)
+        co_order.write_text(
+            co_order_text.replace(target_owned, "", 1) + target_owned,
+            encoding="utf-8",
+        )
+        res_order = self._run_guardrails(fixture_order)
+        self.assertNotEqual(res_order.returncode, 0)
+        self.assertIn(
+            'owned pattern "**/*Rlva*.kt" must not appear after ownerless exclusion override(s)',
+            res_order.stderr,
+        )
+
+        for bad_excludes, expected_err in (
+            ("tools/ci/test_*.py", 'category "security" exclude_paths must be an array'),
+            (["/tools/ci/test_*.py"], 'category "security" has invalid exclude_paths pattern "/tools/ci/test_*.py"'),
+            (["tools/ci/test *.py"], 'category "security" has invalid exclude_paths pattern "tools/ci/test *.py"'),
+            (["tools/ci/test_*.py", "tools/ci/test_*.py"], 'category "security" has duplicate exclude_paths pattern "tools/ci/test_*.py"'),
+        ):
+            with self.subTest(bad_excludes=bad_excludes):
+                fixture_bad = self._create_repo_fixture(writable_dirs=(".github",))
+                policy_path = fixture_bad / ".github/sensitive-paths.json"
+                policy = json.loads(policy_path.read_text(encoding="utf-8"))
+                policy["categories"]["security"]["exclude_paths"] = bad_excludes
+                policy_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
+
+                res_bad = self._run_guardrails(fixture_bad)
+                self.assertNotEqual(res_bad.returncode, 0)
+                self.assertIn(expected_err, res_bad.stderr)
+
     def test_fails_when_sensitive_paths_policy_is_invalid_or_missing_category(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         policy_path = fixture / ".github/sensitive-paths.json"
@@ -7891,8 +7951,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             sensitive_path.write_text(json.dumps(sensitive_data, indent=2) + "\n", encoding="utf-8")
             codeowners_path = fixture / ".github/CODEOWNERS"
             codeowners_content = codeowners_path.read_text(encoding="utf-8")
+            co_anchor = "/macrobenchmark/build.gradle.kts @Kaleaon\n"
+            self.assertIn(co_anchor, codeowners_content)
             codeowners_path.write_text(
-                codeowners_content + f"/{build_rel} @Kaleaon\n",
+                codeowners_content.replace(
+                    co_anchor,
+                    co_anchor + f"/{build_rel} @Kaleaon\n",
+                    1,
+                ),
                 encoding="utf-8",
             )
 

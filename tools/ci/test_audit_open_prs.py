@@ -256,7 +256,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "app/src/debug/AndroidManifest.xml",
             "McpServer.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/mcp/McpBridgeService.kt",
-            "core/src/test/kotlin/app/linkpoint/core/McpProtocolTest.kt",
+            "core/src/androidTest/kotlin/app/linkpoint/core/McpProtocolTest.kt",
         )
         for path in recursive_samples:
             with self.subTest(path=path):
@@ -272,6 +272,10 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ui/NotMcpScreen.kt",
             "app/src/main/res/xml/other_config.xml",
             "tools/ci/source_scraping_test_allowlist.txt",
+            "tools/ci/test_sensitive_paths.py",
+            "build-logic/src/test/kotlin/app/linkpoint/buildlogic/SampleTest.kt",
+            "core/src/test/kotlin/app/linkpoint/core/McpProtocolTest.kt",
+            "core/src/test/kotlin/app/linkpoint/core/RlvaEngineTest.kt",
         )
         for path in safe_samples:
             with self.subTest(path=path):
@@ -338,6 +342,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
         mismatches: list[str] = []
         world_and_cpp_count = 0
         gradle_script_count = 0
+        excluded_unit_test_count = 0
         for rel_path in tracked_files:
             auditor_protected = audit.is_protected_path(rel_path, policy=policy)
             detector_sensitive = bool(detector.classify_sensitive_paths([rel_path], policy=policy)["sensitive"])
@@ -349,10 +354,14 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             if rel_path.endswith((".gradle", ".gradle.kts")):
                 gradle_script_count += 1
                 self.assertTrue(auditor_protected, f"Expected Gradle script to be protected: {rel_path}")
+            if sp.path_matches_pattern(rel_path, "tools/ci/test_*.py") or sp.path_matches_pattern(rel_path, "**/src/test/**"):
+                excluded_unit_test_count += 1
+                self.assertFalse(auditor_protected, f"Expected unit test file to be excluded: {rel_path}")
 
         self.assertEqual(mismatches, [])
         self.assertGreater(world_and_cpp_count, 0)
         self.assertGreater(gradle_script_count, 0)
+        self.assertGreater(excluded_unit_test_count, 0)
 
     def test_all_tracked_gradle_scripts_are_protected_from_automerge(self) -> None:
         tracked_raw = subprocess.check_output(
