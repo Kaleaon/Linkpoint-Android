@@ -968,7 +968,12 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         localProbeVolume = reflectionCulling.localProbeCullingVolume,
         planarMirrorCuller = reflectionCulling.planarMirrorFrustumCuller,
         planarMirrorLocalId = reflectionCulling.activePlanarMirror?.localId,
-        occlusionConfig = buildOcclusionConfig(filter),
+        occlusionConfig = buildOcclusionConfig(
+            filter = filter,
+            thermalTier = framePacing.appliedThermalTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = currentBudget.tier,
+        ),
         friendAvatarIds = friendAvatarIds,
         friendIdsVersion = friendIdsVersion.get(),
         maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
@@ -1039,6 +1044,13 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val localProbeVol = reflectionCulling.localProbeCullingVolume
     val mirrorCuller = reflectionCulling.planarMirrorFrustumCuller
     val mirrorLocalId = if (mirrorCuller != null) reflectionCulling.activePlanarMirror?.localId else null
+    val occlusionEnabled = occlusionViewProjValid && SoftwareOcclusionPolicy.isEnabled(
+        deviceTier = deviceTier,
+        filter = filter,
+        thermalTier = framePacing.appliedThermalTier,
+        batterySaverEnabled = effectiveBatterySaver,
+        budgetTier = budget.tier,
+    )
     val culling =
         (
             if (cullingParams.bypassBackgroundPrepCache) {
@@ -1070,6 +1082,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                     maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarTracker.alwaysShowFriends,
+                    occlusionEnabled = occlusionEnabled,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -1098,7 +1111,12 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             localProbeVolume = localProbeVol,
             planarMirrorCuller = mirrorCuller,
             scratch = sceneCullerScratch,
-            occlusionConfig = buildOcclusionConfig(filter),
+            occlusionConfig = buildOcclusionConfig(
+                filter = filter,
+                thermalTier = framePacing.appliedThermalTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                budgetTier = budget.tier,
+            ),
             friendAvatarIds = friendAvatarIds,
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
@@ -1398,8 +1416,22 @@ private fun GlesWorldRenderer.isCameraAboveTerrainForOcclusion(snapshot: Heightm
     return camPos[2] > terrainHeight + TERRAIN_OCCLUSION_CAMERA_CLEARANCE_M
 }
 
-internal fun GlesWorldRenderer.buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? {
-    if (!SoftwareOcclusionPolicy.isEnabled(deviceTier, filter)) return null
+internal fun GlesWorldRenderer.buildOcclusionConfig(
+    filter: RenderDebugFilter,
+    thermalTier: ThermalHeadroomTier = framePacing.appliedThermalTier,
+    batterySaverEnabled: Boolean = effectiveBatterySaver,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = currentBudget.tier,
+): OcclusionCullingConfig? {
+    if (!SoftwareOcclusionPolicy.isEnabled(
+            deviceTier = deviceTier,
+            filter = filter,
+            thermalTier = thermalTier,
+            batterySaverEnabled = batterySaverEnabled,
+            budgetTier = budgetTier,
+        )
+    ) {
+        return null
+    }
     if (!occlusionViewProjValid) return null
     val heightmapSnapshot =
         if (filter.showTerrain && filter.isolatedLocalId == null) {

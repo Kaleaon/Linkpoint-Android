@@ -27,7 +27,12 @@ import kotlinx.coroutines.flow.update
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? = WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+    filter: RenderDebugFilter,
+    thermalTier: ThermalHeadroomTier = host.appliedThermalTier,
+    batterySaverEnabled: Boolean = host.effectiveBatterySaver,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = host.currentBudget.tier,
+): OcclusionCullingConfig? = WorldRendererSceneSyncDelegate.buildOcclusionConfig(
     deviceTier = host.deviceTier,
     filter = filter,
     viewProjValid = occlusionViewProjValid,
@@ -36,6 +41,9 @@ internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(filter: RenderD
     textureHasAlpha = occlusionTextureHasAlphaResolver,
     meshOccluderProxyBox = occlusionMeshProxyBoxResolver,
     heightmapSnapshot = if (filter.showTerrain) snapshotHeightmapForFoliage() else null,
+    thermalTier = thermalTier,
+    batterySaverEnabled = batterySaverEnabled,
+    budgetTier = budgetTier,
 )
 
 internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
@@ -1070,7 +1078,12 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
                 userMaxNonImpostorAvatars = maxNonImpostorAvatars,
             ),
             maxDrawnObjects = effectiveMaxDrawnObjects(),
-            occlusionConfig = buildOcclusionConfig(filter),
+            occlusionConfig = buildOcclusionConfig(
+                filter = filter,
+                thermalTier = appliedThermalTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                budgetTier = currentBudget.tier,
+            ),
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion.get(),
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
