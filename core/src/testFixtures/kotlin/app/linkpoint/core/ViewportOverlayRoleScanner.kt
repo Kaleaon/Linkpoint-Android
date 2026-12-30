@@ -80,22 +80,16 @@ object ViewportOverlayRoleScanner {
     private val OUTER_CONTENT_TOKEN_REGEX = Regex("""(?<![A-Za-z0-9_.])(?:bannerColors\.content|fgColor)\b""")
     private val LOCAL_COMPOSABLE_LAMBDA_REGEX = Regex("""\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*@Composable\b""")
 
-    fun resolveAppUiRoot(): File {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("../app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate app/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
-    }
+    fun resolveUiRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
 
-    fun scanDirectory(uiRoot: File): List<Violation> {
+    fun resolveAppUiRoot(): File = resolveUiRoots().first()
+
+    fun scanDirectories(uiRoots: List<File> = resolveUiRoots()): List<Violation> {
         val violations = mutableListOf<Violation>()
         for ((relPath, maxAllowed) in MONITORED_FILES_ALLOWLIST) {
-            val file = File(uiRoot, relPath)
-            require(file.isFile) {
-                "Monitored viewport overlay file missing: ${file.path}"
+            val file = UiSourceRootManifest.findFileInRoots(relPath, uiRoots)
+            require(file != null) {
+                "Monitored viewport overlay file '$relPath' missing across manifest roots: ${uiRoots.map { it.path }}"
             }
             val fileViolations = scanSource(relPath, file.readText())
             if (fileViolations.size > maxAllowed) {
@@ -104,6 +98,8 @@ object ViewportOverlayRoleScanner {
         }
         return violations
     }
+
+    fun scanDirectory(uiRoot: File): List<Violation> = scanDirectories(listOf(uiRoot))
 
     fun scanSource(filePath: String, source: String): List<Violation> {
         val masked = maskCommentsAndStrings(source)
@@ -133,17 +129,21 @@ object ViewportOverlayRoleScanner {
         return violations
     }
 
-    fun scanDirectoryForOuterColorCaptures(uiRoot: File): List<OuterColorCaptureViolation> {
+    fun scanDirectoriesForOuterColorCaptures(
+        uiRoots: List<File> = resolveUiRoots(),
+    ): List<OuterColorCaptureViolation> {
         val violations = mutableListOf<OuterColorCaptureViolation>()
         for (relPath in CALIBRATED_TOKEN_MONITORED_FILES) {
-            val file = File(uiRoot, relPath)
-            require(file.isFile) {
-                "Monitored viewport overlay file missing: ${file.path}"
+            val file = UiSourceRootManifest.findFileInRoots(relPath, uiRoots)
+            require(file != null) {
+                "Monitored viewport overlay file '$relPath' missing across manifest roots: ${uiRoots.map { it.path }}"
             }
             violations += scanSourceForOuterColorCaptures(relPath, file.readText())
         }
         return violations
     }
+
+    fun scanDirectoryForOuterColorCaptures(uiRoot: File): List<OuterColorCaptureViolation> = scanDirectoriesForOuterColorCaptures(listOf(uiRoot))
 
     fun scanSourceForOuterColorCaptures(filePath: String, source: String): List<OuterColorCaptureViolation> {
         val masked = maskCommentsAndStrings(source)

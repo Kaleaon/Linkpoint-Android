@@ -4,15 +4,41 @@ This runbook explains how to provision Google Cloud Workload Identity Federation
 
 ## Overview & Preflight Behavior
 
-`.github/workflows/physical-device-lab.yml` runs nightly at `07:00 UTC` on `refs/heads/main` (plus weekly ART baseline profile capture on Sundays UTC) and on manual `workflow_dispatch` from `refs/heads/main`.
+`.github/workflows/physical-device-lab.yml` runs four times weekly (`Sun/Mon/Wed/Fri` at `07:00 UTC`) on `refs/heads/main` (plus weekly ART baseline profile capture on Sundays UTC) and on manual `workflow_dispatch` from `refs/heads/main`.
 
 - **Permission isolation**: Top-level, `ftl-preflight`, APK build (`build-*`), and reporting (`report-*`) jobs hold only `contents: read`. Only the checkout-free FTL dispatch jobs (`ftl-instrumentation`, `ftl-macrobenchmark`, `ftl-baseline-profile`) request `id-token: write` inside the `physical-device-lab` GitHub environment on `refs/heads/main`.
 - **Preflight gating (`ftl-preflight`)**:
-  - Checks whether `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER`, `secrets.GCP_SERVICE_ACCOUNT`, `vars/secrets.GCP_PROJECT_ID`, and `vars/secrets.FTL_RESULTS_BUCKET` are present without printing any values, publishes a Markdown status table in the job summary, and outputs `ftl_configured=true|false`.
-  - On **`schedule`** runs when `ftl_configured == false`: emits a warning annotation and allows `build-instrumentation-apks` and `build-benchmark-apks` to verify ARM64 APK assembly while cleanly skipping `ftl-instrumentation`, `ftl-macrobenchmark`, and `ftl-baseline-profile`.
-  - On **`workflow_dispatch`** runs when `ftl_configured == false`: fails fast in `ftl-preflight` so operators get immediate remediation feedback before APK builds start.
+  - Checks whether `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER`, `secrets.GCP_SERVICE_ACCOUNT`, `vars/secrets.GCP_PROJECT_ID`, and `vars/secrets.FTL_RESULTS_BUCKET` are present without printing any values, publishes a Markdown status table (including the exact provisioning commands) in the job summary, and outputs `ftl_configured=true|false`.
+  - On **`schedule`** runs when `ftl_configured == false`: emits a warning annotation and cleanly skips **both** APK build jobs (`build-instrumentation-apks`, `build-benchmark-apks`) and all three FTL dispatch jobs (`ftl-instrumentation`, `ftl-macrobenchmark`, `ftl-baseline-profile`), avoiding wasted ARM64 build runner minutes.
+  - On **`workflow_dispatch`** runs when `ftl_configured == false`:
+    - By default (`build_only_if_unconfigured=false`), fails fast in `ftl-preflight` so operators get immediate remediation feedback before APK builds start.
+    - When explicitly dispatched with `build_only_if_unconfigured=true`, emits a warning and runs `build-instrumentation-apks` and `build-benchmark-apks` to verify ARM64 APK assembly while keeping `ftl-instrumentation`, `ftl-macrobenchmark`, and `ftl-baseline-profile` skipped.
 
-## 1. Google Cloud IAM & Workload Identity Federation Setup
+## 1. Automated Provisioning (Recommended)
+
+Use the idempotent provisioning script `tools/ci/provision_physical_device_lab.sh` to configure GCP APIs, the GCS results bucket (with uniform bucket-level access and a 30-day object lifecycle deletion rule), the least-privilege `github-ftl-lab` service account, the OIDC Workload Identity Pool & Provider restricted to `Kaleaon/Linkpoint-Android`, `refs/heads/main`, and `physical-device-lab`, the four GitHub environment settings, and the `main`-only deployment branch policy in one pass:
+
+```bash
+# 1. Preview every planned command offline without modifying GCP or GitHub state
+./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID> --dry-run
+
+# 2. Provision GCP Workload Identity Federation, GCS bucket, and GitHub environment settings
+./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>
+
+# 3. Verify all five GCP APIs, bucket IAM/lifecycle, OIDC condition, GitHub settings, and main-only policy
+./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID> --verify
+```
+
+Supported flags:
+- `--project <GCP_PROJECT_ID>`: Google Cloud project ID (required for apply and `--verify`; optional in `--dry-run`).
+- `--repo <owner/repo>`: Target GitHub repository (defaults to `Kaleaon/Linkpoint-Android`).
+- `--bucket <bucket-name>`: Optional GCS results bucket name without `gs://` prefix (defaults to `linkpoint-ftl-results-<GCP_PROJECT_NUMBER>`).
+- `--dry-run`: Preview planned commands without modifying GCP or GitHub state.
+- `--verify`: Read-only verification of GCP and GitHub provisioning state.
+
+> **Security note:** `tools/ci/provision_physical_device_lab.sh` never prints secret values or OIDC tokens and invokes `tools/ci/apply_main_ruleset.sh --environments-only --environment physical-device-lab` so repository branch protection rulesets remain untouched.
+
+## 2. Manual Reference: Google Cloud IAM & Workload Identity Federation Setup
 
 Replace the placeholder variables below with your GCP project values before running the commands.
 
@@ -107,7 +133,7 @@ gcloud iam workload-identity-pools providers describe "${WIF_PROVIDER_ID}" \
   --format="value(name)"
 ```
 
-## 2. Configure the GitHub `physical-device-lab` Environment
+## 3. Manual Reference: Configure the GitHub `physical-device-lab` Environment
 
 In GitHub (**Settings → Environments → `physical-device-lab`**):
 
@@ -131,9 +157,9 @@ In GitHub (**Settings → Environments → `physical-device-lab`**):
 | `FTL_DEVICE_MODEL` | Variable | Optional | Default FTL physical ARM64 device model (defaults to `panther`, Pixel 7). |
 | `FTL_DEVICE_OS_VERSION` | Variable | Optional | Default Android API level (defaults to `34`). |
 
-## 3. Dispatch a Calibration Run (`refresh_baselines=true`)
+## 4. Dispatch a Calibration Run (`refresh_baselines=true`)
 
-Trigger `.github/workflows/physical-device-lab.yml` on `main` in calibration mode to capture empirical ARM64 baselines without failing on uncalibrated baseline deltas:
+After `./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID> --verify` passes, trigger `.github/workflows/physical-device-lab.yml` on `main` in calibration mode to capture empirical ARM64 baselines without failing on uncalibrated baseline deltas:
 
 ```bash
 gh workflow run physical-device-lab.yml \
@@ -156,7 +182,7 @@ When the run succeeds, confirm the following validated candidate artifacts were 
 
 > **Important:** Never commit synthetic or hand-edited physical baseline JSON files. All promoted physical baselines must originate from a successful `physical-device-lab.yml` run on `main`.
 
-## 4. Promote Physical Baselines
+## 5. Promote Physical Baselines
 
 Run `.github/workflows/promote-device-baselines.yml` with `scope=physical-and-profile` to promote physical macrobenchmark, PSS soak, thermal stability, and trace-captured ART baseline/startup profiles atomically from a single calibration run (or `scope=physical` when `ftl-baseline-profile` did not run, or `scope=physical-profile` to promote only the hardware-captured ART profiles; optionally pass `physical_lab_run_id` and/or `dry_run=true` first):
 
@@ -171,7 +197,7 @@ gh workflow run promote-device-baselines.yml \
 
 `tools/ci/promote_device_baselines.py` validates every physical candidate artifact in the selected scope atomically, stages them into the repository, flips the corresponding one-way CI ratchets, and opens a pull request for review.
 
-## 5. Post-Promotion Verification Checks
+## 6. Post-Promotion Verification Checks
 
 After the promotion pull request is opened (and again after it merges to `main`), verify:
 

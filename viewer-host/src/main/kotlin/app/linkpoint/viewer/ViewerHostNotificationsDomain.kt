@@ -38,12 +38,16 @@ import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -56,6 +60,7 @@ interface ViewerHostNotificationsDomain {
     fun closeNotificationDrawer()
     fun playEventReminderForegroundChime()
     val privacyShieldState: StateFlow<PrivacyShieldState>
+    val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy>
     val pocketModeEnabled: StateFlow<Boolean>
     val griefPanicShieldState: StateFlow<GriefPanicShieldState>
     val safeArrivalOverrideState: StateFlow<SafeArrivalOverrideState>
@@ -338,6 +343,34 @@ internal class ViewerHostNotificationsDomainImpl(
     )
 
     override val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
+
+    private val displayPrivacyPolicyScope by lazy {
+        CoroutineScope(scope.coroutineContext + Dispatchers.Unconfined)
+    }
+
+    /**
+     * Reactive effective display privacy policy combining Privacy Shield, `rlvaEnabled`,
+     * `session.rlva.canShowNames()`, and `session.rlva.canShowLocation()`.
+     */
+    override val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy> by lazy {
+        with(host) {
+            combine(
+                privacyShieldState,
+                rlvaEnabled,
+                session.rlvaRestrictions,
+            ) { shield, rlvaOn, _ ->
+                PrivacyShieldPolicy.resolveNotificationPrivacy(
+                    privacyShieldActive = shield.isActive,
+                    canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                    canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+                )
+            }.stateIn(
+                scope = displayPrivacyPolicyScope,
+                started = SharingStarted.Eagerly,
+                initialValue = currentNotificationPrivacyPolicy(),
+            )
+        }
+    }
 
     /** Persistent Pocket 3D-Off mode: unmounts 3D viewport, pauses scene downloads, and lowers simulator throttle. */
     internal val _pocketModeEnabled = MutableStateFlow(prefs.pocketModeEnabled)

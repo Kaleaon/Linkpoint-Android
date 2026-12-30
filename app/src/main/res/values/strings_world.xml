@@ -2337,6 +2337,7 @@
     <string name="world_build_studio_delink">Delink</string>
     <string name="world_build_studio_description">Description</string>
     <string name="world_build_studio_discard_body">You have unsaved object changes. Discard them and close the studio?</string>
+    <string name="world_build_studio_display_overlays_section_title">Display Overlays</string>
     <string name="world_build_studio_edit">Edit</string>
     <string name="world_build_studio_edit_linked">Edit linked</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
@@ -2910,6 +2911,10 @@
     <string name="world_build_studio_shininess_low">Low</string>
     <string name="world_build_studio_shininess_medium">Medium</string>
     <string name="world_build_studio_shininess_none">None</string>
+    <string name="world_build_studio_show_hidden_selection_label">Show Hidden Selection</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Draw selected object outlines through walls and geometry</string>
+    <string name="world_build_studio_show_light_radius_label">Show Light Radius for Selection</string>
+    <string name="world_build_studio_show_light_radius_summary">Preview 3D point-light reach around selected lights</string>
     <string name="world_build_studio_size_copied">Copied size</string>
     <string name="world_build_studio_size_lock_ratio_cd">Lock size aspect ratio</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Unlocked</string>

@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -329,11 +331,7 @@ fun LoginCardShell(
 
 fun resolveLoginCardShellChamferSize(
     layout: app.linkpoint.viewer.theme.LayoutPack,
-): Dp = if (layout.key == app.linkpoint.viewer.theme.LayoutPacks.CYBERPUNK.key) {
-    app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
-} else {
-    layout.cornerMedium.coerceAtLeast(6.dp)
-}
+): Dp = resolveChamferCutSize(layout, ChamferSurfaceRole.CARD)
 
 fun resolveLoginCardShellBorder(
     layout: app.linkpoint.viewer.theme.LayoutPack,

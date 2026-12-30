@@ -2,10 +2,15 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 
 class LinkpointInlineTextFieldKeyAndFocusTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun singleLineUnmodifiedInitialEnterAndNumPadEnterSubmit() {
