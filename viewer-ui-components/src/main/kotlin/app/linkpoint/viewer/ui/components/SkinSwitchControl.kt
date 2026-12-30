@@ -88,6 +88,12 @@ fun SkinSwitchIndicator(
     )
 }
 
+private val M3_EXPRESSIVE_SWITCH_TRACK_WIDTH = 52.dp
+private val M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT = 32.dp
+private val M3_EXPRESSIVE_SWITCH_CHECKED_THUMB_SIZE = 24.dp
+private val M3_EXPRESSIVE_SWITCH_UNCHECKED_THUMB_SIZE = 16.dp
+private val M3_EXPRESSIVE_SWITCH_INSET = 4.dp
+
 data class ArtDecoDiamondSwitchGeometry(
     val trackWidth: Dp,
     val trackHeight: Dp,
@@ -892,7 +898,7 @@ private fun SkinSwitchIndicatorContent(
         }
 
         SwitchControlStyle.M3_EXPRESSIVE_PILL -> {
-            // Bold M3 Expressive pill switch with emphasized thumb scale contrast
+            // Bold M3 Expressive pill switch with standard Material 3 track/thumb geometry
             val targetTrackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
             val animatedTrackBg by animateColorAsState(
                 targetValue = targetTrackBg,
@@ -901,7 +907,11 @@ private fun SkinSwitchIndicatorContent(
             )
             val trackBg = if (motion.isMotionCollapsed) targetTrackBg else animatedTrackBg
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
-            val targetThumbSize = if (checked) 20.dp else 16.dp
+            val targetThumbSize = if (checked) {
+                M3_EXPRESSIVE_SWITCH_CHECKED_THUMB_SIZE
+            } else {
+                M3_EXPRESSIVE_SWITCH_UNCHECKED_THUMB_SIZE
+            }
             val animatedThumbSize by animateDpAsState(
                 targetValue = targetThumbSize,
                 animationSpec = toggleDpSpec,
@@ -911,11 +921,11 @@ private fun SkinSwitchIndicatorContent(
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .size(width = 52.dp, height = 28.dp)
+                    .size(width = M3_EXPRESSIVE_SWITCH_TRACK_WIDTH, height = M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(resolveSkinControlBorderWidth(resolved, if (checked) 1.5.dp else 1.dp), if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(horizontal = LocalLinkpointDensity.current.hudChipIconGap, vertical = 3.dp)
+                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(M3_EXPRESSIVE_SWITCH_INSET)
                     .testTag("skin_switch_m3_expressive"),
             ) {
                 Box(
@@ -923,7 +933,8 @@ private fun SkinSwitchIndicatorContent(
                         .align(thumbAlignment)
                         .size(thumbSize)
                         .clip(resolved.controlThumbShape)
-                        .background(thumbBg),
+                        .background(thumbBg)
+                        .testTag("skin_switch_m3_expressive_thumb"),
                 )
             }
         }

@@ -14,6 +14,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerHost
@@ -482,10 +483,11 @@ class LinkpointWearableListenerService : WearableListenerService() {
 
     private fun triggerRemoteSnapshotCapture(host: ViewerHost, countdownSeconds: Int) {
         val appContext = applicationContext ?: this
+        val localizedContext = LocalizedContextProvider.wrap(appContext)
         val viewportInactiveError =
-            appContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_VIEWPORT_INACTIVE))
+            localizedContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_VIEWPORT_INACTIVE))
         val snapshotSaveFailedError =
-            appContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_SAVE_FAILED))
+            localizedContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_SAVE_FAILED))
         val _ = host.scope.launch {
             executeRemoteSnapshotCapture(
                 countdownSeconds = countdownSeconds,
