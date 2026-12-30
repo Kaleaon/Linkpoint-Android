@@ -76,4 +76,40 @@ class CapsHostDeduplicationTest {
         assertNull(result.caps["MalformedUrl"])
         assertNull(result.caps["OutOfRangePort"])
     }
+
+    @Test
+    fun allowLocalPolicySkipsBlockingDnsDuringUrlValidationAndCapsFetch() = runTest {
+        val lookupCount = AtomicInteger(0)
+        val policy = EndpointPolicy.withResolver(allowsLocal = true) { host ->
+            lookupCount.incrementAndGet()
+            error("Unexpected blocking DNS lookup for $host under allowsLocal policy")
+        }
+
+        val validatedSeed = policy.validateUrl("https://sim.offline.test:12043/cap/seed", allowUnresolvedHost = true)
+        assertEquals("sim.offline.test", validatedSeed.host)
+
+        val capMap = linkedMapOf<String, Any?>(
+            "EventQueueGet" to "https://sim.offline.test:12043/cap/eq",
+            "GetTexture" to "http://cdn.offline.test:8080/cap/texture",
+            "UpdateAvatarAppearance" to "https://bake.offline.test/cap/bake",
+            "BadScheme" to "ftp://sim.offline.test/file",
+            "HasUserinfo" to "https://user:pass@sim.offline.test/cap/secret",
+        )
+        val fakeHttp = FakeHttp { _, _ ->
+            HttpResponse(200, Llsd.toXml(capMap).toByteArray(Charsets.UTF_8))
+        }
+
+        val result = Caps.fetchWithFeatures(
+            http = fakeHttp,
+            seedUrl = "https://sim.offline.test:12043/cap/seed",
+            endpointPolicy = policy,
+        )
+
+        assertEquals(0, lookupCount.get())
+        assertEquals("https://sim.offline.test:12043/cap/eq", result.caps["EventQueueGet"])
+        assertEquals("http://cdn.offline.test:8080/cap/texture", result.caps["GetTexture"])
+        assertEquals("https://bake.offline.test/cap/bake", result.caps["UpdateAvatarAppearance"])
+        assertNull(result.caps["BadScheme"])
+        assertNull(result.caps["HasUserinfo"])
+    }
 }
