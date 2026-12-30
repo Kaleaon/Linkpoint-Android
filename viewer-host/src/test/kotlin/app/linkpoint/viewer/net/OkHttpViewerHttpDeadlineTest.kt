@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.net
 
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.net.EndpointPolicy
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -140,12 +140,12 @@ class OkHttpViewerHttpDeadlineTest {
         val acceptedConnections = AtomicInteger(0)
 
         ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val serverJob = launch(Dispatchers.IO) {
+            val serverJob = launch(liveIoTestDispatcher()) {
                 try {
                     while (true) {
                         val sock = listener.accept()
                         val _ = acceptedConnections.incrementAndGet()
-                        val _ = launch(Dispatchers.IO) {
+                        val _ = launch(liveIoTestDispatcher()) {
                             sock.use { s ->
                                 val input = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
                                 val out = s.getOutputStream()
@@ -224,7 +224,7 @@ class OkHttpViewerHttpDeadlineTest {
             .build()
 
         ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val serverJob = launch(Dispatchers.IO) {
+            val serverJob = launch(liveIoTestDispatcher()) {
                 try {
                     repeat(2) {
                         listener.accept().use { sock ->
@@ -347,7 +347,7 @@ class OkHttpViewerHttpDeadlineTest {
         val serverReady = CountDownLatch(1)
 
         ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val serverJob = launch(Dispatchers.IO) {
+            val serverJob = launch(liveIoTestDispatcher()) {
                 try {
                     serverReady.countDown()
                     listener.accept().use {

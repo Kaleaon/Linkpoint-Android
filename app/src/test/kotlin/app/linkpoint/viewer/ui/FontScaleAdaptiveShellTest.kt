@@ -480,7 +480,7 @@ class FontScaleAdaptiveShellTest {
                 rootNav to "internal fun MetroPivotShell(",
                 rootNav to "internal fun PressEditorialShell(",
                 rootOrbital to "internal fun OrbitalHudShell(",
-                rootNav to "internal fun CompactDockShell(",
+                uiFile("CompactDockShell.kt") to "internal fun CompactDockShell(",
                 canonical to "internal fun BrutalistShell(",
                 canonical to "internal fun SkeuomorphShell(",
                 design to "internal fun PipBoyConsoleShell(",
@@ -582,7 +582,7 @@ class FontScaleAdaptiveShellTest {
                 rootNav to "internal fun RuleAndRailShell(",
                 rootNav to "internal fun PressEditorialShell(",
                 rootOrbital to "internal fun OrbitalHudShell(",
-                rootNav to "internal fun CompactDockShell(",
+                uiFile("CompactDockShell.kt") to "internal fun CompactDockShell(",
                 canonical to "internal fun SwissGridShell(",
                 canonical to "internal fun BrutalistShell(",
                 canonical to "internal fun SkeuomorphShell(",
@@ -998,7 +998,7 @@ class FontScaleAdaptiveShellTest {
 
         val frostedAndModernShells = listOf(
             rootNav to "internal fun PolishedGlassShell(",
-            rootNav to "internal fun CompactDockShell(",
+            uiFile("CompactDockShell.kt") to "internal fun CompactDockShell(",
             rootOrbital to "internal fun OrbitalHudShell(",
             lcarsSections to "internal fun LcarsTopHeaderBand(",
             design to "internal fun LiquidGlassShell(",

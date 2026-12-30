@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -176,8 +177,8 @@ class MetroShellCompactChromeRobolectricTest {
         }
 
         // ShellHeaderRow is omitted on compact phone World view, so the bottom app bar keeps showing balance
-        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-        composeRule.onNodeWithTag("topbar_account_hub_button").assertDoesNotExist()
+        // and embeds shared HeaderActionIcons (Sound, Notifications, Account Hub) beside the overflow menu.
+        composeRule.onNodeWithTag("shell_header_title_slot").assertDoesNotExist()
         val worldStatusText = metroAppBarStatusText()
         assertTrue(
             "Expected compact World bottom app bar status to include balance, got '$worldStatusText'",
@@ -202,6 +203,24 @@ class MetroShellCompactChromeRobolectricTest {
             totalChromeHeight <= 96.5.dp,
         )
 
+        val appBarActionTags = listOf(
+            "topbar_sound_button",
+            "topbar_notifications_button",
+            "topbar_account_hub_button",
+            "metro_appbar_more_button",
+        )
+        for (tag in appBarActionTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+            val actionBounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue("Action $tag width ${actionBounds.width} >= 48.dp", actionBounds.width >= 47.5.dp)
+            assertTrue("Action $tag height ${actionBounds.height} >= 48.dp", actionBounds.height >= 47.5.dp)
+            assertTrue(
+                "Action $tag vertical bounds [${actionBounds.top}, ${actionBounds.bottom}] must stay inside app bar [${bottomAppBarBounds.top}, ${bottomAppBarBounds.bottom}]",
+                actionBounds.top >= bottomAppBarBounds.top - 0.5.dp &&
+                    actionBounds.bottom <= bottomAppBarBounds.bottom + 0.5.dp,
+            )
+        }
+
         // All default compact pivot tabs remain visible and >= 48.dp touch height
         for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
@@ -214,7 +233,7 @@ class MetroShellCompactChromeRobolectricTest {
         val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.CHAT, selected)
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_header_title_slot").assertExists()
         val chatStatusText = metroAppBarStatusText()
         assertFalse(
             "Expected Chat bottom app bar status to omit duplicate balance when header pill is visible, got '$chatStatusText'",
@@ -223,7 +242,7 @@ class MetroShellCompactChromeRobolectricTest {
     }
 
     @Test
-    fun compactPhoneWorldView_exposesHeaderActionsInAppBarOverflowMenu() {
+    fun compactPhoneWorldView_routesHeaderActionsThroughAccountHubWithLogoutConfirmation() {
         var balanceClicks = 0
         var profileClicks = 0
         var appearanceClicks = 0
@@ -249,23 +268,97 @@ class MetroShellCompactChromeRobolectricTest {
             }
         }
 
-        val actionTags = listOf(
+        // Ellipsis overflow menu only lists secondary destinations (no duplicate header actions or direct logout).
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+        for (dest in NavigationLayoutProjection.DEFAULT.overflowItems) {
+            val _ = composeRule.onNodeWithTag("metro_appbar_dest_${dest.testTagKey}").assertExists()
+        }
+        for (legacyTag in listOf(
             "metro_appbar_action_balance",
             "metro_appbar_action_profile",
             "metro_appbar_action_appearance",
             "metro_appbar_action_logout",
-        )
-        for (tag in actionTags) {
-            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag(tag).assertExists().performClick()
-            composeRule.waitForIdle()
+        )) {
+            composeRule.onNodeWithTag(legacyTag).assertDoesNotExist()
         }
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+
+        // Balance, profile, and appearance route through the shared Account Hub sheet.
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_my_profile_button").assertExists().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("account_hub_appearance_button").assertExists().performClick()
+        composeRule.waitForIdle()
+
+        // Log Out requires ConfirmDestructiveDialog confirmation before invoking state.onLogout.
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_logout_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("Tapping topbar_logout_button must not invoke onLogout before confirmation", 0, logoutClicks)
+        val _ = composeRule.onNodeWithTag("topbar_logout_confirm").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
 
         assertEquals(1, balanceClicks)
         assertEquals(1, profileClicks)
         assertEquals(1, appearanceClicks)
         assertEquals(1, logoutClicks)
+    }
+
+    @Test
+    fun compactPhoneWorldView_rendersCompactSafetyPillsInAppBarWithoutGrowingBarHeight() {
+        val host = testHost()
+        host.setPocketModeEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Text("World viewport")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val bottomAppBarBounds = composeRule.onNodeWithTag("shell_metro_appbar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected bottom app bar height <= 48.5.dp with active safety pills, got ${bottomAppBarBounds.height}",
+                bottomAppBarBounds.height <= 48.5.dp,
+            )
+
+            for (pillTag in listOf("topbar_pocket_mode_pill", "topbar_privacy_shield_pill")) {
+                val _ = composeRule.onNodeWithTag(pillTag).assertIsDisplayed()
+                val pillBounds = composeRule.onNodeWithTag(pillTag).getUnclippedBoundsInRoot()
+                assertTrue("$pillTag width ${pillBounds.width} >= 48.dp", pillBounds.width >= 47.5.dp)
+                assertTrue("$pillTag height ${pillBounds.height} >= 48.dp", pillBounds.height >= 47.5.dp)
+                assertTrue(
+                    "$pillTag must render in compact icon-only form (width <= 60.dp), got ${pillBounds.width}",
+                    pillBounds.width <= 60.dp,
+                )
+            }
+        } finally {
+            host.setPocketModeEnabled(false)
+            host.setPrivacyShieldManualEnabled(false)
+        }
     }
 
     @Test
@@ -295,28 +388,39 @@ class MetroShellCompactChromeRobolectricTest {
             }
         }
 
+        val actionTags = listOf(
+            "topbar_sound_button",
+            "topbar_notifications_button",
+            "topbar_account_hub_button",
+            "metro_appbar_more_button",
+        )
         for (scale in listOf(1.5f, 2.0f)) {
             composeRule.runOnUiThread { activeFontScale = scale }
             composeRule.waitForIdle()
 
-            val moreBounds = composeRule.onNodeWithTag("metro_appbar_more_button").getUnclippedBoundsInRoot()
             val statusBounds = composeRule.onNodeWithTag("metro_appbar_status_text").getUnclippedBoundsInRoot()
-
+            var leftmostAction = 360.dp
+            for (tag in actionTags) {
+                val actionBounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                if (actionBounds.left < leftmostAction) {
+                    leftmostAction = actionBounds.left
+                }
+                assertTrue(
+                    "At ${scale}x fontScale, $tag width ${actionBounds.width} >= 48.dp",
+                    actionBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "At ${scale}x fontScale, $tag height ${actionBounds.height} >= 48.dp",
+                    actionBounds.height >= 47.5.dp,
+                )
+                assertTrue(
+                    "At ${scale}x fontScale, $tag right ${actionBounds.right} must stay inside 360.dp viewport",
+                    actionBounds.right <= 360.5.dp,
+                )
+            }
             assertTrue(
-                "At ${scale}x fontScale, more button width ${moreBounds.width} >= 48.dp",
-                moreBounds.width >= 47.5.dp,
-            )
-            assertTrue(
-                "At ${scale}x fontScale, more button height ${moreBounds.height} >= 48.dp",
-                moreBounds.height >= 47.5.dp,
-            )
-            assertTrue(
-                "At ${scale}x fontScale, more button right ${moreBounds.right} must stay inside 360.dp viewport",
-                moreBounds.right <= 360.5.dp,
-            )
-            assertTrue(
-                "At ${scale}x fontScale, status text right ${statusBounds.right} must not overlap more button left ${moreBounds.left}",
-                statusBounds.right <= moreBounds.left + 0.5.dp,
+                "At ${scale}x fontScale, status text right ${statusBounds.right} must not overlap trailing actions left $leftmostAction",
+                statusBounds.right <= leftmostAction + 0.5.dp,
             )
         }
     }

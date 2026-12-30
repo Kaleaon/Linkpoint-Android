@@ -430,7 +430,8 @@ class CompileMaterialsScriptTest(unittest.TestCase):
         # .castShadows(false) (world/src/main/kotlin/app/linkpoint/viewer/world/VisionSphereOverlayRenderer.kt:L283).
         non_casters = {
             "ar_camera_bg", "aurora_sky", "beacon", "clouds", "depth_only", "flat",
-            "god_rays", "particle", "particle_add", "particle_multiply",
+            "god_rays", "god_rays_composite", "particle", "particle_add",
+            "particle_multiply",
             "particle_screen", "probe_ggx_prefilter", "projector_gobo_blit",
             "sky", "stars", "underwater", "vision_sphere", "water", "weather_precip",
         }

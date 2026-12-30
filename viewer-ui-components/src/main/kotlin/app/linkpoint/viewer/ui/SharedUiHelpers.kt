@@ -221,8 +221,7 @@ fun formatOfflineOutboxError(
 }
 
 /** Id-derived test tag for a group row, or null for the nil UUID. */
-fun groupIdTestTag(prefix: String, id: UUID): String? =
-    if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) null else "${prefix}_$id"
+fun groupIdTestTag(prefix: String, id: UUID): String? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) null else "${prefix}_$id"
 
 /** Applies [groupIdTestTag] as a test tag, or no tag for a nil-UUID group. */
 fun Modifier.testTagForGroupId(prefix: String, id: UUID): Modifier = groupIdTestTag(prefix, id)?.let { testTag(it) } ?: this

@@ -142,6 +142,7 @@ internal class ViewerSessionInventoryState(
     val mapItemsDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     val mapItemLastRequestedMs = ConcurrentHashMap<Pair<Long, Int>, Long>()
     val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
+
     // Track item and asset together: a saved replacement must not wait for a stale asset fetch.
     val gestureFetchInFlight = ConcurrentHashMap.newKeySet<Pair<UUID, UUID>>()
     val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
