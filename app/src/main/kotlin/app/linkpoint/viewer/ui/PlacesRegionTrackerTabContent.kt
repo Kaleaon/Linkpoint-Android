@@ -152,7 +152,7 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(density.tightSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             Box {
                 ThemedButton(
@@ -167,9 +167,9 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(density.tightSpacing))
+                    Spacer(Modifier.width(density.microSpacing))
                     Icon(
-                        imageVector = LinkpointIcons.Navigation.ArrowDropDown,
+                        imageVector = LinkpointIcons.Nav.ArrowDropDown,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -216,7 +216,7 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
         Spacer(Modifier.width(density.itemSpacing))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             val stateTokens = rememberThemedControlStateTokens()
             ThemedIconButton(
@@ -245,7 +245,7 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(density.tightSpacing))
+                Spacer(Modifier.width(density.microSpacing))
                 Text(
                     text = stringResource(R.string.region_tracker_add_action),
                     maxLines = 1,
@@ -263,7 +263,7 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
                 .fillMaxWidth()
                 .testTag("region_tracker_empty_state"),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(density.tightSpacing)) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
                 Text(
                     text = stringResource(R.string.region_tracker_empty_title),
                     style = MaterialTheme.typography.titleSmall,
@@ -387,9 +387,8 @@ private fun TrackedRegionCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
-        borderColor = if (isOffline) cs.error else cs.outlineVariant,
+        borderColor = if (isOffline) cs.error else null,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("region_tracker_card_$regionTagSuffix"),
@@ -421,11 +420,11 @@ private fun TrackedRegionCard(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                         ) {
                             Text(
                                 text = item.entry.displayTitle,
@@ -466,7 +465,7 @@ private fun TrackedRegionCard(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                         modifier = Modifier.testTag("region_tracker_status_$regionTagSuffix"),
                     ) {
                         Box(
@@ -511,7 +510,7 @@ private fun TrackedRegionCard(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                     ) {
                         ThemedIconButton(
                             onClick = onOpenOnMap,
@@ -520,7 +519,7 @@ private fun TrackedRegionCard(
                                 .testTag("region_tracker_map_$regionTagSuffix"),
                         ) {
                             Icon(
-                                imageVector = LinkpointIcons.Navigation.WorldMap,
+                                imageVector = LinkpointIcons.Nav.WorldMap,
                                 contentDescription = stringResource(R.string.region_tracker_open_on_map),
                                 tint = cs.onSurfaceVariant,
                             )
@@ -560,7 +559,7 @@ private fun TrackedRegionCard(
                                     text = { Text(stringResource(R.string.region_tracker_remove_action)) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = LinkpointIcons.Action.Delete,
+                                            imageVector = LinkpointIcons.Action.DeleteOutline,
                                             contentDescription = null,
                                         )
                                     },
@@ -599,16 +598,16 @@ private fun TrackerMaturityBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
-    val (code, tint) = when (rating) {
-        RegionRatingKind.GENERAL -> "G" to cs.secondary
-        RegionRatingKind.MODERATE -> "M" to cs.tertiary
-        RegionRatingKind.ADULT -> "A" to cs.error
+    val (code, tint, tone) = when (rating) {
+        RegionRatingKind.GENERAL -> Triple("G", cs.secondary, ContainerTone.SECONDARY)
+        RegionRatingKind.MODERATE -> Triple("M", cs.tertiary, ContainerTone.TERTIARY)
+        RegionRatingKind.ADULT -> Triple("A", cs.error, ContainerTone.ERROR)
         else -> return
     }
     ThemedSurface(
-        role = ThemedSurfaceRole.CHIP,
+        role = ThemedSurfaceRole.BADGE,
         shape = badgeShape,
-        containerColor = themedSubtleContainerTint(tint, ContainerTone.SUBTLE),
+        containerColor = cs.themedSubtleContainerTint(tone),
         borderColor = tint,
     ) {
         Text(
@@ -618,7 +617,7 @@ private fun TrackerMaturityBadge(
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = density.tightSpacing, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = density.microSpacing, vertical = 2.dp),
         )
     }
 }

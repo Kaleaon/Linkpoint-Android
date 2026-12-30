@@ -313,14 +313,14 @@ internal fun MapInspectorSearchAndSelectionSection(
             ) {
                 Icon(
                     imageVector = if (trackedEntry != null) {
-                        LinkpointIcons.Places.Bookmark
+                        LinkpointIcons.World.Bookmark
                     } else {
-                        LinkpointIcons.Places.BookmarkAdd
+                        LinkpointIcons.World.BookmarkAdd
                     },
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.tightSpacing))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     text = if (trackedEntry != null) {
                         stringResource(R.string.region_tracker_tracked_action)
