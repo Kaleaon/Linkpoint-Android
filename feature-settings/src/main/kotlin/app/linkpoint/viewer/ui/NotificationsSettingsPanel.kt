@@ -219,6 +219,7 @@ fun NotificationsSettingsPanel(
             BackgroundNotificationChannel.KEYWORD_ALERTS -> keywordAlertConfig.enabled
             BackgroundNotificationChannel.MCP_APPROVALS -> notifyMcpApprovals
             BackgroundNotificationChannel.EVENT_REMINDERS -> notifyEventReminders
+            BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES -> true
         }
         if (!enabled) return@mapNotNull null
         when (channel) {
@@ -233,6 +234,7 @@ fun NotificationsSettingsPanel(
             BackgroundNotificationChannel.KEYWORD_ALERTS -> viewerStringResource("sound_notif_channel_keyword_alerts_title", "Keyword Alerts")
             BackgroundNotificationChannel.MCP_APPROVALS -> viewerStringResource("sound_notif_channel_mcp_approvals_title", "MCP Approvals")
             BackgroundNotificationChannel.EVENT_REMINDERS -> viewerStringResource("notif_channel_event_reminders_name", "Event Reminders")
+            BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES -> viewerStringResource("notif_channel_scheduled_group_notices_name", "Scheduled Group Notices")
         }
     } + extraChannelStates.mapNotNull { (enabled, label) -> if (enabled) label else null }
 

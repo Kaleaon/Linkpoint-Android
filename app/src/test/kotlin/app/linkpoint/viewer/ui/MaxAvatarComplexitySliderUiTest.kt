@@ -92,6 +92,7 @@ class MaxAvatarComplexitySliderUiTest {
         )
 
         val narrowedBounds = QuickPrefsPinnedControl(
+            id = "pin_arc",
             prefKey = "max_avatar_complexity",
             customMin = 25_000f,
             customMax = 250_000f,

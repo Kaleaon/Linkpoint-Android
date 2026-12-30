@@ -131,10 +131,17 @@ class MainActivityDeepLinkRobolectricTest {
             shouldRedact = false,
         )
 
-        ActivityScenario.launch<MainActivity>(reminderIntent).use {
+        ActivityScenario.launch<MainActivity>(reminderIntent).use { scenario ->
+            assertEquals(groupId, app.host.pendingGroupNoticesNavigation.value?.second)
+            assertEquals("MORE", app.host.pendingTabNavigation.value?.second)
+            assertEquals("GROUPS", app.host.pendingMoreNavigation.value?.second)
             assertEquals(groupId, app.host.groupNoticeTarget.value)
             assertEquals(groupId, app.host.groupTarget.value?.first)
             assertEquals("Builders Guild", app.host.groupTarget.value?.second)
+            scenario.onActivity { activity ->
+                assertTrue(!activity.intent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID))
+                assertTrue(!activity.intent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID))
+            }
         }
     }
 
@@ -147,9 +154,35 @@ class MainActivityDeepLinkRobolectricTest {
             putExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID, "notice-legacy")
         }
 
-        ActivityScenario.launch<MainActivity>(legacyIntent).use {
+        ActivityScenario.launch<MainActivity>(legacyIntent).use { scenario ->
+            assertEquals(groupId, app.host.pendingGroupNoticesNavigation.value?.second)
+            assertEquals("MORE", app.host.pendingTabNavigation.value?.second)
+            assertEquals("GROUPS", app.host.pendingMoreNavigation.value?.second)
             assertEquals(groupId, app.host.groupNoticeTarget.value)
             assertEquals(groupId, app.host.groupTarget.value?.first)
+            scenario.onActivity { activity ->
+                assertTrue(!activity.intent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID))
+                assertTrue(!activity.intent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID))
+            }
+        }
+    }
+
+    @Test
+    fun onNewIntentOfflineScheduledNoticeRoutesToGroupNoticesAndClearsExtras() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val groupId = UUID.fromString("fedcba98-1111-2222-3333-444444444444")
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            val _ = controller.setup()
+            val warmIntent = Intent(app, MainActivity::class.java).apply {
+                putExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID, groupId.toString())
+                putExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID, "notice-warm")
+            }
+            val _ = controller.newIntent(warmIntent)
+            assertEquals(groupId, app.host.pendingGroupNoticesNavigation.value?.second)
+            assertEquals("MORE", app.host.pendingTabNavigation.value?.second)
+            assertEquals("GROUPS", app.host.pendingMoreNavigation.value?.second)
+            assertTrue(!controller.get().intent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID))
+            assertTrue(!controller.get().intent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID))
         }
     }
 }
