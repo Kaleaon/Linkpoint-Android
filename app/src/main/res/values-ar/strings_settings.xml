@@ -694,6 +694,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">الصوت المكاني بتتبع الرأس مفعل لسماعات الرأس المدعومة</string>
     <string name="settings_audio_voice_master_note">يتحكم في صوت العالم والموسيقى ووسائط القطعة.</string>
     <string name="settings_audio_voice_master_volume_label">مستوى الصوت الرئيسي</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">كتم صوت العالم ثلاثي الأبعاد وموسيقى القطعة ووسائطها عند التبديل بين التطبيقات</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">كتم الصوت عند التصغير</string>
     <string name="settings_audio_voice_open_mixer_button">فتح مازج الصوت المباشر</string>
     <string name="settings_audio_voice_open_ui_sounds_button">فتح أصوات الواجهة والمعاينات</string>
     <string name="settings_audio_voice_open_voice_button">فتح مازج الصوت والتوجيه</string>

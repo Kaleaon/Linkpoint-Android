@@ -634,6 +634,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">지원 헤드셋에서 머리 추적 공간 음향 사용</string>
     <string name="settings_audio_voice_master_note">월드 오디오, 음악 및 구획 미디어를 제어합니다.</string>
     <string name="settings_audio_voice_master_volume_label">마스터 볼륨</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">앱 전환 시 3D 월드 오디오, 구획 음악 및 구획 미디어를 음소거합니다</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">최소화 시 오디오 음소거</string>
     <string name="settings_audio_voice_open_mixer_button">라이브 사운드 믹서 열기</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UI 사운드 및 미리듣기 열기</string>
     <string name="settings_audio_voice_open_voice_button">음성 믹서 및 라우팅 열기</string>
