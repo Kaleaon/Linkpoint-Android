@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridHealthStatus
@@ -8,9 +9,13 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class MultiGridHealthAndPassportEligibilityTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun hypergridPassportEligibilityExcludesSecondLifeAndOfflineWorlds() {

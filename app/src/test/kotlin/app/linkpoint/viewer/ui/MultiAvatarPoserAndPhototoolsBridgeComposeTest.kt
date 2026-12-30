@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.CameraRig
@@ -31,6 +32,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class MultiAvatarPoserAndPhototoolsBridgeComposeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
