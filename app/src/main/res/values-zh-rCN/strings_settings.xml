@@ -3,6 +3,8 @@
     <string name="app_functions_error_cancelled">AppFunction 执行已取消。</string>
     <string name="app_functions_error_disabled">设备端 AppFunctions 已在 Linkpoint 代理控制中心中禁用。</string>
     <string name="app_functions_error_disallowed_routine_tool">已阻止：快捷例程“%1$s”包含工具“%2$s”，不允许通过 AppFunctions 调用。</string>
+    <string name="app_functions_error_external_routine_timeout">例程执行已超过广播等待超时时间，正在后台继续运行。</string>
+    <string name="app_functions_error_external_routine_unexpected">处理外部例程广播时发生意外错误。</string>
     <string name="app_functions_error_kill_switch_engaged">已阻止：Linkpoint 紧急停止开关已启用。</string>
     <string name="app_functions_error_missing_routine_selector">请提供 \'routineId\' 或 \'routineName\'。可用例程：%1$s</string>
     <string name="app_functions_error_routine_already_running">另一个快捷例程（“%1$s”）已在运行中。</string>

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -190,6 +191,7 @@ internal fun TryOnSandboxBannerHost(
 
     when (val handoff = tryOnHandoff) {
         is TryOnPostSessionHandoff.KeepAndFile -> {
+            val context = LocalContext.current
             val locales = LocalConfiguration.current.locales
             val activeLocaleTags = locales.toLanguageTags()
             val activeLocale = locales.get(0) ?: Locale.getDefault()
@@ -221,7 +223,7 @@ internal fun TryOnSandboxBannerHost(
                                 destinationFolderId = dest.id,
                                 executor = activeUndoExecutor,
                                 undoCoordinator = host.inventoryUndoCoordinator,
-                                context = host.app,
+                                context = context,
                             )
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.movedFolderCount > 0) {
@@ -245,7 +247,7 @@ internal fun TryOnSandboxBannerHost(
                         } catch (err: CancellationException) {
                             throw err
                         } catch (err: Exception) {
-                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(host.app))
+                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(context))
                         } finally {
                             handoffBusy = false
                         }
@@ -256,6 +258,7 @@ internal fun TryOnSandboxBannerHost(
         }
 
         is TryOnPostSessionHandoff.RevertTrashPrompt -> {
+            val context = LocalContext.current
             TryOnHandoffPromptBar(
                 title = stringResource(R.string.try_on_revert_trash_prompt_title, handoff.demoName),
                 subtitle = pluralStringResource(
@@ -279,7 +282,7 @@ internal fun TryOnSandboxBannerHost(
                                 folderIds = handoff.folderIds,
                                 executor = activeUndoExecutor,
                                 undoCoordinator = host.inventoryUndoCoordinator,
-                                context = host.app,
+                                context = context,
                             )
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.trashedCount > 0) {
@@ -302,7 +305,7 @@ internal fun TryOnSandboxBannerHost(
                         } catch (err: CancellationException) {
                             throw err
                         } catch (err: Exception) {
-                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(host.app))
+                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(context))
                         } finally {
                             handoffBusy = false
                         }
