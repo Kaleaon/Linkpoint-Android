@@ -441,6 +441,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             minimapTopClearance = desktopMinimapClearance.minimapTopClearance,
             minimapBudget = desktopMinimapClearance.minimapBudget,
             extraHorizontalInsetDp = extraHudPadH,
+            minimapEndPadding = densityTokens.listSpacing,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         )
     } else {
