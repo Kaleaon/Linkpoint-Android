@@ -937,6 +937,7 @@ class GlesEnvironmentPasses(
         maxDropCount: Int = weatherDropCount,
         linearOutput: Boolean = false,
         counters: GlesFrameCounters? = null,
+        waterHeight: Float = Float.NEGATIVE_INFINITY,
     ) = drawWeatherPrecipImpl(
         program = program,
         viewProj = viewProj,
@@ -946,6 +947,7 @@ class GlesEnvironmentPasses(
         maxDropCount = maxDropCount,
         linearOutput = linearOutput,
         counters = counters,
+        waterHeight = waterHeight,
     )
 
     /**

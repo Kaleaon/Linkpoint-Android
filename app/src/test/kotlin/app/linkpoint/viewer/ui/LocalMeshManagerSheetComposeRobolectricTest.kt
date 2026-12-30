@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectBinding
@@ -44,6 +45,9 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class LocalMeshManagerSheetComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val composeRule = createComposeRule()
 

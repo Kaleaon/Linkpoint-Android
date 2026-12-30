@@ -141,6 +141,41 @@ internal object GlesTextureUploadPlanner {
         )
     }
 
+    fun planRawUncompressedUpload(
+        uploadWidth: Int,
+        uploadHeight: Int,
+        useRgb565: Boolean,
+        isEs3: Boolean,
+        allowGpuMipmapGeneration: Boolean = true,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+    ): GlesRawUploadPlan? {
+        if (uploadWidth <= 0 || uploadHeight <= 0) return null
+        val pot = isPowerOfTwo(uploadWidth) && isPowerOfTwo(uploadHeight)
+        val expectedFull = fullMipLevelCount(uploadWidth, uploadHeight)
+        val wrapMode = if (isEs3 || pot) GlesTextureCache.GL_REPEAT_ENUM else GlesTextureCache.GL_CLAMP_TO_EDGE_ENUM
+        val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && !useRgb565
+        val needsCpuSrgbMipChain = colorSpace == TextureColorSpace.SRGB &&
+            !useHardwareSrgb &&
+            (isEs3 || pot) &&
+            expectedFull > 1
+        val generateGpuMipmaps = !needsCpuSrgbMipChain &&
+            allowGpuMipmapGeneration &&
+            (isEs3 || pot) &&
+            uploadWidth > 1 &&
+            uploadHeight > 1
+        val useMipmapFilter = needsCpuSrgbMipChain || generateGpuMipmaps
+        return GlesRawUploadPlan(
+            uploadWidth = uploadWidth,
+            uploadHeight = uploadHeight,
+            useRgb565 = useRgb565,
+            useHardwareSrgb = useHardwareSrgb,
+            needsCpuSrgbMipChain = needsCpuSrgbMipChain,
+            generateGpuMipmaps = generateGpuMipmaps,
+            wrapMode = wrapMode,
+            useMipmapFilter = useMipmapFilter,
+        )
+    }
+
     fun planNormalMipChainUpload(
         data: TextureData,
         maxTextureSize: Int,

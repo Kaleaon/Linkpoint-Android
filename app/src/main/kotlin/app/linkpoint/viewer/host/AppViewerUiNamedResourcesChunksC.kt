@@ -93,6 +93,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_graphics_vram_budget_summary" -> R.string.settings_graphics_vram_budget_summary
     "settings_graphics_vsync_badge" -> R.string.settings_graphics_vsync_badge
     "settings_graphics_vsync_badge_suffixed" -> R.string.settings_graphics_vsync_badge_suffixed
+    "settings_graphics_vsync_live_target_compact" -> R.string.settings_graphics_vsync_live_target_compact
     "settings_keyword_alerts_enable_summary" -> R.string.settings_keyword_alerts_enable_summary
     "settings_keyword_alerts_enable_title" -> R.string.settings_keyword_alerts_enable_title
     "settings_keyword_alerts_highlight_style_label" -> R.string.settings_keyword_alerts_highlight_style_label
@@ -1194,6 +1195,13 @@ internal fun resolveStringResChunk19(name: String): Int = when (name) {
     "shell_soft_key_options" -> R.string.shell_soft_key_options
     "shell_soft_key_select" -> R.string.shell_soft_key_select
     "shell_stargate_chevron_strip_state" -> R.string.shell_stargate_chevron_strip_state
+    "shell_stargate_sector_armory" -> R.string.shell_stargate_sector_armory
+    "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
+    "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
+    "shell_stargate_sector_comms" -> R.string.shell_stargate_sector_comms
+    "shell_stargate_sector_contacts" -> R.string.shell_stargate_sector_contacts
+    "shell_stargate_sector_gate_room" -> R.string.shell_stargate_sector_gate_room
+    "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
     "shell_teleport_history_dropd_no_locations_match" -> R.string.shell_teleport_history_dropd_no_locations_match
     "shell_teleport_history_dropd_no_recent_teleport_locations_yet" -> R.string.shell_teleport_history_dropd_no_recent_teleport_locations_yet
     "shell_teleport_history_dropd_recent_teleports" -> R.string.shell_teleport_history_dropd_recent_teleports
