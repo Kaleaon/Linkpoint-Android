@@ -49,11 +49,11 @@ fun OfflineBuildViewportFallbackCard(
     selectedCount: Int,
     fillHeight: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("offline_build_viewport_fallback_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .verticalScroll(rememberScrollState()),
@@ -63,14 +63,14 @@ fun OfflineBuildViewportFallbackCard(
                 text = viewerStringResource("offline_build_studio_viewport_fallback_title", "2D Inspector Mode"),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = viewerStringResource("offline_build_studio_viewport_fallback_body", "3D preview is paused or unavailable on this device. Numeric Object, Texture, and Align controls remain fully active."),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = if (app.linkpoint.viewer.theme.currentEffectiveFontScale() >= COMPACT_FONT_SCALE_BREAKPOINT) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -84,7 +84,7 @@ fun OfflineBuildViewportFallbackCard(
                     selectedCount,
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
+                color = contentCs.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

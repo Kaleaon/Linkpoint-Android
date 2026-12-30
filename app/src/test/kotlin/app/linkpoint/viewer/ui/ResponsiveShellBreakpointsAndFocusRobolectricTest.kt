@@ -3757,6 +3757,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 heightPx = heightDp,
                 density = 1f,
                 isRtl = false,
+                highContrast = false,
             )
             for (density in listOf(1f, 3f, 4f)) {
                 val widthPx = widthDp * density
@@ -3766,12 +3767,28 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     heightPx = heightPx,
                     density = density,
                     isRtl = false,
+                    highContrast = false,
+                )
+                val ltrHighContrast = computeCompactDockWireframeRects(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = false,
+                    highContrast = true,
                 )
                 val rtl = computeCompactDockWireframeRects(
                     widthPx = widthPx,
                     heightPx = heightPx,
                     density = density,
                     isRtl = true,
+                    highContrast = false,
+                )
+                val rtlHighContrast = computeCompactDockWireframeRects(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = true,
+                    highContrast = true,
                 )
 
                 assertEquals(baseLtr.railTopLeft.x * density, ltr.railTopLeft.x, 0.01f)
@@ -3779,6 +3796,24 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 assertEquals(baseLtr.railSize.width * density, ltr.railSize.width, 0.01f)
                 assertEquals(baseLtr.railSize.height * density, ltr.railSize.height, 0.01f)
                 assertEquals(baseLtr.dividerX * density, ltr.dividerX, 0.01f)
+                assertEquals(density, ltr.dividerStrokeWidth, 0.01f)
+                assertEquals(2f * density, ltrHighContrast.dividerStrokeWidth, 0.01f)
+                assertEquals(2f * density, rtlHighContrast.dividerStrokeWidth, 0.01f)
+                assertTrue(
+                    "High contrast divider stroke (${ltrHighContrast.dividerStrokeWidth}) must be thicker than standard (${ltr.dividerStrokeWidth})",
+                    ltrHighContrast.dividerStrokeWidth > ltr.dividerStrokeWidth,
+                )
+                val hcHalfStroke = ltrHighContrast.dividerStrokeWidth * 0.5f
+                assertTrue(
+                    "LTR High Contrast divider stroke must clear rail and content rects at ${density}x",
+                    ltrHighContrast.railTopLeft.x + ltrHighContrast.railSize.width < ltrHighContrast.dividerX - hcHalfStroke &&
+                        ltrHighContrast.dividerX + hcHalfStroke < ltrHighContrast.contentTopLeft.x,
+                )
+                assertTrue(
+                    "RTL High Contrast divider stroke must clear content and rail rects at ${density}x",
+                    rtlHighContrast.contentTopLeft.x + rtlHighContrast.contentSize.width < rtlHighContrast.dividerX - hcHalfStroke &&
+                        rtlHighContrast.dividerX + hcHalfStroke < rtlHighContrast.railTopLeft.x,
+                )
                 assertEquals(baseLtr.topBarTopLeft.x * density, ltr.topBarTopLeft.x, 0.01f)
                 assertEquals(baseLtr.topBarTopLeft.y * density, ltr.topBarTopLeft.y, 0.01f)
                 assertEquals(baseLtr.topBarSize.width * density, ltr.topBarSize.width, 0.01f)
@@ -3818,6 +3853,29 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.COMPACT_DOCK, density = 0f))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.COMPACT_DOCK, density = -2f))
 
+        // Divider color must meet the standard and high-contrast chrome floors across light and dark palettes.
+        val compactPack = LayoutPacks.byKey("compact")
+        val lightAndDarkPalettes = listOf(
+            Palettes.ALL.first { it.light },
+            Palettes.ALL.first { !it.light },
+        )
+        for (palette in lightAndDarkPalettes) {
+            val cs = buildLinkpointColorScheme(palette, compactPack)
+            for (highContrast in listOf(false, true)) {
+                val dividerColor = compactDockWireframeDividerColor(
+                    colorScheme = cs,
+                    frameBg = cs.background,
+                    highContrast = highContrast,
+                )
+                val ratio = ColorContrast.contrastRatio(dividerColor, cs.background)
+                val minFloor = ColorContrast.chromeFloor(highContrast)
+                assertTrue(
+                    "Compact Dock divider contrast ($ratio) must meet chromeFloor ($minFloor) for ${palette.key} (hc=$highContrast)",
+                    ratio >= minFloor - 0.01,
+                )
+            }
+        }
+
         // Degenerate zero, negative, or narrow canvases and non-positive densities must remain bounded and non-negative.
         val edgeCases = listOf(
             Triple(0f, 0f, 3f),
@@ -3831,38 +3889,47 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             val safeW = w.coerceAtLeast(0f)
             val safeH = h.coerceAtLeast(0f)
             for (isRtl in listOf(false, true)) {
-                val edge = computeCompactDockWireframeRects(
-                    widthPx = w,
-                    heightPx = h,
-                    density = d,
-                    isRtl = isRtl,
-                )
-                assertTrue("Rail width must be >= 0", edge.railSize.width >= 0f)
-                assertTrue("Rail height must be >= 0", edge.railSize.height >= 0f)
-                assertTrue("Top bar width must be >= 0", edge.topBarSize.width >= 0f)
-                assertTrue("Top bar height must be >= 0", edge.topBarSize.height >= 0f)
-                assertTrue("Content width must be >= 0", edge.contentSize.width >= 0f)
-                assertTrue("Content height must be >= 0", edge.contentSize.height >= 0f)
-                assertTrue(
-                    "Divider x (${edge.dividerX}) must stay within [0, $safeW]",
-                    edge.dividerX in 0f..safeW,
-                )
-                assertTrue(
-                    "Divider vertical endpoints must stay within [0, $safeH]",
-                    edge.railTopLeft.y >= 0f && edge.railTopLeft.y + edge.railSize.height <= safeH,
-                )
+                for (highContrast in listOf(false, true)) {
+                    val edge = computeCompactDockWireframeRects(
+                        widthPx = w,
+                        heightPx = h,
+                        density = d,
+                        isRtl = isRtl,
+                        highContrast = highContrast,
+                    )
+                    assertTrue("Rail width must be >= 0", edge.railSize.width >= 0f)
+                    assertTrue("Rail height must be >= 0", edge.railSize.height >= 0f)
+                    assertTrue("Divider stroke width must be >= 0", edge.dividerStrokeWidth >= 0f)
+                    assertTrue("Top bar width must be >= 0", edge.topBarSize.width >= 0f)
+                    assertTrue("Top bar height must be >= 0", edge.topBarSize.height >= 0f)
+                    assertTrue("Content width must be >= 0", edge.contentSize.width >= 0f)
+                    assertTrue("Content height must be >= 0", edge.contentSize.height >= 0f)
+                    assertTrue(
+                        "Divider x (${edge.dividerX}) must stay within [0, $safeW]",
+                        edge.dividerX in 0f..safeW,
+                    )
+                    assertTrue(
+                        "Divider vertical endpoints must stay within [0, $safeH]",
+                        edge.railTopLeft.y >= 0f && edge.railTopLeft.y + edge.railSize.height <= safeH,
+                    )
+                }
             }
         }
 
-        // Compose rendering under RTL and high display densities (3x and 4x).
+        // Compose rendering under RTL, high display densities (3x and 4x), and High Contrast mode.
         var selected by mutableStateOf(true)
         var previewDensity by mutableFloatStateOf(3f)
+        var highContrast by mutableStateOf(false)
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl,
                 LocalDensity provides Density(density = previewDensity, fontScale = 1f),
             ) {
-                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("compact")) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.byKey("compact"),
+                    highContrastOverride = highContrast,
+                ) {
                     LayoutWireframePreview(
                         chrome = NavChrome.COMPACT_DOCK,
                         selected = selected,
@@ -3875,18 +3942,21 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         }
 
         for (d in listOf(3f, 4f)) {
-            for (isSelected in listOf(true, false)) {
-                composeRule.runOnUiThread {
-                    previewDensity = d
-                    selected = isSelected
+            for (hc in listOf(false, true)) {
+                for (isSelected in listOf(true, false)) {
+                    composeRule.runOnUiThread {
+                        previewDensity = d
+                        highContrast = hc
+                        selected = isSelected
+                    }
+                    composeRule.waitForIdle()
+                    val previewBounds = composeRule
+                        .onNodeWithTag("compact_dock_wireframe_preview_rtl_hdpi")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertEquals(72f, previewBounds.width.value, 0.5f)
+                    assertEquals(48f, previewBounds.height.value, 0.5f)
                 }
-                composeRule.waitForIdle()
-                val previewBounds = composeRule
-                    .onNodeWithTag("compact_dock_wireframe_preview_rtl_hdpi")
-                    .assertIsDisplayed()
-                    .getUnclippedBoundsInRoot()
-                assertEquals(72f, previewBounds.width.value, 0.5f)
-                assertEquals(48f, previewBounds.height.value, 0.5f)
             }
         }
     }

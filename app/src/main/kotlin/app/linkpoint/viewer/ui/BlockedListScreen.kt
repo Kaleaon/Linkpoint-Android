@@ -568,13 +568,13 @@ private fun BlockedSummaryCard(
     onAddClick: () -> Unit,
 ) {
     val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier.fillMaxWidth().testTag("blocked_summary_card"),
         accentBarColor = lp.warn,
         borderColor = lp.warn,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -596,7 +596,7 @@ private fun BlockedSummaryCard(
                         text = stringResource(R.string.shell_more_block_manager_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -609,7 +609,7 @@ private fun BlockedSummaryCard(
                             soundCount,
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("blocked_summary_counts"),
                     )
                 }
@@ -715,7 +715,6 @@ internal fun MuteEntryCard(
     onToggleFlag: (Long) -> Unit,
     onSelect: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val typeIcon = when (entry.type) {
         MuteType.AGENT, MuteType.BY_NAME -> LinkpointIcons.Avatar.ResidentRound
         MuteType.OBJECT -> LinkpointIcons.World.Object3d
@@ -730,6 +729,7 @@ internal fun MuteEntryCard(
             .fillMaxWidth()
             .testTag("blocked_mute_card_${entry.id}_${entry.name}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -758,7 +758,7 @@ internal fun MuteEntryCard(
                     Text(
                         text = typeLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -812,7 +812,6 @@ private fun BlockedSoundCard(
     onUnmute: () -> Unit,
     onSelect: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val entry = row.entry
     val scopeLabel = stringResource(
         if (row.isPermanent) {
@@ -831,6 +830,7 @@ private fun BlockedSoundCard(
             .fillMaxWidth()
             .testTag("blocked_sound_card_${entry.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -859,7 +859,7 @@ private fun BlockedSoundCard(
                     Text(
                         text = detail,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

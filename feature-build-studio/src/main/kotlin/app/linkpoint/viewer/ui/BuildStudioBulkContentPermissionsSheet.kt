@@ -247,7 +247,6 @@ fun BuildStudioBulkContentPermissionsSheet(
     onCancelApply: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val lookDensity = LocalLinkpointLook.current.densityTokens
 
@@ -299,6 +298,7 @@ fun BuildStudioBulkContentPermissionsSheet(
         modifier = modifier.testTag("build_bulk_content_permissions_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {
+            val contentCs = MaterialTheme.colorScheme
             if (applying && progress != null) {
                 Column(
                     modifier = Modifier
@@ -317,7 +317,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                                 progress.totalPrims.coerceAtLeast(1),
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("bulk_content_progress_text"),
                         )
                     } else {
@@ -339,7 +339,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                                 progress.skippedItems,
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("bulk_content_progress_text"),
                         )
                     }
@@ -355,7 +355,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                     result.skippedItems,
                     result.failedItems,
                 )
-                val summaryColor = if (result.failedItems > 0) cs.error else cs.onSurfaceVariant
+                val summaryColor = if (result.failedItems > 0) contentCs.error else contentCs.onSurfaceVariant
                 val summaryIcon = when {
                     result.failedItems > 0 -> LinkpointIcons.Status.Warning
                     result.cancelled -> LinkpointIcons.Status.Info
@@ -432,6 +432,7 @@ fun BuildStudioBulkContentPermissionsSheet(
             }
         },
     ) {
+        val frostedCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(lookDensity.sectionSpacing),
@@ -450,7 +451,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                 Text(
                     text = viewerStringResource("world_build_studio_bulk_content_perms_scope_label", "Scope"),
                     style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
+                    color = frostedCs.onSurface,
                     modifier = Modifier.linkpointHeading(),
                 )
                 FlowRow(
@@ -517,7 +518,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                         Text(
                             text = viewerStringResource("world_build_studio_bulk_content_perms_asset_types", "Asset Types"),
                             style = MaterialTheme.typography.titleMedium,
-                            color = cs.onSurface,
+                            color = frostedCs.onSurface,
                             modifier = Modifier.linkpointHeading(),
                         )
                     },
@@ -599,13 +600,13 @@ fun BuildStudioBulkContentPermissionsSheet(
                         Icon(
                             imageVector = LinkpointIcons.Status.Warning,
                             contentDescription = null,
-                            tint = cs.error,
+                            tint = frostedCs.error,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = viewerStringResource("world_build_studio_bulk_content_perms_select_asset_type_error", "Select at least one asset type to apply permissions."),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
+                            color = frostedCs.error,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -617,12 +618,12 @@ fun BuildStudioBulkContentPermissionsSheet(
                 Text(
                     text = viewerStringResource("world_build_studio_bulk_content_perms_permissions", "Permissions"),
                     style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
+                    color = frostedCs.onSurface,
                     modifier = Modifier.linkpointHeading(),
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.surfaceContainerLow,
+                    containerColor = frostedCs.surfaceContainerLow,
                     shape = LocalLinkpointLook.current.cardShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -659,7 +660,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                             Text(
                                 text = viewerStringResource("world_build_studio_perms_next_owner", "Next Owner"),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
+                                color = frostedCs.onSurfaceVariant,
                                 modifier = Modifier
                                     .padding(
                                         horizontal = density.controlHorizontalPadding,
@@ -706,7 +707,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                 Text(
                     text = viewerStringResource("world_build_studio_bulk_content_perms_hint", "Next Owner cannot exceed your permissions and must keep Copy or Transfer."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = frostedCs.onSurfaceVariant,
                 )
             }
 

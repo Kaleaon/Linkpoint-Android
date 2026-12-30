@@ -788,6 +788,7 @@ private fun TeleportSlurlResolverCard(
             .fillMaxWidth()
             .testTag("teleport_resolver_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -802,7 +803,7 @@ private fun TeleportSlurlResolverCard(
                 Text(
                     text = stringResource(R.string.teleport_screen_current_region_label, regionDisplay),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("teleport_current_region"),
@@ -878,8 +879,8 @@ private fun TeleportSlurlResolverCard(
                         onClick = onResolveAndTeleport,
                         enabled = canLocationTeleport && slurlInput.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.primary,
-                            contentColor = cs.onPrimary,
+                            containerColor = contentCs.primary,
+                            contentColor = contentCs.onPrimary,
                         ),
                         testTag = "teleport_resolve_button",
                     ),
@@ -893,7 +894,7 @@ private fun TeleportSlurlResolverCard(
                 Text(
                     text = statusMessage,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (statusIsError) cs.error else cs.primary,
+                    color = if (statusIsError) contentCs.error else contentCs.primary,
                     modifier = Modifier.testTag("teleport_status_message"),
                 )
             }
@@ -938,6 +939,7 @@ internal fun TeleportLandmarkCard(
             .fillMaxWidth()
             .testTag("teleport_landmark_card_${item.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -957,7 +959,7 @@ internal fun TeleportLandmarkCard(
                         text = item.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -967,7 +969,7 @@ internal fun TeleportLandmarkCard(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = monoFont,
                             ),
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("teleport_landmark_coords_${item.id}"),
@@ -1011,8 +1013,8 @@ internal fun TeleportLandmarkCard(
                     onClick = onTeleport,
                     enabled = canTeleport,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.primary,
-                        contentColor = cs.onPrimary,
+                        containerColor = contentCs.primary,
+                        contentColor = contentCs.onPrimary,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1075,6 +1077,7 @@ private fun TeleportHistoryCard(
             .fillMaxWidth()
             .testTag("teleport_history_card_${entry.regionName}_${entry.timestampMs}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1094,14 +1097,14 @@ private fun TeleportHistoryCard(
                         text = if (hideLocation) stringResource(R.string.teleport_screen_location_masked) else entry.regionName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = coordsLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1109,7 +1112,7 @@ private fun TeleportHistoryCard(
                 Text(
                     text = timestampLabel,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -1123,8 +1126,8 @@ private fun TeleportHistoryCard(
                 onClick = onTeleport,
                 enabled = canTeleport,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.primary,
-                    contentColor = cs.onPrimary,
+                    containerColor = contentCs.primary,
+                    contentColor = contentCs.onPrimary,
                 ),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1160,10 +1163,11 @@ internal fun TeleportMetadataBadgesRow(
                 containerColor = cs.surfaceContainerHigh,
                 modifier = Modifier.testTag("${tagPrefix}_maturity_$itemKey"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = stringResource(regionRatingLabelRes(rating)),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 )
             }

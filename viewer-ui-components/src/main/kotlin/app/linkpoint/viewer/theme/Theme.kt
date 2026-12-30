@@ -135,16 +135,16 @@ fun SyncDialogWindowSystemBars() {
     }
 }
 
-// The API 29 contrast-scrim control is deprecated at 35 but still needed on supported OS versions.
-@Suppress("DEPRECATION")
 fun configureDialogWindowSystemBars(
     window: Window,
     view: View,
     isLightUi: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
-    @Suppress("DEPRECATION") // Required on API 29-34; deprecated in API 35+.
-    window.isStatusBarContrastEnforced = false
+    if (sdkInt < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        @Suppress("DEPRECATION") // Required on API 29-34; deprecated in API 35+.
+        window.isStatusBarContrastEnforced = false
+    }
     window.isNavigationBarContrastEnforced = false
     window.attributes = WindowManager.LayoutParams().apply {
         val _ = copyFrom(window.attributes)

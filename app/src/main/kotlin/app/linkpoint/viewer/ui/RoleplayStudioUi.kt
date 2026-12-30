@@ -95,6 +95,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -156,6 +157,7 @@ internal fun RoleplayChatStrip(
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -200,8 +202,8 @@ internal fun RoleplayChatStrip(
                     },
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
-                    containerColor = cs.surfaceContainerHigh,
-                    borderColor = if (activePersona != null) cs.primary else null,
+                    containerColor = contentCs.surfaceContainerHigh,
+                    borderColor = if (activePersona != null) contentCs.primary else null,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.chipShape)
@@ -221,13 +223,13 @@ internal fun RoleplayChatStrip(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(look.statusDotShape)
-                                .background(if (activePersona != null) cs.primary else cs.onSurfaceVariant),
+                                .background(if (activePersona != null) contentCs.primary else contentCs.onSurfaceVariant),
                         )
                         Text(
                             text = personaPillLabel,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -235,7 +237,7 @@ internal fun RoleplayChatStrip(
                 }
 
                 // Quick Dice preset chips (d20, 2d6, d100)
-                val diceColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+                val diceColors = contentCs.opaqueContainerColors(ContainerTone.SECONDARY)
                 for ((label, spec) in QUICK_DICE_PRESETS) {
                     val rollCd = stringResource(R.string.roleplay_dice_quick_cd, label)
                     ThemedSurface(
@@ -247,7 +249,7 @@ internal fun RoleplayChatStrip(
                         shape = look.chipShape,
                         containerColor = diceColors.container,
                         contentColor = diceColors.content,
-                        border = look.borderStroke(cs.secondary),
+                        border = look.borderStroke(contentCs.secondary),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.chipShape)
@@ -288,14 +290,19 @@ internal fun RoleplayChatStrip(
                     Icon(
                         imageVector = LinkpointIcons.System.Sliders,
                         contentDescription = diceTrayCd,
-                        tint = if (diceTrayExpanded) cs.primary else cs.onSurfaceVariant,
+                        tint = if (diceTrayExpanded) contentCs.primary else contentCs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
             }
         }
 
-        AnimatedVisibility(visible = diceTrayExpanded) {
+        val motion = rememberEffectiveLinkpointMotion()
+        AnimatedVisibility(
+            visible = diceTrayExpanded,
+            enter = motion.expandEnterTransition(),
+            exit = motion.shrinkExitTransition(),
+        ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
                 shape = LocalLinkpointLook.current.cardShape,
@@ -304,6 +311,7 @@ internal fun RoleplayChatStrip(
                     .fillMaxWidth()
                     .testTag("roleplay_dice_tray"),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 val isUltraCompact = rememberIsUltraCompactWidth()
                 val customDiceInputField = rememberMovableSlot(transitionKey = isUltraCompact) { fieldModifier ->
                     ThemedTextField(
@@ -368,7 +376,7 @@ internal fun RoleplayChatStrip(
                         Text(
                             text = err,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.error,
+                            color = frostedCs.error,
                             modifier = Modifier.linkpointPoliteStatus(),
                         )
                     }
@@ -468,7 +476,6 @@ internal fun PersonaStudioSheet(
     onDismiss: () -> Unit,
     onOpenIcLogExport: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val layout = LocalLinkpointLayout.current
@@ -518,6 +525,7 @@ internal fun PersonaStudioSheet(
         modifier = Modifier.testTag("persona_studio_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         ViewportBoundedSheetBody(
             modifier = Modifier.padding(bottom = density.sectionSpacing),
@@ -534,7 +542,7 @@ internal fun PersonaStudioSheet(
                         Icon(
                             imageVector = LinkpointIcons.System.EffectsSparkle,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                         )
                     },
                     title = {
@@ -586,7 +594,7 @@ internal fun PersonaStudioSheet(
                     Text(
                         text = status,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         modifier = Modifier
                             .linkpointPoliteStatus()
                             .testTag("persona_studio_status"),
@@ -646,7 +654,7 @@ internal fun PersonaStudioSheet(
                             Text(
                                 text = stringResource(R.string.roleplay_persona_empty_summary),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                     }
@@ -760,6 +768,7 @@ private fun PersonaCard(
             .fillMaxWidth()
             .testTag("persona_card_${persona.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
@@ -781,8 +790,8 @@ private fun PersonaCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
-                        containerColor = cs.primaryContainer,
-                        contentColor = cs.onPrimaryContainer,
+                        containerColor = contentCs.primaryContainer,
+                        contentColor = contentCs.onPrimaryContainer,
                         modifier = Modifier.testTag("persona_active_badge_${persona.id}"),
                     ) {
                         Text(
@@ -853,7 +862,7 @@ private fun PersonaCard(
                     Icon(
                         imageVector = LinkpointIcons.Action.Trash,
                         contentDescription = stringResource(R.string.roleplay_persona_delete_cd, persona.displayName),
-                        tint = cs.error,
+                        tint = contentCs.error,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1277,6 +1286,7 @@ private fun PersonaPickerSelectorRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag(selectorTestTag),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1290,7 +1300,7 @@ private fun PersonaPickerSelectorRow(
                     Text(
                         text = selectedLabel ?: stringResource(R.string.roleplay_persona_none_option),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (selectedLabel != null) cs.onSurface else cs.onSurfaceVariant,
+                        color = if (selectedLabel != null) contentCs.onSurface else contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1298,7 +1308,7 @@ private fun PersonaPickerSelectorRow(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronRight,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1336,7 +1346,6 @@ internal fun <T : Any> PersonaOptionPickerDialog(
     optionTestTagPrefix: String,
     emptySearchTestTag: String,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     var searchQuery by remember { mutableStateOf("") }
     val normalizedQuery = searchQuery.trim()
@@ -1363,6 +1372,7 @@ internal fun <T : Any> PersonaOptionPickerDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
@@ -1428,7 +1438,7 @@ internal fun <T : Any> PersonaOptionPickerDialog(
                         Text(
                             text = stringResource(R.string.roleplay_persona_picker_empty_search),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = look.densityTokens.listSpacing)
@@ -1472,6 +1482,7 @@ private fun PersonaPickerOptionRow(
             .semantics { selected = isSelected }
             .testTag(testTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1486,7 +1497,7 @@ private fun PersonaPickerOptionRow(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+                color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -1495,7 +1506,7 @@ private fun PersonaPickerOptionRow(
                 Icon(
                     imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
-                    tint = cs.onPrimaryContainer,
+                    tint = contentCs.onPrimaryContainer,
                     modifier = Modifier
                         .size(18.dp)
                         .testTag("${testTag}_selected"),

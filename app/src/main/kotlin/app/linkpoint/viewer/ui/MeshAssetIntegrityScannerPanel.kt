@@ -275,6 +275,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                 shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.fillMaxWidth().testTag("mesh_diag_summary_box"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -285,7 +286,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                             fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = if (summary.flaggedCount > 0) cs.error else extra.ok,
+                        color = if (summary.flaggedCount > 0) contentCs.error else extra.ok,
                     )
                     Text(
                         text = stringResource(
@@ -295,7 +296,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                             summary.negativeScalingCount,
                         ),
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
@@ -556,6 +557,7 @@ private fun MeshAssetReportRow(
             .fillMaxWidth()
             .testTag("mesh_diag_asset_${report.assetId}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -590,7 +592,7 @@ private fun MeshAssetReportRow(
                         Text(
                             text = report.name,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (report.isHealthy) cs.onSurface else cs.error,
+                            color = if (report.isHealthy) contentCs.onSurface else contentCs.error,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -607,7 +609,7 @@ private fun MeshAssetReportRow(
                             report.totalTriangles,
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 ThemedEntityActionButton(
@@ -622,7 +624,7 @@ private fun MeshAssetReportRow(
             Text(
                 text = report.summaryMessage,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (report.isHealthy) extra.ok else cs.error,
+                color = if (report.isHealthy) extra.ok else contentCs.error,
             )
             if (expanded) {
                 ThemedHorizontalDivider()
@@ -659,7 +661,7 @@ private fun MeshAssetReportRow(
                         extraMeshDetail,
                     ) + invertedRepeatSuffix,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 for (f in report.faceReports) {
                     val faceFlagged = f.hasReversedNormals || f.zeroOrNaNNormalCount > 0 || f.nonFiniteOrExtremeUvCount > 0
@@ -688,7 +690,7 @@ private fun MeshAssetReportRow(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         ),
-                        color = if (faceFlagged) cs.error else cs.onSurfaceVariant,
+                        color = if (faceFlagged) contentCs.error else contentCs.onSurfaceVariant,
                     )
                 }
             }

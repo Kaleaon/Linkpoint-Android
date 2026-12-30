@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -455,6 +456,7 @@ internal fun InventoryTrashStatusBanner(
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .testTag("inventory_trash_status_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -472,13 +474,13 @@ internal fun InventoryTrashStatusBanner(
                 Icon(
                     imageVector = LinkpointIcons.Action.Trash,
                     contentDescription = null,
-                    tint = cs.error,
+                    tint = contentCs.error,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
                     text = statusText,
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("inventory_trash_count_label"),
@@ -488,8 +490,8 @@ internal fun InventoryTrashStatusBanner(
                 onClick = onEmptyTrash,
                 enabled = trashDescendantCount > 0 && !mutationBusy,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
-                    contentColor = cs.onError,
+                    containerColor = contentCs.error,
+                    contentColor = contentCs.onError,
                 ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

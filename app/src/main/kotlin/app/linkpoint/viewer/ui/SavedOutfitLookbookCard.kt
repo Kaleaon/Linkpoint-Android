@@ -204,6 +204,7 @@ internal fun SavedOutfitLookbookCard(
         accentBarColor = if (isActiveOutfit) cs.primary else null,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of outfit card
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -260,7 +261,7 @@ internal fun SavedOutfitLookbookCard(
                             Text(
                                 text = folderPathSubtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
+                                color = contentCs.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("outfit_folder_path_${folder.id}"),
@@ -284,7 +285,7 @@ internal fun SavedOutfitLookbookCard(
                             Text(
                                 text = metadataText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("outfit_metadata_${folder.id}"),
@@ -294,7 +295,7 @@ internal fun SavedOutfitLookbookCard(
                     Icon(
                         imageVector = if (isExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -312,6 +313,7 @@ internal fun Composer(
         useDefaultBorder = false,
         modifier = composerBarModifier,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -366,7 +368,7 @@ internal fun Composer(
                             AdaptiveActionItem(
                                 label = historyRecallLabel,
                                 icon = LinkpointIcons.Nav.ChevronUp,
-                                iconTint = cs.onSurfaceVariant,
+                                iconTint = contentCs.onSurfaceVariant,
                                 onClick = composerAssist.onRecallPrevious,
                                 testTag = "chat_composer_history_recall",
                             ),
@@ -377,7 +379,7 @@ internal fun Composer(
                             label = emojiPickerLabel,
                             icon = LinkpointIcons.Comms.EmojiGesture,
                             selected = emojiPickerOpen,
-                            iconTint = if (emojiPickerOpen) cs.primary else cs.onSurfaceVariant,
+                            iconTint = if (emojiPickerOpen) contentCs.primary else contentCs.onSurfaceVariant,
                             onClick = { emojiPickerOpen = !emojiPickerOpen },
                             testTag = "chat_composer_emoji_toggle",
                         ),
@@ -387,7 +389,7 @@ internal fun Composer(
                             AdaptiveActionItem(
                                 label = dictateActionLabel,
                                 icon = if (isListening) LinkpointIcons.Media.Stop else LinkpointIcons.Media.VoiceMic,
-                                iconTint = if (isListening) cs.error else cs.onSurfaceVariant,
+                                iconTint = if (isListening) contentCs.error else contentCs.onSurfaceVariant,
                                 stateDescription = dictateStateLabel,
                                 playInteractionSound = false,
                                 onClick = {
@@ -408,7 +410,7 @@ internal fun Composer(
                                 label = replyTranslateLabel,
                                 icon = LinkpointIcons.System.Locale,
                                 selected = replyTranslateEnabled,
-                                iconTint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
+                                iconTint = if (replyTranslateEnabled) contentCs.primary else contentCs.onSurfaceVariant,
                                 onClick = onToggleReplyTranslate,
                                 testTag = "chat_composer_translate_toggle",
                             ),
@@ -420,7 +422,7 @@ internal fun Composer(
                                 label = roleplayToggleLabel,
                                 icon = LinkpointIcons.System.EffectsSparkle,
                                 selected = roleplayStripExpanded,
-                                iconTint = if (roleplayStripExpanded) cs.primary else cs.onSurfaceVariant,
+                                iconTint = if (roleplayStripExpanded) contentCs.primary else contentCs.onSurfaceVariant,
                                 onClick = onToggleRoleplayStrip,
                                 testTag = "chat_composer_roleplay_toggle",
                             ),

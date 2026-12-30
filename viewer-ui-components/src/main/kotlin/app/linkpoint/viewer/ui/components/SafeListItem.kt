@@ -278,6 +278,7 @@ fun SafeListItem(
             containerColor = containerColor,
             contentColor = contentColor,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = true,
             interactionSource = interactionSource,
             playInteractionSound = playInteractionSound,
             content = rowContent,
@@ -288,6 +289,7 @@ fun SafeListItem(
             containerColor = containerColor,
             contentColor = disabledTokens?.listRowDisabledTitleColor ?: contentColor,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = true,
             content = rowContent,
         )
     }

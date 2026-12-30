@@ -252,6 +252,7 @@ internal class WorldRendererMaterialTextureDelegate(
             WorldRenderOptimization.SplitRenderableLifecycle.destroyEntitiesAndSkinningBuffer(
                 primaryEntity = d.entity,
                 blendEntity = d.blendEntity,
+                headEntity = d.headEntity,
                 destroyEntity = { ent ->
                     if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
                     d.owner.remove(ent)

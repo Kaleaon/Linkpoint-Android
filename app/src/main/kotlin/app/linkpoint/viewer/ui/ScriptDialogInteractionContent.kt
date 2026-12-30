@@ -327,6 +327,7 @@ internal fun ScriptDialogInteractionContent(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clip(look.buttonShape),
                                 ) {
+                                    val contentCs = MaterialTheme.colorScheme
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -380,7 +381,7 @@ internal fun ScriptDialogInteractionContent(
                                             Icon(
                                                 imageVector = LinkpointIcons.Action.Pin,
                                                 contentDescription = longClickLabel,
-                                                tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
+                                                tint = if (isPinned) contentCs.primary else contentCs.onSurfaceVariant,
                                                 modifier = Modifier
                                                     .size(16.dp)
                                                     .then(
