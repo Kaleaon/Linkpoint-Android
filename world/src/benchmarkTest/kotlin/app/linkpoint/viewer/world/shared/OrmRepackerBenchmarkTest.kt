@@ -46,7 +46,8 @@ class OrmRepackerBenchmarkTest {
             packOrmRgba(
                 mrData = mrSrc,
                 occlusionData = occExactSrc,
-                sharedTransform = sharedTransform,
+                mrTransform = sharedTransform,
+                occlusionTransform = sharedTransform,
                 maxDimension = size,
                 generateMipChain = true,
             ),
@@ -63,7 +64,8 @@ class OrmRepackerBenchmarkTest {
             packOrmRgba(
                 mrData = mrSrc,
                 occlusionData = occHalfSrc,
-                sharedTransform = sharedTransform,
+                mrTransform = sharedTransform,
+                occlusionTransform = sharedTransform,
                 maxDimension = size,
                 generateMipChain = true,
             ),
@@ -112,7 +114,7 @@ class OrmRepackerBenchmarkTest {
                         if (hit != null) acc += hit.estimatedBytes
                     }
                 }
-                acc += cache.evictBySourceTextureId(keys[cacheEntryCount - 5].mrTextureId).toLong()
+                acc += cache.evictBySourceTextureId(requireNotNull(keys[cacheEntryCount - 5].mrTextureId)).toLong()
                 cache.trimMemory(aggressive = false)
                 cache.updateWorkerConcurrency(DeviceTier.STANDARD, availableProcessors = 4)
                 acc += cache.size.toLong() + cache.totalBytes
@@ -128,7 +130,8 @@ class OrmRepackerBenchmarkTest {
                     packOrmRgba(
                         mrData = mrSrc,
                         occlusionData = occExactSrc,
-                        sharedTransform = sharedTransform,
+                        mrTransform = sharedTransform,
+                        occlusionTransform = sharedTransform,
                         maxDimension = size,
                         generateMipChain = true,
                     ),
@@ -137,7 +140,8 @@ class OrmRepackerBenchmarkTest {
                     packOrmRgba(
                         mrData = mrSrc,
                         occlusionData = occHalfSrc,
-                        sharedTransform = sharedTransform,
+                        mrTransform = sharedTransform,
+                        occlusionTransform = sharedTransform,
                         maxDimension = size,
                         generateMipChain = true,
                     ),
@@ -162,7 +166,8 @@ class OrmRepackerBenchmarkTest {
                         packOrmRgba(
                             mrData = mrSrc,
                             occlusionData = occExactSrc,
-                            sharedTransform = sharedTransform,
+                            mrTransform = sharedTransform,
+                            occlusionTransform = sharedTransform,
                             maxDimension = size,
                             generateMipChain = true,
                         ),
@@ -179,7 +184,8 @@ class OrmRepackerBenchmarkTest {
                         packOrmRgba(
                             mrData = mrSrc,
                             occlusionData = occHalfSrc,
-                            sharedTransform = sharedTransform,
+                            mrTransform = sharedTransform,
+                            occlusionTransform = sharedTransform,
                             maxDimension = size,
                             generateMipChain = true,
                         ),
