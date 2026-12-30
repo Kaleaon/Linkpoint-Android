@@ -1123,6 +1123,10 @@
         <item quantity="many">%1$,d lignes</item>
         <item quantity="other">%1$,d lignes</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Impossible d\'effacer l\'historique : %1$s</string>
+    <string name="settings_clear_history_error_load">Impossible de charger les compteurs d\'historique : %1$s</string>
+    <string name="settings_clear_history_error_partial">Impossible d\'effacer %1$s ; veuillez réessayer.</string>
+    <string name="settings_clear_history_retry">Réessayer</string>
     <string name="settings_clear_history_scope_active">Grille active (%1$s)</string>
     <string name="settings_clear_history_scope_all">Toutes les grilles</string>
     <string name="settings_clear_history_sheet_subtitle">Les caches de textures et maillages 3D restent intacts.</string>

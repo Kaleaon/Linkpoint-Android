@@ -262,6 +262,8 @@ sealed interface OutfitActionResult {
     data class Success(
         val itemCount: Int = 1,
         val detail: String? = null,
+        val detachedLocalIds: Set<Long> = emptySet(),
+        val detachedItemIds: Set<UUID> = emptySet(),
     ) : OutfitActionResult
 
     data object NotConnected : OutfitActionResult {

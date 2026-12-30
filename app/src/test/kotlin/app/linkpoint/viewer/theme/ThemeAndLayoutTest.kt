@@ -754,6 +754,7 @@ class ThemeAndLayoutTest {
                 assertContrast("$tag trackOutline vs background", extra.trackOutline, scheme.background, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag trackOutline vs surface", extra.trackOutline, scheme.surface, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag trackOutline vs surfaceContainerHigh", extra.trackOutline, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag trackOutline vs surfaceContainerHighest", extra.trackOutline, scheme.surfaceContainerHighest, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag trackOutline vs trackFill", extra.trackOutline, extra.trackFill, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag primary vs trackFill", scheme.primary, extra.trackFill, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag primary vs reticleHalo", scheme.primary, extra.reticleHalo, ColorContrast.WCAG_AA_CHROME)

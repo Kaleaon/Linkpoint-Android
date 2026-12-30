@@ -368,21 +368,22 @@ internal fun WorldWornHudSheet(
                 val hudsBeforeDetach = wornHuds
                 val result = host.session.detachAllHudsResult()
                 performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                val errorMessage = formatHudOutfitActionError(ctx, result)
-                if (errorMessage == null) {
-                    val remainingWornIds = host.session.wornAttachmentIds.value
-                    val newlyDetached = hudsBeforeDetach.filter { option ->
-                        option.attachItemId == null || option.attachItemId !in remainingWornIds
+                if (result is OutfitActionResult.Success) {
+                    val newlyDetached = selectDetachedHudsFromBatchResult(
+                        hudsBeforeDetach = hudsBeforeDetach,
+                        result = result,
+                    )
+                    if (newlyDetached.isNotEmpty()) {
+                        val updatedDetached = newlyDetached.fold(detachedSessionHuds) { acc, option ->
+                            recordDetachedHud(acc, option)
+                        }
+                        onDetachedSessionHudsChanged(updatedDetached)
+                        hudHydrator.hydrateMissing(newlyDetached)
                     }
-                    val updatedDetached = newlyDetached.fold(detachedSessionHuds) { acc, option ->
-                        recordDetachedHud(acc, option)
-                    }
-                    onDetachedSessionHudsChanged(updatedDetached)
-                    hudHydrator.hydrateMissing(newlyDetached)
-                    hudPanelStatusMessage = (result as? OutfitActionResult.Success)?.detail
+                    hudPanelStatusMessage = result.detail
                     hudPanelStatusIsError = false
                 } else {
-                    hudPanelStatusMessage = errorMessage
+                    hudPanelStatusMessage = formatHudOutfitActionError(ctx, result)
                     hudPanelStatusIsError = true
                 }
             },

@@ -1094,4 +1094,123 @@ class CrowdDietCoreTest {
             }
         }
     }
+
+    @Test
+    fun revertToTryOnSnapshotResultSetsItemIdForSharedPointPartialRlvaBlock() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val rlvRootId = UUID.randomUUID()
+        val lockedFolderId = UUID.randomUUID()
+
+        val unlockedItemId = UUID.randomUUID()
+        val lockedItemId = UUID.randomUUID()
+        val lockSourceObjectId = UUID.randomUUID()
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(stubHttp(), scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(
+                                InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                                InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                                InventoryFolder(lockedFolderId, rlvRootId, "LockedGear", -1, 1),
+                            ),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                objectsId to listOf(
+                                    InventoryItem(
+                                        id = unlockedItemId,
+                                        parentId = objectsId,
+                                        name = "Unlocked Wings",
+                                        description = "",
+                                        assetType = 6,
+                                        invType = 6,
+                                        flags = 0,
+                                        assetId = UUID.randomUUID(),
+                                    ),
+                                ),
+                                lockedFolderId to listOf(
+                                    InventoryItem(
+                                        id = lockedItemId,
+                                        parentId = lockedFolderId,
+                                        name = "Locked Cape",
+                                        description = "",
+                                        assetType = 6,
+                                        invType = 6,
+                                        flags = 0,
+                                        assetId = UUID.randomUUID(),
+                                    ),
+                                ),
+                                cofId to emptyList(),
+                            ),
+                            loaded = setOf(rootId, cofId, objectsId, rlvRootId, lockedFolderId),
+                        ),
+                    )
+
+                    session.rlva.enabled = true
+                    val _ = session.rlva.processCommand(lockSourceObjectId, "RLVa Lock", "@attach:LockedGear=n")
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(unlockedItemId, lockedItemId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = linkedMapOf(
+                            unlockedItemId to TryOnAttachmentRecord(
+                                itemId = unlockedItemId,
+                                name = "Unlocked Wings",
+                                pointId = POINT_SPINE,
+                                pointLabel = "Spine",
+                                arcScore = 35_000,
+                            ),
+                            lockedItemId to TryOnAttachmentRecord(
+                                itemId = lockedItemId,
+                                name = "Locked Cape",
+                                pointId = POINT_SPINE,
+                                pointLabel = "Spine",
+                                arcScore = 45_000,
+                            ),
+                        ),
+                    )
+
+                    val packetsBefore = sim.packets.size
+                    val result = session.revertToTryOnSnapshotResult(
+                        snapshot = baseline,
+                        onlyRestoreAttachmentIds = setOf(unlockedItemId, lockedItemId),
+                    )
+
+                    assertFalse("Partial RLVa block must not report full revert", result.isFullRevert)
+                    assertTrue("Partial RLVa block must report partial revert", result.isPartialRevert)
+                    assertEquals(1, result.restoredAttachmentCount)
+                    assertEquals(1, result.blockedSlots.size)
+
+                    val blockedSlot = result.blockedSlots.single()
+                    assertEquals(lockedItemId, blockedSlot.itemId)
+                    assertEquals(POINT_SPINE, blockedSlot.pointId)
+                    assertEquals("Spine", blockedSlot.slotLabel)
+
+                    val attachedIds = sim.packets
+                        .drop(packetsBefore)
+                        .filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                        .flatMap { decodeRezMultipleAttachmentsItemIds(it.second) }
+                    assertEquals(listOf(unlockedItemId), attachedIds)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
 }
