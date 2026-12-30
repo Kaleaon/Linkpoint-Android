@@ -36,6 +36,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -49,6 +50,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * permission masks, and `ViewerSession.giveInventoryItem`.
  */
 class InventoryGiveAndFilterTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class GiveTestSim : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 150 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -40,6 +41,9 @@ import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
 class LocalGridNsdTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 

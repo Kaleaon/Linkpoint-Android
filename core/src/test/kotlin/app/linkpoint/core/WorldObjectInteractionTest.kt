@@ -11,6 +11,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.*
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
@@ -20,6 +21,8 @@ import java.util.UUID
  * against [MockGrid] over real UDP sockets.
  */
 class WorldObjectInteractionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun pickTouchSitAndStandRoundTripAgainstMockGrid() = runBlocking {

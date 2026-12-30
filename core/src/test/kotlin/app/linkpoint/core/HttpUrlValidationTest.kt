@@ -7,12 +7,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.net.InetSocketAddress
 import java.net.MalformedURLException
 import java.net.URISyntaxException
 
 class HttpUrlValidationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
 
     private fun Throwable.hasCause(predicate: (Throwable) -> Boolean): Boolean = generateSequence(cause) { it.cause }.any(predicate)

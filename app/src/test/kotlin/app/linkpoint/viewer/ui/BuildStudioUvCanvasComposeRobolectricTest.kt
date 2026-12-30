@@ -28,6 +28,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -49,6 +50,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class BuildStudioUvCanvasComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
