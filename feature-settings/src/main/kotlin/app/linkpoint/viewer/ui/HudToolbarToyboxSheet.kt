@@ -38,6 +38,7 @@ import app.linkpoint.viewer.addHudToolbarButton
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.HudToolbarLayoutSettings
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.moveHudToolbarButtonDown
 import app.linkpoint.viewer.moveHudToolbarButtonUp
 import app.linkpoint.viewer.removeHudToolbarButton
@@ -62,7 +63,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**

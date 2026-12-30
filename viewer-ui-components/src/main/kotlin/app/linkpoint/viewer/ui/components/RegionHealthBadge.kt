@@ -19,8 +19,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
  * Compact status indicator showing whether a region is Online or Offline based on fresh

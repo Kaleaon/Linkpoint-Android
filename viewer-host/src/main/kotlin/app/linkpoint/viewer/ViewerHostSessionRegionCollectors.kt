@@ -944,6 +944,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val _ = flushOutboundChatQueueOnConnect()
                     loadPendingOutboxOnConnect(accountKey)
                     val _ = scope.launch(Dispatchers.IO) {
+                        ViewerHostBridge.registerScheduledGroupNoticeHost(this@wireSessionAndRegionCollectors)
                         ViewerHostBridge.processDueScheduledGroupNotices(app)
                     }
                     chatHydrationJob?.cancel()

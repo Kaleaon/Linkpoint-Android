@@ -2,8 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 /**
  * Searchable header text for every settings panel: the displayed
  * subtitle vocabulary (all state variants, so a word visible in any

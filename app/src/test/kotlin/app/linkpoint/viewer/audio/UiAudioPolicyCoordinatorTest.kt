@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.voice.VoiceAudioFocusController
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -1600,9 +1602,11 @@ class UiAudioPolicyViewerHostWiringTest {
             val revisionBefore = host.systemAudioPolicyGate.policyState.value.revision
             val onAudioModeChanged = readOnAudioModeChanged(host)
             onAudioModeChanged()
-            val deadlineNs = System.nanoTime() + 5_000_000_000L
-            while (host.systemAudioPolicyGate.policyState.value.revision <= revisionBefore && System.nanoTime() < deadlineNs) {
-                Thread.sleep(10L)
+            runBlocking {
+                host.systemAudioPolicyGate.policyState.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "systemAudioPolicyGate revision advancing past $revisionBefore",
+                ) { it.revision > revisionBefore }
             }
             assertTrue(
                 "voiceEngine.onAudioModeChanged must trigger systemAudioPolicyGate.warmUpAsync() (before=$revisionBefore, after=${host.systemAudioPolicyGate.policyState.value.revision})",
