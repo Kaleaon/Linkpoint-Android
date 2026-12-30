@@ -591,6 +591,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
+        val labelAvatarQuality = resolveAvatarQualityPolicy()
         CoreTrace.section("Linkpoint.ProjectedLabels") {
             projectedLabels.update(
                 session = session,
@@ -622,7 +623,8 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 maxAvatarComplexity = effectiveMaxAvatarComplexity(),
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
-                maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+                maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+                isolatedLocalId = renderDebugFilter.isolatedLocalId,
             )
             gizmoController.updateFrame(
                 pose = pose,
