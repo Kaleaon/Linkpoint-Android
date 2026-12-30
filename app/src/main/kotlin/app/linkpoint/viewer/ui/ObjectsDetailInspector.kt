@@ -110,14 +110,14 @@ internal fun ObjectsDetailInspector(
         val targetFullId = selectedFullId?.takeIf { canAct }
         val liveProps by remember(host.session, targetFullId) {
             host.session.objectProperties.map { map -> targetFullId?.let { map[it] } }.distinctUntilChanged()
-        }.collectAsStateWithLifecycle(initialValue = targetFullId?.let { host.session.objectProperties.value[it] })
+        }.collectAsStateWithLifecycle(initialValue = null)
         val ownerId = (liveProps?.ownerId ?: selectedSceneObj?.ownerId?.takeIf { canAct } ?: selected.ownerId)
             ?.takeUnless { it == Messages.NULL_UUID }
         val creatorId = liveProps?.creatorId?.takeUnless { it == Messages.NULL_UUID }
         val nameIds = if (canAct) listOfNotNull(targetFullId, ownerId, creatorId) else emptyList()
         val knownNames by remember(host.session, nameIds) {
             host.session.knownNames.map { names -> names.filterKeys { it in nameIds } }.distinctUntilChanged()
-        }.collectAsStateWithLifecycle(initialValue = host.session.knownNames.value.filterKeys { it in nameIds })
+        }.collectAsStateWithLifecycle(initialValue = emptyMap())
 
         var fetchedCostData by remember(selected.localId, targetFullId, selectedAccount, selectedCircuit, selectedRegion, canAct) {
             mutableStateOf<ObjectCostData?>(null)
