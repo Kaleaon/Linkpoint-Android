@@ -1246,10 +1246,21 @@ data class ResolvedLook(
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
-        clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
+        clampOpaque: Boolean = highContrast || chromeProfile == ChromeProfile.BRUTALIST || containerColor != null || extraBackgrounds.isNotEmpty(),
     ): Color {
-        if (!enforceContrast || color == Color.Transparent || color == Color.Unspecified) {
-            return color
+        val normalizedColor = if (
+            chromeProfile == ChromeProfile.BRUTALIST &&
+            color != Color.Transparent &&
+            color != Color.Unspecified &&
+            color.alpha > 0f &&
+            color.alpha < 1f
+        ) {
+            color.copy(alpha = 1f)
+        } else {
+            color
+        }
+        if (!enforceContrast || normalizedColor == Color.Transparent || normalizedColor == Color.Unspecified) {
+            return normalizedColor
         }
         val minRatio = if (highContrast) LookResolver.HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
         fun normalizeExtraBackground(candidate: Color): Color? = candidate
@@ -1281,21 +1292,21 @@ data class ResolvedLook(
             listOf(cardContrastSurface, panelSurface)
         }
         val resolved = ColorContrast.resolveInteractiveBorderColor(
-            borderColor = color,
+            borderColor = normalizedColor,
             backgrounds = backgrounds,
             minRatio = minRatio,
             clampOpaque = clampOpaque,
         )
         if (
             resolvedExtras.isNotEmpty() &&
-            (clampOpaque || color.alpha < 1f) &&
-            color.alpha > 0f &&
+            (clampOpaque || normalizedColor.alpha < 1f) &&
+            normalizedColor.alpha > 0f &&
             resolvedExtras.any { bg ->
                 ColorContrast.compositedContrastRatio(resolved, bg) < minRatio
             }
         ) {
             return ColorContrast.resolveInteractiveBorderColor(
-                borderColor = color,
+                borderColor = normalizedColor,
                 backgrounds = resolvedExtras,
                 minRatio = minRatio,
                 clampOpaque = clampOpaque,
@@ -1330,7 +1341,7 @@ data class ResolvedLook(
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
-        clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
+        clampOpaque: Boolean = highContrast || chromeProfile == ChromeProfile.BRUTALIST || containerColor != null || extraBackgrounds.isNotEmpty(),
         enforceMinWidth: Boolean = true,
     ): BorderStroke = BorderStroke(
         if (enforceMinWidth && color != Color.Transparent) width.coerceAtLeast(controlBorderWidth) else width,

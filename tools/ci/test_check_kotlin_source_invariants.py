@@ -5351,6 +5351,78 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertIn("Sample.kt:8:", violations[3])
         self.assertIn("Sample.kt:9:", violations[4])
 
+    def test_unguarded_brutalist_ui_wash_flags_named_constants_local_vars_triples_resolvers_and_4dp_bars(self) -> None:
+        from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
+
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "private const val BADGE_TINT_ALPHA = 0.15f\n"
+            "internal const val SPATIAL_PIN_BADGE_FILL_ALPHA: Float = 0.18f\n"
+            "fun resolveSampleBadgeColors(cs: ColorScheme): Color {\n"
+            "    val badgeContainerColor = cs.primary.copy(alpha = BADGE_TINT_ALPHA)\n"
+            "    return badgeContainerColor\n"
+            "}\n"
+            "fun resolveSampleBorder(cs: ColorScheme, outgoing: Boolean): Color = when {\n"
+            "    outgoing -> cs.primary.copy(alpha = 0.35f)\n"
+            "    else -> cs.outlineVariant\n"
+            "}\n"
+            "fun SampleComposable(cs: ColorScheme, selected: Boolean, isFailed: Boolean) {\n"
+            "    val rowBg = if (selected) cs.secondary.copy(alpha = 0.10f) else Color.Transparent\n"
+            "    val heroBadgeContainerColor = if (isFailed) {\n"
+            "        cs.error.copy(alpha = 0.14f)\n"
+            "    } else {\n"
+            "        cs.surfaceContainer\n"
+            "    }\n"
+            "    val (bg, fg, label) = Triple(\n"
+            "        cs.secondary.copy(alpha = 0.16f),\n"
+            "        cs.secondary,\n"
+            "        \"Active\",\n"
+            "    )\n"
+            "    Box(Modifier.background(cs.primary.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA)))\n"
+            "    Box(Modifier.background(cs.primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)))\n"
+            "    Box(\n"
+            "        Modifier\n"
+            "            .width(4.dp)\n"
+            "            .height(36.dp)\n"
+            "            .background(cs.error.copy(alpha = 0.4f))\n"
+            "    )\n"
+            "}\n"
+        )
+        violations = find_unguarded_brutalist_ui_wash_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/HardenedSample.kt"
+        )
+        self.assertEqual(len(violations), 8, msg=f"Expected 8 violations, got: {violations}")
+        self.assertIn("HardenedSample.kt:5:", violations[0])
+        self.assertIn("BADGE_TINT_ALPHA", violations[0])
+        self.assertIn("HardenedSample.kt:9:", violations[1])
+        self.assertIn("HardenedSample.kt:13:", violations[2])
+        self.assertIn("HardenedSample.kt:15:", violations[3])
+        self.assertIn("HardenedSample.kt:20:", violations[4])
+        self.assertIn("HardenedSample.kt:24:", violations[5])
+        self.assertIn("SPATIAL_PIN_BADGE_FILL_ALPHA", violations[5])
+        self.assertIn("HardenedSample.kt:25:", violations[6])
+        self.assertIn("MAX_SUBTLE_CONTAINER_TINT_ALPHA", violations[6])
+        self.assertIn("HardenedSample.kt:30:", violations[7])
+
+        safe_hairline_and_guarded = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun resolveGuardedColors(cs: ColorScheme, brutalist: Boolean = false): Color = when {\n"
+            "    brutalist -> cs.surfaceVariant.copy(alpha = 1f)\n"
+            "    else -> cs.surfaceVariant.copy(alpha = 0.5f)\n"
+            "}\n"
+            "fun HairlineDivider(cs: ColorScheme) {\n"
+            "    Box(Modifier.width(1.dp).height(24.dp).background(cs.outline.copy(alpha = 0.3f)))\n"
+            "    Box(Modifier.fillMaxWidth().height(2.dp).background(cs.outline.copy(alpha = 0.3f)))\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(
+                safe_hairline_and_guarded,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeHairline.kt",
+            ),
+            [],
+        )
+
     def test_unguarded_brutalist_ui_wash_allows_helpers_opaque_scrims_and_exempt_overlays(self) -> None:
         from ui_semantic_token_invariants import (
             check_ui_semantic_token_invariants,

@@ -751,4 +751,124 @@ class ThemedSurfaceAndTabContrastContractTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun brutalistSharedSurfaceBackdropAndBorderPrimitivesEnforceOpacityAcrossAll64Palettes() {
+        val brutalistPack = LayoutPacks.BRUTALIST
+        val standardPack = LayoutPacks.DEFAULT
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                val bCs = buildLinkpointColorScheme(palette, brutalistPack, highContrast = highContrast)
+                val bExtra = buildLinkpointExtraColors(palette, brutalistPack, bCs, highContrast = highContrast)
+                val bLook = LookResolver.resolve(brutalistPack, bCs, bExtra, highContrast = highContrast)
+                val tag = "${palette.key}/brutalist/hc=$highContrast"
+
+                val subOpaqueFill = bCs.primary.copy(alpha = 0.16f)
+                val subOpaqueBorder = bCs.primary.copy(alpha = 0.24f)
+
+                for (role in ThemedSurfaceRole.entries) {
+                    val resolvedFill = resolveThemedSurfaceContainerColor(
+                        look = bLook,
+                        colorScheme = bCs,
+                        role = role,
+                        containerColor = subOpaqueFill,
+                    )
+                    if (resolvedFill.alpha < 0.9999f) {
+                        failures += "$tag role=$role resolveThemedSurfaceContainerColor kept sub-opaque alpha=${resolvedFill.alpha}"
+                    }
+
+                    val transparentFill = resolveThemedSurfaceContainerColor(
+                        look = bLook,
+                        colorScheme = bCs,
+                        role = role,
+                        containerColor = Color.Transparent,
+                    )
+                    if (transparentFill != Color.Transparent) {
+                        failures += "$tag role=$role resolveThemedSurfaceContainerColor altered Color.Transparent to $transparentFill"
+                    }
+                }
+
+                val brutalistBackdrop = resolveThemedSurfaceBackdropPolicy(
+                    surfaceTreatment = bLook.surfaceTreatment,
+                    colorScheme = bCs,
+                    glassEnabled = true,
+                    resolvedContainerColor = subOpaqueFill,
+                    defaultBorder = bLook.cardBorder,
+                    highContrast = highContrast,
+                    chromeProfile = ChromeProfile.BRUTALIST,
+                )
+                if (brutalistBackdrop.surfaceColor.alpha < 0.9999f) {
+                    failures += "$tag resolveThemedSurfaceBackdropPolicy kept sub-opaque surfaceColor alpha=${brutalistBackdrop.surfaceColor.alpha}"
+                }
+
+                val transparentBackdrop = resolveThemedSurfaceBackdropPolicy(
+                    surfaceTreatment = bLook.surfaceTreatment,
+                    colorScheme = bCs,
+                    glassEnabled = true,
+                    resolvedContainerColor = Color.Transparent,
+                    defaultBorder = bLook.cardBorder,
+                    highContrast = highContrast,
+                    chromeProfile = ChromeProfile.BRUTALIST,
+                )
+                if (transparentBackdrop.surfaceColor != Color.Transparent) {
+                    failures += "$tag resolveThemedSurfaceBackdropPolicy altered Color.Transparent to ${transparentBackdrop.surfaceColor}"
+                }
+
+                val stroke = bLook.borderStroke(color = subOpaqueBorder)
+                val resolvedBorderColor = (stroke.brush as SolidColor).value
+                if (resolvedBorderColor.alpha < 0.9999f) {
+                    failures += "$tag borderStroke kept sub-opaque alpha=${resolvedBorderColor.alpha}"
+                }
+                val cardRatio = ColorContrast.contrastRatio(resolvedBorderColor, bLook.cardContrastSurface.copy(alpha = 1f))
+                val panelRatio = ColorContrast.contrastRatio(resolvedBorderColor, bLook.panelSurface.copy(alpha = 1f))
+                if (cardRatio < bLook.chromeFloor - epsilon || panelRatio < bLook.chromeFloor - epsilon) {
+                    failures += "$tag borderStroke contrast below ${bLook.chromeFloor}:1 (card=$cardRatio, panel=$panelRatio)"
+                }
+
+                val transparentStroke = bLook.borderStroke(color = Color.Transparent)
+                if ((transparentStroke.brush as SolidColor).value != Color.Transparent) {
+                    failures += "$tag borderStroke altered Color.Transparent"
+                }
+            }
+        }
+
+        // Non-Brutalist standard pack preserves sub-opaque containerColor and backdropColor unchanged
+        val samplePalette = Palettes.ALL.first()
+        val stdCs = buildLinkpointColorScheme(samplePalette, standardPack, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(samplePalette, standardPack, stdCs, highContrast = false)
+        val stdLook = LookResolver.resolve(standardPack, stdCs, stdExtra, highContrast = false)
+        val stdTint = stdCs.primary.copy(alpha = 0.16f)
+        assertEquals(
+            "Non-Brutalist resolveThemedSurfaceContainerColor must preserve translucent fill",
+            stdTint,
+            resolveThemedSurfaceContainerColor(
+                look = stdLook,
+                colorScheme = stdCs,
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = stdTint,
+            ),
+        )
+        val stdBackdrop = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = stdLook.surfaceTreatment,
+            colorScheme = stdCs,
+            glassEnabled = false,
+            resolvedContainerColor = stdTint,
+            defaultBorder = stdLook.cardBorder,
+            chromeProfile = ChromeProfile.STANDARD,
+        )
+        assertEquals(
+            "Non-Brutalist resolveThemedSurfaceBackdropPolicy must preserve translucent fill",
+            stdTint,
+            stdBackdrop.surfaceColor,
+        )
+
+        assertTrue(
+            "Brutalist shared primitive opacity failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -46,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.brutalistAwareSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -77,14 +79,20 @@ internal fun resolveAvatarComplexityColors(
     colorScheme: ColorScheme,
     isAboveLimit: Boolean,
     containerSurface: Color = colorScheme.surfaceContainer,
+    brutalist: Boolean = false,
 ): AvatarComplexityColors {
     val badgeAccent = if (isAboveLimit) colorScheme.secondary else colorScheme.primary
     val preferredOnAccent = if (isAboveLimit) colorScheme.onSecondary else colorScheme.onPrimary
-    val badgeContainerColor = badgeAccent.copy(alpha = COMPLEXITY_BADGE_TINT_ALPHA)
     val effectiveBadgeBackground = ColorContrast.blend(
         a = containerSurface,
         b = badgeAccent,
         fraction = COMPLEXITY_BADGE_TINT_ALPHA,
+    )
+    val badgeContainerColor = colorScheme.brutalistAwareSurfaceTint(
+        tint = badgeAccent,
+        alpha = COMPLEXITY_BADGE_TINT_ALPHA,
+        brutalist = brutalist,
+        opaqueFallback = effectiveBadgeBackground,
     )
     val badgeTextColor = ColorContrast.ensureMinContrast(
         fg = badgeAccent,
@@ -145,6 +153,7 @@ internal fun resolveAvatarComplexitySeverityColors(
     lpColors: LinkpointColors,
     severity: AvatarComplexitySeverity,
     containerSurface: Color = colorScheme.surfaceContainer,
+    brutalist: Boolean = false,
 ): AvatarComplexityColors {
     val badgeAccent = when (severity) {
         AvatarComplexitySeverity.LOW -> lpColors.ok
@@ -157,11 +166,16 @@ internal fun resolveAvatarComplexitySeverityColors(
         AvatarComplexitySeverity.JELLYDOLL -> colorScheme.onSecondary
         AvatarComplexitySeverity.LOW, AvatarComplexitySeverity.NEAR_LIMIT -> colorScheme.onPrimary
     }
-    val badgeContainerColor = badgeAccent.copy(alpha = COMPLEXITY_BADGE_TINT_ALPHA)
     val effectiveBadgeBackground = ColorContrast.blend(
         a = containerSurface,
         b = badgeAccent,
         fraction = COMPLEXITY_BADGE_TINT_ALPHA,
+    )
+    val badgeContainerColor = colorScheme.brutalistAwareSurfaceTint(
+        tint = badgeAccent,
+        alpha = COMPLEXITY_BADGE_TINT_ALPHA,
+        brutalist = brutalist,
+        opaqueFallback = effectiveBadgeBackground,
     )
     val badgeTextColor = ColorContrast.ensureMinContrast(
         fg = badgeAccent,
@@ -346,6 +360,7 @@ internal fun SelfAvatarComplexityMetricsContent(
         colorScheme = cs,
         isAboveLimit = isAboveLimit,
         containerSurface = containerSurface,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
     )
 
     val subtitle = when {
@@ -461,6 +476,7 @@ internal fun RadarAvatarArcBadge(
         lpColors = lp,
         severity = severity,
         containerSurface = containerSurface,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
     )
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
@@ -511,6 +527,7 @@ internal fun AvatarComplexityTriageSection(
         lpColors = lp,
         severity = severity,
         containerSurface = cs.surfaceContainer,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
     )
     val statusText = when (severity) {
         AvatarComplexitySeverity.JELLYDOLL -> stringResource(R.string.world_action_arc_triage_jellydoll_active)

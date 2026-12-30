@@ -47,6 +47,7 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.theme.ResolvedMotionTokens
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -413,7 +415,11 @@ fun TeleportModalSheetContent(
                     )
                     val headerLeading: @Composable RowScope.() -> Unit = {
                         val heroBadgeContainerColor = if (isFailed) {
-                            errColor.copy(alpha = 0.14f)
+                            cs.themedSurfaceTint(
+                                tint = errColor,
+                                alpha = 0.14f,
+                                opaqueFallback = cs.errorContainer,
+                            )
                         } else {
                             cs.surfaceContainerHighest.copy(alpha = look.hudBannerSurfaceAlpha)
                         }
@@ -600,6 +606,7 @@ fun TeleportModalSheetContent(
                                 primary = cs.primary,
                                 error = errColor,
                                 outlineVariant = cs.outlineVariant,
+                                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
                             )
                             Row(
                                 modifier = Modifier

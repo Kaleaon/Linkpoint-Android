@@ -60,6 +60,7 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -1034,6 +1035,7 @@ private fun ParcelAudioMuteToggleButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val colors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
         muted = muted,
         surface = cs.surface,
@@ -1045,6 +1047,7 @@ private fun ParcelAudioMuteToggleButton(
         error = cs.error,
         outlineVariant = cs.outlineVariant,
         tonalFloating = false,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
     )
     ParcelAudioToggleButton(
         checked = muted,

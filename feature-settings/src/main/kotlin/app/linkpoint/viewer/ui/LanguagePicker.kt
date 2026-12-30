@@ -41,6 +41,7 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -243,7 +244,15 @@ private fun LanguagePickerRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val rowBg = if (selected) cs.secondary.copy(alpha = 0.10f) else Color.Transparent
+    val rowBg = if (selected) {
+        cs.themedSurfaceTint(
+            tint = cs.secondary,
+            alpha = 0.10f,
+            opaqueFallback = cs.surfaceContainerHigh,
+        )
+    } else {
+        Color.Transparent
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
