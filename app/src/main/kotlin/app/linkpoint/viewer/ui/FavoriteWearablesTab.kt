@@ -237,6 +237,9 @@ internal fun FavoriteWearablesTab(
     val ctx = LocalContext.current
     val densityTokens = LocalLinkpointDensity.current
     val scope = rememberCoroutineScope()
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive == true
+    val selectedFavoriteLinkId = (splitSelection?.selectedOutfitsDetail as? OutfitsDetailSelection.FavoriteWearable)?.linkItemId
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val inv by host.session.inventory.collectAsStateWithLifecycle()
@@ -639,9 +642,26 @@ internal fun FavoriteWearablesTab(
                             wornEntry = wornEntry,
                             isAttached = isAttached,
                             isWorn = isWorn,
+                            isSelected = isSplitDetailPaneActive && selectedFavoriteLinkId == entry.linkItem.id,
+                            onSelect = if (isSplitDetailPaneActive) {
+                                {
+                                    splitSelection.selectFavoriteWearable(
+                                        linkItemId = entry.linkItem.id,
+                                        targetItemId = entry.targetItemId,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             canMutateOutfit = canMutateOutfit,
                             canRemoveFavorite = isConnected && !isRemoving,
                             onWear = { replace ->
+                                if (isSplitDetailPaneActive) {
+                                    splitSelection.selectFavoriteWearable(
+                                        linkItemId = entry.linkItem.id,
+                                        targetItemId = entry.targetItemId,
+                                    )
+                                }
                                 val target = entry.resolvedItem ?: entry.linkItem
                                 val res = host.session.wearItemResult(target, replace = replace)
                                 val fallback = if (replace) {
@@ -652,6 +672,12 @@ internal fun FavoriteWearablesTab(
                                 handleOutfitResult(res, fallback)
                             },
                             onAttach = { add ->
+                                if (isSplitDetailPaneActive) {
+                                    splitSelection.selectFavoriteWearable(
+                                        linkItemId = entry.linkItem.id,
+                                        targetItemId = entry.targetItemId,
+                                    )
+                                }
                                 val target = entry.resolvedItem ?: entry.linkItem
                                 attachConflictCoordinator.attachItem(
                                     item = target,
@@ -660,6 +686,12 @@ internal fun FavoriteWearablesTab(
                                 )
                             },
                             onDetach = {
+                                if (isSplitDetailPaneActive) {
+                                    splitSelection.selectFavoriteWearable(
+                                        linkItemId = entry.linkItem.id,
+                                        targetItemId = entry.targetItemId,
+                                    )
+                                }
                                 val pointName = host.session.resolveAttachmentPointName(entry.targetItemId).orEmpty()
                                 val res = host.session.detachInventoryItemResult(entry.targetItemId, pointName)
                                 handleOutfitResult(
@@ -668,6 +700,12 @@ internal fun FavoriteWearablesTab(
                                 )
                             },
                             onTakeOff = {
+                                if (isSplitDetailPaneActive) {
+                                    splitSelection.selectFavoriteWearable(
+                                        linkItemId = entry.linkItem.id,
+                                        targetItemId = entry.targetItemId,
+                                    )
+                                }
                                 val idToTakeOff = wornEntry?.itemId ?: entry.targetItemId
                                 val res = host.session.takeOffWearableItemResult(idToTakeOff)
                                 handleOutfitResult(
@@ -823,6 +861,8 @@ private fun FavoriteWearableCard(
     onDetach: () -> Unit,
     onTakeOff: () -> Unit,
     onRemoveFavorite: () -> Unit,
+    isSelected: Boolean = false,
+    onSelect: (() -> Unit)? = null,
 ) {
     val densityTokens = LocalLinkpointDensity.current
     var menuExpanded by remember { mutableStateOf(false) }
@@ -864,11 +904,13 @@ private fun FavoriteWearableCard(
     val textMaxLines = if (isUltraCompact) Int.MAX_VALUE else 2
 
     ThemedCard(
+        onClick = onSelect,
         borderColor = when {
             entry.isBroken -> MaterialTheme.colorScheme.error
-            isWorn -> MaterialTheme.colorScheme.primary
+            isSelected || isWorn -> MaterialTheme.colorScheme.primary
             else -> null
         },
+        accentBarColor = if (isSelected) MaterialTheme.colorScheme.primary else null,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("outfits_favorites_card_${entry.linkItem.id}"),
