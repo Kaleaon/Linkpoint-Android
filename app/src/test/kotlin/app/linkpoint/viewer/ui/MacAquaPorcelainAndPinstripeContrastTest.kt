@@ -20,11 +20,15 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainSheenSpec
+import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -540,5 +544,202 @@ class MacAquaPorcelainAndPinstripeContrastTest {
                 fallback = cs.onSurfaceVariant,
             ),
         )
+    }
+
+    @Test
+    fun panelChromeStyleMeetsMacAquaContrastFloorsAcrossAll64PalettesAndModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val pack = LayoutPacks.MAC_AQUA
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+        val clampedNormalPalettes = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(
+                    layout = pack,
+                    colorScheme = cs,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = highContrast,
+                )
+                val style = panelChromeStyle(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val tag = "${pack.key}/${palette.key}(hc=$highContrast)"
+
+                if (!style.useMacAquaPinstripeHeader) {
+                    failures += "$tag: expected useMacAquaPinstripeHeader=true"
+                }
+                if (style.bodyContentColor == Color.Unspecified) {
+                    failures += "$tag: expected calibrated non-Unspecified bodyContentColor"
+                }
+                if (style.titleColor != look.macAquaPinstripeForeground) {
+                    failures += "$tag: titleColor did not resolve from macAquaPinstripeForeground"
+                }
+                if (style.subtitleColor != look.macAquaPinstripeSecondaryForeground) {
+                    failures += "$tag: subtitleColor did not resolve from macAquaPinstripeSecondaryForeground"
+                }
+                if (style.headerSubtitleColor != look.macAquaPinstripeSecondaryForeground) {
+                    failures += "$tag: headerSubtitleColor did not resolve from macAquaPinstripeSecondaryForeground"
+                }
+                if (style.closeIconTint != look.macAquaPinstripeSecondaryForeground) {
+                    failures += "$tag: closeIconTint did not resolve from macAquaPinstripeSecondaryForeground"
+                }
+                assertNull(
+                    "$tag: Mac Aqua pinstripe header must delegate action contrast to closeIconTint",
+                    resolvePanelHeaderContainerContrastColor(style),
+                )
+
+                val aquaPolicy = MacAquaAccessibilityPolicy.from(highContrast = highContrast)
+                val twoStopPinstripeEnvelope = ColorContrast.macAquaPinstripeCompositeEnvelope(
+                    base = cs.surfaceContainerHigh,
+                    stripeColor = cs.onSurface,
+                )
+                assertEquals(2, twoStopPinstripeEnvelope.size)
+                val runtimePinstripeEnvelope = if (aquaPolicy.allowPinstripe) {
+                    twoStopPinstripeEnvelope
+                } else {
+                    listOf(cs.surfaceContainerHigh.copy(alpha = 1f))
+                }
+
+                val opaqueOnSurfaceVariant = cs.onSurfaceVariant.copy(alpha = 1f)
+                val rawPasses = runtimePinstripeEnvelope.all {
+                    ColorContrast.contrastRatio(opaqueOnSurfaceVariant, it) >= textFloor
+                }
+                if (rawPasses) {
+                    if (style.subtitleColor != opaqueOnSurfaceVariant ||
+                        style.headerSubtitleColor != opaqueOnSurfaceVariant ||
+                        style.closeIconTint != opaqueOnSurfaceVariant
+                    ) {
+                        failures += "$tag: altered already-passing onSurfaceVariant"
+                    }
+                } else if (!highContrast) {
+                    clampedNormalPalettes += palette.key
+                }
+
+                val headerInkTokens = listOf(
+                    "titleColor" to style.titleColor,
+                    "subtitleColor" to style.subtitleColor,
+                    "headerSubtitleColor" to style.headerSubtitleColor,
+                    "closeIconTint" to style.closeIconTint,
+                )
+                for (bg in runtimePinstripeEnvelope) {
+                    for ((tokenName, ink) in headerInkTokens) {
+                        val ratio = ColorContrast.contrastRatio(ink, bg)
+                        if (ratio < textFloor - contrastTolerance) {
+                            failures += "$tag/Panel.$tokenName(runtime): ${"%.2f".format(ratio)}:1 < $textFloor"
+                        }
+                    }
+                }
+                if (!highContrast) {
+                    for (bg in twoStopPinstripeEnvelope) {
+                        for ((tokenName, ink) in headerInkTokens) {
+                            val ratio = ColorContrast.contrastRatio(ink, bg)
+                            if (ratio < textFloor - contrastTolerance) {
+                                failures += "$tag/Panel.$tokenName(2stop): ${"%.2f".format(ratio)}:1 < $textFloor"
+                            }
+                        }
+                    }
+                }
+
+                val effectivePanelSurface = if (style.containerColor.alpha < 1f) {
+                    ColorContrast.compositeOver(style.containerColor, look.panelSurface)
+                } else {
+                    style.containerColor
+                }
+                val isLightPorcelain = ColorContrast.isLightSurface(effectivePanelSurface)
+                val porcelainEnvelope = ColorContrast.aquaPorcelainCompositeEnvelope(
+                    base = effectivePanelSurface,
+                    highlight = ColorContrast.aquaPorcelainHighlightFor(
+                        colorScheme = cs,
+                        isLightBackdrop = isLightPorcelain,
+                        specularHighlight = look.specularHighlight,
+                    ),
+                    shadow = cs.scrim,
+                    isLightBackdrop = isLightPorcelain,
+                )
+                for (bg in porcelainEnvelope) {
+                    val bodyRatio = ColorContrast.contrastRatio(style.bodyContentColor, bg)
+                    if (bodyRatio < textFloor - contrastTolerance) {
+                        failures += "$tag/Panel.bodyContentColor: ${"%.2f".format(bodyRatio)}:1 < $textFloor"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Mac Aqua panelChromeStyle contrast failures (${failures.size}):\n" +
+                failures.take(30).joinToString("\n"),
+            failures.isEmpty(),
+        )
+        assertTrue(
+            "Expected known low-margin palettes to be calibrated in normal mode, got: $clampedNormalPalettes",
+            clampedNormalPalettes.containsAll(
+                setOf("stargate_atlantis", "stargate_sg1", "midcentury", "cobalt", "gold", "cassette"),
+            ),
+        )
+    }
+
+    @Test
+    fun panelChromeStyleFallsBackToCalibratedPinstripeInkWhenLookTokensUnspecified() {
+        val pack = LayoutPacks.MAC_AQUA
+        val palette = Palettes.byKey("stargate_atlantis")
+        val typography = Typography()
+
+        for (highContrast in listOf(false, true)) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+            val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+            val look = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = highContrast,
+            ).copy(
+                macAquaPinstripeForeground = Color.Unspecified,
+                macAquaPinstripeSecondaryForeground = Color.Unspecified,
+            )
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val aquaPolicy = MacAquaAccessibilityPolicy.from(highContrast = highContrast)
+            val envelope = if (aquaPolicy.allowPinstripe) {
+                ColorContrast.macAquaPinstripeCompositeEnvelope(
+                    base = cs.surfaceContainerHigh,
+                    stripeColor = cs.onSurface,
+                )
+            } else {
+                listOf(cs.surfaceContainerHigh.copy(alpha = 1f))
+            }
+
+            assertNotEquals(Color.Unspecified, style.titleColor)
+            assertNotEquals(Color.Unspecified, style.subtitleColor)
+            assertNotEquals(Color.Unspecified, style.headerSubtitleColor)
+            assertNotEquals(Color.Unspecified, style.closeIconTint)
+            assertNotEquals(Color.Unspecified, style.bodyContentColor)
+            for (bg in envelope) {
+                assertTrue(ColorContrast.contrastRatio(style.titleColor, bg) >= textFloor - contrastTolerance)
+                assertTrue(ColorContrast.contrastRatio(style.subtitleColor, bg) >= textFloor - contrastTolerance)
+                assertTrue(ColorContrast.contrastRatio(style.headerSubtitleColor, bg) >= textFloor - contrastTolerance)
+                assertTrue(ColorContrast.contrastRatio(style.closeIconTint, bg) >= textFloor - contrastTolerance)
+            }
+        }
     }
 }
