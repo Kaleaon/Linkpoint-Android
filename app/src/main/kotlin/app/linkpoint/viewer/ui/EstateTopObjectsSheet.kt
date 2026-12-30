@@ -59,9 +59,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -352,7 +352,7 @@ internal fun EstateTopObjectsContent(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        ThemedTextField(
+        ThemedSearchTextField(
             value = filterText,
             onValueChange = onFilterChange,
             label = { Text(stringResource(R.string.settings_estate_top_objects_filter_placeholder)) },

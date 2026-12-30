@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -942,7 +943,7 @@ fun BuildStudioAddItemDialog(
                     modifier = Modifier.testTag("contents_add_item_transferable_only_hint"),
                 )
             }
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = filter,
                 onValueChange = { filter = it },
                 label = { Text(viewerStringResource("world_build_studio_add_item_search", "Filter loaded inventory items")) },

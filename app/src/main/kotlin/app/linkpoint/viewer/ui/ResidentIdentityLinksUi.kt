@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -642,7 +643,7 @@ private fun LinkAltPickerDialog(
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             val placeholder = stringResource(R.string.social_identity_link_alt_search_placeholder)
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text(placeholder) },

@@ -50,6 +50,7 @@ import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.BugReportExporter
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -67,11 +68,13 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -83,9 +86,6 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Locale
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 enum class GridConsoleSeverity {
     INFO,
@@ -405,7 +405,10 @@ fun GridConsoleScreen(
             val pauseButtonLabel = when {
                 !isPaused -> viewerStringResource("dest_grid_console_pause", "PAUSE")
 
-                bufferedWhilePaused > 0 -> viewerPluralStringResource("dest_grid_console_resume_buffered", "RESUME (+%1\$d new)", "RESUME (+%1\$d new)",
+                bufferedWhilePaused > 0 -> viewerPluralStringResource(
+                    "dest_grid_console_resume_buffered",
+                    "RESUME (+%1\$d new)",
+                    "RESUME (+%1\$d new)",
                     bufferedWhilePaused,
                     bufferedWhilePaused,
                 )
@@ -499,7 +502,7 @@ fun GridConsoleScreen(
                 }
 
                 item(key = "grid_console_filter_input") {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = filterQuery,
                         onValueChange = { filterQuery = it },
                         leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
@@ -653,15 +656,15 @@ fun GridConsoleScreen(
                                 )
                             }
 
-                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> viewerStringResource("dest_grid_console_empty_all_severities_off", "All severity filters are off. Enable a level or clear filters to view buffered logs.",
-                            )
+                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> viewerStringResource("dest_grid_console_empty_all_severities_off", "All severity filters are off. Enable a level or clear filters to view buffered logs.")
 
-                            GridConsoleEmptyState.QUERY_NO_MATCH -> viewerStringResource("dest_grid_console_empty_query_no_match", "No buffered logs match \"%1\$s\".",
+                            GridConsoleEmptyState.QUERY_NO_MATCH -> viewerStringResource(
+                                "dest_grid_console_empty_query_no_match",
+                                "No buffered logs match \"%1\$s\".",
                                 filterQuery.trim(),
                             )
 
-                            GridConsoleEmptyState.FILTER_NO_MATCH -> viewerStringResource("dest_grid_console_empty_filter_no_match", "No buffered logs match the active severity and search filters.",
-                            )
+                            GridConsoleEmptyState.FILTER_NO_MATCH -> viewerStringResource("dest_grid_console_empty_filter_no_match", "No buffered logs match the active severity and search filters.")
                         }
                         val isNoLogs = emptyState == GridConsoleEmptyState.NO_LOGS
                         LinkpointStateBlock(

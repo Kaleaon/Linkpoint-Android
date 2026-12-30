@@ -59,6 +59,7 @@ import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.finalizeDebugSettingRollback
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.inspectDebugSettings
 import app.linkpoint.viewer.resetDebugSetting
 import app.linkpoint.viewer.restoreDebugSettingRollback
@@ -79,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -86,11 +88,10 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.writeDebugSetting
 import kotlinx.coroutines.delay
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Pure, JVM-testable filter for the Debug Settings preference list.
@@ -254,7 +255,7 @@ fun DebugSettingsScreen(
                         )
                     }
 
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         modifier = Modifier

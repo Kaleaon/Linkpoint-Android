@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1402,7 +1403,7 @@ fun InventoryMaterialPickerDialog(
                     )
                 }
             }
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(viewerStringResource("social_texture_picker_search_placeholder", "Filter by texture name or folder…")) },

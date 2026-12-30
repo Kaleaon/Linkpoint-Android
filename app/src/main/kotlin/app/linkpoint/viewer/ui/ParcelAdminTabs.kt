@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -1205,7 +1206,7 @@ internal fun ParcelAdminScreenState.AccessTabContent(
     )
 
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_allowed_banned))
-    ThemedTextField(
+    ThemedSearchTextField(
         value = residentQuery,
         onValueChange = {
             if (canManage) {

@@ -50,9 +50,9 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -264,7 +264,7 @@ internal fun EstateTelehubDialog(
                     color = cs.onSurface,
                     modifier = Modifier.linkpointHeading(),
                 )
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     accessibilityLabel = stringResource(R.string.settings_estate_telehub_search_placeholder),

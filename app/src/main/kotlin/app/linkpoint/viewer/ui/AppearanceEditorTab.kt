@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1047,7 +1048,7 @@ internal fun AppearanceEditorTab(
                     )
                 }
                 item(key = "shape_search_box") {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = shapeSearchQuery,
                         onValueChange = { shapeSearchQuery = it },
                         modifier =
@@ -1260,7 +1261,7 @@ internal fun AppearanceEditorTab(
                 val totalPhysicsSliders = shapeSliderCount
 
                 item(key = "physics_search_box") {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = physicsSearchQuery,
                         onValueChange = { physicsSearchQuery = it },
                         modifier =

@@ -26,10 +26,10 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.text.Normalizer
 import java.util.Locale
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 private val COMBINING_DIACRITICAL_MARKS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
 private val SEARCH_TOKEN_SPLIT_REGEX = Regex("\\s+")
@@ -164,7 +164,7 @@ fun SettingsSearchAndCategoryHeader(
                 .fillMaxWidth()
                 .padding(horizontal = horizontalPadding),
         ) {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 accessibilityLabel = viewerStringResource("settings_search_label", "Search settings"),

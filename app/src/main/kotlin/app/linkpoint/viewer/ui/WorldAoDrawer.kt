@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -665,7 +666,7 @@ fun WorldAoDrawer(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = animSearch,
                         onValueChange = { animSearch = it },
                         label = { Text(stringResource(R.string.world_world_ao_filter_animations)) },
@@ -801,7 +802,7 @@ fun WorldAoDrawer(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = notecardSearch,
                         onValueChange = { notecardSearch = it },
                         label = { Text(stringResource(R.string.world_world_ao_filter_notecards)) },

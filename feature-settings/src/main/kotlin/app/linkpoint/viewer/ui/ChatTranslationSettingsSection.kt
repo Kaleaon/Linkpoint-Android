@@ -58,12 +58,12 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import java.util.Locale
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import java.util.Locale
 
 fun filterAndSortTranslationLanguages(
     query: String,
@@ -152,7 +152,10 @@ fun ChatTranslationSettingsPanel(
 
     ThemedToolPanel(
         title = viewerStringResource("settings_chat_translation_title", "On-Device Chat Translation"),
-        subtitle = viewerPluralStringResource("settings_chat_translation_subtitle", "Target: %1\$s · %2\$d offline pack installed", "Target: %1\$s · %2\$d offline packs installed",
+        subtitle = viewerPluralStringResource(
+            "settings_chat_translation_subtitle",
+            "Target: %1\$s · %2\$d offline pack installed",
+            "Target: %1\$s · %2\$d offline packs installed",
             downloadedModels.size,
             targetSummaryLabel,
             downloadedModels.size,
@@ -292,7 +295,9 @@ fun TranslationTargetLanguageSheet(
     }
     val resolvedAppTargetCode = SupportedTranslationLanguages.normalizeCode(activeLocale.language) ?: "en"
     val resolvedAppTargetName = SupportedTranslationLanguages.displayNameFor(resolvedAppTargetCode, activeLocale)
-    val followAppLabel = viewerStringResource("settings_chat_translation_follow_app_language_summary", "Follow app language (%1\$s)",
+    val followAppLabel = viewerStringResource(
+        "settings_chat_translation_follow_app_language_summary",
+        "Follow app language (%1\$s)",
         resolvedAppTargetName,
     )
     val trimmedQuery = query.trim().lowercase(activeLocale)
@@ -318,7 +323,7 @@ fun TranslationTargetLanguageSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
-        ThemedTextField(
+        ThemedSearchTextField(
             value = query,
             onValueChange = { query = it },
             label = { Text(viewerStringResource("settings_chat_translation_search_hint", "Search language or code…")) },
@@ -468,7 +473,7 @@ fun OfflineLanguagePacksSheet(
         modifier = Modifier.testTag("offline_language_packs_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        ThemedTextField(
+        ThemedSearchTextField(
             value = query,
             onValueChange = { query = it },
             label = { Text(viewerStringResource("settings_chat_translation_search_hint", "Search language or code…")) },
@@ -530,8 +535,7 @@ fun OfflineLanguagePacksSheet(
                                     LinkpointLoadingState(
                                         layout = LinkpointLoadingLayout.Inline,
                                         size = 20.dp,
-                                        contentDescription = viewerStringResource("settings_chat_translation_pack_downloading", "Downloading…",
-                                        ),
+                                        contentDescription = viewerStringResource("settings_chat_translation_pack_downloading", "Downloading…"),
                                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
                                         modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),
                                     )

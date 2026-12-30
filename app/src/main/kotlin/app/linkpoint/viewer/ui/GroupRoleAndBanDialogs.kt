@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedExpandableRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -282,7 +283,7 @@ internal fun RoleEditorDialog(
             AdaptiveContentActionRow(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 content = {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = abilitySearchQuery,
                         onValueChange = { abilitySearchQuery = it },
                         accessibilityLabel = stringResource(R.string.group_role_abilities_search_label),
@@ -718,7 +719,7 @@ internal fun BanResidentDialog(
                 .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = query,
                 onValueChange = {
                     query = it

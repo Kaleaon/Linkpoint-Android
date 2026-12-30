@@ -51,9 +51,9 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -102,7 +102,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
         AdaptiveContentActionRow(
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             content = {
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = landmarkFilter,
                     onValueChange = onLandmarkFilterChange,
                     modifier = Modifier

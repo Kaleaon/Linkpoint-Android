@@ -37,9 +37,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
@@ -271,6 +274,76 @@ fun ThemedTextField(
             colors = colors,
         )
     }
+}
+
+/**
+ * Semantic search, filter, and find preset wrapping [ThemedTextField] with `singleLine = true`
+ * and [ImeAction.Search] configured by default.
+ *
+ * When [onSearch] is `null`, pressing the IME Search key or hardware Enter dismisses the soft
+ * keyboard and clears input focus without modifying the query. Callers with custom search or
+ * match-stepping behavior can supply [onSearch], and callers customizing capitalization or
+ * keyboard type can pass [keyboardOptions] (an [ImeAction.Unspecified] action is automatically
+ * resolved to [ImeAction.Search]).
+ */
+@Composable
+fun ThemedSearchTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    textStyle: TextStyle = LocalTextStyle.current,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    errorMessage: String? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    onSearch: (() -> Unit)? = null,
+    singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    shape: Shape? = null,
+    accessibilityLabel: String? = null,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val effectiveKeyboardOptions = if (keyboardOptions.imeAction == ImeAction.Unspecified) {
+        keyboardOptions.copy(imeAction = ImeAction.Search)
+    } else {
+        keyboardOptions
+    }
+    val resolvedOnSearch: () -> Unit = onSearch ?: {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+    }
+    ThemedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        readOnly = readOnly,
+        textStyle = textStyle,
+        label = label,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        isError = isError,
+        errorMessage = errorMessage,
+        visualTransformation = visualTransformation,
+        keyboardOptions = effectiveKeyboardOptions,
+        keyboardActions = KeyboardActions(onSearch = { resolvedOnSearch() }),
+        singleLine = singleLine,
+        maxLines = maxLines,
+        minLines = minLines,
+        shape = shape,
+        accessibilityLabel = accessibilityLabel,
+    )
 }
 
 const val RETRO_TEXT_FIELD_WELL_TAG = "retro_text_field_well"

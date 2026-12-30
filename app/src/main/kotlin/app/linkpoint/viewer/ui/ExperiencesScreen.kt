@@ -64,7 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -298,7 +298,7 @@ internal fun ExperiencesScreen(
                     }
                 }
 
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = search,
                     onValueChange = { search = it },
                     label = { Text(stringResource(R.string.experiences_search_label)) },

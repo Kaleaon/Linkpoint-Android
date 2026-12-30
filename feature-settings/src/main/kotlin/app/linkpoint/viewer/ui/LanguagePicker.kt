@@ -46,7 +46,7 @@ import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -134,7 +134,7 @@ fun LanguagePickerSheet(
                 )
                 .testTag("language_picker_sheet"),
         ) {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = query,
                 onValueChange = { query = it },
                 accessibilityLabel = viewerStringResource("settings_language_search_placeholder", "Search languages"),

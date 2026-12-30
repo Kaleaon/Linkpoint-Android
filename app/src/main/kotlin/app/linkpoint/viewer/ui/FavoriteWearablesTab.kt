@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -445,7 +446,7 @@ internal fun FavoriteWearablesTab(
                     primaryColumnModifier = { Modifier.fillMaxWidth() },
                     secondaryColumnModifier = { Modifier.fillMaxWidth() },
                     primaryContent = { fieldModifier ->
-                        ThemedTextField(
+                        ThemedSearchTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             placeholder = { Text(stringResource(R.string.outfits_favorites_filter_placeholder)) },

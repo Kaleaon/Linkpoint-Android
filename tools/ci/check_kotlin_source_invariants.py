@@ -99,6 +99,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      known experimental Text API symbols, and flags
      @OptIn(ExperimentalMaterial3Api::class) when the file references no known
      experimental Material 3 symbols.
+ 24. Unconfigured search, filter, and find ThemedTextField inputs across UI
+     roots (app, feature-settings, feature-build-studio, viewer-ui-components):
+     editable single-line search/filter/find inputs must use
+     ThemedSearchTextField or explicitly configure ImeAction.Search and
+     KeyboardActions.
 """
 
 from __future__ import annotations
@@ -2449,6 +2454,7 @@ def check_repo(
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
+        violations.extend(find_unconfigured_search_text_field_violations(source, rel_repo))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
             source,
             rel_repo,
@@ -2575,10 +2581,75 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 23 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 24 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
+
+
+_THEMED_TEXT_FIELD_CALL_RE = re.compile(r"(?<!fun )(?<![A-Za-z0-9_])ThemedTextField\s*\(")
+_SEARCH_TEXT_FIELD_SIGNAL_RE = re.compile(
+    r"(?:"
+    r"LinkpointIcons\.Action\.Search"
+    r"|Icons\.Filled\.Search"
+    r"|\bvalue\s*=\s*[^\n,]*(?:search|filter|find|query)"
+    r"|\btestTag\s*\([^)]*(?:search|filter|_find_)"
+    r"|(?:label|placeholder|accessibilityLabel)\s*=\s*[^\n]*(?:search|filter|_find_)"
+    r")",
+    re.IGNORECASE,
+)
+_SEARCH_TEXT_FIELD_REPLACE_RE = re.compile(
+    r"(?:replaceQuery|replace_input|replace_placeholder)",
+    re.IGNORECASE,
+)
+_SEARCH_TEXT_FIELD_NON_SEARCH_QUERY_RE = re.compile(
+    r"\bvalue\s*=\s*query\b",
+)
+
+
+def find_unconfigured_search_text_field_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Flag editable single-line search/filter/find ThemedTextField calls missing IME Search."""
+    if rel_repo.endswith("/ThemedTextFields.kt") or rel_repo == "ThemedTextFields.kt":
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _THEMED_TEXT_FIELD_CALL_RE.finditer(masked):
+        open_idx = masked.find("(", match.start())
+        if open_idx < 0:
+            continue
+        end_idx = _skip_balanced_parens(masked, open_idx)
+        if end_idx < 0:
+            continue
+        call_src = strip_kotlin_comments_preserving_strings(source[open_idx:end_idx])
+        if re.search(r"\breadOnly\s*=\s*true\b", call_src):
+            continue
+        if not re.search(r"\bsingleLine\s*=\s*true\b", call_src):
+            continue
+        if "ImeAction.Search" in call_src and "KeyboardActions" in call_src:
+            continue
+        if re.search(r"\bkeyboardOptions\s*=", call_src):
+            continue
+        if _SEARCH_TEXT_FIELD_REPLACE_RE.search(call_src):
+            continue
+        cleaned = re.sub(r"\.filter(?:Not)?\s*\{[^}]*\}", "", call_src)
+        # Bare `value = query` alone can be reused by non-search inputs (e.g., optional sound name);
+        # require an additional search/filter/find signal when `value = query` is used.
+        if _SEARCH_TEXT_FIELD_NON_SEARCH_QUERY_RE.search(cleaned):
+            without_bare_query = _SEARCH_TEXT_FIELD_NON_SEARCH_QUERY_RE.sub("", cleaned)
+            if not _SEARCH_TEXT_FIELD_SIGNAL_RE.search(without_bare_query):
+                continue
+        elif not _SEARCH_TEXT_FIELD_SIGNAL_RE.search(cleaned):
+            continue
+        line_no = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: editable single-line search/filter/find ThemedTextField "
+            "must use ThemedSearchTextField or configure KeyboardOptions(imeAction = ImeAction.Search) "
+            "and KeyboardActions(onSearch = ...)"
+        )
+    return violations
 
 
 if __name__ == "__main__":

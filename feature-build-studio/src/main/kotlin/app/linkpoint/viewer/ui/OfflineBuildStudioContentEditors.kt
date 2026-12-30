@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -40,12 +41,12 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import java.util.UUID
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import java.util.UUID
 
 /**
  * Target reference for an offline staged task-inventory item (prim `localId` + item `itemId`).
@@ -631,7 +632,10 @@ fun OfflineNotecardEditorModal(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerPluralStringResource("commerce_inventory_shopping_too_bytes_utf_8", "%1\$d / %2\$d byte", "%1\$d / %2\$d bytes",
+                    text = viewerPluralStringResource(
+                        "commerce_inventory_shopping_too_bytes_utf_8",
+                        "%1\$d / %2\$d byte",
+                        "%1\$d / %2\$d bytes",
                         byteCount,
                         byteCount,
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,
@@ -705,9 +709,14 @@ private fun OfflineScriptSearchBar(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
-        ThemedTextField(
+        ThemedSearchTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
+            onSearch = {
+                if (matches.isNotEmpty()) {
+                    onStepMatch(1)
+                }
+            },
             singleLine = true,
             accessibilityLabel = viewerStringResource("world_lsl_script_editor_find_placeholder", "Find…"),
             placeholder = { Text(viewerStringResource("world_lsl_script_editor_find_placeholder", "Find…")) },

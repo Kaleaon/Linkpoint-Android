@@ -100,11 +100,11 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
@@ -1183,7 +1183,7 @@ internal fun ImComposeResidentSheet(
             ImComposeTab.SEARCH -> R.string.chat_im_compose_search_people_placeholder
         }
 
-        ThemedTextField(
+        ThemedSearchTextField(
             value = searchQuery,
             onValueChange = {
                 searchQuery = it
@@ -1774,7 +1774,7 @@ internal fun ConferenceParticipantPickerSheet(
                 }
             }
 
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 accessibilityLabel = stringResource(R.string.chat_conference_picker_search_placeholder),
