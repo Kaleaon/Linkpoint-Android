@@ -222,6 +222,7 @@ internal suspend fun ViewerSession.teardown(
         lastTeleportRequest = null
         agentUpdateCoordinator.clearCameraPose()
         clearLookAtTargets()
+        clearPointAtTargets()
         _state.value = ConnectionState.DISCONNECTED
     } finally {
         val _ = teardownDepth.decrementAndGet()

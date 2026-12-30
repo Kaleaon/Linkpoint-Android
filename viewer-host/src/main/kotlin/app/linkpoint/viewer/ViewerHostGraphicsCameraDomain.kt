@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
@@ -43,6 +44,8 @@ interface ViewerHostGraphicsCameraDomain {
     val showLookAtNames: MutableStateFlow<Boolean>
     val hideOwnLookAtCrosshair: MutableStateFlow<Boolean>
     val showLookAtLines: MutableStateFlow<Boolean>
+    val privatePointAtTarget: MutableStateFlow<Boolean>
+    val showSelectionBeam: MutableStateFlow<Boolean>
     val adaptiveExposure: MutableStateFlow<Boolean>
     val stereoPreviewEnabled: MutableStateFlow<Boolean>
     val drawDistanceMeters: MutableStateFlow<Float>
@@ -117,6 +120,8 @@ interface ViewerHostGraphicsCameraDomain {
     fun setShowLookAtNames(enabled: Boolean)
     fun setHideOwnLookAtCrosshair(enabled: Boolean)
     fun setShowLookAtLines(enabled: Boolean)
+    fun setPrivatePointAtTarget(enabled: Boolean)
+    fun setShowSelectionBeam(enabled: Boolean)
     fun setShowPropertyLines(enabled: Boolean)
     fun setShowLandOwners(enabled: Boolean)
     fun setBanLineMode(mode: BanLineMode)
@@ -244,6 +249,12 @@ internal class ViewerHostGraphicsCameraDomainImpl(
 
     /** Draw faint dashed sightlines from source avatars to their projected LookAt crosshairs. */
     override val showLookAtLines = MutableStateFlow(prefs.showLookAtLines)
+
+    /** Suppress outgoing `ViewerEffect` `EffectPointAt` selection target hints (`PrivatePointAtTarget`). */
+    override val privatePointAtTarget = MutableStateFlow(prefs.privatePointAtTarget)
+
+    /** Render projected selection beams when editing or grabbing objects (`ShowSelectionBeam`). */
+    override val showSelectionBeam = MutableStateFlow(prefs.showSelectionBeam)
 
     /** Adaptive exposure + filmic tonemap (Afterlight study; preset-driven). */
     override val adaptiveExposure = MutableStateFlow(prefs.adaptiveExposure)
@@ -522,6 +533,21 @@ internal class ViewerHostGraphicsCameraDomainImpl(
         }
     }
 
+    override fun setPrivatePointAtTarget(enabled: Boolean) {
+        with(host) {
+            prefs.privatePointAtTarget = enabled
+            privatePointAtTarget.value = enabled
+            syncLookAtPrivacyToSession()
+        }
+    }
+
+    override fun setShowSelectionBeam(enabled: Boolean) {
+        with(host) {
+            prefs.showSelectionBeam = enabled
+            showSelectionBeam.value = enabled
+        }
+    }
+
     override fun setShowPropertyLines(enabled: Boolean) {
         with(host) {
             prefs.showPropertyLines = enabled
@@ -650,6 +676,10 @@ internal class ViewerHostGraphicsCameraDomainImpl(
 
     override fun requestCameraPreset(presetKey: String) {
         with(host) {
+            val mouselookForced = session.rlva.maxCameraDistanceMeters()?.let {
+                it <= CameraRig.MOUSELOOK_LOCK_MAX_DISTANCE
+            } == true
+            if (mouselookForced) return
             pendingCameraPreset.value = System.nanoTime() to presetKey
         }
     }

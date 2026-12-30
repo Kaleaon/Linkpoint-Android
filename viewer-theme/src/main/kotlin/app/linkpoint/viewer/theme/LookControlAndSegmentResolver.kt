@@ -753,8 +753,12 @@ fun resolveAvatarClipShape(layout: LayoutPack): Shape = when (layout.navChrome) 
  * Uses an exhaustive `when (layout.navChrome)` with no `else` branch so adding a new
  * layout pack fails compilation until its native control treatments are explicitly configured.
  */
-fun resolveControlProfile(layout: LayoutPack): SkinControlProfile {
+fun resolveControlProfile(
+    layout: LayoutPack,
+    highContrast: Boolean = false,
+): SkinControlProfile {
     val trackStyle = resolveSliderTrackStyle(layout)
+    val effectiveSurfaceTreatment = LookResolver.effectiveSurfaceTreatment(layout, highContrast)
     return when (layout.navChrome) {
         NavChrome.PIP_BOY -> SkinControlProfile(
             switchStyle = SwitchControlStyle.TERMINAL_BRACKET,
@@ -828,13 +832,23 @@ fun resolveControlProfile(layout: LayoutPack): SkinControlProfile {
             sliderTrackStyle = trackStyle,
         )
 
-        NavChrome.LIQUID_GLASS -> SkinControlProfile(
-            switchStyle = SwitchControlStyle.FROSTED_GLASS,
-            checkboxStyle = CheckboxControlStyle.FROSTED_GLASS,
-            radioStyle = RadioControlStyle.FROSTED_GLASS,
-            sliderThumbStyle = SliderThumbStyle.FROSTED_GLASS,
-            sliderTrackStyle = trackStyle,
-        )
+        NavChrome.LIQUID_GLASS -> if (effectiveSurfaceTreatment == SurfaceTreatment.FROSTED) {
+            SkinControlProfile(
+                switchStyle = SwitchControlStyle.FROSTED_GLASS,
+                checkboxStyle = CheckboxControlStyle.FROSTED_GLASS,
+                radioStyle = RadioControlStyle.FROSTED_GLASS,
+                sliderThumbStyle = SliderThumbStyle.FROSTED_GLASS,
+                sliderTrackStyle = trackStyle,
+            )
+        } else {
+            SkinControlProfile(
+                switchStyle = SwitchControlStyle.DOCK_PILL,
+                checkboxStyle = CheckboxControlStyle.DOCK_ROUNDED,
+                radioStyle = RadioControlStyle.DOCK_RING,
+                sliderThumbStyle = SliderThumbStyle.DOCK_ORB,
+                sliderTrackStyle = trackStyle,
+            )
+        }
 
         NavChrome.PSP_XMB -> SkinControlProfile(
             switchStyle = SwitchControlStyle.XMB_LINE,
@@ -1207,13 +1221,18 @@ fun resolveDialogFooterChrome(navChrome: NavChrome): DialogFooterChromeTokens = 
         horizontalInsetOffset = 0.dp,
     )
 
+    NavChrome.LEFT_RAIL -> DialogFooterChromeTokens(
+        dividerKind = DialogFooterDividerKind.ART_DECO_RULE,
+        backgroundRole = DialogFooterBackgroundRole.TRANSPARENT,
+        horizontalInsetOffset = 2.dp,
+    )
+
     NavChrome.BOTTOM_DOCK,
     NavChrome.BOTTOM_TERMINAL,
     NavChrome.COMPACT_DOCK,
     NavChrome.CYBERPUNK,
     NavChrome.FRUTIGER_AERO,
     NavChrome.LCARS_SPLIT_FRAME,
-    NavChrome.LEFT_RAIL,
     NavChrome.LIQUID_GLASS,
     NavChrome.M3_EXPRESSIVE,
     NavChrome.MAC_AQUA,

@@ -1838,6 +1838,89 @@ class ArtDecoChromeTest {
             .assertIsDisplayed()
     }
 
+    @Test
+    fun artDecoDialogsRenderGildedFooterRuleAndSteppedSheetDragHandleWhileSwissKeepsExistingChrome() {
+        var activePack by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var highContrast by mutableStateOf(false)
+        var showAlertDialog by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                val tokens = modalChromeTokens(
+                    pack = activePack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    resolvedLook = look,
+                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    ThemedSheetDragHandle(
+                        style = sheetDragHandleStyleFor(activePack),
+                        color = tokens.dragHandleColor,
+                        surfaceBackground = tokens.opaqueSurfaceRef,
+                    )
+                    if (showAlertDialog) {
+                        ThemedAlertDialog(
+                            onDismissRequest = {},
+                            title = { Text("Art Deco Alert") },
+                            text = { Text("Alert body") },
+                            confirmButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Apply")
+                                }
+                            },
+                            playTransitionSound = false,
+                        )
+                    } else {
+                        ThemedDialog(
+                            title = "Art Deco Dialog",
+                            onDismissRequest = {},
+                            playTransitionSound = false,
+                            confirmButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Apply")
+                                }
+                            },
+                        ) {
+                            Text("Dialog body")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Standard Art Deco: gilded footer rule + stepped sheet drag handle.
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag(THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG).assertIsDisplayed()
+
+        // High-contrast Art Deco + ThemedAlertDialog delegation: still renders Art Deco footer rule and handle.
+        composeRule.runOnIdle {
+            highContrast = true
+            showAlertDialog = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG).assertIsDisplayed()
+
+        // Swiss Grid (CardStyle.RULE, NavChrome.SWISS_GRID): keeps Swiss hairline footer and SHARP_BAR handle.
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.SWISS
+            highContrast = false
+            showAlertDialog = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG).assertDoesNotExist()
+    }
+
     private data class Quad(
         val label: String,
         val bg: Color,

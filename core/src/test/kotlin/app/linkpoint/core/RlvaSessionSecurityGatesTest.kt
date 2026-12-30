@@ -405,24 +405,13 @@ class RlvaSessionSecurityGatesTest {
                 val roleB = UUID.randomUUID()
 
                 // Seed local group title and profile caches via session's internal backing maps.
-                val titlesBackingField = ViewerSession::class.java.getDeclaredField("groupTitlesBacking").apply { isAccessible = true }
-
-                @Suppress("UNCHECKED_CAST")
-                val titlesBacking = titlesBackingField.get(session) as MutableMap<UUID, List<app.linkpoint.core.model.GroupTitle>>
-                titlesBacking[groupId] = listOf(
+                session.groupTitlesBacking[groupId] = listOf(
                     app.linkpoint.core.model.GroupTitle(roleId = roleA, title = "Member", selected = true),
                     app.linkpoint.core.model.GroupTitle(roleId = roleB, title = "Officer", selected = false),
                 )
-                val titlesFlowField = ViewerSession::class.java.getDeclaredField("_groupTitles").apply { isAccessible = true }
-                @Suppress("UNCHECKED_CAST")
-                (titlesFlowField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<UUID, List<app.linkpoint.core.model.GroupTitle>>>).value =
-                    titlesBacking.toMap()
+                session._groupTitles.value = session.groupTitlesBacking.toMap()
 
-                val profilesBackingField = ViewerSession::class.java.getDeclaredField("groupProfilesBacking").apply { isAccessible = true }
-
-                @Suppress("UNCHECKED_CAST")
-                val profilesBacking = profilesBackingField.get(session) as MutableMap<UUID, app.linkpoint.core.model.GroupProfile>
-                profilesBacking[groupId] = app.linkpoint.core.model.GroupProfile(
+                session.groupProfilesBacking[groupId] = app.linkpoint.core.model.GroupProfile(
                     groupId = groupId,
                     name = "Test Group",
                     charter = "",
@@ -438,10 +427,7 @@ class RlvaSessionSecurityGatesTest {
                     allowPublish = true,
                     powersMask = 0L,
                 )
-                val profilesFlowField = ViewerSession::class.java.getDeclaredField("_groupProfiles").apply { isAccessible = true }
-                @Suppress("UNCHECKED_CAST")
-                (profilesFlowField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<UUID, app.linkpoint.core.model.GroupProfile>>).value =
-                    profilesBacking.toMap()
+                session._groupProfiles.value = session.groupProfilesBacking.toMap()
 
                 val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
 

@@ -108,8 +108,6 @@ internal fun RegionRestartEvacuationSheet(
         onClose = onClose,
         modifier = modifier,
         sheetTestTag = "region_restart_sheet",
-        isUrgent = true,
-        accentColorOverride = cs.secondary,
         transitionAudioKey = "region_restart:${record.id}",
     ) {
         Row(
@@ -284,7 +282,6 @@ internal fun SimulatorAlertSheetContent(
         onClose = onDismiss,
         modifier = modifier,
         sheetTestTag = "simulator_alert_sheet",
-        isUrgent = record.modal,
         transitionAudioKey = "simulator_alert:${record.id}",
     ) {
         if (record.subtitle.isNotBlank()) {
