@@ -151,7 +151,6 @@ fun SaveOutfitDialog(
     candidateThumbnail: Bitmap? = null,
     confirmEnabled: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
     var name by remember { mutableStateOf("") }
     var saveThumbnail by remember(candidateThumbnail != null) { mutableStateOf(candidateThumbnail != null) }
     val imageBitmap = remember(candidateThumbnail) {
@@ -176,6 +175,7 @@ fun SaveOutfitDialog(
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -183,7 +183,7 @@ fun SaveOutfitDialog(
                 .heightIn(max = 160.dp)
                 .aspectRatio(4f / 3f)
                 .clip(LocalLinkpointLook.current.cardShape)
-                .background(cs.surfaceContainerHigh)
+                .background(contentCs.surfaceContainerHigh)
                 .testTag("save_outfit_thumbnail_preview"),
             contentAlignment = Alignment.Center,
         ) {
@@ -203,13 +203,13 @@ fun SaveOutfitDialog(
                     Icon(
                         imageVector = LinkpointIcons.Avatar.Outfit,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(28.dp),
                     )
                     Text(
                         text = stringResource(R.string.outfits_save_thumbnail_unavailable),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -313,7 +313,6 @@ fun AttachmentPointPickerDialog(
     initialFilter: AttachmentPointFilter = AttachmentPointFilter.ALL,
     initialAddMode: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
     var addMode by remember(initialAddMode) { mutableStateOf(initialAddMode) }
     var activeFilter by remember(initialFilter) { mutableStateOf(initialFilter) }
     var pendingReplacePoint by remember { mutableStateOf<Pair<Int, String>?>(null) }
@@ -343,6 +342,7 @@ fun AttachmentPointPickerDialog(
             ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedSegmentedSelector(
             options = listOf(
                 ThemedSegmentedOption(
@@ -374,7 +374,7 @@ fun AttachmentPointPickerDialog(
                 },
             ),
             style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
         )
         val densityTokens = LocalLinkpointLook.current.densityTokens
         FlowRow(
@@ -429,8 +429,8 @@ fun AttachmentPointPickerDialog(
             val canConfirmReplace = selectionEnabled && confirmBlockReason == null
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
-                borderColor = cs.tertiary,
+                containerColor = contentCs.themedSubtleContainerTint(ContainerTone.TERTIARY),
+                borderColor = contentCs.tertiary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(mergeDescendants = true)
@@ -449,7 +449,7 @@ fun AttachmentPointPickerDialog(
                             displacedNames,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                     ThemedButton(
                         onClick = {
@@ -480,7 +480,7 @@ fun AttachmentPointPickerDialog(
             Text(
                 text = stringResource(R.string.attach_picker_no_matching_points),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = densityTokens.rowVerticalPadding)
@@ -527,10 +527,10 @@ fun AttachmentPointPickerDialog(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 color = when {
-                                    blockReason != null -> cs.error
-                                    isStacked -> cs.tertiary
-                                    isOccupied -> cs.primary
-                                    else -> cs.onSurfaceVariant
+                                    blockReason != null -> contentCs.error
+                                    isStacked -> contentCs.tertiary
+                                    isOccupied -> contentCs.primary
+                                    else -> contentCs.onSurfaceVariant
                                 },
                             )
                         }
@@ -539,9 +539,9 @@ fun AttachmentPointPickerDialog(
                         {
                             val count = itemsOnPoint.size
                             val badgeColor = when {
-                                count > 1 -> cs.tertiary
-                                count > 0 -> cs.primary
-                                else -> cs.outline
+                                count > 1 -> contentCs.tertiary
+                                count > 0 -> contentCs.primary
+                                else -> contentCs.outline
                             }
                             val badgeText = when {
                                 count > 1 -> stringResource(R.string.outfits_hud_anchor_stacked, count)
@@ -819,6 +819,7 @@ fun BomWearablesStatusCard(
         containerColor = cs.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -830,7 +831,7 @@ fun BomWearablesStatusCard(
             ) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-                        Icon(LinkpointIcons.Layout.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.primary)
+                        Icon(LinkpointIcons.Layout.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = contentCs.primary)
                         Text(stringResource(R.string.settings_outfit_bom_dialogs_wearables_bakes_on_mesh), style = MaterialTheme.typography.titleSmall)
                     }
                     val wearablesSummary = pluralStringResource(
@@ -856,7 +857,7 @@ fun BomWearablesStatusCard(
                             classicSlotsSummary,
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 ThemedButton(

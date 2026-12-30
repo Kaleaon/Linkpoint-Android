@@ -122,7 +122,14 @@ class SafeListItemLayoutTest {
         }
     }
 
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
+    private fun resolveAppFile(relativePath: String): File = listOf(
+        File(relativePath),
+        File("app/$relativePath"),
+        File("viewer-host/$relativePath"),
+        File("../viewer-host/$relativePath"),
+        File("viewer-ui-components/$relativePath"),
+        File("../viewer-ui-components/$relativePath"),
+    ).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun measureDoesNotCrashWhenLeadingAndTrailingExceedPhoneWidth() {
@@ -338,40 +345,53 @@ class SafeListItemLayoutTest {
         val src = safeListItemFile.readText()
         val themedSurfaceCallCount = Regex("""\bThemedSurface\s*\(""").findAll(src).count()
         val disabledBorderCount = Regex("""\buseDefaultBorder\s*=\s*false\b""").findAll(src).count()
+        val brutalistOptOutCount = Regex("""\ballowBorderlessInBrutalist\s*=\s*true\b""").findAll(src).count()
         assertTrue("SafeListItem must delegate to at least one ThemedSurface", themedSurfaceCallCount >= 2)
         assertEquals(
             "Every ThemedSurface call in SafeListItem must pass useDefaultBorder = false so list rows never draw default card borders",
             themedSurfaceCallCount,
             disabledBorderCount,
         )
+        assertEquals(
+            "Every ThemedSurface call in SafeListItem must pass allowBorderlessInBrutalist = true so Brutalist mode does not force card borders on list rows",
+            themedSurfaceCallCount,
+            brutalistOptOutCount,
+        )
 
-        val terminalPack = LayoutPacks.TERMINAL
+        assertTrue("LayoutPacks.ALL must include BRUTALIST", LayoutPacks.BRUTALIST in LayoutPacks.ALL)
         val palette = Palettes.ALL.first { !it.light }
-        for (highContrast in listOf(false, true)) {
-            val scheme = buildLinkpointColorScheme(palette, terminalPack, highContrast = highContrast)
-            val extra = buildLinkpointExtraColors(palette, terminalPack, scheme, highContrast = highContrast)
-            val look = LookResolver.resolve(
-                layout = terminalPack,
-                colorScheme = scheme,
-                extra = extra,
-                paletteEffects = palette.effects,
-                paletteDesktopAdaptation = palette.desktopAdaptation,
-                highContrast = highContrast,
-            )
-            for (role in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
-                for (containerColor in listOf(Color.Transparent, scheme.primaryContainer.copy(alpha = 0.25f))) {
-                    val (style, _) = resolveThemedSurfacePolicy(
-                        look = look,
-                        colorScheme = scheme,
-                        glassEnabled = false,
-                        role = role,
-                        containerColor = containerColor,
-                        useDefaultBorder = false,
-                    )
-                    assertNull(
-                        "SafeListItem backing surface (role=$role, highContrast=$highContrast, container=$containerColor) must not draw a default border",
-                        style.border,
-                    )
+        for (pack in LayoutPacks.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme, highContrast = highContrast)
+                val look = LookResolver.resolve(
+                    layout = pack,
+                    colorScheme = scheme,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = highContrast,
+                )
+                for (role in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
+                    for (containerColor in listOf(Color.Transparent, scheme.primaryContainer.copy(alpha = 0.25f))) {
+                        val (style, surfacePolicy) = resolveThemedSurfacePolicy(
+                            look = look,
+                            colorScheme = scheme,
+                            glassEnabled = false,
+                            role = role,
+                            containerColor = containerColor,
+                            useDefaultBorder = false,
+                            allowBorderlessInBrutalist = true,
+                        )
+                        assertNull(
+                            "SafeListItem backing surface (pack=${pack.key}, role=$role, highContrast=$highContrast, container=$containerColor) must not draw a default border",
+                            style.border,
+                        )
+                        assertNull(
+                            "SafeListItem backdrop policy (pack=${pack.key}, role=$role, highContrast=$highContrast, container=$containerColor) must not draw a default border",
+                            surfacePolicy.surfaceBorder,
+                        )
+                    }
                 }
             }
         }

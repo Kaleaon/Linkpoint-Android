@@ -191,6 +191,7 @@ internal fun ScriptDialogSheetContent(
                         .semantics { role = Role.Button }
                         .testTag("script_dialog_record_macro"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -202,7 +203,7 @@ internal fun ScriptDialogSheetContent(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(look.statusDotShape)
-                                .background(activeRecordingColors?.content ?: cs.tertiary)
+                                .background(activeRecordingColors?.content ?: contentCs.tertiary)
                                 .testTag("script_dialog_record_macro_dot"),
                         )
                         Text(
@@ -230,6 +231,7 @@ internal fun ScriptDialogSheetContent(
                     .fillMaxWidth()
                     .testTag("script_dialog_recording_panel"),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.padding(look.densityTokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
@@ -239,19 +241,19 @@ internal fun ScriptDialogSheetContent(
                         text = pluralStringResource(R.plurals.script_dialog_recording_banner, stepCount, stepCount, ScriptDialogMacroEngine.MAX_MACRO_STEPS),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.tertiary,
+                        color = frostedCs.tertiary,
                     )
                     if (activeRecording.steps.isEmpty()) {
                         Text(
                             text = stringResource(R.string.script_dialog_recording_empty_hint),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                         )
                     } else {
                         Text(
                             text = activeRecording.steps.joinToString(" → ") { it.value },
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

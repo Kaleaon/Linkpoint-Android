@@ -226,6 +226,7 @@ fun SettingsChatDisplaySection(
             .fillMaxWidth()
             .testTag("settings_chat_text_colors_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             val swatchShape = look.swatchShape
             ChatColorSource.entries.forEachIndexed { sourceIndex, source ->
@@ -234,11 +235,11 @@ fun SettingsChatDisplaySection(
                 }
                 val isExpanded = expandedSource == source
                 val customArgb = chatTextColors[source]
-                val rowSurface = if (isExpanded) cs.surfaceContainerHigh else cs.surfaceContainer
+                val rowSurface = if (isExpanded) contentCs.surfaceContainerHigh else contentCs.surfaceContainer
                 val defaultIndicatorColor = when (source) {
-                    ChatColorSource.OWN -> cs.primary
-                    ChatColorSource.OBJECTS, ChatColorSource.OWNER_SAY, ChatColorSource.SYSTEM -> cs.onSurfaceVariant
-                    else -> cs.onSurface
+                    ChatColorSource.OWN -> contentCs.primary
+                    ChatColorSource.OBJECTS, ChatColorSource.OWNER_SAY, ChatColorSource.SYSTEM -> contentCs.onSurfaceVariant
+                    else -> contentCs.onSurface
                 }
                 val indicatorColor = resolveContrastSafeChatTextColor(
                     colorArgb = customArgb,
@@ -280,7 +281,7 @@ fun SettingsChatDisplaySection(
                             text = chatColorSourceLabel(source),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (isExpanded) FontWeight.Medium else FontWeight.Normal,
-                            color = if (isExpanded) cs.primary else cs.onSurface,
+                            color = if (isExpanded) contentCs.primary else contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -291,7 +292,7 @@ fun SettingsChatDisplaySection(
                                 .clip(swatchShape)
                                 .background(indicatorColor)
                                 .themedBorder(
-                                    color = if (isExpanded) cs.primary else cs.outlineVariant,
+                                    color = if (isExpanded) contentCs.primary else contentCs.outlineVariant,
                                     width = if (isExpanded) look.emphasisBorderWidth(2.dp) else 1.dp,
                                     shape = swatchShape,
                                 )
@@ -325,9 +326,9 @@ fun SettingsChatDisplaySection(
                                 val swatchCd = viewerStringResource("settings_chat_text_colors_swatch_cd", "Color preset %1\$d", idx + 1)
                                 val swatchColor = resolveContrastSafeChatTextColor(
                                     colorArgb = presetArgb,
-                                    surface = cs.surfaceContainer,
+                                    surface = contentCs.surfaceContainer,
                                     highContrast = highContrast,
-                                ) ?: cs.onSurface
+                                ) ?: contentCs.onSurface
                                 val swatchInteractionSource = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
@@ -360,7 +361,7 @@ fun SettingsChatDisplaySection(
                                             .then(
                                                 if (isPicked) {
                                                     Modifier.themedBorder(
-                                                        color = cs.onSurface,
+                                                        color = contentCs.onSurface,
                                                         width = look.emphasisBorderWidth(2.5.dp),
                                                         shape = swatchShape,
                                                     )
@@ -423,6 +424,7 @@ fun SettingsChatDisplaySection(
             .fillMaxWidth()
             .testTag("settings_chat_display_preview"),
     ) {
+        val frostedCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -432,14 +434,14 @@ fun SettingsChatDisplaySection(
             Text(
                 text = viewerStringResource("settings_chat_display_preview_label", "Live preview"),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = frostedCs.onSurfaceVariant,
             )
             for (line in previewLines) {
                 val resolvedBodyColor = resolveContrastSafeChatTextColor(
                     colorArgb = chatTextColors[line.source],
-                    surface = cs.surfaceContainer,
+                    surface = frostedCs.surfaceContainer,
                     highContrast = highContrast,
-                ) ?: cs.onSurface
+                ) ?: frostedCs.onSurface
                 Column(
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                 ) {
@@ -451,7 +453,7 @@ fun SettingsChatDisplaySection(
                             text = line.sender,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -459,7 +461,7 @@ fun SettingsChatDisplaySection(
                             Text(
                                 text = "· $previewTime",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = frostedCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 softWrap = false,

@@ -409,6 +409,7 @@ fun BuildStudioUvCanvasCard(
                 .fillMaxWidth()
                 .testTag("${tagPrefix}_uv_canvas_card"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -424,7 +425,7 @@ fun BuildStudioUvCanvasCard(
                         text = viewerStringResource("world_build_studio_uv_canvas_title", "Touch UV Canvas"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -437,7 +438,7 @@ fun BuildStudioUvCanvasCard(
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -459,7 +460,7 @@ fun BuildStudioUvCanvasCard(
 
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.surfaceContainerLowest,
+                    containerColor = contentCs.surfaceContainerLowest,
                     shape = LocalLinkpointLook.current.cardShape,
                     allowRuleBorderRouting = false,
                     modifier = Modifier
@@ -549,14 +550,14 @@ fun BuildStudioUvCanvasCard(
                             }
                             .testTag("${tagPrefix}_uv_canvas"),
                     ) {
-                        val checkerA = cs.surfaceContainerLowest
-                        val checkerB = cs.surfaceContainerHigh
-                        val scrimColor = cs.scrim.copy(alpha = 0.20f)
-                        val primaryColor = cs.primary
-                        val primarySoft = cs.primary.copy(alpha = 0.80f)
-                        val gridLineColor = cs.primary.copy(alpha = 0.40f)
-                        val ringColor = cs.primary.copy(alpha = 0.50f)
-                        val centerBg = cs.hudOverlaySurface(look)
+                        val checkerA = contentCs.surfaceContainerLowest
+                        val checkerB = contentCs.surfaceContainerHigh
+                        val scrimColor = contentCs.scrim.copy(alpha = 0.20f)
+                        val primaryColor = contentCs.primary
+                        val primarySoft = contentCs.primary.copy(alpha = 0.80f)
+                        val gridLineColor = contentCs.primary.copy(alpha = 0.40f)
+                        val ringColor = contentCs.primary.copy(alpha = 0.50f)
+                        val centerBg = contentCs.hudOverlaySurface(look)
 
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             // 1. Checkerboard backdrop
@@ -734,7 +735,7 @@ fun BuildStudioUvCanvasCard(
                         if (activeBitmap == null) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
-                                containerColor = cs.hudOverlaySurface(look),
+                                containerColor = contentCs.hudOverlaySurface(look),
                                 allowRuleBorderRouting = false,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
@@ -744,7 +745,7 @@ fun BuildStudioUvCanvasCard(
                                 Text(
                                     text = viewerStringResource("world_build_studio_uv_canvas_wireframe_label", "UV Grid"),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                                 )
                             }
@@ -788,9 +789,9 @@ fun BuildStudioUvCanvasCard(
                             ) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.TILE,
-                                    containerColor = cs.hudOverlaySurface(look),
+                                    containerColor = contentCs.hudOverlaySurface(look),
                                     shape = look.badgeShape,
-                                    borderColor = cs.primary,
+                                    borderColor = contentCs.primary,
                                     allowRuleBorderRouting = false,
                                     modifier = Modifier.size(16.dp),
                                 ) {}
@@ -830,9 +831,9 @@ fun BuildStudioUvCanvasCard(
                             ) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.TILE,
-                                    containerColor = cs.hudOverlaySurface(look),
+                                    containerColor = contentCs.hudOverlaySurface(look),
                                     shape = look.badgeShape,
-                                    borderColor = cs.primary,
+                                    borderColor = contentCs.primary,
                                     allowRuleBorderRouting = false,
                                     modifier = Modifier.size(16.dp),
                                 ) {}
@@ -856,7 +857,7 @@ fun BuildStudioUvCanvasCard(
                             repUFormatted,
                             repVFormatted,
                         ),
-                        valueColor = cs.onSurface,
+                        valueColor = contentCs.onSurface,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("${tagPrefix}_uv_readout_repeat"),
@@ -869,7 +870,7 @@ fun BuildStudioUvCanvasCard(
                             offUFormatted,
                             offVFormatted,
                         ),
-                        valueColor = cs.onSurface,
+                        valueColor = contentCs.onSurface,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("${tagPrefix}_uv_readout_offset"),
@@ -881,7 +882,7 @@ fun BuildStudioUvCanvasCard(
                             "%1\$s°",
                             rotFormatted,
                         ),
-                        valueColor = cs.primary,
+                        valueColor = contentCs.primary,
                         modifier = Modifier
                             .weight(0.75f)
                             .testTag("${tagPrefix}_uv_readout_rot"),
@@ -988,6 +989,7 @@ private fun UvReadoutCell(
         containerColor = cs.surfaceContainerLow,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -997,7 +999,7 @@ private fun UvReadoutCell(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1045,6 +1047,7 @@ fun BuildStudioPreciseNumericControlsSection(
             containerColor = cs.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1072,12 +1075,12 @@ fun BuildStudioPreciseNumericControlsSection(
                     text = viewerStringResource("world_build_studio_uv_numeric_controls_title", "Precise Numeric Controls"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                 )
             }
         }

@@ -80,7 +80,6 @@ fun PresenceSettingsDialog(
 ) {
     val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     val syncAndroidDndToBusyState by host.syncAndroidDndToBusy.collectAsStateWithLifecycle()
-    val cs = MaterialTheme.colorScheme
     var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
     var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
     var autoDeclineTp by remember(presence.busyAutoDeclineTp) { mutableStateOf(presence.busyAutoDeclineTp) }
@@ -216,6 +215,7 @@ fun PresenceSettingsDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -226,7 +226,7 @@ fun PresenceSettingsDialog(
             Text(
                 text = stringResource(R.string.social_presence_and_logs_away_and_busy_trigger_simulator),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             val awayBusyToggleLabel = if (awayBusyMessagesExpanded) {
                 stringResource(R.string.social_presence_collapse_away_busy_messages)
@@ -236,7 +236,7 @@ fun PresenceSettingsDialog(
             ThemedSurface(
                 onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
                 shape = LocalLinkpointLook.current.tileShape,
-                containerColor = cs.surfaceContainerLow,
+                containerColor = contentCs.surfaceContainerLow,
                 useDefaultBorder = false,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -268,13 +268,13 @@ fun PresenceSettingsDialog(
                             text = stringResource(R.string.social_presence_custom_away_busy_replies_title),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                         if (!awayBusyMessagesExpanded) {
                             Text(
                                 text = stringResource(R.string.social_presence_custom_away_busy_replies_summary),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -287,7 +287,7 @@ fun PresenceSettingsDialog(
                             LinkpointIcons.Nav.ExpandMore
                         },
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }

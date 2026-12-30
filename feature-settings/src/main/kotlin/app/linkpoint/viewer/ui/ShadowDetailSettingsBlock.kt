@@ -36,10 +36,14 @@ fun ShadowDetailSettingsBlock(
         SunMoonShadowSummaryKey.AVAILABLE,
         -> backendCap.sunMoonSummary
 
-        SunMoonShadowSummaryKey.BATTERY_SAVER -> viewerStringResource("settings_graphics_shadow_sun_moon_summary_battery_saver", "Sun/Moon shadows are paused while Battery Saver is active",
+        SunMoonShadowSummaryKey.BATTERY_SAVER -> viewerStringResource(
+            "settings_graphics_shadow_sun_moon_summary_battery_saver",
+            "Sun/Moon shadows are paused while Battery Saver is active",
         )
 
-        SunMoonShadowSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_shadow_sun_moon_summary_thermal", "Sun/Moon shadows are paused while thermal protection is active",
+        SunMoonShadowSummaryKey.THERMAL_THROTTLING -> viewerStringResource(
+            "settings_graphics_shadow_sun_moon_summary_thermal",
+            "Sun/Moon shadows are paused while thermal protection is active",
         )
 
         SunMoonShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
@@ -55,13 +59,19 @@ fun ShadowDetailSettingsBlock(
         ProjectorsShadowSummaryKey.AVAILABLE,
         -> backendCap.projectorsSummary
 
-        ProjectorsShadowSummaryKey.BATTERY_SAVER -> viewerStringResource("settings_graphics_shadow_projectors_summary_battery_saver", "Spot projector shadows are paused while Battery Saver is active",
+        ProjectorsShadowSummaryKey.BATTERY_SAVER -> viewerStringResource(
+            "settings_graphics_shadow_projectors_summary_battery_saver",
+            "Spot projector shadows are paused while Battery Saver is active",
         )
 
-        ProjectorsShadowSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_shadow_projectors_summary_thermal", "Spot projector shadows are paused while thermal protection is active",
+        ProjectorsShadowSummaryKey.THERMAL_THROTTLING -> viewerStringResource(
+            "settings_graphics_shadow_projectors_summary_thermal",
+            "Spot projector shadows are paused while thermal protection is active",
         )
 
-        ProjectorsShadowSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_shadow_projectors_summary_constrained", "Spot projector shadows are disabled on constrained devices to protect framerate",
+        ProjectorsShadowSummaryKey.CONSTRAINED_TIER -> viewerStringResource(
+            "settings_graphics_shadow_projectors_summary_constrained",
+            "Spot projector shadows are disabled on constrained devices to protect framerate",
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {

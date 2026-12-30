@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -66,6 +67,7 @@ fun InventoryUnpackStatusBanner(
     val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
 
     val look = LocalLinkpointLook.current
+    val context = LocalContext.current
     val inlineAlertColors = resolveInventoryUnpackInlineAlertColors(
         colorScheme = cs,
         parentContainer = container,
@@ -287,7 +289,7 @@ fun InventoryUnpackStatusBanner(
                                             val outcome = host.inventoryUndoCoordinator.undo(undoExecutor, expected)
                                             if (outcome is InventoryUndoOutcome.Applied) {
                                                 lastTriageResult = null
-                                                undoFeedback = host.app.getString(R.string.unpack_triage_undone)
+                                                undoFeedback = context.getString(R.string.unpack_triage_undone)
                                             }
                                         } finally {
                                             undoBusy = false

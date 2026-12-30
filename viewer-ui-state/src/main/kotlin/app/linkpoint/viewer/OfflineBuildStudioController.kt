@@ -8,6 +8,7 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsAssetKind
@@ -90,10 +91,40 @@ class OfflineBuildStudioController(
     private val _retainedAssetsVersion = MutableStateFlow(0)
     val retainedAssetsVersion: StateFlow<Int> = _retainedAssetsVersion.asStateFlow()
 
-    private data class PendingJournalEntry(
-        val ordinal: Long,
-        val entry: StudioJournalEntry,
-    )
+    private sealed class PendingJournalWork {
+        abstract val ordinal: Long
+
+        data class ReadyEntry(
+            override val ordinal: Long,
+            val entry: StudioJournalEntry,
+        ) : PendingJournalWork()
+
+        data class PrimUpsert(
+            override val ordinal: Long,
+            val editKind: String,
+            val beforePrim: LocalScenePrim?,
+            val afterPrim: LocalScenePrim,
+            val hasActiveEditableMesh: Boolean,
+        ) : PendingJournalWork()
+
+        data class PrimDelete(
+            override val ordinal: Long,
+            val localId: Long,
+            val beforePrim: LocalScenePrim,
+        ) : PendingJournalWork()
+
+        data class MeshBake(
+            override val ordinal: Long,
+            val localId: Long,
+            val meshName: String,
+            val editableMesh: EditableStudioMesh,
+        ) : PendingJournalWork()
+
+        data class MeshClear(
+            override val ordinal: Long,
+            val localId: Long,
+        ) : PendingJournalWork()
+    }
 
     private data class JournalDrainResult(
         val capturedWatermarkSequence: Long,
@@ -125,8 +156,12 @@ class OfflineBuildStudioController(
     private val nextPendingJournalOrdinal = AtomicLong(0L)
     private var lastDrainedJournalSequence: Long = 0L
     private val firstSessionJournalSequence = AtomicLong(Long.MAX_VALUE)
-    private val pendingJournalEntries = ConcurrentLinkedQueue<PendingJournalEntry>()
+    private val pendingJournalEntries = ConcurrentLinkedQueue<PendingJournalWork>()
     private var lastJournaledPrims: Map<Long, LocalScenePrim> = emptyMap()
+    private var lastJournaledEditableMeshes: Map<Long, Pair<EditableStudioMesh, String>> = emptyMap()
+    private var lastJournaledTaskAssetTexts: Map<UUID, String> = emptyMap()
+    private var lastJournaledWorkspaceSettings: PfsWorkspaceSettings = PfsWorkspaceSettings().sanitized()
+    private val activeBakedSculptByLocalId = HashMap<Long, SculptInfo>()
     private var debouncedAutosaveJob: Job? = null
 
     @Volatile
@@ -189,7 +224,7 @@ class OfflineBuildStudioController(
                     if (recovery != null) {
                         recoveredFromBackup = recovery.recoveredFromBackup
                         discardedTempFile = recovery.discardedTempFile
-                        val replayed = StudioProjectStore.replayJournalEntries(
+                        val replayed = store.replayJournalEntries(
                             project = recovery.project,
                             entries = recovery.replayedJournalEntries,
                             defaultProjectName = DEFAULT_PROJECT_NAME,
@@ -357,7 +392,7 @@ class OfflineBuildStudioController(
                     } else {
                         rawResult.replayedJournalEntries
                     }
-                    val replayed = StudioProjectStore.replayJournalEntries(
+                    val replayed = store.replayJournalEntries(
                         project = rawResult.project,
                         entries = entriesToReplay,
                         defaultProjectName = DEFAULT_PROJECT_NAME,
@@ -535,46 +570,116 @@ class OfflineBuildStudioController(
         }
     }
 
-    private fun syncJournalBaseline(prims: List<LocalScenePrim>) {
+    private fun syncJournalBaseline(
+        prims: List<LocalScenePrim>,
+        editableMeshes: Map<Long, EditableStudioMesh>,
+        taskAssetTexts: Map<UUID, String>,
+        workspaceSettings: PfsWorkspaceSettings,
+    ) {
         synchronized(journalStateLock) {
-            lastJournaledPrims = prims.associateBy { it.localId }
+            val primsById = prims.associateBy { it.localId }
+            lastJournaledPrims = primsById
+            lastJournaledEditableMeshes = editableMeshes
+                .filterKeys { it in primsById }
+                .mapValues { (localId, mesh) ->
+                    val meshName = primsById[localId]?.name?.takeIf { it.isNotBlank() } ?: "prim_$localId"
+                    mesh to meshName
+                }
+            lastJournaledTaskAssetTexts = HashMap(taskAssetTexts)
+            lastJournaledWorkspaceSettings = workspaceSettings.sanitized()
+            activeBakedSculptByLocalId.clear()
             pendingJournalEntries.clear()
         }
     }
 
     private fun enqueueEditJournalDeltas() {
         val currentPrims = state.buildLocalScenePrims().associateBy { it.localId }
-        val deltas = ArrayList<PendingJournalEntry>()
+        val currentEditableMeshes = state.editableMeshSnapshot()
+        val currentEditableWithNames = LinkedHashMap<Long, Pair<EditableStudioMesh, String>>(currentEditableMeshes.size)
+        for ((localId, mesh) in currentEditableMeshes) {
+            val prim = currentPrims[localId] ?: continue
+            val meshName = prim.name.takeIf { it.isNotBlank() } ?: "prim_$localId"
+            currentEditableWithNames[localId] = mesh to meshName
+        }
+        val currentTaskAssetTexts = state.taskAssetTextsSnapshot()
+        val currentWorkspaceSettings = state.snapshotWorkspaceSettings().sanitized()
+        val deltas = ArrayList<PendingJournalWork>()
         synchronized(journalStateLock) {
             val previousPrims = lastJournaledPrims
-            for ((localId, afterPrim) in currentPrims) {
-                val beforePrim = previousPrims[localId]
-                if (beforePrim == null) {
+            val previousEditableMeshes = lastJournaledEditableMeshes
+            val previousTaskAssetTexts = lastJournaledTaskAssetTexts
+            val previousWorkspaceSettings = lastJournaledWorkspaceSettings
+
+            val taskAssetKindById = HashMap<UUID, PfsAssetKind>()
+            for (prim in previousPrims.values) {
+                for (item in prim.taskInventory) {
+                    val assetId = item.assetId ?: continue
+                    if (item.isScript) {
+                        taskAssetKindById[assetId] = PfsAssetKind.SCRIPT
+                    } else if (item.isNotecard) {
+                        taskAssetKindById[assetId] = PfsAssetKind.NOTECARD
+                    }
+                }
+            }
+            for (prim in currentPrims.values) {
+                for (item in prim.taskInventory) {
+                    val assetId = item.assetId ?: continue
+                    if (item.isScript) {
+                        taskAssetKindById[assetId] = PfsAssetKind.SCRIPT
+                    } else if (item.isNotecard) {
+                        taskAssetKindById[assetId] = PfsAssetKind.NOTECARD
+                    }
+                }
+            }
+
+            // 1. Editable mesh bakes & clears (encoded and staged on ioDispatcher inside ioMutex).
+            for ((localId, meshWithName) in currentEditableWithNames) {
+                if (previousEditableMeshes[localId] != meshWithName) {
                     val _ = deltas.add(
-                        PendingJournalEntry(
+                        PendingJournalWork.MeshBake(
                             ordinal = nextPendingJournalOrdinal.incrementAndGet(),
-                            entry = StudioJournalEntry(
-                                sequence = 0L,
-                                localId = localId,
-                                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
-                                beforeJson = "",
-                                afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
-                                sessionId = sessionId,
-                            ),
+                            localId = localId,
+                            meshName = meshWithName.second,
+                            editableMesh = meshWithName.first,
                         ),
                     )
-                } else if (beforePrim != afterPrim) {
+                }
+            }
+            for (localId in previousEditableMeshes.keys) {
+                if (localId !in currentEditableWithNames && localId in currentPrims) {
                     val _ = deltas.add(
-                        PendingJournalEntry(
+                        PendingJournalWork.MeshClear(
                             ordinal = nextPendingJournalOrdinal.incrementAndGet(),
-                            entry = StudioJournalEntry(
-                                sequence = 0L,
-                                localId = localId,
-                                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
-                                beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
-                                afterJson = PrimforgeProjectCodec.encodePrimJson(afterPrim),
-                                sessionId = sessionId,
-                            ),
+                            localId = localId,
+                        ),
+                    )
+                }
+            }
+
+            // 2. Prim creations, updates, and deletions.
+            for ((localId, afterPrim) in currentPrims) {
+                val beforePrim = previousPrims[localId]
+                val hasActiveEditableMesh = localId in currentEditableWithNames
+                val meshRemovedWithOriginalSculpt =
+                    localId in previousEditableMeshes && !hasActiveEditableMesh && afterPrim.sculpt != null
+                if (beforePrim == null) {
+                    val _ = deltas.add(
+                        PendingJournalWork.PrimUpsert(
+                            ordinal = nextPendingJournalOrdinal.incrementAndGet(),
+                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                            beforePrim = null,
+                            afterPrim = afterPrim,
+                            hasActiveEditableMesh = hasActiveEditableMesh,
+                        ),
+                    )
+                } else if (beforePrim != afterPrim || meshRemovedWithOriginalSculpt) {
+                    val _ = deltas.add(
+                        PendingJournalWork.PrimUpsert(
+                            ordinal = nextPendingJournalOrdinal.incrementAndGet(),
+                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                            beforePrim = beforePrim,
+                            afterPrim = afterPrim,
+                            hasActiveEditableMesh = hasActiveEditableMesh,
                         ),
                     )
                 }
@@ -582,21 +687,89 @@ class OfflineBuildStudioController(
             for ((localId, beforePrim) in previousPrims) {
                 if (localId !in currentPrims) {
                     val _ = deltas.add(
-                        PendingJournalEntry(
+                        PendingJournalWork.PrimDelete(
+                            ordinal = nextPendingJournalOrdinal.incrementAndGet(),
+                            localId = localId,
+                            beforePrim = beforePrim,
+                        ),
+                    )
+                }
+            }
+
+            // 3. Staged task text assets (scripts & notecards).
+            for ((assetId, afterText) in currentTaskAssetTexts) {
+                val beforeText = previousTaskAssetTexts[assetId]
+                if (beforeText == null || beforeText != afterText) {
+                    val kind = taskAssetKindById[assetId] ?: PfsAssetKind.NOTECARD
+                    val editKind = if (beforeText == null) {
+                        StudioProjectStore.JOURNAL_EDIT_KIND_CREATE
+                    } else {
+                        StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE
+                    }
+                    val _ = deltas.add(
+                        PendingJournalWork.ReadyEntry(
                             ordinal = nextPendingJournalOrdinal.incrementAndGet(),
                             entry = StudioJournalEntry(
                                 sequence = 0L,
-                                localId = localId,
-                                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
-                                beforeJson = PrimforgeProjectCodec.encodePrimJson(beforePrim),
-                                afterJson = "",
+                                localId = 0L,
+                                editKind = editKind,
+                                beforeJson = "",
+                                afterJson = PrimforgeProjectCodec.encodeTaskTextJson(afterText),
                                 sessionId = sessionId,
+                                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_TASK_TEXT_ASSET,
+                                assetId = assetId.toString(),
+                                assetKind = kind.name,
+                                assetExtension = kind.defaultExtension,
                             ),
                         ),
                     )
                 }
             }
+            for (assetId in previousTaskAssetTexts.keys) {
+                if (assetId !in currentTaskAssetTexts) {
+                    val kind = taskAssetKindById[assetId] ?: PfsAssetKind.NOTECARD
+                    val _ = deltas.add(
+                        PendingJournalWork.ReadyEntry(
+                            ordinal = nextPendingJournalOrdinal.incrementAndGet(),
+                            entry = StudioJournalEntry(
+                                sequence = 0L,
+                                localId = 0L,
+                                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
+                                beforeJson = "",
+                                afterJson = "",
+                                sessionId = sessionId,
+                                recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_TASK_TEXT_ASSET,
+                                assetId = assetId.toString(),
+                                assetKind = kind.name,
+                                assetExtension = kind.defaultExtension,
+                            ),
+                        ),
+                    )
+                }
+            }
+
+            // 4. Workspace settings.
+            if (currentWorkspaceSettings != previousWorkspaceSettings) {
+                val _ = deltas.add(
+                    PendingJournalWork.ReadyEntry(
+                        ordinal = nextPendingJournalOrdinal.incrementAndGet(),
+                        entry = StudioJournalEntry(
+                            sequence = 0L,
+                            localId = 0L,
+                            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                            beforeJson = PrimforgeProjectCodec.encodeWorkspaceSettingsJson(previousWorkspaceSettings),
+                            afterJson = PrimforgeProjectCodec.encodeWorkspaceSettingsJson(currentWorkspaceSettings),
+                            sessionId = sessionId,
+                            recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_WORKSPACE_SETTINGS,
+                        ),
+                    ),
+                )
+            }
+
             lastJournaledPrims = currentPrims
+            lastJournaledEditableMeshes = currentEditableWithNames
+            lastJournaledTaskAssetTexts = HashMap(currentTaskAssetTexts)
+            lastJournaledWorkspaceSettings = currentWorkspaceSettings
             for (pending in deltas) {
                 val _ = pendingJournalEntries.add(pending)
             }
@@ -622,7 +795,110 @@ class OfflineBuildStudioController(
         while (true) {
             val pending = pendingJournalEntries.peek() ?: break
             // Keep a failed append queued rather than silently discarding the edit.
-            val written = store.appendJournalEntryAssigningSequence(pending.entry)
+            val written = when (pending) {
+                is PendingJournalWork.ReadyEntry -> store.appendJournalEntryAssigningSequence(pending.entry)
+
+                is PendingJournalWork.MeshBake -> {
+                    val llMeshBytes = pending.editableMesh.encodeToLlMesh(name = pending.meshName)
+                    val assetId = UUID.nameUUIDFromBytes(llMeshBytes)
+                    val sidecarFileName = store.stageJournalAsset(
+                        bytes = llMeshBytes,
+                        extension = PfsAssetKind.MESH.defaultExtension,
+                    )
+                    val entry = StudioJournalEntry(
+                        sequence = 0L,
+                        localId = pending.localId,
+                        editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                        beforeJson = "",
+                        afterJson = "",
+                        sessionId = sessionId,
+                        recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
+                        assetId = assetId.toString(),
+                        assetKind = PfsAssetKind.MESH.name,
+                        assetExtension = PfsAssetKind.MESH.defaultExtension,
+                        sidecarFileName = sidecarFileName,
+                        sculptType = StudioProjectStore.DEFAULT_MESH_SCULPT_TYPE,
+                    )
+                    val appended = store.appendJournalEntryAssigningSequence(entry)
+                    synchronized(journalStateLock) {
+                        activeBakedSculptByLocalId[pending.localId] = SculptInfo(
+                            assetId = assetId,
+                            type = StudioProjectStore.DEFAULT_MESH_SCULPT_TYPE,
+                        )
+                    }
+                    appended
+                }
+
+                is PendingJournalWork.MeshClear -> {
+                    val entry = StudioJournalEntry(
+                        sequence = 0L,
+                        localId = pending.localId,
+                        editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
+                        beforeJson = "",
+                        afterJson = "",
+                        sessionId = sessionId,
+                        recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_CLEAR,
+                    )
+                    val appended = store.appendJournalEntryAssigningSequence(entry)
+                    synchronized(journalStateLock) {
+                        val _ = activeBakedSculptByLocalId.remove(pending.localId)
+                    }
+                    appended
+                }
+
+                is PendingJournalWork.PrimUpsert -> {
+                    val activeSculpt = if (pending.hasActiveEditableMesh) {
+                        synchronized(journalStateLock) { activeBakedSculptByLocalId[pending.afterPrim.localId] }
+                    } else {
+                        null
+                    }
+                    val resolvedAfter = if (activeSculpt != null) {
+                        pending.afterPrim.copy(sculpt = activeSculpt)
+                    } else {
+                        pending.afterPrim
+                    }
+                    val resolvedBefore = pending.beforePrim?.let { before ->
+                        if (activeSculpt != null && before.sculpt == null) {
+                            before.copy(sculpt = activeSculpt)
+                        } else {
+                            before
+                        }
+                    }
+                    val entry = StudioJournalEntry(
+                        sequence = 0L,
+                        localId = resolvedAfter.localId,
+                        editKind = pending.editKind,
+                        beforeJson = resolvedBefore?.let(PrimforgeProjectCodec::encodePrimJson).orEmpty(),
+                        afterJson = PrimforgeProjectCodec.encodePrimJson(resolvedAfter),
+                        sessionId = sessionId,
+                        recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_PRIM,
+                    )
+                    store.appendJournalEntryAssigningSequence(entry)
+                }
+
+                is PendingJournalWork.PrimDelete -> {
+                    val activeSculpt = synchronized(journalStateLock) { activeBakedSculptByLocalId[pending.localId] }
+                    val resolvedBefore = if (activeSculpt != null && pending.beforePrim.sculpt == null) {
+                        pending.beforePrim.copy(sculpt = activeSculpt)
+                    } else {
+                        pending.beforePrim
+                    }
+                    val entry = StudioJournalEntry(
+                        sequence = 0L,
+                        localId = pending.localId,
+                        editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
+                        beforeJson = PrimforgeProjectCodec.encodePrimJson(resolvedBefore),
+                        afterJson = "",
+                        sessionId = sessionId,
+                        recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_PRIM,
+                    )
+                    val appended = store.appendJournalEntryAssigningSequence(entry)
+                    synchronized(journalStateLock) {
+                        val _ = activeBakedSculptByLocalId.remove(pending.localId)
+                    }
+                    appended
+                }
+            }
             synchronized(journalStateLock) {
                 lastDrainedJournalSequence = written.sequence
                 val _ = firstSessionJournalSequence.compareAndSet(Long.MAX_VALUE, written.sequence)
@@ -705,7 +981,12 @@ class OfflineBuildStudioController(
                     taskAssetTextByAssetId = restoredTaskAssetTexts,
                 )
                 state.restoreWorkspaceSettings(project.workspaceSettings)
-                syncJournalBaseline(project.prims)
+                syncJournalBaseline(
+                    prims = project.prims,
+                    editableMeshes = emptyMap(),
+                    taskAssetTexts = restoredTaskAssetTexts,
+                    workspaceSettings = state.snapshotWorkspaceSettings(),
+                )
                 if (resetSessionEditTracking) {
                     synchronized(journalStateLock) {
                         firstSessionJournalSequence.set(Long.MAX_VALUE)

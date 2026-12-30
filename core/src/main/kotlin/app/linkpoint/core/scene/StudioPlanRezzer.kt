@@ -114,12 +114,13 @@ class StudioPlanRezCoordinator(
         rlvaAllowsEdit: Boolean = session.rlvaAllowsEdit,
     ): StudioPlanPreflightResult {
         val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
-        val requiredNewPrims = if (verifiedManifest != null) {
-            planReconciliation(project, verifiedManifest, provenance = provenance, anchorOverride = anchorOverride)?.primsToRezCount
-                ?: project.prims.size
+        val reconcilePlan = if (verifiedManifest != null) {
+            planReconciliation(project, verifiedManifest, provenance = provenance, anchorOverride = anchorOverride)
         } else {
-            project.prims.size
+            null
         }
+        val requiredNewPrims = reconcilePlan?.primsToRezCount ?: project.prims.size
+        val existingLiveLandImpact = reconcilePlan?.let { estimateExistingLiveLandImpact(it) }
         return evaluateStudioProjectPreflight(
             connectionState = session.state.value,
             parcel = session.parcel.value,
@@ -136,7 +137,29 @@ class StudioPlanRezCoordinator(
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
             promotedTextureIds = verifiedManifest?.promotedTextureUuids()?.keys.orEmpty(),
+            existingLiveLandImpact = existingLiveLandImpact,
         )
+    }
+
+    private fun estimateExistingLiveLandImpact(reconcilePlan: StudioBuildReconcilePlan): Int? {
+        val liveObjects = ArrayList<SimObject>()
+        val scriptCountsByLocalId = HashMap<Long, Int>()
+        for (item in reconcilePlan.items) {
+            if (item.kind == StudioBuildReconcileActionKind.REZ_NEW) continue
+            val liveObj = item.existingFullId?.let { session.scene.findByFullId(it) }
+                ?: item.existingLocalId?.let { session.scene.get(it) }
+                ?: continue
+            val _ = liveObjects.add(liveObj)
+            val scriptCount = item.prim.taskInventory.count { it.isScript }
+            if (scriptCount > 0) {
+                scriptCountsByLocalId[liveObj.localId] = scriptCount
+            }
+        }
+        if (liveObjects.isEmpty()) return null
+        return OfflineLandImpactEstimator.estimateScene(
+            objects = liveObjects,
+            scriptCountsByLocalId = scriptCountsByLocalId,
+        ).landImpact
     }
 
     /** Legacy [StudioPlan] preflight delegate. */
@@ -368,6 +391,7 @@ class StudioPlanRezCoordinator(
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
             promotedTextureIds = initialPromotedTextures.keys,
+            existingLiveLandImpact = estimateExistingLiveLandImpact(initialPlan),
         )
         if (!preflight.canRez) {
             return StudioPlanRezOutcome.Blocked(preflight)

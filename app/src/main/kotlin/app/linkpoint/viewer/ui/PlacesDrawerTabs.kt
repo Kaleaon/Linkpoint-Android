@@ -302,10 +302,11 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
                                 shape = LocalLinkpointLook.current.chipShape,
                                 containerColor = cs.surfaceContainerHigh,
                             ) {
+                                val contentCs = MaterialTheme.colorScheme
                                 Text(
                                     text = fav.name,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
