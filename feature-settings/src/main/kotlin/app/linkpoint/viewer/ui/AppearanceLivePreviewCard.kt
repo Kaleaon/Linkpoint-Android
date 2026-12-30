@@ -304,7 +304,7 @@ fun LiveDesignPreviewCard(
                 .stargateTacticalFrame(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
-                    chamferSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
+                    chamferSize = resolveChamferCutSize(activeLayout, ChamferSurfaceRole.CARD),
                 )
         }
 
@@ -315,8 +315,8 @@ fun LiveDesignPreviewCard(
                     accentColor = cs.primary,
                     containerColor = cardColor,
                     colorScheme = cs,
-                    cutSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
-                    highContrast = LocalLinkpointLook.current.highContrast,
+                    cutSize = resolveChamferCutSize(activeLayout, ChamferSurfaceRole.CARD),
+                    highContrast = previewLook.highContrast,
                 )
         }
 
