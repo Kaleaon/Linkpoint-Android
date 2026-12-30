@@ -618,9 +618,13 @@
     <string name="hud_visibility_voice_captions_summary">音声セッション中に画面上へ表示するライブ音声字幕</string>
     <string name="hud_visibility_voice_captions_title">音声ライブ字幕</string>
     <string name="land_watchdog_action_calendar">カレンダー</string>
+    <string name="land_watchdog_action_calendar_cd">%1$s をカレンダーにエクスポート</string>
     <string name="land_watchdog_action_delete">削除</string>
+    <string name="land_watchdog_action_delete_cd">%1$s を削除</string>
     <string name="land_watchdog_action_edit">編集</string>
+    <string name="land_watchdog_action_edit_cd">%1$s を編集</string>
     <string name="land_watchdog_action_teleport">テレポート</string>
+    <string name="land_watchdog_action_teleport_cd">%1$s へテレポート</string>
     <string name="land_watchdog_add_lease">レンタルを追加</string>
     <string name="land_watchdog_add_lease_title">レンタル契約を追加</string>
     <string name="land_watchdog_confirm_subtitle">このレンタルボックスを48時間前・24時間前・2時間前のオフライン更新リマインダーで追跡します。</string>
@@ -658,6 +662,7 @@
     <string name="land_watchdog_stage_48h">48時間前</string>
     <string name="land_watchdog_stages_summary">48時間前・24時間前・2時間前の期限リマインダーを自動予約します。</string>
     <string name="land_watchdog_track_lease">レンタルを追跡</string>
+    <string name="land_watchdog_urgent_badge">緊急</string>
     <string name="my_land_action_map">マップ</string>
     <string name="my_land_action_refresh">更新</string>
     <string name="my_land_action_retry">再試行</string>

@@ -626,9 +626,13 @@
     <string name="hud_visibility_voice_captions_summary">Live-Untertitel für Sprache auf dem Bildschirm während Sprachsitzungen</string>
     <string name="hud_visibility_voice_captions_title">Sprach-Live-Untertitel</string>
     <string name="land_watchdog_action_calendar">Kalender</string>
+    <string name="land_watchdog_action_calendar_cd">%1$s in Kalender exportieren</string>
     <string name="land_watchdog_action_delete">Löschen</string>
+    <string name="land_watchdog_action_delete_cd">%1$s löschen</string>
     <string name="land_watchdog_action_edit">Bearbeiten</string>
+    <string name="land_watchdog_action_edit_cd">%1$s bearbeiten</string>
     <string name="land_watchdog_action_teleport">Teleportieren</string>
+    <string name="land_watchdog_action_teleport_cd">Zu %1$s teleportieren</string>
     <string name="land_watchdog_add_lease">Miete hinzufügen</string>
     <string name="land_watchdog_add_lease_title">Mietvertrag hinzufügen</string>
     <string name="land_watchdog_confirm_subtitle">Verfolge diese Mietbox mit Offline-Verlängerungserinnerungen 48 Std., 24 Std. und 2 Std. vorher.</string>
@@ -666,6 +670,7 @@
     <string name="land_watchdog_stage_48h">48 Std. vorher</string>
     <string name="land_watchdog_stages_summary">Plant Ablauferinnerungen automatisch 48 Std., 24 Std. und 2 Std. vorher.</string>
     <string name="land_watchdog_track_lease">Miete verfolgen</string>
+    <string name="land_watchdog_urgent_badge">Dringend</string>
     <string name="my_land_action_map">Karte</string>
     <string name="my_land_action_refresh">Aktualisieren</string>
     <string name="my_land_action_retry">Erneut versuchen</string>

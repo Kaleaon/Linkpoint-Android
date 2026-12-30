@@ -121,7 +121,8 @@
       ],
       "exclude_paths": [
         "tools/ci/test_*.py",
-        "**/src/test/**"
+        "**/src/test/**",
+        "tools/opensim/test_*.py"
       ]
     }
   }
