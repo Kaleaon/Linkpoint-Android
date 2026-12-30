@@ -634,9 +634,13 @@
     <string name="hud_visibility_voice_captions_summary">Subtítulos de voz en vivo en pantalla durante sesiones de voz</string>
     <string name="hud_visibility_voice_captions_title">Subtítulos de voz en vivo</string>
     <string name="land_watchdog_action_calendar">Calendario</string>
+    <string name="land_watchdog_action_calendar_cd">Exportar %1$s al calendario</string>
     <string name="land_watchdog_action_delete">Eliminar</string>
+    <string name="land_watchdog_action_delete_cd">Eliminar %1$s</string>
     <string name="land_watchdog_action_edit">Editar</string>
+    <string name="land_watchdog_action_edit_cd">Editar %1$s</string>
     <string name="land_watchdog_action_teleport">Teletransportar</string>
+    <string name="land_watchdog_action_teleport_cd">Teletransportar a %1$s</string>
     <string name="land_watchdog_add_lease">Añadir alquiler</string>
     <string name="land_watchdog_add_lease_title">Añadir contrato de alquiler</string>
     <string name="land_watchdog_confirm_subtitle">Rastrea esta caja de alquiler con recordatorios sin conexión 48 h, 24 h y 2 h antes.</string>
@@ -674,6 +678,7 @@
     <string name="land_watchdog_stage_48h">48 h antes</string>
     <string name="land_watchdog_stages_summary">Programa automáticamente recordatorios 48 h, 24 h y 2 h antes del vencimiento.</string>
     <string name="land_watchdog_track_lease">Rastrear alquiler</string>
+    <string name="land_watchdog_urgent_badge">Urgente</string>
     <string name="my_land_action_map">Mapa</string>
     <string name="my_land_action_refresh">Actualizar</string>
     <string name="my_land_action_retry">Reintentar</string>

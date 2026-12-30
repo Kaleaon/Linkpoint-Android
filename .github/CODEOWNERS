@@ -103,3 +103,4 @@
 # security exclude_paths (ownerless overrides; must remain last)
 /tools/ci/test_*.py
 **/src/test/**
+/tools/opensim/test_*.py
