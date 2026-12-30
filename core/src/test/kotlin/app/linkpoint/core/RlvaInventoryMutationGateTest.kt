@@ -598,10 +598,9 @@ class RlvaInventoryMutationGateTest {
                 // 5. Copyable item inside a locked #RLV folder remains shareable when @share is allowed.
                 val offerId = session.shareInventoryItem(lockedCopyableItemId, recipientId, "Friend")
                 assertTrue(offerId != UUID(0, 0))
-                assertTrue(
-                    "Expected copyable item share to send ImprovedInstantMessage",
-                    sentPackets.value.contains(Msg.ImprovedInstantMessage),
-                )
+                val _ = sentPackets.awaitState(what = "copyable item share ImprovedInstantMessage") {
+                    it.contains(Msg.ImprovedInstantMessage)
+                }
             } finally {
                 session.logout()
                 scope.cancel()
