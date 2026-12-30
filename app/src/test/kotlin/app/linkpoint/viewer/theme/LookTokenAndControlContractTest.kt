@@ -3399,11 +3399,28 @@ class LookTokenAndControlContractTest {
                     val expectsShader = style.containerColor != Color.Transparent &&
                         style.containerColor.alpha >= 0.7f &&
                         isShaderTreatment
+                    val stargateTacticalFrameOwnsBorder =
+                        role == ThemedSurfaceRole.VIEWPORT_OVERLAY &&
+                            look.toolPanelChrome.frameOwnsOuterBorder &&
+                            look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME
                     if (role == ThemedSurfaceRole.VIEWPORT_OVERLAY) {
                         assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) default containerColor", look.viewportOverlaySurface, style.containerColor)
                         assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) default border", look.viewportOverlayBorder, style.border)
                         if (!expectsShader) {
-                            assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) non-shader default surfaceBorder", look.viewportOverlayBorder, surfacePolicy.surfaceBorder)
+                            if (stargateTacticalFrameOwnsBorder) {
+                                assertNull("$tag ThemedSurface(VIEWPORT_OVERLAY) Stargate tactical frame suppresses flat surfaceBorder", surfacePolicy.surfaceBorder)
+                                val (_, optOutPolicy) = resolveThemedSurfacePolicy(
+                                    look = look,
+                                    colorScheme = scheme,
+                                    glassEnabled = true,
+                                    role = role,
+                                    shadowElevation = 6.dp,
+                                    allowTacticalFrame = false,
+                                )
+                                assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) allowTacticalFrame=false restores default surfaceBorder", look.viewportOverlayBorder, optOutPolicy.surfaceBorder)
+                            } else {
+                                assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) non-shader default surfaceBorder", look.viewportOverlayBorder, surfacePolicy.surfaceBorder)
+                            }
                         }
                     }
                     assertEquals("$tag ThemedSurface($role) useShaderBackdrop", expectsShader, surfacePolicy.useShaderBackdrop)
@@ -3429,7 +3446,8 @@ class LookTokenAndControlContractTest {
                         val suppressesSolidSurfaceBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                             (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
-                            LookResolver.isSharpBevel(look)
+                            LookResolver.isSharpBevel(look) ||
+                            stargateTacticalFrameOwnsBorder
                         if (suppressesSolidSurfaceBorder) {
                             assertNull("$tag ${pack.look.card} ThemedSurface($role) suppresses 4-sided solid caller border", explicitSurfacePolicy.surfaceBorder)
                         } else {
@@ -3460,7 +3478,8 @@ class LookTokenAndControlContractTest {
                     val suppressesSolidFallbackBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                         ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                         (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
-                        LookResolver.isSharpBevel(look)
+                        LookResolver.isSharpBevel(look) ||
+                        stargateTacticalFrameOwnsBorder
                     if (suppressesSolidFallbackBorder) {
                         assertNull("$tag ${pack.look.card} ThemedSurface($role) glassEnabled=false suppresses 4-sided solid caller border", fallbackSurfacePolicy.surfaceBorder)
                     } else {

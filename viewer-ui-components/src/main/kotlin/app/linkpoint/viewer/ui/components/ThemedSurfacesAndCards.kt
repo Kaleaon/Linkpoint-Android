@@ -485,13 +485,51 @@ fun resolveThemedSurfaceCornerGeometry(
     )
 }
 
+private fun Modifier.themedViewportOverlayTacticalFrame(
+    look: ResolvedLook,
+    layout: LayoutPack,
+    role: ThemedSurfaceRole,
+    allowTacticalFrame: Boolean,
+    showTacticalChevronNotches: Boolean,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    cornerGeometry: ResolvedSurfaceCornerGeometry,
+    highContrast: Boolean,
+): Modifier {
+    if (!shouldUseStargateViewportOverlayTacticalFrame(
+            look = look,
+            role = role,
+            allowTacticalFrame = allowTacticalFrame,
+            containerColor = containerColor,
+        )
+    ) {
+        return this
+    }
+    val effectiveHighContrast = highContrast || look.highContrast
+    return stargateTacticalFrameForSurface(
+        accentColor = colorScheme.primary,
+        containerColor = containerColor,
+        colorScheme = colorScheme,
+        chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+        strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
+        showChevronNotches = showTacticalChevronNotches,
+        cornerRadii = resolveStargateChromeCornerRadii(
+            cornerRadii = cornerGeometry.asymmetricCornerRadii,
+            cornerRadius = cornerGeometry.effectiveCornerRadius,
+            bottomCornerRadius = cornerGeometry.effectiveBottomCornerRadius,
+        ),
+        highContrast = effectiveHighContrast,
+    )
+}
+
 /**
  * Dedicated look-driven wrapper for floating 3D viewport overlays (pills, badges, drag handles,
  * and HUD banners rendered over `WorldSurfaceView`).
  *
  * Enforces [ThemedSurfaceRole.VIEWPORT_OVERLAY] so flat layout packs such as Metro always retain
  * contrast-clamped 1dp (or 2dp high-contrast) borders instead of inheriting borderless `CARD`
- * suppression, while defaulting [containerColor] to [hudOverlaySurface].
+ * suppression, while Stargate Command renders chamfered tactical corner brackets by default and
+ * [containerColor] defaults to [hudOverlaySurface].
  */
 @Composable
 fun ThemedViewportOverlay(
@@ -512,6 +550,8 @@ fun ThemedViewportOverlay(
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
     enabled: Boolean = true,
+    allowTacticalFrame: Boolean = true,
+    showTacticalChevronNotches: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -534,6 +574,8 @@ fun ThemedViewportOverlay(
         allowRuleBorderRouting = allowRuleBorderRouting,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         enabled = enabled,
+        allowTacticalFrame = allowTacticalFrame,
+        showTacticalChevronNotches = showTacticalChevronNotches,
         content = content,
     )
 }
@@ -565,6 +607,8 @@ fun ThemedSurface(
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
     enabled: Boolean = true,
+    allowTacticalFrame: Boolean = true,
+    showTacticalChevronNotches: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -594,6 +638,7 @@ fun ThemedSurface(
         inFrostedHost = inFrostedHost,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         parentTonalTier = parentTonalTier,
+        allowTacticalFrame = allowTacticalFrame,
     )
     val childTonalTier = resolveThemedSurfaceChildTonalTier(
         look = look,
@@ -699,8 +744,20 @@ fun ThemedSurface(
         colorScheme = cs,
     )
 
+    val surfaceModifier = modifier.themedViewportOverlayTacticalFrame(
+        look = look,
+        layout = layout,
+        role = role,
+        allowTacticalFrame = allowTacticalFrame,
+        showTacticalChevronNotches = showTacticalChevronNotches,
+        containerColor = resolvedTreatmentContainer,
+        colorScheme = cs,
+        cornerGeometry = cornerGeometry,
+        highContrast = highContrast,
+    )
+
     Surface(
-        modifier = modifier,
+        modifier = surfaceModifier,
         shape = style.shape,
         color = resolvedSurfaceColors.containerColor,
         contentColor = resolvedSurfaceColors.contentColor,
@@ -793,6 +850,8 @@ fun ThemedSurface(
     applySurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
+    allowTacticalFrame: Boolean = true,
+    showTacticalChevronNotches: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -814,6 +873,8 @@ fun ThemedSurface(
         applySurfaceTreatment = applySurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        allowTacticalFrame = allowTacticalFrame,
+        showTacticalChevronNotches = showTacticalChevronNotches,
         content = content,
     )
 }
@@ -1379,6 +1440,8 @@ fun ThemedClickableSurface(
     applySurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
+    allowTacticalFrame: Boolean = true,
+    showTacticalChevronNotches: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -1416,6 +1479,7 @@ fun ThemedClickableSurface(
         inFrostedHost = inFrostedHost,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         parentTonalTier = parentTonalTier,
+        allowTacticalFrame = allowTacticalFrame,
     )
     val childTonalTier = resolveThemedSurfaceChildTonalTier(
         look = look,
@@ -1497,13 +1561,25 @@ fun ThemedClickableSurface(
         colorScheme = cs,
     )
     val containerBackgroundColor = if (containerContrastColor != null) style.containerColor else null
-    val sizedModifier = modifier.themedClickableSurfaceInteractiveModifier(
-        look = look,
-        interactionSource = resolvedInteractionSource,
-        enabled = enabled,
-        shape = style.shape,
-        stateTokens = stateTokens,
-    )
+    val sizedModifier = modifier
+        .themedClickableSurfaceInteractiveModifier(
+            look = look,
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = style.shape,
+            stateTokens = stateTokens,
+        )
+        .themedViewportOverlayTacticalFrame(
+            look = look,
+            layout = layout,
+            role = role,
+            allowTacticalFrame = allowTacticalFrame,
+            showTacticalChevronNotches = showTacticalChevronNotches,
+            containerColor = resolvedTreatmentContainer,
+            colorScheme = cs,
+            cornerGeometry = cornerGeometry,
+            highContrast = highContrast,
+        )
 
     CompositionLocalProvider(LocalFocusRingShape provides style.shape) {
         // ui-audio-primitive: ThemedClickableCard wraps clickable Surface with UI audio
