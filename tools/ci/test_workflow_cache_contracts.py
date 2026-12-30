@@ -915,8 +915,8 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                             )
                             self.assertEqual(
                                 str(with_cfg.get("key-suffix") or "").strip(),
-                                "${{ github.run_id }}-${{ github.run_attempt }}",
-                                f"{wf_name}:{job_id} must set run-scoped key-suffix for v5 miss-aware config-cache refresh",
+                                "",
+                                f"{wf_name}:{job_id} must omit key-suffix for content-addressed v5 config-cache keys",
                             )
                             task_signature = str(with_cfg.get("task-signature") or "").strip()
                             self.assertTrue(

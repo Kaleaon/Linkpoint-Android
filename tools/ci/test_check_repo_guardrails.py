@@ -7282,7 +7282,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "        with:\n"
             "          scope: app-roborazzi\n"
             "          key-version: v5\n"
-            "          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}\n"
             '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"\n'
             "          path: |\n"
             "            .gradle/configuration-cache\n"
