@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1152,11 +1153,12 @@ private fun AddBlockDialog(
             )
             if (selectedMode == AddBlockMode.RESIDENT) {
                 if (residentSuggestions.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.shell_more_block_no_residents),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.linkpointPoliteStatus(),
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.shell_more_block_no_residents),
+                        tone = StatusBadgeTone.NEUTRAL,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("block_no_residents_status"),
                     )
                 } else {
                     ThemedSurface(
