@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -912,6 +913,7 @@ val LocalEmbeddedInFloater = compositionLocalOf { false }
 fun ThemedToolPanel(
     title: String,
     modifier: Modifier = Modifier,
+    titleTestTag: String? = null,
     subtitle: String? = null,
     subtitleTestTag: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
@@ -1089,6 +1091,7 @@ fun ThemedToolPanel(
                         },
                     ),
                     hasFocusableHeaderPadding = headerFocusRequester != null,
+                    titleTestTag = titleTestTag,
                     subtitle = subtitle,
                     subtitleTestTag = subtitleTestTag,
                     onClose = resolvedOnClose,
@@ -1420,6 +1423,7 @@ fun PanelChromeHeader(
     modifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
     hasFocusableHeaderPadding: Boolean = false,
+    titleTestTag: String? = null,
     subtitle: String? = null,
     subtitleTestTag: String? = null,
     onClose: (() -> Unit)? = null,
@@ -1518,7 +1522,9 @@ fun PanelChromeHeader(
         )
         val headerPrimaryContent: @Composable RowScope.(Boolean) -> Unit = { includeInlineActions ->
             if (leadingHeaderContent != null) {
-                leadingHeaderContent()
+                CompositionLocalProvider(LocalContentColor provides style.titleColor) {
+                    leadingHeaderContent()
+                }
             } else {
                 PanelLeadingDecoration(
                     badge = style.leadingBadge,
@@ -1539,13 +1545,18 @@ fun PanelChromeHeader(
             }
             Column(modifier = Modifier.weight(1f)) {
                 val formattedTitle = style.formatTitle(title)
+                val taggedTitleModifier = if (titleTestTag != null) {
+                    effectiveTitleModifier.testTag(titleTestTag)
+                } else {
+                    effectiveTitleModifier
+                }
                 Text(
                     text = formattedTitle,
                     style = style.titleStyle,
                     color = style.titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (formattedTitle != title) effectiveTitleModifier.semantics { contentDescription = title } else effectiveTitleModifier,
+                    modifier = if (formattedTitle != title) taggedTitleModifier.semantics { contentDescription = title } else taggedTitleModifier,
                 )
                 if (showSubtitleInHeader) {
                     val rawSubtitle = subtitle.orEmpty()

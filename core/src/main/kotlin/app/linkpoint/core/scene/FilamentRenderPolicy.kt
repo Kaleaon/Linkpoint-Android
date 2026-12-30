@@ -58,6 +58,11 @@ object FilamentRenderPolicy {
 
     /** Conservative cap on additive crepuscular god-ray intensity in Filament so it cannot wash out the screen. */
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
+    const val MIN_GOD_RAYS_SAMPLE_COUNT: Int = 4
+    const val MAX_GOD_RAYS_SAMPLE_COUNT: Int = 16
+    const val GOD_RAYS_SAMPLES_HIGH: Int = 12
+    const val GOD_RAYS_SAMPLES_MEDIUM: Int = 8
+    const val GOD_RAYS_SAMPLES_LOW: Int = 6
 
     /** Standard / thermally-throttled DoF gather ring count (3 rings = 5x5 mobile kernel). */
     const val DOF_STANDARD_RING_COUNT: Int = 3
@@ -638,6 +643,25 @@ object FilamentRenderPolicy {
         showSky = showSky,
         filter = filter,
         capOptionalPostFx = capOptionalPostFx,
+    )
+
+    /**
+     * Adaptive depth-raymarch tap count for crepuscular god rays scaled by [DeviceTier], thermal
+     * pressure (`PRE_THROTTLE` / `THROTTLED`), and [OffscreenPassBudgetTier]:
+     * - `12` taps on `HIGH_END` under normal thermal headroom and `FULL` budget;
+     * - `8` taps on `STANDARD`, `PRE_THROTTLE`, or `BALANCED` budget;
+     * - `6` taps under `THROTTLED`, `CONSERVE`, or `CONSTRAINED`.
+     */
+    fun resolveGodRaysSampleCount(
+        deviceTier: DeviceTier,
+        thermalPreThrottle: Boolean = false,
+        thermalThrottled: Boolean = false,
+        budgetTier: OffscreenPassBudgetTier = OffscreenPassBudgetTier.FULL,
+    ): Int = resolveGodRaysSampleCountImpl(
+        deviceTier = deviceTier,
+        thermalPreThrottle = thermalPreThrottle,
+        thermalThrottled = thermalThrottled,
+        budgetTier = budgetTier,
     )
 
     /** Bounded Filament sky-aurora strength respecting live diagnostic toggles. */

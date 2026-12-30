@@ -83,7 +83,7 @@ class AlphaWearableStackingSaveTest {
             ),
         )
         val scope = liveIoTestScope()
-        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, logoutTimeoutMs = 100L)
         try {
             val login = buildLogin(sim)
             val secureId = UUID.fromString(login.secureSessionId)
@@ -256,7 +256,7 @@ class AlphaWearableStackingSaveTest {
             ),
         )
         val scope = liveIoTestScope()
-        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, logoutTimeoutMs = 100L)
         try {
             val login = buildLogin(sim)
             val secureId = UUID.fromString(login.secureSessionId)

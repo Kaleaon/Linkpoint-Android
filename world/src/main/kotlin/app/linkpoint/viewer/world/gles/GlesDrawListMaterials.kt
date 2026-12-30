@@ -18,6 +18,7 @@ import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.resolveDiffuseAlphaEmissiveMask
 import app.linkpoint.viewer.world.resolveLegacyNormalUv
 import app.linkpoint.viewer.world.resolveLegacySpecularMode
+import app.linkpoint.viewer.world.resolveSubsurfaceUniforms
 import java.util.UUID
 
 private val GLES_IDENTITY_TEXTURE_TRANSFORM = TextureTransform()
@@ -119,6 +120,17 @@ internal data class GlesResolvedFaceMaterial(
     val sheenColorG: Float = 0f,
     val sheenColorB: Float = 0f,
     val sheenRoughnessFactor: Float = 0f,
+    val transmissionFactor: Float = 0f,
+    val thicknessFactor: Float = 0f,
+    val absorptionR: Float = 0f,
+    val absorptionG: Float = 0f,
+    val absorptionB: Float = 0f,
+    val diffuseTransmissionSubsurface: Boolean = false,
+    val subsurfaceThickness: Float = 0f,
+    val subsurfacePower: Float = 0f,
+    val subsurfaceColorR: Float = 0f,
+    val subsurfaceColorG: Float = 0f,
+    val subsurfaceColorB: Float = 0f,
     val specularChannelMask: Float = SpecularChannelMode.MASK_NONE,
     val doubleSided: Boolean = false,
     val baseKhr: TextureTransform? = null,
@@ -127,6 +139,8 @@ internal data class GlesResolvedFaceMaterial(
     val emissiveKhr: TextureTransform? = null,
     val occlusionKhr: TextureTransform? = null,
     val specularKhr: TextureTransform? = null,
+    val transmissionKhr: TextureTransform? = null,
+    val thicknessKhr: TextureTransform? = null,
     val legacySpecularMode: Boolean = false,
     val legacyNormalUv: Boolean = false,
     val emissiveMask: Boolean = false,
@@ -177,6 +191,27 @@ internal fun resolveGlesFaceMaterial(
     val legacySpec = if (legacySpecularMode) effectivePbr?.legacySpecular else null
     val resolvedEmissive = effectivePbr?.let { LitMaterial.resolveLitEmissive(it) }
     val enableLayeredPbr = !legacySpecularMode && allowClearcoatSheen
+    val explicitLitPbr = if (!legacySpecularMode && pbr != null && !pbr.unlit) pbr else null
+    val resolvedTransmission =
+        explicitLitPbr?.transmissionFactor?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    val resolvedThickness =
+        explicitLitPbr?.thicknessFactor?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val resolvedAbsorption =
+        if (explicitLitPbr != null && resolvedTransmission > 0f) {
+            explicitLitPbr.computeAbsorption()
+        } else {
+            null
+        }
+    val hasDiffuseTransmissionSubsurface =
+        explicitLitPbr != null &&
+            explicitLitPbr.diffuseTransmissionFactor.isFinite() &&
+            explicitLitPbr.diffuseTransmissionFactor > 0f
+    val resolvedSss =
+        if (hasDiffuseTransmissionSubsurface) {
+            resolveSubsurfaceUniforms(explicitLitPbr)
+        } else {
+            null
+        }
     return GlesResolvedFaceMaterial(
         effectivePbr = effectivePbr,
         isPbr = effectivePbr != null,
@@ -198,6 +233,17 @@ internal fun resolveGlesFaceMaterial(
         sheenColorG = if (enableLayeredPbr) (effectivePbr?.sheenColorFactor?.getOrElse(1) { 0f } ?: 0f).coerceIn(0f, 1f) else 0f,
         sheenColorB = if (enableLayeredPbr) (effectivePbr?.sheenColorFactor?.getOrElse(2) { 0f } ?: 0f).coerceIn(0f, 1f) else 0f,
         sheenRoughnessFactor = if (enableLayeredPbr) (effectivePbr?.sheenRoughnessFactor ?: 0f).coerceIn(0f, 1f) else 0f,
+        transmissionFactor = resolvedTransmission,
+        thicknessFactor = resolvedThickness,
+        absorptionR = resolvedAbsorption?.get(0) ?: 0f,
+        absorptionG = resolvedAbsorption?.get(1) ?: 0f,
+        absorptionB = resolvedAbsorption?.get(2) ?: 0f,
+        diffuseTransmissionSubsurface = hasDiffuseTransmissionSubsurface,
+        subsurfaceThickness = resolvedSss?.thickness ?: 0f,
+        subsurfacePower = resolvedSss?.power ?: 0f,
+        subsurfaceColorR = resolvedSss?.colorR ?: 0f,
+        subsurfaceColorG = resolvedSss?.colorG ?: 0f,
+        subsurfaceColorB = resolvedSss?.colorB ?: 0f,
         specularChannelMask = effectivePbr?.specularChannelMode?.shaderMask ?: SpecularChannelMode.MASK_NONE,
         doubleSided = effectivePbr?.doubleSided == true,
         baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),
@@ -206,6 +252,8 @@ internal fun resolveGlesFaceMaterial(
         emissiveKhr = effectivePbr?.transforms?.get(TextureSlot.EMISSIVE),
         occlusionKhr = effectivePbr?.transforms?.get(TextureSlot.OCCLUSION),
         specularKhr = effectivePbr?.transforms?.get(TextureSlot.SPECULAR),
+        transmissionKhr = explicitLitPbr?.transmissionTextureTransform,
+        thicknessKhr = explicitLitPbr?.thicknessTextureTransform,
         legacySpecularMode = legacySpecularMode,
         legacyNormalUv = legacyNormalUv,
         emissiveMask = emissiveMask,
