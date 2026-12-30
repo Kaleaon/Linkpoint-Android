@@ -2136,7 +2136,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
             val frag = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
             val pbrBranchIdx = frag.indexOf("if (uPbrParams.z > 0.5)")
             assertTrue("ES 3.0 $id must contain PBR branch", pbrBranchIdx >= 0)
-            val legacyBranchMarker = "vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);"
+            val legacyBranchMarker = "vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb, viewDir);"
             val legacyShadedIdx = frag.indexOf(legacyBranchMarker, startIndex = pbrBranchIdx)
             assertTrue("ES 3.0 $id must contain legacy non-PBR shaded line", legacyShadedIdx > pbrBranchIdx)
             val legacyLitIdx = frag.indexOf("lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0))", startIndex = legacyShadedIdx)

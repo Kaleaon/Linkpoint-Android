@@ -355,8 +355,11 @@ object GlesShaderCatalog {
         highpQualifier: String,
         maxLights: Int,
         indent: String,
-    ): String = indentBlock(
-        """
+        includeSubsurface: Boolean = false,
+    ): String {
+        if (!includeSubsurface) {
+            return indentBlock(
+                """
             for (int i = 0; i < $maxLights; i++) {
                 if (i >= uLightCount) break;
                 $highpQualifier vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
@@ -369,8 +372,44 @@ object GlesShaderCatalog {
                 }
             }
             """,
-        indent,
-    )
+                indent,
+            )
+        }
+        return indentBlock(
+            """
+            vec3 pointLightSss = vec3(0.0);
+            bool hasPointLightSss = uSubsurfaceParams.x > 0.001;
+            float pointSssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
+            float pointSssPower = max(uSubsurfaceParams.y, 1.0);
+            vec3 pointSssColor = max(uSubsurfaceColor, vec3(0.0));
+            for (int i = 0; i < $maxLights; i++) {
+                if (i >= uLightCount) break;
+                $highpQualifier vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
+                $highpQualifier float radius = max(uLightPosRange[i].w, 0.1);
+                $highpQualifier float d = length(toLight);
+                if (d < radius) {
+                    float att = evalPointLightAttenuation(d / radius, uLightColorInt[i].a);
+                    vec3 pDir = toLight / max(d, 0.001);
+                    float pNdl = max(dot(n, pDir), 0.0);
+                    accum += uLightColorInt[i].rgb * (att * (0.25 + 0.75 * pNdl));
+                    if (hasPointLightSss) {
+                        pointLightSss += evalSkinSubsurface(
+                            n,
+                            viewDir,
+                            pDir,
+                            uLightColorInt[i].rgb * att,
+                            base.rgb,
+                            pointSssColor,
+                            pointSssThickness,
+                            pointSssPower
+                        );
+                    }
+                }
+            }
+            """,
+            indent,
+        )
+    }
 
     internal fun applyWaterFogSnippet(
         highpQualifier: String,

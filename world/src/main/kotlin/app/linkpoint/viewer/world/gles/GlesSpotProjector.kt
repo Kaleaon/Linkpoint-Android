@@ -605,11 +605,45 @@ internal fun spotProjectorCommonHelpersSnippet(indent: String): String =
         }
     """.trimIndent().prependIndent(indent).trimStart()
 
-internal fun spotProjectorDiffuseHelperSnippet(indent: String): String =
-    """
-        vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin) {
+internal fun spotProjectorDiffuseHelperSnippet(
+    indent: String,
+    includeSubsurface: Boolean = false,
+): String {
+    val extraParams = if (includeSubsurface) ", vec3 viewDir" else ""
+    val subsurfaceHoist = if (includeSubsurface) {
+        "\n" +
+            """
+            bool hasSss = uSubsurfaceParams.x > 0.001;
+            float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
+            float sssPower = max(uSubsurfaceParams.y, 1.0);
+            vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
+            """.trimIndent().prependIndent("            ")
+    } else {
+        ""
+    }
+    val subsurfaceAccum = if (includeSubsurface) {
+        """
+                total += (projDiffuse + projAmb) * projVis;
+                if (hasSss) {
+                    total += evalSkinSubsurface(
+                        n,
+                        viewDir,
+                        projL,
+                        dlit * (3.25 * distAtten / 3.14159265),
+                        albedoLin,
+                        sssColor,
+                        sssThickness,
+                        sssPower
+                    ) * projVis;
+                }
+        """.trimIndent().prependIndent("                ").trimStart()
+    } else {
+        "total += (projDiffuse + projAmb) * projVis;"
+    }
+    return """
+        vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin$extraParams) {
             if (uProjCount <= 0) return vec3(0.0);
-            vec3 total = vec3(0.0);
+            vec3 total = vec3(0.0);$subsurfaceHoist
             for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {
                 if (i >= uProjCount) break;
                 highp vec3 origin = uProjOriginNear[i].xyz;
@@ -659,15 +693,17 @@ internal fun spotProjectorDiffuseHelperSnippet(indent: String): String =
                 float radial = clamp((0.25 - dot(ambOff, ambOff)) / 0.25, 0.0, 1.0);
                 float ambDa = min(ambiance * (1.0 + (projNl * projNl * 0.5 + 0.5)) * distAtten, max(1.0 - projNl, 0.0));
                 vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265);
-                total += (projDiffuse + projAmb) * projVis;
+                $subsurfaceAccum
             }
             return total;
         }
     """.trimIndent().prependIndent(indent).trimStart()
+}
 
 internal fun spotProjectorPbrHelperSnippet(
     indent: String,
     includeClearcoatSheen: Boolean = false,
+    includeSubsurface: Boolean = false,
 ): String {
     val extraParams = if (includeClearcoatSheen) {
         """,
@@ -685,6 +721,36 @@ internal fun spotProjectorPbrHelperSnippet(
     } else {
         "evalPbrLightF0(n, viewDir, projL, projRadiance, albedoLin, metallic, roughness, F0)"
     }
+    val subsurfaceHoist = if (includeSubsurface) {
+        "\n" +
+            """
+            bool hasSss = uSubsurfaceParams.x > 0.001;
+            float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
+            float sssPower = max(uSubsurfaceParams.y, 1.0);
+            vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
+            """.trimIndent().prependIndent("            ")
+    } else {
+        ""
+    }
+    val subsurfaceAccum = if (includeSubsurface) {
+        """
+                total += (projDirect + projAmb) * projVis;
+                if (hasSss) {
+                    total += evalSkinSubsurface(
+                        n,
+                        viewDir,
+                        projL,
+                        projRadiance,
+                        albedoLin,
+                        sssColor,
+                        sssThickness,
+                        sssPower
+                    ) * ((1.0 - metallic) * projVis);
+                }
+        """.trimIndent().prependIndent("                ").trimStart()
+    } else {
+        "total += (projDirect + projAmb) * projVis;"
+    }
     return """
         vec3 evalSpotProjectorsPbr(
             highp vec3 worldPos,
@@ -697,7 +763,7 @@ internal fun spotProjectorPbrHelperSnippet(
             float ao$extraParams
         ) {
             if (uProjCount <= 0) return vec3(0.0);
-            vec3 total = vec3(0.0);
+            vec3 total = vec3(0.0);$subsurfaceHoist
             for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {
                 if (i >= uProjCount) break;
                 highp vec3 origin = uProjOriginNear[i].xyz;
@@ -748,7 +814,7 @@ internal fun spotProjectorPbrHelperSnippet(
                 float radial = clamp((0.25 - dot(ambOff, ambOff)) / 0.25, 0.0, 1.0);
                 float ambDa = min(ambiance * (1.0 + (projNl * projNl * 0.5 + 0.5)) * distAtten, max(1.0 - projNl, 0.0));
                 vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265) * (1.0 - metallic) * ao;
-                total += (projDirect + projAmb) * projVis;
+                $subsurfaceAccum
             }
             return total;
         }

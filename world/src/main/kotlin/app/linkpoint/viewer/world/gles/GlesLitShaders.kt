@@ -880,6 +880,12 @@ internal object GlesLitShaders {
                             }
                     """.trimIndent().prependIndent("                            ")
             }
+        val spotProjectorDiffuseExtraArgs =
+            if (constrained) {
+                ""
+            } else {
+                ", viewDir"
+            }
         val nonPbrSunSubsurfaceBlock =
             if (constrained) {
                 ""
@@ -899,7 +905,7 @@ internal object GlesLitShaders {
                             sssColor,
                             sssThickness,
                             sssPower
-                        );
+                        ) + pointLightSss;
                     }
                     """.trimIndent().prependIndent("                    ")
             }
@@ -1012,9 +1018,9 @@ internal object GlesLitShaders {
 
             ${spotProjectorCommonHelpersSnippet("            ")}
 
-            ${spotProjectorDiffuseHelperSnippet("            ")}
+            ${spotProjectorDiffuseHelperSnippet("            ", includeSubsurface = !constrained)}
 
-            ${spotProjectorPbrHelperSnippet("            ", includeClearcoatSheen = !constrained)}
+            ${spotProjectorPbrHelperSnippet("            ", includeClearcoatSheen = !constrained, includeSubsurface = !constrained)}
 
             void main() {
                 vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
@@ -1180,8 +1186,8 @@ internal object GlesLitShaders {
                     }
                     ${GlesSkyIblShaderSnippets.iblDiffuseAmbientSnippet("                    ")}
                     vec3 accum = legacyAmb + uLightColor * (ndl * shadow);
-                    ${blinnPhongPointLightsSnippet(d.highp, maxEs3PointLights, "                    ")}
-                    vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);$nonPbrSunSubsurfaceBlock$legacyMirrorBlock
+                    ${blinnPhongPointLightsSnippet(d.highp, maxEs3PointLights, "                    ", includeSubsurface = !constrained)}
+                    vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb$spotProjectorDiffuseExtraArgs);$nonPbrSunSubsurfaceBlock$legacyMirrorBlock
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }
                 ${litFogAndToneMapTailSnippet(d.highp, d.outAssign, "                ", linearSpace = true)}$fragMaterialWrite
