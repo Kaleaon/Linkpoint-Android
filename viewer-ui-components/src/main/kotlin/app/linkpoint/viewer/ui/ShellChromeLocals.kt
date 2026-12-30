@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -73,6 +75,124 @@ val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
  *   double-count safe-area insets.
  */
 val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
+
+/**
+ * Region-scoped top-leading chrome clearance published by floating overlay shells (such as wide
+ * non-split [OrbitalHudShell]) whose top chrome occupies only a bounded span on the start side of
+ * the viewport rather than the full top edge.
+ *
+ * - [heightDp] is the total measured vertical depth from the window top edge (including any
+ *   status bar / display cutout inset) down to the bottom of the top-leading chrome stack (such as
+ *   `shell_orbital_canopy` plus `ParcelAudioBar` when active).
+ * - [widthDp] is the occupied horizontal span measured relative to the start edge (including any
+ *   start rail and horizontal margins) so RTL layouts mirror cleanly.
+ */
+@Immutable
+data class ShellTopLeadingClearance(
+    val heightDp: Dp = 0.dp,
+    val widthDp: Dp = 0.dp,
+) {
+    val isActive: Boolean
+        get() = heightDp > 0.dp && widthDp > 0.dp
+
+    companion object {
+        val Zero: ShellTopLeadingClearance = ShellTopLeadingClearance()
+    }
+}
+
+/**
+ * Active region-scoped top-leading chrome clearance for floating shells that leave full-width
+ * [LocalShellOverlayInsets] top padding at `0.dp` so trailing 3D HUD overlays align directly below
+ * the status bar safe area.
+ */
+val LocalShellTopLeadingClearance = compositionLocalOf { ShellTopLeadingClearance.Zero }
+
+/**
+ * Optional callback provided by [Main] so floating overlay shells and [ShellBodyWithOverlayInsets]
+ * can report region-scoped top-leading chrome clearance (including status bar / cutout padding and
+ * active `ParcelAudioBar` height) for [TopOverlayStack] horizontal intersection checks.
+ */
+val LocalShellTopLeadingClearanceReporter = staticCompositionLocalOf<((ShellTopLeadingClearance) -> Unit)?> { null }
+
+/**
+ * Computes the remaining vertical clearance needed below [clearance] inside a container that has
+ * already applied [alreadyAppliedTopInsetDp] (such as `WindowInsets.safeDrawing` top inset via
+ * [worldHudOverlayInsetPadding]) so status bar and display cutout heights are never double-counted.
+ */
+fun resolveRemainingTopLeadingClearanceDp(
+    clearance: ShellTopLeadingClearance,
+    alreadyAppliedTopInsetDp: Dp,
+): Dp {
+    if (!clearance.isActive) return 0.dp
+    val appliedTop = if (alreadyAppliedTopInsetDp.value.isFinite()) {
+        alreadyAppliedTopInsetDp.coerceAtLeast(0.dp)
+    } else {
+        0.dp
+    }
+    val targetHeight = if (clearance.heightDp.value.isFinite()) {
+        clearance.heightDp.coerceAtLeast(0.dp)
+    } else {
+        0.dp
+    }
+    return (targetHeight - appliedTop).coerceAtLeast(0.dp)
+}
+
+/**
+ * Resolves the remaining vertical clearance inside a [worldHudOverlayInsetPadding] host for
+ * [clearance], subtracting the top safe-area inset already applied by the HUD host when
+ * [shellOverlayInsets] has `top <= 0.dp`.
+ */
+@Composable
+fun rememberRemainingShellTopLeadingClearanceDp(
+    clearance: ShellTopLeadingClearance = LocalShellTopLeadingClearance.current,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
+): Dp {
+    if (!clearance.isActive) return 0.dp
+    val density = LocalDensity.current
+    val overlayTopDp = shellOverlayInsets.calculateTopPadding()
+    val appliedTopInsetDp = if (overlayTopDp > 0.dp) {
+        overlayTopDp
+    } else {
+        with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+    }
+    return resolveRemainingTopLeadingClearanceDp(
+        clearance = clearance,
+        alreadyAppliedTopInsetDp = appliedTopInsetDp,
+    )
+}
+
+/**
+ * Returns `true` when a horizontally centered overlay of width [overlayWidthDp] placed inside a
+ * container of width [containerWidthDp] (with optional [containerStartPaddingDp] and
+ * [containerEndPaddingDp]) horizontally intersects the start-anchored [clearance] span after
+ * accounting for any [containerStartOffsetDp] already applied before the container's start edge.
+ *
+ * All horizontal spans are expressed relative to the start edge so RTL layouts mirror identically.
+ */
+fun doesCenteredOverlayIntersectTopLeadingClearance(
+    clearance: ShellTopLeadingClearance,
+    containerWidthDp: Dp,
+    overlayWidthDp: Dp,
+    containerStartOffsetDp: Dp = 0.dp,
+    containerStartPaddingDp: Dp = 0.dp,
+    containerEndPaddingDp: Dp = 0.dp,
+): Boolean {
+    if (!clearance.isActive) return false
+    if (!containerWidthDp.value.isFinite() || containerWidthDp <= 0.dp) return false
+    val safeStartOffset = if (containerStartOffsetDp.value.isFinite()) containerStartOffsetDp.coerceAtLeast(0.dp) else 0.dp
+    val clearanceEndInContainer = (clearance.widthDp - safeStartOffset).coerceAtLeast(0.dp)
+    if (clearanceEndInContainer <= 0.dp) return false
+    val safeStartPad = if (containerStartPaddingDp.value.isFinite()) containerStartPaddingDp.coerceAtLeast(0.dp) else 0.dp
+    val safeEndPad = if (containerEndPaddingDp.value.isFinite()) containerEndPaddingDp.coerceAtLeast(0.dp) else 0.dp
+    val availableSpan = (containerWidthDp - safeStartPad - safeEndPad).coerceAtLeast(0.dp)
+    val safeOverlayWidth = if (overlayWidthDp.value.isFinite()) {
+        overlayWidthDp.coerceIn(0.dp, availableSpan)
+    } else {
+        availableSpan
+    }
+    val overlayStartInContainer = safeStartPad + (availableSpan - safeOverlayWidth) / 2f
+    return overlayStartInContainer < clearanceEndInContainer
+}
 
 /**
  * Measured pre-IME bottom chrome height in [Dp] reserved by the active docked navigation shell

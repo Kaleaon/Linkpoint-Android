@@ -241,6 +241,7 @@ internal fun HudPrecisionLoupeOverlay(
     modifier: Modifier = Modifier,
     safeAreaInsets: WindowInsets = WindowInsets.safeDrawing,
     shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
+    topLeadingClearance: ShellTopLeadingClearance = LocalShellTopLeadingClearance.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -304,7 +305,7 @@ internal fun HudPrecisionLoupeOverlay(
         val loupeRadiusPx = loupeDiameterPx * 0.5f
         val horizontalHalfExtentPx = maxOf(loupeRadiusPx, measuredGroupWidthPx * 0.5f)
 
-        val (centerX, centerY) = computeHudLoupeCenterPx(
+        val rawCenter = computeHudLoupeCenterPx(
             fingerX = reticleX,
             fingerY = reticleY,
             viewportWidthPx = viewportWidthPx,
@@ -324,6 +325,39 @@ internal fun HudPrecisionLoupeOverlay(
             containerOriginYPx = containerOriginInWindow.y.toFloat(),
             horizontalHalfExtentPx = horizontalHalfExtentPx,
         )
+        val topLeadingHeightPx = with(density) { topLeadingClearance.heightDp.toPx() }
+        val topLeadingWidthPx = with(density) { topLeadingClearance.widthDp.toPx() }
+        val intersectsTopLeading = topLeadingClearance.isActive &&
+            topLeadingHeightPx > safeInsetTopPx &&
+            if (layoutDirection == LayoutDirection.Rtl) {
+                rawCenter.first + horizontalHalfExtentPx > viewportWidthPx - topLeadingWidthPx
+            } else {
+                rawCenter.first - horizontalHalfExtentPx < topLeadingWidthPx
+            }
+        val (centerX, centerY) = if (intersectsTopLeading) {
+            computeHudLoupeCenterPx(
+                fingerX = reticleX,
+                fingerY = reticleY,
+                viewportWidthPx = viewportWidthPx,
+                viewportHeightPx = viewportHeightPx,
+                loupeRadiusPx = loupeRadiusPx,
+                offsetAboveFingerPx = offsetAbovePx,
+                edgeMarginPx = edgeMarginPx,
+                pillClearancePx = pillClearancePx,
+                safeInsetLeftPx = safeInsetLeftPx,
+                safeInsetTopPx = topLeadingHeightPx,
+                safeInsetRightPx = safeInsetRightPx,
+                safeInsetBottomPx = safeInsetBottomPx,
+                posture = windowPosture,
+                layoutDirection = layoutDirection,
+                density = density.density,
+                containerOriginXPx = containerOriginInWindow.x.toFloat(),
+                containerOriginYPx = containerOriginInWindow.y.toFloat(),
+                horizontalHalfExtentPx = horizontalHalfExtentPx,
+            )
+        } else {
+            rawCenter
+        }
 
         val lp = LocalLinkpoint.current
         val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON

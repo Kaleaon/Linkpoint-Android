@@ -289,9 +289,13 @@ fun WorldTouchCockpit(
     }
 
     val rootFrameStyle = resolveWorldTouchCockpitRootFrameStyle(navChrome = pack.navChrome)
+    val topLeadingClearanceDp = rememberRemainingShellTopLeadingClearanceDp(
+        clearance = LocalShellTopLeadingClearance.current,
+    )
 
     ThemedSurface(
         modifier = modifier
+            .padding(top = topLeadingClearanceDp)
             .fillMaxSize()
             .then(
                 when {

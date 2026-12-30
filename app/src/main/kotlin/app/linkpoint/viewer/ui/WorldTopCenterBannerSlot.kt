@@ -11,11 +11,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -93,9 +97,15 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     thumbDockBottomPadding: Dp = 0.dp,
     active2dDragGuide: Hud2dActiveDragGuide? = null,
     topBannerBoundsDp: HudRect? = null,
+    shellTopLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
+    topLeadingHudClearanceDp: Dp = 0.dp,
+    containerWidthDp: Dp = Dp.Unspecified,
+    containerStartOffsetDp: Dp = 0.dp,
 ) {
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var measuredBannerWidthPx by remember(activeTopBanner) { mutableIntStateOf(0) }
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
     val windowClass = currentLinkpointWindowClass()
     val bannerStartPadding = if (
@@ -146,6 +156,32 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
         } else {
             topBannerMaxWidth
         }
+        val effectiveContainerWidthDp = when {
+            overlayMetrics.isConstrained -> overlayMetrics.paneWidthDp
+            containerWidthDp != Dp.Unspecified -> containerWidthDp
+            else -> windowClass.widthDp.dp
+        }
+        val effectiveBannerWidthDp = if (measuredBannerWidthPx > 0) {
+            with(density) { measuredBannerWidthPx.toDp() }
+        } else {
+            effectiveMaxWidth
+        }
+        val baseBannerTopPadding = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance
+        val intersectsTopLeadingClearance = !anchorAboveThumbDock &&
+            !zenMode &&
+            doesCenteredOverlayIntersectTopLeadingClearance(
+                clearance = shellTopLeadingClearance,
+                containerWidthDp = effectiveContainerWidthDp,
+                overlayWidthDp = effectiveBannerWidthDp,
+                containerStartOffsetDp = containerStartOffsetDp,
+                containerStartPaddingDp = effectiveStartPadding,
+                containerEndPaddingDp = effectiveEndPadding,
+            )
+        val effectiveBannerTopPadding = if (intersectsTopLeadingClearance && topLeadingHudClearanceDp > 0.dp) {
+            maxOf(baseBannerTopPadding, topLeadingHudClearanceDp + HUD_SLOT_VERTICAL_GUTTER)
+        } else {
+            baseBannerTopPadding
+        }
         val outerModifier = if (anchorAboveThumbDock) {
             val topPadding = if (
                 overlayMetrics.isConstrained &&
@@ -169,7 +205,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .padding(
-                    top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
+                    top = effectiveBannerTopPadding,
                     start = effectiveStartPadding,
                     end = effectiveEndPadding,
                 )
@@ -190,7 +226,10 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             Modifier
                         },
                     )
-                    .onSizeChanged { onHeightChanged(it.height) }
+                    .onSizeChanged {
+                        measuredBannerWidthPx = it.width
+                        onHeightChanged(it.height)
+                    }
                     .testTag("world_top_center_banner_slot"),
                 contentAlignment = slotAlignment,
             ) {

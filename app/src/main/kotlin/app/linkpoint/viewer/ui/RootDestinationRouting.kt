@@ -34,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -299,6 +301,8 @@ internal fun ShellBodyWithOverlayInsets(
     val imeVisible = rememberImeVisible()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val overlayInsets = LocalShellOverlayInsets.current
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topLeadingClearanceReporter = LocalShellTopLeadingClearanceReporter.current
     val layoutDirection = LocalLayoutDirection.current
     val isWorld = destination == NavDestination.WORLD
     val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
@@ -308,12 +312,14 @@ internal fun ShellBodyWithOverlayInsets(
     )
     if (isWorld) {
         var parcelAudioOverlayBottomPx by remember { mutableIntStateOf(0) }
+        var parcelAudioOverlayWidthPx by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
         val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
         val worldOverlayTop = overlayInsets.calculateTopPadding()
         val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
         val worldOverlayBottom = overlayInsets.calculateBottomPadding()
-        val effectiveWorldTopInset = if (showParcelAudioBar) {
+        val useRegionScopedAudioClearance = topLeadingClearance.isActive
+        val effectiveWorldTopInset = if (showParcelAudioBar && !useRegionScopedAudioClearance) {
             maxOf(worldOverlayTop, with(density) { parcelAudioOverlayBottomPx.toDp() })
         } else {
             worldOverlayTop
@@ -328,8 +334,41 @@ internal fun ShellBodyWithOverlayInsets(
         } else {
             overlayInsets
         }
+        val effectiveTopLeadingClearance = if (showParcelAudioBar && useRegionScopedAudioClearance) {
+            val measuredBottomDp = with(density) { parcelAudioOverlayBottomPx.toDp() }
+            val measuredWidthDp = if (parcelAudioOverlayWidthPx > 0) {
+                worldOverlayStart + with(density) { parcelAudioOverlayWidthPx.toDp() }
+            } else {
+                topLeadingClearance.widthDp
+            }
+            ShellTopLeadingClearance(
+                heightDp = maxOf(topLeadingClearance.heightDp, measuredBottomDp),
+                widthDp = maxOf(topLeadingClearance.widthDp, measuredWidthDp),
+            )
+        } else {
+            topLeadingClearance
+        }
+        DisposableEffect(
+            topLeadingClearanceReporter,
+            showParcelAudioBar,
+            useRegionScopedAudioClearance,
+            topLeadingClearance,
+            effectiveTopLeadingClearance,
+        ) {
+            if (showParcelAudioBar && useRegionScopedAudioClearance) {
+                topLeadingClearanceReporter?.invoke(effectiveTopLeadingClearance)
+            }
+            onDispose {
+                if (showParcelAudioBar && useRegionScopedAudioClearance) {
+                    topLeadingClearanceReporter?.invoke(topLeadingClearance)
+                }
+            }
+        }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalShellOverlayInsets provides worldContentOverlayInsets) {
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides worldContentOverlayInsets,
+                LocalShellTopLeadingClearance provides effectiveTopLeadingClearance,
+            ) {
                 content()
             }
             if (showParcelAudioBar) {
@@ -358,6 +397,11 @@ internal fun ShellBodyWithOverlayInsets(
                 val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
                 val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
                     (useStartRail || worldOverlayStart > 0.dp)
+                val parcelAudioTopOffset = if (useRegionScopedAudioClearance) {
+                    topLeadingClearance.heightDp
+                } else {
+                    worldOverlayTop
+                }
                 Box(
                     modifier = Modifier.bookLeadingPaneOverlayHost(
                         boxScope = this,
@@ -365,14 +409,17 @@ internal fun ShellBodyWithOverlayInsets(
                         bookAlignment = Alignment.TopStart,
                         defaultAlignment = Alignment.TopStart,
                         startOffsetDp = worldOverlayStart,
-                        verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
+                        verticalSafeAreaSide = if (parcelAudioTopOffset <= 0.dp) WindowInsetsSides.Top else null,
                         applySafeAreaPadding = true,
                         startEdgeCovered = worldOverlayStart > 0.dp || useStartRail,
                         endEdgeCovered = worldOverlayEnd > 0.dp,
-                        onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
+                        onSizeChanged = {
+                            parcelAudioOverlayBottomPx = it.height
+                            parcelAudioOverlayWidthPx = it.width
+                        },
                     )
                         .padding(
-                            top = worldOverlayTop,
+                            top = parcelAudioTopOffset,
                             end = if (leadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
                         )
                         .padding(horizontal = audioBarHorizontalMargin)
@@ -658,6 +705,7 @@ internal fun TopOverlayStack(
     privacyShield: PrivacyShieldState,
     modifier: Modifier = Modifier,
     topChromeInsetDp: Dp = 0.dp,
+    topLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
     maxHeightDp: Dp = Dp.Unspecified,
 ) {
     val regionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
@@ -694,6 +742,42 @@ internal fun TopOverlayStack(
         }
     }
 
+    val windowWidthDp = rememberWindowWidthDp()
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val safeAreaInsets = safeAreaChromeInsets()
+    val safeStartDp = with(density) {
+        (
+            if (layoutDirection == LayoutDirection.Rtl) {
+                safeAreaInsets.getRight(this, layoutDirection)
+            } else {
+                safeAreaInsets.getLeft(this, layoutDirection)
+            }
+            ).toDp()
+    }
+    val safeEndDp = with(density) {
+        (
+            if (layoutDirection == LayoutDirection.Rtl) {
+                safeAreaInsets.getLeft(this, layoutDirection)
+            } else {
+                safeAreaInsets.getRight(this, layoutDirection)
+            }
+            ).toDp()
+    }
+    val intersectsTopLeadingClearance = doesCenteredOverlayIntersectTopLeadingClearance(
+        clearance = topLeadingClearance,
+        containerWidthDp = windowWidthDp,
+        overlayWidthDp = 460.dp,
+        containerStartOffsetDp = 0.dp,
+        containerStartPaddingDp = safeStartDp,
+        containerEndPaddingDp = safeEndDp,
+    )
+    val effectiveTopChromeInsetDp = if (intersectsTopLeadingClearance) {
+        maxOf(topChromeInsetDp, topLeadingClearance.heightDp)
+    } else {
+        topChromeInsetDp
+    }
+
     Column(
         modifier = modifier
             .then(
@@ -704,10 +788,10 @@ internal fun TopOverlayStack(
                 },
             )
             .then(
-                if (topChromeInsetDp > 0.dp) {
+                if (effectiveTopChromeInsetDp > 0.dp) {
                     Modifier
                         .safeAreaChromePadding(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                        .padding(top = topChromeInsetDp)
+                        .padding(top = effectiveTopChromeInsetDp)
                 } else {
                     Modifier.safeAreaChromePadding()
                 },

@@ -423,9 +423,18 @@ internal fun OrbitalHudShell(
         false
     }
     var canopyHeightPx by remember { mutableIntStateOf(0) }
+    var canopyWidthPx by remember { mutableIntStateOf(0) }
     var mergedBannerHeightPx by remember(mergedBannerActive) { mutableIntStateOf(0) }
     var dockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
+
+    val isHorizontalSplit = state.isSplitCockpitOpen &&
+        (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
+    val useRegionScopedTopLeadingClearance = floatOverWorld &&
+        compactPolicy.useStartRail &&
+        !compactPolicy.mergeHeaderIntoRail &&
+        !isHorizontalSplit &&
+        bookLeadingPaneWidthDp == null
 
     val topOverlayInsetDp = when {
         !floatOverWorld -> 0.dp
@@ -451,12 +460,33 @@ internal fun OrbitalHudShell(
     } else {
         0.dp
     }
+    val topLeadingClearance = if (useRegionScopedTopLeadingClearance && topOverlayInsetDp > 0.dp) {
+        val canopyOuterWidthDp = if (canopyWidthPx > 0) {
+            with(density) { canopyWidthPx.toDp() }
+        } else {
+            ORBITAL_WIDE_CANOPY_MAX_WIDTH + panelGap * 2
+        }
+        ShellTopLeadingClearance(
+            heightDp = topOverlayInsetDp,
+            widthDp = startInset + canopyOuterWidthDp,
+        )
+    } else {
+        ShellTopLeadingClearance.Zero
+    }
+    val reportedFullWidthTopInsetDp = if (useRegionScopedTopLeadingClearance) 0.dp else topOverlayInsetDp
 
     val topInsetReporter = LocalShellTopOverlayInsetReporter.current
-    DisposableEffect(topInsetReporter, topOverlayInsetDp) {
-        topInsetReporter?.invoke(topOverlayInsetDp)
+    val topLeadingClearanceReporter = LocalShellTopLeadingClearanceReporter.current
+    DisposableEffect(topInsetReporter, reportedFullWidthTopInsetDp) {
+        topInsetReporter?.invoke(reportedFullWidthTopInsetDp)
         onDispose {
             topInsetReporter?.invoke(0.dp)
+        }
+    }
+    DisposableEffect(topLeadingClearanceReporter, topLeadingClearance) {
+        topLeadingClearanceReporter?.invoke(topLeadingClearance)
+        onDispose {
+            topLeadingClearanceReporter?.invoke(ShellTopLeadingClearance.Zero)
         }
     }
 
@@ -752,21 +782,20 @@ internal fun OrbitalHudShell(
     }
 
     if (floatOverWorld) {
+        val floatingTopOverlayInsetDp = if (useRegionScopedTopLeadingClearance) 0.dp else topOverlayInsetDp
         val floatingInsets = PaddingValues(
             start = startInset,
-            top = topOverlayInsetDp,
+            top = floatingTopOverlayInsetDp,
             end = 0.dp,
             bottom = bottomInset,
         )
-        val isHorizontalSplit = state.isSplitCockpitOpen &&
-            (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
         val canopyCoversLeadingPaneOnly = isHorizontalSplit &&
             (compactPolicy.useStartRail || bookLeadingPaneWidthDp != null)
         val dockCoversLeadingPaneOnly = state.isSplitCockpitOpen &&
             state.splitMode == SplitCockpitMode.BOOK &&
             bookDockWidthDp != null
         val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
-            hasTopOverlayInset = topOverlayInsetDp > 0.dp,
+            hasTopOverlayInset = floatingTopOverlayInsetDp > 0.dp,
             hasBottomOverlayInset = bottomInset > 0.dp,
             hasStartOverlayInset = startInset > 0.dp,
             topCoversLeadingPaneOnly = canopyCoversLeadingPaneOnly,
@@ -788,6 +817,7 @@ internal fun OrbitalHudShell(
             ) {
                 CompositionLocalProvider(
                     LocalShellOverlayInsets provides floatingInsets,
+                    LocalShellTopLeadingClearance provides topLeadingClearance,
                     LocalShellLeadingPaneBottomDock provides (!imeVisible && bookDockWidthDp != null),
                 ) {
                     content()
@@ -835,7 +865,10 @@ internal fun OrbitalHudShell(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(start = startInset)
-                            .onSizeChanged { canopyHeightPx = it.height }
+                            .onSizeChanged {
+                                canopyHeightPx = it.height
+                                canopyWidthPx = it.width
+                            }
                             .then(
                                 if (bookLeadingPaneWidthDp != null) {
                                     Modifier.safeBookLeadingTopBarPadding(useStartRail = true)

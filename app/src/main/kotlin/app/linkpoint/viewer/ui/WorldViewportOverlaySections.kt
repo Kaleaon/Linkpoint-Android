@@ -218,6 +218,18 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
     }
     val edgePadding = LocalLinkpointDensity.current.screenPadding + base.extraHudPadH
     val topClearance = hudTopClearance + base.extraHudPadTop
+    val leadingTopClearance = if (base.topLeadingHudClearanceDp > 0.dp) {
+        val leadingStackHeightDp = maxOf(
+            with(density) { topEssentialsHeightPx.toDp() },
+            base.topLeadingHudClearanceDp,
+        )
+        maxOf(
+            topClearance,
+            computeHudTopClearance(measuredTopHudHeight = leadingStackHeightDp) + base.extraHudPadTop,
+        )
+    } else {
+        topClearance
+    }
     val bottomClearance = computeWorldSideToolbarDockRailBottomClearanceDp(
         hudBottomClearanceDp = base.hudBottomClearance,
         extraHudPadBottomDp = base.extraHudPadBottom,
@@ -238,7 +250,7 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 paneHeightDp = overlayMetrics.paneHeightDp,
                 isConstrained = overlayMetrics.isConstrained,
                 postureKind = overlayMetrics.postureKind,
-                topClearanceDp = topClearance,
+                topClearanceDp = leadingTopClearance,
                 bottomClearanceDp = bottomClearance,
                 edgePaddingDp = edgePadding,
                 trailingDrawerClearanceDp = base.trailingDrawerClearance,
@@ -258,7 +270,7 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 onSelectDisplayMode = { mode -> host.setHudToolbarDisplayMode(HudToolbarDockEdge.LEFT, mode) },
                 sideToolbarScale = hudOverlayLayout.sideToolbarScale,
                 modifier = Modifier
-                    .padding(start = edgePadding, top = topClearance, bottom = railBounds.bottomPaddingDp)
+                    .padding(start = edgePadding, top = leadingTopClearance, bottom = railBounds.bottomPaddingDp)
                     .onSizeChanged {
                         leftToolbarRailWidthPx = it.width
                         leftToolbarRailHeightPx = it.height
@@ -640,6 +652,8 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         activeTopBannerHeightDp = activeTopBannerHeightDp,
         containerOriginInWindow = hudContainerOriginInWindow,
         sideToolbarReserves = sideToolbarReserves,
+        shellTopLeadingClearance = LocalShellTopLeadingClearance.current,
+        topLeadingHudClearanceDp = rememberRemainingShellTopLeadingClearanceDp(),
     )
 }
 
@@ -960,7 +974,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         isTabletViewport = base.isTabletViewport,
     )
     val perfLagTopOffsetDp = if (base.effectiveOneHandedMode.isActive) {
-        8.dp + base.extraHudPadTop
+        8.dp + base.extraHudPadTop + base.topLeadingHudClearanceDp
     } else {
         computePerfLagTopOffsetDp(
             showTopEssentialsBar = topEssentialsInDefaultSlot,
@@ -969,7 +983,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
             viewportWidthDp = base.maxWidth,
             topStartEndPadding = topStartEndPadding,
             startPadding = perfLagStartPad,
-            extraHudPadTop = base.extraHudPadTop,
+            extraHudPadTop = base.extraHudPadTop + base.topLeadingHudClearanceDp,
             clearTopCenterStack = perfLagInDefaultSlot && !minimapClearance.topBannerLayout.leadingClearedHorizontally,
             hudTopClearanceDp = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
             bannerActive = topBannerActiveInDefaultSlot,
@@ -1176,6 +1190,8 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         sideToolbarReserves = base.sideToolbarReserves,
         active2dOrientation = base.active2dOrientation,
         defaultSlotOccupancy = base.defaultSlotOccupancy,
+        shellTopLeadingClearance = base.shellTopLeadingClearance,
+        topLeadingHudClearanceDp = base.topLeadingHudClearanceDp,
     )
 }
 
