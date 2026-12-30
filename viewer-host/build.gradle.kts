@@ -2,6 +2,7 @@ import app.linkpoint.buildlogic.isImportBuild
 
 plugins {
     id("linkpoint.android-library")
+    id("linkpoint.android-library-robolectric")
     id("linkpoint.kotlin-compile-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.

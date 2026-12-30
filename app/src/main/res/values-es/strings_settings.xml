@@ -902,6 +902,7 @@
     <string name="settings_cache_shared_exports_label">Exportaciones compartidas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiales de shader compilados</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Panel de gestos</string>
+    <string name="settings_cache_shared_group_notice_composer_label">Borradores y avisos de grupo programados</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerarios de salto</string>
     <string name="settings_cache_shared_hypergrid_passport_label">Pasaporte Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">Imágenes compartidas entrantes</string>
@@ -1016,6 +1017,9 @@
     <string name="settings_chat_behavior_subtitle_default">Escritura y burbujas desactivadas</string>
     <string name="settings_chat_behavior_subtitle_dictation">Envío automático del dictado</string>
     <string name="settings_chat_behavior_subtitle_font_size">Texto %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Espejo de grupos</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">Espejo de MI</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">Espejo de MI y grupos</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Marcas de tiempo</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Marcas de tiempo (segundos)</string>
     <string name="settings_chat_behavior_subtitle_typing">Indicadores de escritura</string>
@@ -1768,9 +1772,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">Silueta simple</string>
     <string name="settings_graphics_avatar_silhouette_title">Silueta de carga del avatar</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La escala de resolución dinámica requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">La iluminación dinámica del cielo basada en imágenes (IBL) requiere el motor PBR Filament</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 activo · La resolución dinámica, los proyectores puntuales y el posprocesado requieren ES 3.0+; Sky IBL y el antialiasing requieren Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES activo · Sky IBL y el antialiasing requieren Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">La iluminación dinámica del cielo basada en imágenes (IBL) requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 activo · La resolución dinámica, los proyectores puntuales, Sky IBL y el posprocesado requieren ES 3.0+; el antialiasing requiere Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES activo · El antialiasing requiere Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direccional + sombras de contacto + proyectores puntuales</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Sombras direccionales PCF de mapa único y proyectores puntuales en OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU detectada: %1$s · Activo: %2$s · %3$s</string>
@@ -3104,8 +3108,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Mostrar segundos en las marcas de tiempo</string>
     <string name="settings_show_chat_timestamps_summary">Mostrar la hora de los mensajes en el chat cercano, MI, grupos y conferencias</string>
     <string name="settings_show_chat_timestamps_title">Mostrar marcas de tiempo del chat</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Mostrar el chat de grupo activo en el chat local</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Mostrar chat de grupo en el chat local</string>
     <string name="settings_show_huds_in_mouselook_summary">Mantén visibles e interactivos los HUD puestos en vista subjetiva, salvo bloqueo de RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Mostrar HUD en vista subjetiva</string>
+    <string name="settings_show_ims_in_local_chat_summary">Mostrar los MI individuales y de conferencia entrantes en el chat local</string>
+    <string name="settings_show_ims_in_local_chat_title">Mostrar MI en el chat local</string>
     <string name="settings_sound_3d_ambient">Sonidos de objetos 3D y ambiente</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS y .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Transmisión de música</string>

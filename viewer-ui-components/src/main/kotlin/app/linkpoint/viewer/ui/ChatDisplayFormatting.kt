@@ -17,6 +17,8 @@ import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.showChatTimestampSeconds
 import app.linkpoint.viewer.showChatTimestamps
+import app.linkpoint.viewer.showGroupChatInLocalChat
+import app.linkpoint.viewer.showImsInLocalChat
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
@@ -38,6 +40,8 @@ data class ChatDisplayPrefsState(
     val showChatTimestamps: Boolean = true,
     val showChatTimestampSeconds: Boolean = false,
     val chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
+    val showImsInLocalChat: Boolean = false,
+    val showGroupChatInLocalChat: Boolean = false,
 )
 
 @Composable
@@ -46,11 +50,15 @@ fun rememberChatDisplayPrefs(host: ViewerHost): ChatDisplayPrefsState {
     val showChatTimestamps by host.showChatTimestamps.collectAsStateWithLifecycle()
     val showChatTimestampSeconds by host.showChatTimestampSeconds.collectAsStateWithLifecycle()
     val chatTextColors by host.chatTextColors.collectAsStateWithLifecycle()
+    val showImsInLocalChat by host.showImsInLocalChat.collectAsStateWithLifecycle()
+    val showGroupChatInLocalChat by host.showGroupChatInLocalChat.collectAsStateWithLifecycle()
     return ChatDisplayPrefsState(
         chatFontSize = chatFontSize,
         showChatTimestamps = showChatTimestamps,
         showChatTimestampSeconds = showChatTimestampSeconds,
         chatTextColors = chatTextColors,
+        showImsInLocalChat = showImsInLocalChat,
+        showGroupChatInLocalChat = showGroupChatInLocalChat,
     )
 }
 
@@ -60,17 +68,6 @@ fun rememberFriendIds(host: ViewerHost): Set<UUID> {
     return remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
 }
 
-/**
- * Classifies a chat message into its [ChatColorSource] bucket:
- * 1. System messages -> [ChatColorSource.SYSTEM]
- * 2. `llOwnerSay` (`chatType == 8`) -> [ChatColorSource.OWNER_SAY]
- * 3. Object chat / object IM -> [ChatColorSource.OBJECTS]
- * 4. Outgoing self messages -> [ChatColorSource.OWN]
- * 5. Group chat -> [ChatColorSource.GROUP]
- * 6. IM / conference chat -> [ChatColorSource.IM]
- * 7. Incoming local chat from a friend -> [ChatColorSource.FRIENDS]
- * 8. All other incoming local chat -> [ChatColorSource.OTHERS]
- */
 /**
  * Resolves an optional custom ARGB chat text color against [surface], clamping lightness
  * through [ColorContrast.ensureMinContrast] with [ColorContrast.textFloor] (`4.5:1` AA or
@@ -186,7 +183,7 @@ fun TextStyle.scaledBy(
  */
 @Composable
 @ReadOnlyComposable
-internal fun TextStyle.scaledBy(
+fun TextStyle.scaledBy(
     chatFontSize: ChatFontSize,
     dyslexiaReadingModeEnabled: Boolean = LocalDyslexiaReadingModeEnabled.current,
 ): TextStyle = scaledBy(

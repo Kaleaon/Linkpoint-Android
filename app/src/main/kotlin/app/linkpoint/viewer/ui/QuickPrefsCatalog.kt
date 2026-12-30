@@ -175,26 +175,43 @@ object QuickPrefsCatalog {
             prefKey = "max_avatar_complexity",
             titleRes = R.string.world_quick_prefs_max_avatar_complexity_label,
             control = QuickPrefsControlSpec.Slider(
-                defaultMin = 20_000f,
-                defaultMax = 350_000f,
-                defaultStep = 5_000f,
+                defaultMin = MAX_AVATAR_COMPLEXITY_SLIDER_MIN,
+                defaultMax = MAX_AVATAR_COMPLEXITY_SLIDER_MAX,
+                defaultStep = MAX_AVATAR_COMPLEXITY_SLIDER_STEP,
                 unit = SliderValueUnit.INTEGER,
                 readValue = { host ->
                     val v by host.maxAvatarComplexity.collectAsStateWithLifecycle()
-                    v.toFloat()
+                    maxAvatarComplexityToSliderValue(v)
                 },
-                writeValue = { host, value -> host.setMaxAvatarComplexity(value.roundToInt()) },
+                writeValue = { host, value ->
+                    host.setMaxAvatarComplexity(sliderValueToMaxAvatarComplexity(value))
+                },
                 valueFormatter = { value, locale ->
-                    "${LocaleFormatters.formatInteger((value / 1_000f).roundToInt(), locale)}k ARC"
+                    formatMaxAvatarComplexityCompactLabel(
+                        limit = sliderValueToMaxAvatarComplexity(value),
+                        unlimitedLabel = "Unlimited",
+                        locale = locale,
+                    )
                 },
                 rangeFormatter = { min, max, locale ->
-                    "${LocaleFormatters.formatInteger((min / 1_000f).roundToInt(), locale)}k–" +
-                        "${LocaleFormatters.formatInteger((max / 1_000f).roundToInt(), locale)}k ARC"
+                    val minMapped = sliderValueToMaxAvatarComplexity(min)
+                    val maxMapped = sliderValueToMaxAvatarComplexity(max)
+                    val minLabel = if (minMapped == RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED) {
+                        "Unlimited"
+                    } else {
+                        "${LocaleFormatters.formatInteger((minMapped / 1_000f).roundToInt(), locale)}k"
+                    }
+                    if (maxMapped == RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED) {
+                        "$minLabel ARC–Unlimited"
+                    } else {
+                        val maxLabel = "${LocaleFormatters.formatInteger((maxMapped / 1_000f).roundToInt(), locale)}k"
+                        "$minLabel–$maxLabel ARC"
+                    }
                 },
                 readPolicyState = { host, rawValue, locale ->
                     val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
                     val controlCap = runtimePolicy.capabilities
-                    val rawArc = rawValue.roundToInt()
+                    val rawArc = sliderValueToMaxAvatarComplexity(rawValue)
                     val effectiveArc = controlCap.effectiveMaxAvatarComplexity(
                         rawMaxAvatarComplexity = rawArc,
                         avatarComplexityScale = runtimePolicy.governorBudget.avatarComplexityScale,
@@ -202,10 +219,22 @@ object QuickPrefsCatalog {
                     val capped = controlCap.isMaxAvatarComplexityCapped(rawArc, effectiveArc)
                     val badgeLabel = controlCap.sliderGovernorBadgeKey(capped)?.localizedLabel()
                     val effectiveLabel = if (capped) {
+                        val unlimitedLabel = stringResource(
+                            R.string.settings_graphics_max_non_impostor_avatars_unlimited,
+                        )
+                        val rawCompactLabel = if (rawArc == RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED) {
+                            unlimitedLabel
+                        } else {
+                            "${LocaleFormatters.formatInteger((rawArc / 1_000f).roundToInt(), locale)}k"
+                        }
                         stringResource(
                             R.string.settings_graphics_slider_effective_value,
-                            "${LocaleFormatters.formatInteger((rawArc / 1_000f).roundToInt(), locale)}k",
-                            "${LocaleFormatters.formatInteger((effectiveArc / 1_000f).roundToInt(), locale)}k ARC",
+                            rawCompactLabel,
+                            formatMaxAvatarComplexityCompactLabel(
+                                limit = effectiveArc,
+                                unlimitedLabel = unlimitedLabel,
+                                locale = locale,
+                            ),
                         )
                     } else {
                         null
@@ -621,6 +650,22 @@ object QuickPrefsCatalog {
             control = simpleToggle(
                 read = { host -> host.dontSendAnyLookAt.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setDontSendAnyLookAt(v) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = Prefs.KEY_SHOW_SELECTION_BEAM,
+            titleRes = R.string.world_quick_prefs_pointat_show_beam_title,
+            control = simpleToggle(
+                read = { host -> host.showSelectionBeam.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setShowSelectionBeam(v) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = Prefs.KEY_POINTAT_PRIVATE_TARGET,
+            titleRes = R.string.world_quick_prefs_pointat_private_title,
+            control = simpleToggle(
+                read = { host -> host.privatePointAtTarget.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setPrivatePointAtTarget(v) },
             ),
         ),
         catalogEntry(

@@ -1,16 +1,18 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SsaoQuality
-import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
-import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.BudgetTier
 import kotlin.math.roundToInt
 
 /**
@@ -235,7 +237,7 @@ data class GraphicsControlCapabilities(
     } else {
         optionalPostFxBadgeKey
     },
-    val governorBudgetTier: AdaptiveFrameGovernor.BudgetTier? = null,
+    val governorBudgetTier: BudgetTier? = null,
     val governorBadgeKey: GraphicsCapabilityBadgeKey? = null,
     val maxAllowedTextureDimension: Int = TextureFetcher.MAX_SUPPORTED_DIMENSION,
     val textureResolutionBadgeKey: GraphicsCapabilityBadgeKey? = null,
@@ -280,11 +282,31 @@ data class GraphicsControlCapabilities(
     fun effectiveMaxAvatarComplexity(
         rawMaxAvatarComplexity: Int,
         avatarComplexityScale: Float = 1f,
-    ): Int = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
-        userMaxAvatarComplexity = rawMaxAvatarComplexity,
-        avatarComplexityScale = avatarComplexityScale,
-        deviceTier = tierPolicy.tier,
-    )
+    ): Int {
+        if (rawMaxAvatarComplexity <= 0 && tierPolicy.tier != DeviceTier.CONSTRAINED) return 0
+        val tierCapped = if (rawMaxAvatarComplexity <= 0) {
+            DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity
+        } else {
+            val clampedUser = rawMaxAvatarComplexity.coerceIn(
+                AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+                AvatarComplexity.MAX_COMPLEXITY_LIMIT,
+            )
+            if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+                minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity)
+            } else {
+                clampedUser
+            }
+        }
+        val safeScale = if (avatarComplexityScale.isNaN()) {
+            1.0f
+        } else {
+            avatarComplexityScale.coerceIn(0.1f, 1.0f)
+        }
+        if (safeScale >= 0.999f) return tierCapped
+        return (tierCapped * safeScale)
+            .roundToInt()
+            .coerceAtLeast(AvatarComplexity.MIN_COMPLEXITY_LIMIT)
+    }
 
     fun isMaxAvatarComplexityCapped(
         rawMaxAvatarComplexity: Int,
@@ -442,21 +464,21 @@ data class GraphicsControlCapabilities(
 }
 
 /**
- * Parse a serialized [AdaptiveFrameGovernor.BudgetTier] name from [WorldStats.thermalGovernor]
+ * Parse a serialized [BudgetTier] name from [WorldStats.thermalGovernor]
  * or [WorldStats.budgetTier], returning `null` when unmeasured or unrecognized.
  */
-fun parseGovernorBudgetTier(rawTier: String?): AdaptiveFrameGovernor.BudgetTier? {
+fun parseGovernorBudgetTier(rawTier: String?): BudgetTier? {
     val trimmed = rawTier?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return AdaptiveFrameGovernor.BudgetTier.entries.firstOrNull {
+    return BudgetTier.entries.firstOrNull {
         it.name.equals(trimmed, ignoreCase = true)
     }
 }
 
 /**
- * Resolve the live [AdaptiveFrameGovernor.BudgetTier] from [WorldStats], preferring
+ * Resolve the live [BudgetTier] from [WorldStats], preferring
  * [WorldStats.thermalGovernor] and falling back to [WorldStats.budgetTier].
  */
-fun resolveActiveGovernorBudgetTier(stats: WorldStats): AdaptiveFrameGovernor.BudgetTier? = parseGovernorBudgetTier(stats.thermalGovernor?.budgetTier ?: stats.budgetTier)
+fun resolveActiveGovernorBudgetTier(stats: WorldStats): BudgetTier? = parseGovernorBudgetTier(stats.thermalGovernor?.budgetTier ?: stats.budgetTier)
 
 /**
  * Resolve all graphics and Phototools control gates from [RenderBackendStatus], [DeviceTier],
@@ -469,7 +491,7 @@ fun resolveGraphicsControlCapabilities(
     batterySaverEnabled: Boolean = false,
     labels: RenderBackendLabels = RenderBackendLabels(),
     thermalProtectionActive: Boolean = false,
-    governorBudgetTier: AdaptiveFrameGovernor.BudgetTier? = null,
+    governorBudgetTier: BudgetTier? = null,
     osPowerSaveMode: Boolean = false,
     gameModeBattery: Boolean = false,
     maxAllowedTextureDimension: Int = TextureMemoryTier.fromDeviceTier(deviceTier).maxAllowedDimension,
@@ -683,7 +705,14 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
-    val adaptiveExposureEnabled = !backend.isGles2Only && optionalPostFxEnabled
+    val adaptiveExposureEnabled = FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
+        requestedEnabled = true,
+        es3Supported = !backend.isGles2Only,
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = thermalProtectionActive,
+        capOptionalPostFx = tierPolicy.capOptionalPostFx,
+        allowOptionalPostFx = true,
+    )
     val adaptiveExposureBadgeKey = if (backend.isGles2Only) {
         GraphicsCapabilityBadgeKey.ES_3_0_PLUS
     } else {
@@ -691,14 +720,14 @@ fun resolveGraphicsControlCapabilities(
     }
 
     val effectiveGovernorTier = when {
-        effectiveBatterySaver || thermalProtectionActive -> AdaptiveFrameGovernor.BudgetTier.CONSERVE
+        effectiveBatterySaver || thermalProtectionActive -> BudgetTier.CONSERVE
         else -> governorBudgetTier
     }
     val governorBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
-        effectiveGovernorTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
-        effectiveGovernorTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
+        effectiveGovernorTier == BudgetTier.CONSERVE -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
+        effectiveGovernorTier == BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
         else -> null
     }
 
