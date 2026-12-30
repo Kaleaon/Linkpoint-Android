@@ -313,6 +313,8 @@ internal fun resolveStringResChunk22(name: String): Int = when (name) {
     "world_build_studio_apply_texture_material" -> R.string.world_build_studio_apply_texture_material
     "world_build_studio_apply_transform" -> R.string.world_build_studio_apply_transform
     "world_build_studio_base_material_load_failed" -> R.string.world_build_studio_base_material_load_failed
+    "world_build_studio_beam_off" -> R.string.world_build_studio_beam_off
+    "world_build_studio_beam_on" -> R.string.world_build_studio_beam_on
     "world_build_studio_blank" -> R.string.world_build_studio_blank
     "world_build_studio_blank_texture_name" -> R.string.world_build_studio_blank_texture_name
     "world_build_studio_box_select" -> R.string.world_build_studio_box_select
@@ -1191,6 +1193,10 @@ internal fun resolveStringResChunk26(name: String): Int = when (name) {
     "world_minimap_autopilot_announce_waypoint_ended" -> R.string.world_minimap_autopilot_announce_waypoint_ended
     "world_object_fallback_name" -> R.string.world_object_fallback_name
     "world_object_perm_none" -> R.string.world_object_perm_none
+    "world_object_updates_legend_full" -> R.string.world_object_updates_legend_full
+    "world_object_updates_legend_kill" -> R.string.world_object_updates_legend_kill
+    "world_object_updates_legend_material" -> R.string.world_object_updates_legend_material
+    "world_object_updates_legend_terse" -> R.string.world_object_updates_legend_terse
     "world_object_weights_download" -> R.string.world_object_weights_download
     "world_object_weights_error" -> R.string.world_object_weights_error
     "world_object_weights_land_impact" -> R.string.world_object_weights_land_impact
@@ -1338,6 +1344,10 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_quick_prefs_lookat_show_lines_title" -> R.string.world_quick_prefs_lookat_show_lines_title
     "world_quick_prefs_lookat_show_names_summary" -> R.string.world_quick_prefs_lookat_show_names_summary
     "world_quick_prefs_lookat_show_names_title" -> R.string.world_quick_prefs_lookat_show_names_title
+    "world_quick_prefs_pointat_private_summary" -> R.string.world_quick_prefs_pointat_private_summary
+    "world_quick_prefs_pointat_private_title" -> R.string.world_quick_prefs_pointat_private_title
+    "world_quick_prefs_pointat_show_beam_summary" -> R.string.world_quick_prefs_pointat_show_beam_summary
+    "world_quick_prefs_pointat_show_beam_title" -> R.string.world_quick_prefs_pointat_show_beam_title
     "world_quick_prefs_sky_preset_custom" -> R.string.world_quick_prefs_sky_preset_custom
     "world_quick_prefs_sky_preset_golden_hour" -> R.string.world_quick_prefs_sky_preset_golden_hour
     "world_quick_prefs_sky_preset_midday" -> R.string.world_quick_prefs_sky_preset_midday
@@ -1374,6 +1384,8 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_render_metadata_triangle_count_summary" -> R.string.world_render_metadata_triangle_count_summary
     "world_render_metadata_triangle_count_title" -> R.string.world_render_metadata_triangle_count_title
     "world_shared_media_error_no_browser" -> R.string.world_shared_media_error_no_browser
+    "world_show_object_updates_summary" -> R.string.world_show_object_updates_summary
+    "world_show_object_updates_title" -> R.string.world_show_object_updates_title
     "world_sound_head_tracked_spatial_audio" -> R.string.world_sound_head_tracked_spatial_audio
     "world_sound_mute_world_audio" -> R.string.world_sound_mute_world_audio
     "world_sound_unmute_world_audio" -> R.string.world_sound_unmute_world_audio

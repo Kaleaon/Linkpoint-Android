@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveArtDecoSteppedFrameTopStyle
+import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
+import app.linkpoint.viewer.ui.resolveMoreHubTileArtDecoSurfaceBackground
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -559,6 +561,134 @@ class ArtDecoMetallicContrastGuardrailTest {
                 assertTrue(ColorContrast.contrastRatio(stop, bg) >= ColorContrast.WCAG_AA_CHROME)
             }
         }
+    }
+
+    @Test
+    fun moreHubTileArtDecoBackdropMeetsWcagContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.RULE_RAIL
+        assertEquals(NavChrome.LEFT_RAIL, layout.navChrome)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+
+            for (highContrast in listOf(false, true)) {
+                val modeLabel = if (highContrast) "highContrast" else "standard"
+                val tag = "${palette.key}[MoreHubTile/$modeLabel]"
+                val contrastFloor = if (highContrast) {
+                    ColorContrast.WCAG_AA_TEXT
+                } else {
+                    ColorContrast.WCAG_AA_CHROME
+                }
+                val look = LookResolver.resolve(layout, cs, extra, highContrast = highContrast)
+                val hubChrome = resolveMoreHubChromeConfig(
+                    layout = layout,
+                    look = look,
+                    glassEnabled = true,
+                )
+                val resolvedBackdrop = resolveMoreHubTileArtDecoSurfaceBackground(
+                    tileSurfaceColor = hubChrome.tileSurfaceColor,
+                    sectionSurfaceColor = hubChrome.sectionSurfaceColor,
+                    fallbackBackground = cs.background,
+                )
+
+                if (highContrast) {
+                    assertEquals(
+                        "$tag high-contrast tileSurfaceColor must remain opaque and be selected directly",
+                        hubChrome.tileSurfaceColor,
+                        resolvedBackdrop,
+                    )
+                    assertTrue(
+                        "$tag high-contrast resolvedBackdrop must be opaque",
+                        resolvedBackdrop != Color.Unspecified && resolvedBackdrop.alpha > 0f,
+                    )
+                } else {
+                    assertEquals(
+                        "$tag standard tileSurfaceColor must remain transparent",
+                        Color.Transparent,
+                        hubChrome.tileSurfaceColor,
+                    )
+                    assertEquals(
+                        "$tag standard backdrop must fall back to sectionSurfaceColor",
+                        hubChrome.sectionSurfaceColor,
+                        resolvedBackdrop,
+                    )
+                    assertTrue(
+                        "$tag standard sectionSurfaceColor must be opaque",
+                        resolvedBackdrop != Color.Unspecified && resolvedBackdrop.alpha > 0f,
+                    )
+                }
+
+                val style = resolveArtDecoMetallicStyle(
+                    metallic = extra.metallic,
+                    fallbackAccent = cs.primary,
+                    reducedMotion = false,
+                    highContrast = highContrast,
+                    isFocused = true,
+                    surfaceBackground = resolvedBackdrop,
+                )
+
+                checkOpaqueContrast(
+                    failures = failures,
+                    label = "$tag solidColor",
+                    fg = style.solidColor,
+                    bg = resolvedBackdrop,
+                    minRatio = contrastFloor,
+                )
+                checkOpaqueContrast(
+                    failures = failures,
+                    label = "$tag subtleColor",
+                    fg = style.subtleColor,
+                    bg = resolvedBackdrop,
+                    minRatio = contrastFloor,
+                )
+                val perimeter = style.perimeterColor
+                if (perimeter == null) {
+                    failures += "$tag perimeterColor: expected non-null calibrated perimeter"
+                } else {
+                    checkOpaqueContrast(
+                        failures = failures,
+                        label = "$tag perimeterColor",
+                        fg = perimeter,
+                        bg = resolvedBackdrop,
+                        minRatio = contrastFloor,
+                    )
+                }
+                assertTrue("$tag must provide at least one gradient stop", style.gradientStops.isNotEmpty())
+                style.gradientStops.forEachIndexed { index, stop ->
+                    checkOpaqueContrast(
+                        failures = failures,
+                        label = "$tag gradientStops[$index]",
+                        fg = stop,
+                        bg = resolvedBackdrop,
+                        minRatio = contrastFloor,
+                    )
+                }
+
+                // When both tile and section surfaces are transparent or unspecified, fall back to cs.background.
+                for (ignoredTile in listOf(Color.Transparent, Color.Unspecified, Color(0xFF123456).copy(alpha = 0f))) {
+                    for (ignoredSection in listOf(Color.Transparent, Color.Unspecified, Color(0xFF654321).copy(alpha = 0f))) {
+                        assertEquals(
+                            "$tag fallback must return cs.background for tile=$ignoredTile section=$ignoredSection",
+                            cs.background,
+                            resolveMoreHubTileArtDecoSurfaceBackground(
+                                tileSurfaceColor = ignoredTile,
+                                sectionSurfaceColor = ignoredSection,
+                                fallbackBackground = cs.background,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Art Deco MoreHubTile frames failed WCAG 2.1 AA contrast across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 
     private fun checkOpaqueContrast(

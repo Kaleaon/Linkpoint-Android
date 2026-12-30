@@ -769,6 +769,8 @@ class ViewerSession private constructor(
 
     fun pruneExpiredLookAtTargets(nowMs: Long = clock()) = pruneExpiredLookAtTargetsImpl(nowMs)
 
+    fun pruneExpiredPointAtTargets(nowMs: Long = clock()) = pruneExpiredPointAtTargetsImpl(nowMs)
+
     internal val udpInventoryPacketSender = inventoryState.udpInventoryPacketSender
 
     internal val cofCoordinator = appearanceState.cofCoordinator
@@ -800,6 +802,15 @@ class ViewerSession private constructor(
 
         /** Staleness window (ms) after which unrefreshed incoming LookAt targets expire. */
         const val LOOKAT_TARGET_EXPIRY_MS = 15_000L
+
+        /** Maximum tracked incoming `EffectPointAt` targets retained simultaneously (LRU-evicted). */
+        const val MAX_TRACKED_POINTAT_TARGETS = 64
+
+        /** Staleness window (ms) after which unrefreshed incoming PointAt targets expire. */
+        const val POINTAT_TARGET_EXPIRY_MS = 15_000L
+
+        /** Minimum interval (ms) between outgoing `EffectPointAt` broadcasts (4 Hz, matching SL Viewer). */
+        const val POINTAT_MIN_SEND_INTERVAL_MS = 250L
 
         /** Standard Second Life 256×256 13-channel RAW terrain file dimensions and exact byte length. */
         const val TERRAIN_RAW_WIDTH: Int = 256

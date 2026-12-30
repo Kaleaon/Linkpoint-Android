@@ -33,11 +33,11 @@ class ThemedTelemetryCardRuleHairlineTest {
                 assertEquals(CardStyle.RULE, look.look.card)
 
                 val hudBackdrop = cs.hudOverlaySurface(look)
-                val effectiveHudBackdrop = if (hudBackdrop.alpha < 1f) {
-                    ColorContrast.compositeOver(hudBackdrop, look.cardContrastSurface)
-                } else {
-                    hudBackdrop.copy(alpha = 1f)
-                }
+                val effectiveHudBackdrop = resolveEffectiveHostBackdropColor(
+                    containerColor = hudBackdrop,
+                    parentBackdropColor = null,
+                    fallbackSurface = cs.surface,
+                )
 
                 // 1. Untinted neutral telemetry cards (AvatarHealthSheet / WorldLagMeterOverlay)
                 for (neutralContainer in listOf(cs.surfaceContainer, cs.surfaceContainerLow)) {
@@ -94,7 +94,7 @@ class ThemedTelemetryCardRuleHairlineTest {
                         containerColor = style.containerColor,
                         colorScheme = cs,
                         allowRuleBorderRouting = chrome.allowRuleBorderRouting,
-                        backdropColor = hudBackdrop,
+                        hostBackdropColor = hudBackdrop,
                     )
                     assertTrue(
                         "${palette.key} (hc=$highContrast) Art Deco card must have non-zero top hairline rule",
@@ -166,7 +166,7 @@ class ThemedTelemetryCardRuleHairlineTest {
                     containerColor = tintedStyle.containerColor,
                     colorScheme = cs,
                     allowRuleBorderRouting = tintedChrome.allowRuleBorderRouting,
-                    backdropColor = hudBackdrop,
+                    hostBackdropColor = hudBackdrop,
                 )
                 assertTrue(tintedRule.topRuleWidth > 0.dp)
                 val ratioVsContainer = ColorContrast.contrastRatio(tintedRule.ruleColor, tintedStyle.containerColor)
@@ -185,7 +185,7 @@ class ThemedTelemetryCardRuleHairlineTest {
                     containerColor = Color.Transparent,
                     colorScheme = cs,
                     allowRuleBorderRouting = tintedChrome.allowRuleBorderRouting,
-                    backdropColor = hudBackdrop,
+                    hostBackdropColor = hudBackdrop,
                 )
                 assertTrue(transparentTintedRule.topRuleWidth > 0.dp)
                 val ratioVsBackdrop = ColorContrast.contrastRatio(transparentTintedRule.ruleColor, effectiveHudBackdrop)
@@ -233,7 +233,7 @@ class ThemedTelemetryCardRuleHairlineTest {
                 containerColor = Color.Transparent,
                 colorScheme = cs,
                 allowRuleBorderRouting = true,
-                backdropColor = lowContrastLightBackdrop,
+                hostBackdropColor = lowContrastLightBackdrop,
             )
             val lightRatio = ColorContrast.contrastRatio(lightBackdropTintedRule.ruleColor, lowContrastLightBackdrop)
             assertTrue(
@@ -251,7 +251,7 @@ class ThemedTelemetryCardRuleHairlineTest {
                 containerColor = Color.Transparent,
                 colorScheme = cs,
                 allowRuleBorderRouting = true,
-                backdropColor = lowContrastDarkBackdrop,
+                hostBackdropColor = lowContrastDarkBackdrop,
             )
             val darkRatio = ColorContrast.contrastRatio(darkBackdropTintedRule.ruleColor, lowContrastDarkBackdrop)
             assertTrue(
@@ -383,7 +383,7 @@ class ThemedTelemetryCardRuleHairlineTest {
             containerColor = Color.Transparent,
             colorScheme = ruleCs,
             allowRuleBorderRouting = suppressedChrome.allowRuleBorderRouting,
-            backdropColor = ruleLook.cardContrastSurface,
+            hostBackdropColor = ruleLook.cardContrastSurface,
         )
         assertEquals(0.dp, suppressedRule.topRuleWidth)
         assertEquals(0.dp, suppressedRule.bottomRuleWidth)

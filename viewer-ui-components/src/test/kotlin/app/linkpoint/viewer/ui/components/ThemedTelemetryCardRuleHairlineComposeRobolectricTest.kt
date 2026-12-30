@@ -91,7 +91,7 @@ class ThemedTelemetryCardRuleHairlineComposeRobolectricTest {
                     containerColor = cardStyle.containerColor,
                     colorScheme = cs,
                     allowRuleBorderRouting = cardChrome.allowRuleBorderRouting,
-                    backdropColor = hudBackdrop,
+                    hostBackdropColor = hudBackdrop,
                 )
 
                 val badgeChrome = resolveThemedTelemetryCardChromeSpec(

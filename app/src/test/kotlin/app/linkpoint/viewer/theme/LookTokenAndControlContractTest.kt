@@ -4279,6 +4279,7 @@ class LookTokenAndControlContractTest {
             SheetDragHandleStyle.SHARP_BAR,
             SheetDragHandleStyle.TERMINAL_RULE,
             SheetDragHandleStyle.CHAMFERED_BAR,
+            SheetDragHandleStyle.ART_DECO_STEPPED_RULE,
         )
 
         for (pack in sharpPacks) {

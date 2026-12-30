@@ -50,6 +50,18 @@ data class LookAtTargetState(
     val updatedAtMs: Long,
 )
 
+/** Tracked incoming or local `ViewerEffect` `EffectPointAt` target for a source avatar. */
+data class PointAtTargetState(
+    val sourceId: UUID,
+    val targetId: UUID,
+    val targetOffsetX: Double,
+    val targetOffsetY: Double,
+    val targetOffsetZ: Double,
+    val pointAtType: Int,
+    val colorArgb: Int,
+    val updatedAtMs: Long,
+)
+
 /**
  * Immutable camera pose snapshot transmitted inside outgoing `AgentUpdate` packets.
  *
