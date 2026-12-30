@@ -1664,7 +1664,7 @@ internal fun DesktopTaskbar(
                             leadingContent()
                         } else if (isFrutigerAero) {
                             FrutigerAeroStartOrb(
-                                selected = state.isDestinationActive(NavDestination.MORE),
+                                selected = state.isWideDestinationActive(NavDestination.MORE),
                                 glassEnabled = isGloss,
                                 rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
@@ -1674,7 +1674,7 @@ internal fun DesktopTaskbar(
                                 minRimRatio = state.look.chromeFloor,
                             )
                         } else if (isWin95Classic) {
-                            val startSelected = if (state.isWide) state.isDestinationActive(NavDestination.MORE) else state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
+                            val startSelected = if (state.isWide) state.isWideDestinationActive(NavDestination.MORE) else state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
                             val startInteractionSource = remember { MutableInteractionSource() }
                             val startBevelPolarity = rememberRetroBevelPolarity(
                                 look = state.look,

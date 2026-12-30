@@ -6,6 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -182,6 +184,25 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("nav_tab_inventory").assertExists()
         composeRule.onAllNodesWithTag("nav_tab_groups").assertCountEquals(0)
         composeRule.onAllNodesWithTag("nav_tab_outfits").assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun mediumWideRailSelectsMoreWhenOffRailDestinationOpenedFromMoreHub() {
+        val host = testHost()
+        host.setCompactGroupsSlot("")
+        host.resetNavigationLayoutSettings()
+        mountMain()
+
+        // Open More hub and select off-rail Groups -> More stays selected in wide rail semantics.
+        val _ = composeRule.onNodeWithTag("nav_tab_more").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_groups").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("nav_tab_more").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_world").assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_chat").assertIsNotSelected()
     }
 
     @Test
