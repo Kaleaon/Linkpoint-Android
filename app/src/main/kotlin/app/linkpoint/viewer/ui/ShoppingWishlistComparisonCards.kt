@@ -67,6 +67,7 @@ internal fun ShoppingWishlistBudgetCard(
             .fillMaxWidth()
             .testTag("shopping_wishlist_budget_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
@@ -80,7 +81,7 @@ internal fun ShoppingWishlistBudgetCard(
                     text = stringResource(R.string.commerce_wishlist_planned_total, plannedFormatted),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.secondary,
+                    color = contentCs.secondary,
                     modifier = Modifier.testTag("shopping_wishlist_planned_total"),
                 )
                 Text(
@@ -90,7 +91,7 @@ internal fun ShoppingWishlistBudgetCard(
                         else -> stringResource(R.string.commerce_wishlist_daily_cap_left, remainingFormatted, capFormatted)
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (rollup.exceedsDailyCap) cs.error else cs.onSurfaceVariant,
+                    color = if (rollup.exceedsDailyCap) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("shopping_wishlist_cap_status"),
                 )
             }
@@ -113,7 +114,7 @@ internal fun ShoppingWishlistBudgetCard(
                         Text(
                             text = stringResource(R.string.commerce_wishlist_today_spent, todayFormatted),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                     if (rollup.isHardBlocked) {
@@ -121,7 +122,7 @@ internal fun ShoppingWishlistBudgetCard(
                             text = stringResource(R.string.commerce_wishlist_daily_cap_hard_block_hint),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.error,
+                            color = contentCs.error,
                             modifier = Modifier
                                 .padding(start = density.listSpacing)
                                 .testTag("shopping_wishlist_hard_block_warning"),
@@ -182,6 +183,7 @@ internal fun ShoppingWishlistComparisonCard(
             .alpha(if (isSkipped) 0.78f else 1f)
             .testTag("shopping_wishlist_card_${item.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -199,7 +201,7 @@ internal fun ShoppingWishlistComparisonCard(
                         text = item.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -207,7 +209,7 @@ internal fun ShoppingWishlistComparisonCard(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -222,7 +224,7 @@ internal fun ShoppingWishlistComparisonCard(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = removeLabel,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -237,7 +239,7 @@ internal fun ShoppingWishlistComparisonCard(
                     text = priceFormatted,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = cs.secondary,
+                    color = contentCs.secondary,
                 )
                 if (groupItemCount >= 2 && compared.savingsFromHighestLinden > 0 && compared.deltaFromLowestLinden == 0) {
                     val savingsText = stringResource(
@@ -246,12 +248,12 @@ internal fun ShoppingWishlistComparisonCard(
                     )
                     ThemedSurface(
                         shape = look.badgeShape,
-                        containerColor = cs.tertiaryContainer,
+                        containerColor = contentCs.tertiaryContainer,
                     ) {
                         Text(
                             text = savingsText,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onTertiaryContainer,
+                            color = contentCs.onTertiaryContainer,
                             modifier = Modifier.padding(
                                 horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding / 2,
                                 vertical = LocalLinkpointDensity.current.compactSpacing / 2,
@@ -265,12 +267,12 @@ internal fun ShoppingWishlistComparisonCard(
                     )
                     ThemedSurface(
                         shape = look.badgeShape,
-                        containerColor = cs.surfaceVariant,
+                        containerColor = contentCs.surfaceVariant,
                     ) {
                         Text(
                             text = deltaText,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.padding(
                                 horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding / 2,
                                 vertical = LocalLinkpointDensity.current.compactSpacing / 2,
@@ -321,7 +323,7 @@ internal fun ShoppingWishlistComparisonCard(
                     Icon(
                         imageVector = LinkpointIcons.World.LandmarkPin,
                         contentDescription = null,
-                        tint = if (isSkipped) cs.onSurfaceVariant else cs.primary,
+                        tint = if (isSkipped) contentCs.onSurfaceVariant else contentCs.primary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -350,8 +352,8 @@ internal fun ShoppingWishlistComparisonCard(
                 selected = isBuy || isPurchased,
                 colors = if (isBuy) {
                     ButtonDefaults.buttonColors(
-                        containerColor = cs.tertiaryContainer,
-                        contentColor = cs.onTertiaryContainer,
+                        containerColor = contentCs.tertiaryContainer,
+                        contentColor = contentCs.onTertiaryContainer,
                     )
                 } else {
                     ButtonDefaults.buttonColors()
@@ -389,7 +391,6 @@ internal fun ShoppingWishlistCategoryPreviewRow(
     onSelectCategory: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val lead = comparison.buyWinner ?: comparison.items.firstOrNull()?.item ?: return
     val priceFormatted = LocaleFormatters.formatLinden(lead.priceLinden, locale = Locale.getDefault())
@@ -407,6 +408,7 @@ internal fun ShoppingWishlistCategoryPreviewRow(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("shopping_wishlist_preview_${comparison.category}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -421,19 +423,19 @@ internal fun ShoppingWishlistCategoryPreviewRow(
                     text = comparison.category.uppercase(Locale.getDefault()),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "·",
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.outlineVariant,
+                    color = contentCs.outlineVariant,
                 )
                 Text(
                     text = "${lead.title} · $priceFormatted · $decisionLabel",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -441,7 +443,7 @@ internal fun ShoppingWishlistCategoryPreviewRow(
             Icon(
                 imageVector = LinkpointIcons.Nav.Forward,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -457,7 +459,6 @@ internal fun ShoppingWishlistDemoPickerDialog(
     onUnlinkDemo: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val suggestionIds = suggestions.map { it.id }.toSet()
     val remainingFolders = allDemoFolders.filterNot { it.id in suggestionIds }
@@ -466,6 +467,7 @@ internal fun ShoppingWishlistDemoPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.commerce_wishlist_demo_picker_title)) },
         text = {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -477,7 +479,7 @@ internal fun ShoppingWishlistDemoPickerDialog(
                         text = stringResource(R.string.commerce_wishlist_demo_picker_suggested),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
+                        color = contentCs.primary,
                     )
                     suggestions.forEach { candidate ->
                         ThemedCard(
@@ -490,7 +492,7 @@ internal fun ShoppingWishlistDemoPickerDialog(
                             Text(
                                 text = candidate.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -502,7 +504,7 @@ internal fun ShoppingWishlistDemoPickerDialog(
                         text = stringResource(R.string.commerce_wishlist_demo_picker_all),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     remainingFolders.take(12).forEach { candidate ->
                         ThemedCard(
@@ -514,7 +516,7 @@ internal fun ShoppingWishlistDemoPickerDialog(
                             Text(
                                 text = candidate.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -525,7 +527,7 @@ internal fun ShoppingWishlistDemoPickerDialog(
                     Text(
                         text = stringResource(R.string.commerce_wishlist_demo_picker_empty),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }

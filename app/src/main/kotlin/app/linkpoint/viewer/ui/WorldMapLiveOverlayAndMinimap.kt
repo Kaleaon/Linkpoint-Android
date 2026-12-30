@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -496,6 +498,7 @@ internal fun MiniMapView(
             containerColor = look.tileSurface,
             border = look.cardBorder,
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -511,8 +514,8 @@ internal fun MiniMapView(
                         .size(miniSize)
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
-                        .themedBorder(color = if (isPipBoy) pipBoyAccent else cs.outlineVariant, shape = look.tileShape)
-                        .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = cs.background))
+                        .themedBorder(color = if (isPipBoy) pipBoyAccent else contentCs.outlineVariant, shape = look.tileShape)
+                        .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = contentCs.background))
                         .pipBoyTacticalPanelFrame(enabled = isPipBoy, color = pipBoyAccent)
                         .semantics { contentDescription = miniCanvasCd }
                         .testTag("map_mini_canvas"),
@@ -534,7 +537,7 @@ internal fun MiniMapView(
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     } else {
-                                        Box(Modifier.fillMaxSize().background(cs.surfaceContainerHigh))
+                                        Box(Modifier.fillMaxSize().background(contentCs.surfaceContainerHigh))
                                     }
                                 },
                             )
@@ -550,12 +553,12 @@ internal fun MiniMapView(
                         }
 
                         else -> {
-                            Box(Modifier.fillMaxSize().background(cs.surfaceContainerHigh))
+                            Box(Modifier.fillMaxSize().background(contentCs.surfaceContainerHigh))
                         }
                     }
                     PipBoyMapTerrainScrimOverlay(
                         isPipBoy = isPipBoy,
-                        background = cs.background,
+                        background = contentCs.background,
                         isLight = lp.isLight,
                         testTagValue = "map_mini_pipboy_scrim",
                     )
@@ -597,7 +600,7 @@ internal fun MiniMapView(
                             fontFamily = look.monoFontFamily,
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -616,7 +619,7 @@ internal fun MiniMapView(
                             Icon(
                                 imageVector = LinkpointIcons.Status.Warning,
                                 contentDescription = null,
-                                tint = cs.secondary,
+                                tint = contentCs.secondary,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
@@ -625,7 +628,7 @@ internal fun MiniMapView(
                                     fontFamily = look.monoFontFamily,
                                     fontWeight = FontWeight.Medium,
                                 ),
-                                color = cs.secondary,
+                                color = contentCs.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

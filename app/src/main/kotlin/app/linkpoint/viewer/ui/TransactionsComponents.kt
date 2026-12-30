@@ -52,7 +52,6 @@ internal fun LindeXBuyPackageDialog(
     onSelectCustomAmount: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val monoFont = look.monoFontFamily
@@ -74,6 +73,7 @@ internal fun LindeXBuyPackageDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -106,18 +106,18 @@ internal fun LindeXBuyPackageDialog(
                                     fontFamily = monoFont,
                                     fontWeight = FontWeight.Bold,
                                 ),
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             Text(
                                 text = stringResource(R.string.transactions_buy_linden_package_caption),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronRight,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -149,18 +149,18 @@ internal fun LindeXBuyPackageDialog(
                             text = stringResource(R.string.transactions_buy_linden_custom_option),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                         Text(
                             text = stringResource(R.string.transactions_buy_linden_custom_caption),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                     Icon(
                         imageVector = LinkpointIcons.Nav.TilesGrid,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -169,7 +169,7 @@ internal fun LindeXBuyPackageDialog(
             Text(
                 text = stringResource(R.string.transactions_buy_linden_handoff_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
         }
     }
@@ -206,6 +206,7 @@ internal fun TransactionsHeroCard(
             .fillMaxWidth()
             .testTag("transactions_hero_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -219,7 +220,7 @@ internal fun TransactionsHeroCard(
                     Text(
                         text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -230,7 +231,7 @@ internal fun TransactionsHeroCard(
                             fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             fontWeight = FontWeight.Bold,
                         ),
-                        color = cs.primary,
+                        color = contentCs.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("transactions_balance_amount"),
@@ -254,7 +255,7 @@ internal fun TransactionsHeroCard(
                                 benchmarkRate,
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("transactions_balance_usd_estimate"),
@@ -383,7 +384,7 @@ internal fun TransactionsHeroCard(
                         TransactionsMetricTile(
                             label = outflowLabel,
                             value = outflowValue,
-                            valueColor = cs.onSurface,
+                            valueColor = contentCs.onSurface,
                             modifier = Modifier.weight(1f).testTag("transactions_session_outflow_card"),
                         )
                         TransactionsMetricTile(
@@ -395,7 +396,7 @@ internal fun TransactionsHeroCard(
                         TransactionsMetricTile(
                             label = countLabel,
                             value = countValue,
-                            valueColor = cs.onSurface,
+                            valueColor = contentCs.onSurface,
                             modifier = Modifier.weight(1f).testTag("transactions_filtered_count_card"),
                         )
                     }
@@ -417,7 +418,7 @@ internal fun TransactionsHeroCard(
                             TransactionsMetricTile(
                                 label = outflowLabel,
                                 value = outflowValue,
-                                valueColor = cs.onSurface,
+                                valueColor = contentCs.onSurface,
                                 modifier = Modifier.weight(1f).testTag("transactions_session_outflow_card"),
                             )
                         }
@@ -434,7 +435,7 @@ internal fun TransactionsHeroCard(
                             TransactionsMetricTile(
                                 label = countLabel,
                                 value = countValue,
-                                valueColor = cs.onSurface,
+                                valueColor = contentCs.onSurface,
                                 modifier = Modifier.weight(1f).testTag("transactions_filtered_count_card"),
                             )
                         }
@@ -459,6 +460,7 @@ private fun TransactionsMetricTile(
         containerColor = cs.surfaceContainerLow,
         modifier = modifier,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -468,7 +470,7 @@ private fun TransactionsMetricTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

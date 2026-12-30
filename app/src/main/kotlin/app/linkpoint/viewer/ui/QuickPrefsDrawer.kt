@@ -1184,7 +1184,6 @@ private fun QuickPrefsHudLayoutSection(
     onOpenSettings: () -> Unit,
     onEdit2dLayout: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(stringResource(R.string.hud_layout_one_handed_label))
     val oneHandedEntries = OneHandedHudMode.entries.map { mode ->
         SubViewEntry(
@@ -1211,6 +1210,7 @@ private fun QuickPrefsHudLayoutSection(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("quick_prefs_hud_layout_settings_row"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1223,7 +1223,7 @@ private fun QuickPrefsHudLayoutSection(
                 Text(
                     text = stringResource(R.string.hud_layout_section_title),
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Text(
                     text = stringResource(
@@ -1234,14 +1234,14 @@ private fun QuickPrefsHudLayoutSection(
                         hudOverlayLayout.bottomPaddingPercent,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("quick_prefs_hud_layout_settings_summary"),
                 )
             }
             Icon(
                 imageVector = LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }

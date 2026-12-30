@@ -566,6 +566,7 @@ internal fun WornHudPanel(
                             .fillMaxWidth()
                             .testTag("world_hud_row_${option.localId}"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -594,14 +595,14 @@ internal fun WornHudPanel(
                                         text = option.label,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = metaText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.testTag("world_hud_meta_${option.localId}"),
@@ -690,8 +691,8 @@ internal fun WornHudPanel(
                                     onClick = { onDetachHud(option) },
                                     enabled = canMutateAttachments,
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
+                                    border = LocalLinkpointLook.current.borderStroke(color = contentCs.error),
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("world_hud_detach_${option.localId}"),
@@ -884,6 +885,7 @@ internal fun WornHudPanel(
                             .fillMaxWidth()
                             .testTag("world_hud_detached_row_${option.localId}"),
                     ) {
+                        val frostedCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -897,14 +899,14 @@ internal fun WornHudPanel(
                                     text = option.label,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium,
-                                    color = cs.onSurface,
+                                    color = frostedCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = option.pointName,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -919,7 +921,7 @@ internal fun WornHudPanel(
                                     Text(
                                         text = unavailableReason,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = frostedCs.onSurfaceVariant,
                                         modifier = Modifier.testTag("world_hud_reattach_unavailable_${option.localId}"),
                                     )
                                 }

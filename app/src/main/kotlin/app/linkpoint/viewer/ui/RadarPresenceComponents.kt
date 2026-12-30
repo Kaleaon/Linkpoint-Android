@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -62,7 +64,6 @@ internal fun RadarPresenceAlertsBottomSheet(
     onDismiss: () -> Unit,
     soundSummary: String? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.radar_alerts_sheet_title),
@@ -71,6 +72,7 @@ internal fun RadarPresenceAlertsBottomSheet(
         modifier = Modifier.testTag("radar_alerts_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -80,7 +82,7 @@ internal fun RadarPresenceAlertsBottomSheet(
             Text(
                 text = stringResource(R.string.radar_alerts_section_zones),
                 style = MaterialTheme.typography.labelLarge,
-                color = cs.primary,
+                color = contentCs.primary,
             )
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -116,7 +118,7 @@ internal fun RadarPresenceAlertsBottomSheet(
             Text(
                 text = stringResource(R.string.radar_alerts_section_delivery),
                 style = MaterialTheme.typography.labelLarge,
-                color = cs.primary,
+                color = contentCs.primary,
             )
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -573,6 +575,7 @@ internal fun RadarModerationBar(
         containerColor = barBg,
         borderColor = cs.error,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -599,7 +602,7 @@ internal fun RadarModerationBar(
                 Text(
                     text = permissionHint,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             ThemedFlowActionRow(

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -511,10 +513,11 @@ internal fun WorldMapCanvasPanel(
                         containerColor = cs.surfaceContainerHigh,
                         borderColor = cs.primary,
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Text(
                             text = target.regionName,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
@@ -1259,7 +1262,6 @@ internal fun WorldMapControlsSheet(
     onPanEast: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
@@ -1268,6 +1270,7 @@ internal fun WorldMapControlsSheet(
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         paneTitleText = stringResource(R.string.world_map_controls_title),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1279,7 +1282,7 @@ internal fun WorldMapControlsSheet(
             Text(
                 text = stringResource(R.string.world_map_controls_title),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -1337,7 +1340,7 @@ internal fun WorldMapControlsSheet(
             Text(
                 text = stringResource(R.string.enum_movement_control_style_dpad),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             WorldMapDirectionalPanBar(
                 onPanWest = onPanWest,

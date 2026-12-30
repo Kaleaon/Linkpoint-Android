@@ -141,6 +141,7 @@ internal fun AoDanceDeckPane(
                 .fillMaxWidth()
                 .testTag("ao_dance_beat_clock_card"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -169,7 +170,7 @@ internal fun AoDanceDeckPane(
                             text = bpmLabel,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("ao_dance_bpm_label"),
@@ -190,7 +191,7 @@ internal fun AoDanceDeckPane(
                                         .weight(1f)
                                         .height(6.dp)
                                         .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(if (isLit) cs.primary else cs.surfaceContainerHighest),
+                                        .background(if (isLit) contentCs.primary else contentCs.surfaceContainerHighest),
                                 )
                             }
                         }
@@ -271,6 +272,7 @@ internal fun AoDanceDeckPane(
                 .fillMaxWidth()
                 .testTag("ao_dance_sync_card"),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -287,7 +289,7 @@ internal fun AoDanceDeckPane(
                             text = stringResource(R.string.world_ao_dance_sync_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = frostedCs.onSurface,
                         )
                         val syncSubtitle = when {
                             syncedDance.isActive -> pluralStringResource(
@@ -305,7 +307,7 @@ internal fun AoDanceDeckPane(
                         Text(
                             text = syncSubtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                             modifier = Modifier.testTag("ao_dance_sync_subtitle"),
                         )
                     }
@@ -337,7 +339,7 @@ internal fun AoDanceDeckPane(
                 if (pendingInvite != null && !syncedDance.isActive) {
                     ThemedSurface(
                         shape = LocalLinkpointLook.current.tileShape,
-                        containerColor = cs.surfaceContainerHigh,
+                        containerColor = frostedCs.surfaceContainerHigh,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ao_dance_pending_invite"),
@@ -354,7 +356,7 @@ internal fun AoDanceDeckPane(
                                     pendingInvite.hostName,
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
+                                color = frostedCs.onSurface,
                             )
                             ThemedFlowActionRow(horizontalSpacing = tokens.compactSpacing) {
                                 ThemedButton(
@@ -449,6 +451,7 @@ internal fun AoDanceDeckPane(
                             .fillMaxWidth()
                             .testTag("ao_dance_row_${dance.assetId}"),
                     ) {
+                        val innerCs = MaterialTheme.colorScheme
                         AdaptiveCompactEntityHeader(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -465,7 +468,7 @@ internal fun AoDanceDeckPane(
                                 Icon(
                                     imageVector = LinkpointIcons.Media.Play,
                                     contentDescription = null,
-                                    tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
+                                    tint = if (isPlaying) playingColors.content else innerCs.onSurfaceVariant,
                                 )
                             },
                             title = {
@@ -486,8 +489,8 @@ internal fun AoDanceDeckPane(
                                 }
                                 val statusColor = when {
                                     isPlaying -> playingColors.content
-                                    isPreviewing -> cs.tertiary
-                                    else -> cs.onSurfaceVariant
+                                    isPreviewing -> innerCs.tertiary
+                                    else -> innerCs.onSurfaceVariant
                                 }
                                 Text(
                                     text = statusLabel,
@@ -513,7 +516,7 @@ internal fun AoDanceDeckPane(
                                         } else {
                                             stringResource(R.string.world_ao_preview_anim_cd, dance.name)
                                         },
-                                        tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
+                                        tint = if (isPreviewing) innerCs.primary else innerCs.onSurfaceVariant,
                                     )
                                 }
                                 if (danceDeck.queue.size > 1) {
@@ -572,6 +575,7 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
         useDefaultBorder = true,
         modifier = Modifier.testTag("ao_dance_participant_${participant.agentId}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -580,15 +584,15 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
             ThemedInitialsBadge(
                 text = initial,
                 baseSize = 20.dp,
-                containerColor = if (participant.isHost) cs.primaryContainer else cs.secondaryContainer,
-                contentColor = if (participant.isHost) cs.onPrimaryContainer else cs.onSecondaryContainer,
+                containerColor = if (participant.isHost) contentCs.primaryContainer else contentCs.secondaryContainer,
+                contentColor = if (participant.isHost) contentCs.onPrimaryContainer else contentCs.onSecondaryContainer,
                 shape = MaterialTheme.shapes.extraSmall,
                 textStyle = MaterialTheme.typography.labelSmall,
             )
             Text(
                 text = participant.displayName,
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

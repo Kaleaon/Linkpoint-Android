@@ -521,6 +521,7 @@ internal fun HeaderActionIcons(
             modifier = Modifier.testTag("account_hub_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier =
                 Modifier
@@ -531,7 +532,7 @@ internal fun HeaderActionIcons(
                 // Consolidated Global Actions: L$ Balance & Appearance
                 if (showBalance || showAppearance) {
                     ThemedSurface(
-                        containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
+                        containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -541,7 +542,7 @@ internal fun HeaderActionIcons(
                                         Icon(
                                             imageVector = LinkpointIcons.System.Wallet,
                                             contentDescription = null,
-                                            tint = cs.primary,
+                                            tint = contentCs.primary,
                                         )
                                     },
                                     headlineContent = { Text(balance) },
@@ -567,7 +568,7 @@ internal fun HeaderActionIcons(
                                         Icon(
                                             imageVector = LinkpointIcons.System.ThemeStudio,
                                             contentDescription = null,
-                                            tint = cs.primary,
+                                            tint = contentCs.primary,
                                         )
                                     },
                                     headlineContent = { Text(stringResource(R.string.shell_root_theme_and_layout)) },
@@ -705,7 +706,7 @@ internal fun HeaderActionIcons(
                     // Switch Alt & Quick Actions
                     val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
                     ThemedSurface(
-                        containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
+                        containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -714,7 +715,7 @@ internal fun HeaderActionIcons(
                                     Icon(
                                         LinkpointIcons.Avatar.AccountCircle,
                                         contentDescription = null,
-                                        tint = cs.primary,
+                                        tint = contentCs.primary,
                                     )
                                 },
                                 headlineContent = { Text(stringResource(R.string.shell_root_switch_alt_account)) },
@@ -745,7 +746,7 @@ internal fun HeaderActionIcons(
                                         Icon(
                                             imageVector = LinkpointIcons.Nav.FriendsGroups,
                                             contentDescription = null,
-                                            tint = cs.primary,
+                                            tint = contentCs.primary,
                                         )
                                     },
                                     headlineContent = { Text(stringResource(R.string.alt_monitor_title)) },
@@ -783,8 +784,8 @@ internal fun HeaderActionIcons(
                         showAccountHub = false
                         showLogoutConfirm = true
                     },
-                    border = LocalLinkpointLook.current.borderStroke(cs.error),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                    border = LocalLinkpointLook.current.borderStroke(contentCs.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
                     modifier =
                     Modifier
                         .fillMaxWidth()

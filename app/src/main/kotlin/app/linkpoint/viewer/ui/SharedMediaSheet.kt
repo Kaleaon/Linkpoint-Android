@@ -579,6 +579,7 @@ fun SharedMediaSheet(
         modifier = modifier.testTag("shared_media_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
 
         // Multi-face selector when prim has media on more than one face
@@ -637,8 +638,8 @@ fun SharedMediaSheet(
                     widthFraction = sharedMediaCanvasWidthFraction(adaptiveSpec.twoColumn),
                 )
                 .clip(LocalLinkpointLook.current.cardShape)
-                .background(cs.surfaceContainerLowest)
-                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium)
+                .background(contentCs.surfaceContainerLowest)
+                .themedBorder(color = contentCs.outlineVariant, shape = MaterialTheme.shapes.medium)
                 .testTag("shared_media_canvas"),
             contentAlignment = Alignment.Center,
         ) {
@@ -647,7 +648,7 @@ fun SharedMediaSheet(
                     Text(
                         text = stringResource(R.string.world_shared_media_no_url, activeFaceIndex),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
 
@@ -812,7 +813,7 @@ fun SharedMediaSheet(
                                 ThemedHorizontalDivider(
                                     modifier = Modifier.testTag("shared_media_video_overlay_rule"),
                                     thickness = look.controlBorderWidth,
-                                    color = look.resolveInteractiveBorderColor(color = cs.outline, containerColor = videoOverlayColors.scrimTop),
+                                    color = look.resolveInteractiveBorderColor(color = contentCs.outline, containerColor = videoOverlayColors.scrimTop),
                                 )
                             } else {
                                 Box(
@@ -936,7 +937,7 @@ fun SharedMediaSheet(
                     Text(
                         text = activeStatus?.message?.resolve() ?: stringResource(R.string.world_shared_media_unsupported),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                     )
                 }
@@ -1029,8 +1030,8 @@ fun SharedMediaSheet(
                     }
                 },
                 enabled = canControl && activeUrl.isNotBlank(),
-                color = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer,
+                color = contentCs.primaryContainer,
+                contentColor = contentCs.onPrimaryContainer,
                 shape = LocalLinkpointLook.current.buttonShape,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 72.dp, minHeight = 48.dp)

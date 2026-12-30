@@ -177,11 +177,11 @@ private fun WorldToolMoreLinkPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -196,7 +196,7 @@ private fun WorldToolMoreLinkPill(
             Icon(
                 imageVector = LinkpointIcons.Nav.Forward,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
         }

@@ -356,6 +356,7 @@ fun SellLandModal(
                             containerColor = cs.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -369,9 +370,9 @@ fun SellLandModal(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .background(
                                                 if (isSelected) {
-                                                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+                                                    contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
                                                 } else {
-                                                    cs.surfaceContainerLow
+                                                    contentCs.surfaceContainerLow
                                                 },
                                             )
                                             .audioSelectable(
@@ -390,14 +391,14 @@ fun SellLandModal(
                                         Text(
                                             text = "${suggestion.name} · ${suggestion.source}",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                                            color = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
                                             modifier = Modifier.weight(1f),
                                         )
                                         if (isSelected) {
                                             Icon(
                                                 imageVector = LinkpointIcons.Status.Confirm,
                                                 contentDescription = null,
-                                                tint = cs.primary,
+                                                tint = contentCs.primary,
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }

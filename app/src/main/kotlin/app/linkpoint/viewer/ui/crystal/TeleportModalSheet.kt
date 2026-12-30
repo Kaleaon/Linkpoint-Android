@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.crystal
 
+import androidx.compose.material3.MaterialTheme
+
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
@@ -397,6 +399,7 @@ fun TeleportModalSheetContent(
                 },
             ),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -415,16 +418,16 @@ fun TeleportModalSheetContent(
                         val heroBadgeContainerColor = if (isFailed) {
                             errColor.copy(alpha = 0.14f)
                         } else {
-                            cs.surfaceContainerHighest.copy(alpha = look.hudBannerSurfaceAlpha)
+                            contentCs.surfaceContainerHighest.copy(alpha = look.hudBannerSurfaceAlpha)
                         }
                         ThemedSurface(
                             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                             shape = LocalLinkpointLook.current.tileShape,
                             containerColor = heroBadgeContainerColor,
                             border = look.borderStroke(
-                                color = cs.hudOverlayBorderColor(
+                                color = contentCs.hudOverlayBorderColor(
                                     look = look,
-                                    baseColor = if (isFailed) errColor else cs.primary,
+                                    baseColor = if (isFailed) errColor else contentCs.primary,
                                     minAlpha = look.hudBannerBorderAlpha,
                                     surfaceBackground = heroBadgeContainerColor,
                                 ),
@@ -461,7 +464,7 @@ fun TeleportModalSheetContent(
                             Text(
                                 text = statusDisplayText,
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = if (isFailed) cs.onErrorContainer else cs.onSurfaceVariant,
+                                    color = if (isFailed) contentCs.onErrorContainer else contentCs.onSurfaceVariant,
                                 ),
                                 maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
@@ -482,7 +485,7 @@ fun TeleportModalSheetContent(
                                 text = "$percent%",
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = cs.primary,
+                                    color = contentCs.primary,
                                 ),
                             )
                         }
@@ -490,11 +493,11 @@ fun TeleportModalSheetContent(
                             onClick = { historyExpanded = !historyExpanded },
                             colors = IconButtonDefaults.iconButtonColors(
                                 contentColor = if (historyExpanded) {
-                                    cs.primary
+                                    contentCs.primary
                                 } else if (isFailed) {
-                                    cs.onErrorContainer
+                                    contentCs.onErrorContainer
                                 } else {
-                                    cs.onSurfaceVariant
+                                    contentCs.onSurfaceVariant
                                 },
                             ),
                             modifier = Modifier
@@ -565,7 +568,7 @@ fun TeleportModalSheetContent(
                 // Compact determinate progress bar
                 ThemedLinearTrack(
                     progress = animatedProgress,
-                    fillColor = if (isFailed) errColor else cs.primary,
+                    fillColor = if (isFailed) errColor else contentCs.primary,
                     height = 6.dp,
                     contentDescription = stringResource(R.string.teleport_progress_cd),
                 )
@@ -593,13 +596,13 @@ fun TeleportModalSheetContent(
                             val milestoneColors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
                                 reached = reached,
                                 isFailed = false,
-                                surface = cs.surface,
-                                surfaceVariant = cs.surfaceVariant,
-                                onSurface = cs.onSurface,
-                                onSurfaceVariant = cs.onSurfaceVariant,
-                                primary = cs.primary,
+                                surface = contentCs.surface,
+                                surfaceVariant = contentCs.surfaceVariant,
+                                onSurface = contentCs.onSurface,
+                                onSurfaceVariant = contentCs.onSurfaceVariant,
+                                primary = contentCs.primary,
                                 error = errColor,
-                                outlineVariant = cs.outlineVariant,
+                                outlineVariant = contentCs.outlineVariant,
                             )
                             Row(
                                 modifier = Modifier
@@ -738,8 +741,8 @@ fun TeleportModalSheetContent(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("teleport_skip_and_retry_later"),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = cs.secondary,
-                                    contentColor = cs.onSecondary,
+                                    containerColor = contentCs.secondary,
+                                    contentColor = contentCs.onSecondary,
                                 ),
                             ) {
                                 Text(
@@ -757,8 +760,8 @@ fun TeleportModalSheetContent(
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("teleport_maturity_raise_and_retry"),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = cs.primary,
-                                        contentColor = cs.onPrimary,
+                                        containerColor = contentCs.primary,
+                                        contentColor = contentCs.onPrimary,
                                     ),
                                 ) {
                                     Text(
@@ -794,8 +797,8 @@ fun TeleportModalSheetContent(
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("teleport_banner_retry_button"),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = cs.primary,
-                                        contentColor = cs.onPrimary,
+                                        containerColor = contentCs.primary,
+                                        contentColor = contentCs.onPrimary,
                                     ),
                                 ) {
                                     Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)
@@ -809,8 +812,8 @@ fun TeleportModalSheetContent(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("teleport_banner_retry_button"),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = cs.primary,
-                                    contentColor = cs.onPrimary,
+                                    containerColor = contentCs.primary,
+                                    contentColor = contentCs.onPrimary,
                                 ),
                             ) {
                                 Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)

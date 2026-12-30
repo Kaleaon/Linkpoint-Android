@@ -264,6 +264,7 @@ fun QuickRoutinesSection(
                         .linkpointPoliteStatus(cancelledText)
                         .testTag("quick_routine_status_banner"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -278,13 +279,13 @@ fun QuickRoutinesSection(
                             Icon(
                                 imageVector = LinkpointIcons.Status.ErrorOutline,
                                 contentDescription = null,
-                                tint = cs.error,
+                                tint = contentCs.error,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
                                 text = cancelledText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onErrorContainer,
+                                color = contentCs.onErrorContainer,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -357,6 +358,7 @@ fun QuickRoutinesSection(
                         .linkpointPoliteStatus(failedText)
                         .testTag("quick_routine_status_banner"),
                 ) {
+                    val frostedCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -371,13 +373,13 @@ fun QuickRoutinesSection(
                             Icon(
                                 imageVector = LinkpointIcons.Status.ErrorOutline,
                                 contentDescription = null,
-                                tint = cs.error,
+                                tint = frostedCs.error,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
                                 text = failedText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onErrorContainer,
+                                color = frostedCs.onErrorContainer,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -456,7 +458,6 @@ private fun QuickRoutinePreviewDialog(
     onConfirmRun: () -> Unit,
 ) {
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val localizedName = LocalizedQuickRoutines.localizedName(context, routine)
     val localizedSummary = LocalizedQuickRoutines.localizedSummary(context, routine)
     val routineIdForSteps = routine.id.takeIf { routine.isBuiltIn }
@@ -490,6 +491,7 @@ private fun QuickRoutinePreviewDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -498,7 +500,7 @@ private fun QuickRoutinePreviewDialog(
                 Text(
                     text = localizedSummary,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.testTag("quick_routine_preview_summary"),
                 )
             }
@@ -506,7 +508,7 @@ private fun QuickRoutinePreviewDialog(
                 text = stringResource(R.string.quick_routines_preview_steps_heading),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.primary,
+                color = contentCs.primary,
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -526,7 +528,7 @@ private fun QuickRoutinePreviewDialog(
                             stepLabel,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.testTag("quick_routine_preview_step_$index"),
                     )
                 }
@@ -534,7 +536,7 @@ private fun QuickRoutinePreviewDialog(
             Text(
                 text = stringResource(R.string.quick_routines_preview_undo_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("quick_routine_preview_undo_note"),
             )
         }
@@ -578,6 +580,7 @@ private fun QuickRoutineCard(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("quick_routine_card_${routine.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -585,7 +588,7 @@ private fun QuickRoutineCard(
             Icon(
                 imageVector = routine.icon.toMaterialIcon(),
                 contentDescription = null,
-                tint = if (isRunning) cs.primary else cs.onSurfaceVariant,
+                tint = if (isRunning) contentCs.primary else contentCs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.height(2.dp))
@@ -593,14 +596,14 @@ private fun QuickRoutineCard(
                 text = routine.localizedName(),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (enabled || isRunning) cs.onSurface else cs.onSurfaceVariant,
+                color = if (enabled || isRunning) contentCs.onSurface else contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stepCountLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isRunning) cs.primary else cs.onSurfaceVariant,
+                color = if (isRunning) contentCs.primary else contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -1239,10 +1239,11 @@ internal fun PinnedQuickPrefsSection(
                 role = ThemedSurfaceRole.BADGE,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = resolved.size.toString(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = contentCs.primary,
                 )
             }
         }

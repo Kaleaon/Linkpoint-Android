@@ -177,6 +177,7 @@ internal fun WearableColorTintCard(
             .fillMaxWidth()
             .testTag("appearance_tint_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -218,7 +219,7 @@ internal fun WearableColorTintCard(
                         text = stringResource(R.string.settings_outfits_appearance_tint_section),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -227,7 +228,7 @@ internal fun WearableColorTintCard(
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = look.monoFontFamily,
                         ),
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("appearance_tint_hex"),
@@ -276,7 +277,6 @@ internal fun WearableColorTintPickerDialog(
     modifier: Modifier = Modifier,
     textInputModifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val swatchShape = look.swatchShape
@@ -330,6 +330,7 @@ internal fun WearableColorTintPickerDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -455,7 +456,7 @@ internal fun WearableColorTintPickerDialog(
                                         Modifier
                                             .themedBorder(
                                                 width = look.emphasisBorderWidth(2.dp),
-                                                color = cs.primary,
+                                                color = contentCs.primary,
                                                 shape = swatchShape,
                                             )
                                             .padding(3.dp)
@@ -467,7 +468,7 @@ internal fun WearableColorTintPickerDialog(
                                 .background(presetColor)
                                 .themedBorder(
                                     width = 1.dp,
-                                    color = cs.outlineVariant,
+                                    color = contentCs.outlineVariant,
                                     shape = swatchShape,
                                 ),
                         )

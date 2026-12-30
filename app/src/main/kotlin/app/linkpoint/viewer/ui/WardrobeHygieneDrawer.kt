@@ -84,7 +84,6 @@ internal fun WardrobeHygieneDrawer(
     onScanRemainingFolders: (() -> Unit)? = null,
     onOpenFullInventoryHygiene: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     var expandedCategory by remember { mutableStateOf<HygieneCategory?>(null) }
     var pendingCleanup by remember { mutableStateOf<PendingHygieneCleanup?>(null) }
@@ -140,6 +139,7 @@ internal fun WardrobeHygieneDrawer(
             )
             .testTag("wardrobe_hygiene_drawer"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -165,16 +165,16 @@ internal fun WardrobeHygieneDrawer(
                         text = stringResource(R.string.outfits_hygiene_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     ThemedSurface(
                         shape = LocalLinkpointLook.current.badgeShape,
                         containerColor = if (report.totalIssueCount > 0) {
-                            cs.tertiaryContainer
+                            contentCs.tertiaryContainer
                         } else {
-                            cs.secondaryContainer
+                            contentCs.secondaryContainer
                         },
                         modifier = Modifier.testTag("wardrobe_hygiene_issue_badge"),
                     ) {
@@ -191,9 +191,9 @@ internal fun WardrobeHygieneDrawer(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (report.totalIssueCount > 0) {
-                                cs.onTertiaryContainer
+                                contentCs.onTertiaryContainer
                             } else {
-                                cs.onSecondaryContainer
+                                contentCs.onSecondaryContainer
                             },
                             modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
                         )
@@ -208,7 +208,7 @@ internal fun WardrobeHygieneDrawer(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.outfits_hygiene_close_cd),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -221,7 +221,7 @@ internal fun WardrobeHygieneDrawer(
                     Text(
                         text = stringResource(R.string.outfits_hygiene_crawl_incomplete),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("wardrobe_hygiene_crawl_notice"),
                     )
                     if (onScanRemainingFolders != null) {
@@ -243,7 +243,7 @@ internal fun WardrobeHygieneDrawer(
                 Text(
                     text = stringResource(R.string.outfits_hygiene_offline_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -271,14 +271,14 @@ internal fun WardrobeHygieneDrawer(
                             Text(
                                 text = stringResource(R.string.outfits_hygiene_empty_category),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         } else {
                             for (entry in report.brokenLinks.take(8)) {
                                 Text(
                                     text = "${entry.parentFolderName}: ${entry.linkItem.name}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -323,14 +323,14 @@ internal fun WardrobeHygieneDrawer(
                             Text(
                                 text = stringResource(R.string.outfits_hygiene_empty_category),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         } else {
                             for (folder in report.emptyFolders.take(8)) {
                                 Text(
                                     text = report.displayLabel(folder),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -373,7 +373,7 @@ internal fun WardrobeHygieneDrawer(
                             Text(
                                 text = stringResource(R.string.outfits_hygiene_empty_category),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         } else {
                             for (group in report.duplicateGroups.take(6)) {
@@ -382,7 +382,7 @@ internal fun WardrobeHygieneDrawer(
                                 Text(
                                     text = "$names ($summary)",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -415,7 +415,7 @@ internal fun WardrobeHygieneDrawer(
                             Text(
                                 text = stringResource(R.string.outfits_hygiene_empty_category),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         } else {
                             for (entry in report.unwornOutfits.take(8)) {
@@ -425,7 +425,7 @@ internal fun WardrobeHygieneDrawer(
                                 Text(
                                     text = "${report.displayLabel(entry.folder)} — $detail",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -545,10 +545,11 @@ internal fun WardrobeHygieneDrawer(
                 }
             },
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Text(
                 text = bodyText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = frostedCs.onSurface,
                 modifier = Modifier.testTag("wardrobe_hygiene_confirm_body"),
             )
         }

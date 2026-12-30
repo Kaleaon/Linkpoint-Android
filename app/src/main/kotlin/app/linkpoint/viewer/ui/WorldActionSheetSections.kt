@@ -100,6 +100,7 @@ internal fun WorldActionSharedMediaBanner(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_action_media_url_badge"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -110,13 +111,13 @@ internal fun WorldActionSharedMediaBanner(
             Icon(
                 imageVector = LinkpointIcons.World.PublicGlobe,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = SharedMediaLogic.formatDisplayUrl(activeMediaUrl),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -128,7 +129,7 @@ internal fun WorldActionSharedMediaBanner(
                     stateLabel,
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
+                color = contentCs.primary,
             )
         }
     }
@@ -408,6 +409,7 @@ internal fun WorldActionInlineDeleteConfirmDrawer(
         shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -415,12 +417,12 @@ internal fun WorldActionInlineDeleteConfirmDrawer(
             Text(
                 stringResource(R.string.world_world_action_delete_title, displayName),
                 style = MaterialTheme.typography.titleSmall,
-                color = cs.onErrorContainer,
+                color = contentCs.onErrorContainer,
             )
             Text(
                 stringResource(R.string.world_world_action_delete_desc),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onErrorContainer,
+                color = contentCs.onErrorContainer,
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -457,8 +459,8 @@ internal fun WorldActionInlineDeleteConfirmDrawer(
                     },
                     colors =
                     ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = cs.onError,
+                        containerColor = contentCs.error,
+                        contentColor = contentCs.onError,
                     ),
                     modifier =
                     Modifier
