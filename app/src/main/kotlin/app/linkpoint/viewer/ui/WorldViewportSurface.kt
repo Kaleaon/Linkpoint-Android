@@ -329,6 +329,26 @@ internal fun WorldScreenState.WorldViewportSurface(
     }
 }
 
+internal fun shouldShowWorldRadialPieMenu(
+    hasSelectedPick: Boolean,
+    selectedPickPresentation: WorldPickPresentation,
+    isInPip: Boolean,
+    zenMode: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    cameraPassthroughActive: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    showSnapshotPreview: Boolean,
+    capturing360: Boolean,
+): Boolean = hasSelectedPick &&
+    selectedPickPresentation == WorldPickPresentation.RADIAL_PIE &&
+    !isInPip &&
+    !zenMode &&
+    !hud2dEditLayoutMode &&
+    !cameraPassthroughActive &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !showSnapshotPreview &&
+    !capturing360
+
 @Composable
 internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
     boxScope: BoxScope,
@@ -336,7 +356,20 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
         val radialPick = selectedPick
-        if (radialPick != null && !isInPip && selectedPickPresentation == WorldPickPresentation.RADIAL_PIE) {
+        if (
+            radialPick != null &&
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                selectedPickPresentation = selectedPickPresentation,
+                isInPip = isInPip,
+                zenMode = zenMode,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                cameraPassthroughActive = cameraPassthroughState.active,
+                isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+                showSnapshotPreview = showSnapshotPreview,
+                capturing360 = capturing360,
+            )
+        ) {
             WorldRadialPieMenu(
                 host = host,
                 hit = radialPick,
