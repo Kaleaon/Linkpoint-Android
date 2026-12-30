@@ -38,17 +38,14 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudOverlayBorderColor
-import app.linkpoint.viewer.theme.hudOverlayContentColor
-import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.themedBorderTint
-import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
 import kotlin.math.roundToInt
 
 /** Active target slot when Tap Focus mode is intercepting viewport taps. */
@@ -88,29 +85,8 @@ internal fun DofTapFocusReticleOverlay(
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val reticleAccent = lp.warn
-    val reticleGlassSurface = cs.hudOverlaySurface(look)
-    val reticlePrimaryInk = cs.onSurface
-    val reticleSecondaryInk = cs.hudOverlayContentColor(
-        look = look,
-        baseColor = cs.onSurfaceVariant,
-        surfaceBackground = reticleGlassSurface,
-    )
-    val reticleAccentContent = cs.hudOverlayContentColor(
-        look = look,
-        baseColor = reticleAccent,
-        surfaceBackground = reticleGlassSurface,
-    )
-    val reticleAccentBorder = cs.hudOverlayBorderColor(
-        look = look,
-        baseColor = reticleAccent,
-        surfaceBackground = reticleGlassSurface,
-    )
-    val reticleNeutralBorder = cs.hudOverlayBorderColor(
-        look = look,
-        baseColor = cs.outlineVariant,
-        surfaceBackground = reticleGlassSurface,
-    )
     val pointBRingColors = cs.viewportDualToneStrokeColors(
         strokeColor = cs.onSurfaceVariant,
         look = look,
@@ -186,11 +162,20 @@ internal fun DofTapFocusReticleOverlay(
                         center = center,
                     )
                 }
+                val pointBBadgeColors = resolveHudOverlayBadgeColors(
+                    look = look,
+                    colorScheme = cs,
+                    extra = lp,
+                    preferredContentColor = cs.onSurfaceVariant,
+                    preferredBorderColor = cs.outlineVariant,
+                    glassEnabled = glassEnabled,
+                )
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
-                    containerColor = reticleGlassSurface,
-                    borderColor = cs.themedBorderTint(cs.onSurface, alpha = 0.14f, opaqueFallback = cs.outlineVariant),
+                    containerColor = pointBBadgeColors.containerColor,
+                    contentColor = pointBBadgeColors.contentColor,
+                    borderColor = pointBBadgeColors.borderColor,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier.padding(top = densityTokens.microSpacing),
@@ -199,7 +184,6 @@ internal fun DofTapFocusReticleOverlay(
                         text = stringResource(R.string.world_phototools_dof_rack_point_b_badge, bDist),
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = look.monoFontFamily,
-                        color = reticleSecondaryInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(
@@ -293,11 +277,20 @@ internal fun DofTapFocusReticleOverlay(
                     )
                 }
 
+                val distanceBadgeColors = resolveHudOverlayBadgeColors(
+                    look = look,
+                    colorScheme = cs,
+                    extra = lp,
+                    preferredContentColor = reticleAccent,
+                    preferredBorderColor = reticleAccent,
+                    glassEnabled = glassEnabled,
+                )
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
-                    containerColor = reticleGlassSurface,
-                    borderColor = reticleAccentBorder,
+                    containerColor = distanceBadgeColors.containerColor,
+                    contentColor = distanceBadgeColors.contentColor,
+                    borderColor = distanceBadgeColors.borderColor,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
@@ -309,7 +302,6 @@ internal fun DofTapFocusReticleOverlay(
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = look.monoFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        color = reticleAccentContent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(
@@ -320,12 +312,34 @@ internal fun DofTapFocusReticleOverlay(
                 }
 
                 if (tapTarget.isTrackableEntity) {
+                    val trackChipColors = if (isTracking) {
+                        resolveHudOverlayBadgeColors(
+                            look = look,
+                            colorScheme = cs,
+                            extra = lp,
+                            preferredContentColor = reticleAccent,
+                            preferredBorderColor = reticleAccent,
+                            containerTint = reticleAccent,
+                            containerTintAlpha = 0.22f,
+                            glassEnabled = glassEnabled,
+                        )
+                    } else {
+                        resolveHudOverlayBadgeColors(
+                            look = look,
+                            colorScheme = cs,
+                            extra = lp,
+                            preferredContentColor = cs.onSurfaceVariant,
+                            preferredBorderColor = cs.outlineVariant,
+                            glassEnabled = glassEnabled,
+                        )
+                    }
                     ThemedSurface(
                         onClick = onToggleTrackSubject,
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
-                        containerColor = reticleGlassSurface,
-                        borderColor = if (isTracking) reticleAccentBorder else reticleNeutralBorder,
+                        containerColor = trackChipColors.containerColor,
+                        contentColor = trackChipColors.contentColor,
+                        borderColor = trackChipColors.borderColor,
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier
@@ -344,7 +358,6 @@ internal fun DofTapFocusReticleOverlay(
                             Icon(
                                 imageVector = LinkpointIcons.Action.TargetFocus,
                                 contentDescription = null,
-                                tint = if (isTracking) reticleAccentContent else reticleSecondaryInk,
                                 modifier = Modifier.size(14.dp),
                             )
                             Spacer(Modifier.width(densityTokens.hudChipIconGap))
@@ -358,7 +371,6 @@ internal fun DofTapFocusReticleOverlay(
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
-                                color = if (isTracking) reticleAccentContent else reticleSecondaryInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -375,11 +387,31 @@ internal fun DofTapFocusReticleOverlay(
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
+            val promptPillColors = resolveHudOverlayBadgeColors(
+                look = look,
+                colorScheme = cs,
+                extra = lp,
+                preferredContentColor = cs.onSurface,
+                preferredBorderColor = cs.outlineVariant,
+                glassEnabled = glassEnabled,
+            )
+            val doneButtonColors = resolveHudOverlayBadgeColors(
+                look = look,
+                colorScheme = cs,
+                extra = lp,
+                preferredContentColor = cs.onSurface,
+                preferredBorderColor = cs.outlineVariant,
+                containerTint = cs.onSurface,
+                containerTintAlpha = 0.14f,
+                parentContainerColor = promptPillColors.containerColor,
+                glassEnabled = glassEnabled,
+            )
             ThemedSurface(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.badgeShape,
-                containerColor = reticleGlassSurface,
-                borderColor = cs.themedBorderTint(cs.onSurface, alpha = 0.14f, opaqueFallback = cs.outlineVariant),
+                containerColor = promptPillColors.containerColor,
+                contentColor = promptPillColors.contentColor,
+                borderColor = promptPillColors.borderColor,
                 shadowElevation = look.cardElevation,
                 modifier = Modifier
                     .safeTopBarPadding()
@@ -404,7 +436,6 @@ internal fun DofTapFocusReticleOverlay(
                     Text(
                         text = stringResource(promptRes),
                         style = MaterialTheme.typography.labelLarge,
-                        color = reticlePrimaryInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -412,8 +443,9 @@ internal fun DofTapFocusReticleOverlay(
                         onClick = onDoneTapFocus,
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.buttonShape,
-                        containerColor = cs.themedSurfaceTint(cs.onSurface, alpha = 0.14f),
-                        borderColor = cs.themedBorderTint(cs.onSurface, alpha = 0.14f, opaqueFallback = cs.outlineVariant),
+                        containerColor = doneButtonColors.containerColor,
+                        contentColor = doneButtonColors.contentColor,
+                        borderColor = doneButtonColors.borderColor,
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier
@@ -431,7 +463,6 @@ internal fun DofTapFocusReticleOverlay(
                                 text = stringResource(R.string.world_phototools_dof_done),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = reticlePrimaryInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
