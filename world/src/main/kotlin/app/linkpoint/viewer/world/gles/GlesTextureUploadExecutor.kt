@@ -342,19 +342,85 @@ internal fun GlesTextureCache.uploadTexture(
     if (d.levels.isEmpty()) {
         return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
     }
-    val texId = glOps.glGenTexture()
-    if (texId == 0) return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
 
     // TextureOps stores rows bottom-up for legacy GL, matching OpenGL ES's bottom-left (0,0) UV origin.
     val clamped = clampTextureForUpload(d, maxTextureSize)
     val uploadW = clamped.width
     val uploadH = clamped.height
     val base = clamped.rgba
-    val pot = GlesTextureCache.isPowerOfTwo(uploadW) && GlesTextureCache.isPowerOfTwo(uploadH)
-    val canMipmap = allowGpuMipmapGeneration && (isEs3 || pot) && uploadW > 1 && uploadH > 1
-    val wrapMode = if (isEs3 || pot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
     val useRgb565 = shouldUseCompactRgb565(d, allowCompactRgb565) && base.size == uploadW * uploadH * 4
-    val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && !useRgb565
+    val rawPlan = GlesTextureCache.planRawUncompressedUpload(
+        uploadWidth = uploadW,
+        uploadHeight = uploadH,
+        useRgb565 = useRgb565,
+        isEs3 = isEs3,
+        allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+        colorSpace = effectiveColorSpace,
+    ) ?: return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+
+    val levelsToUpload: List<ByteArray> = when {
+        rawPlan.needsCpuSrgbMipChain -> {
+            val mips = TextureOps.buildSrgbMipChain(
+                rgba = base,
+                w = uploadW,
+                h = uploadH,
+                flipSourceVertically = false,
+                packRgb565 = rawPlan.useRgb565,
+            )
+            if (mips.isEmpty()) {
+                return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+            }
+            mips
+        }
+
+        rawPlan.useRgb565 -> {
+            val packed = TextureOps.packRgb565NativeOrder(base, uploadW * uploadH)
+            if (packed.size != uploadW * uploadH * 2) {
+                return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+            }
+            listOf(packed)
+        }
+
+        else -> listOf(base)
+    }
+
+    return uploadUncompressedTextureLevels(
+        id = id,
+        d = d,
+        levels = levelsToUpload,
+        startLevel = 0,
+        levelsToUpload = levelsToUpload.size,
+        uploadWidth = rawPlan.uploadWidth,
+        uploadHeight = rawPlan.uploadHeight,
+        useRgb565 = rawPlan.useRgb565,
+        useHardwareSrgb = rawPlan.useHardwareSrgb,
+        generateGpuMipmaps = rawPlan.generateGpuMipmaps,
+        wrapMode = rawPlan.wrapMode,
+        useMipmapFilter = rawPlan.useMipmapFilter,
+        maxLevelToSet = null,
+        isTopDown = false,
+    )
+}
+
+internal fun GlesTextureCache.uploadUncompressedTextureLevels(
+    id: UUID,
+    d: TextureData,
+    levels: List<ByteArray>,
+    startLevel: Int,
+    levelsToUpload: Int,
+    uploadWidth: Int,
+    uploadHeight: Int,
+    useRgb565: Boolean,
+    useHardwareSrgb: Boolean,
+    generateGpuMipmaps: Boolean,
+    wrapMode: Int,
+    useMipmapFilter: Boolean,
+    maxLevelToSet: Int?,
+    isTopDown: Boolean,
+): GlesTexture {
+    val texId = glOps.glGenTexture()
+    if (texId == 0) return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+
     val internalFormat = when {
         useRgb565 -> GLES20.GL_RGB
         useHardwareSrgb -> GLES30.GL_SRGB8_ALPHA8
@@ -367,151 +433,34 @@ internal fun GlesTextureCache.uploadTexture(
     }
     val pixelFormat = if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA
     val pixelType = if (useRgb565) GLES20.GL_UNSIGNED_SHORT_5_6_5 else GLES20.GL_UNSIGNED_BYTE
-    val anisotropicEligible = canMipmap && wrapMode == GLES20.GL_REPEAT
-    val payload = if (useRgb565) TextureOps.packRgb565(base, uploadW * uploadH) else base
+    val anisotropicEligible = useMipmapFilter && wrapMode == GlesTextureCache.GL_REPEAT_ENUM
 
-    val uploadError = if (useEs3StorageAndPbo) {
-        val storageLevels = if (canMipmap) GlesTextureCache.fullMipLevelCount(uploadW, uploadH) else 1
-        runCheckedTextureUpload(texId, restoreUnpackAlignment = useRgb565) {
-            glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, if (useRgb565) 2 else 1)
-            glOps.glTexStorage2D(GLES20.GL_TEXTURE_2D, storageLevels, sizedInternalFormat, uploadW, uploadH)
-            uploadSubImage2D(
-                level = 0,
-                xoffset = 0,
-                yoffset = 0,
-                width = uploadW,
-                height = uploadH,
-                format = pixelFormat,
-                type = pixelType,
-                sizeBytes = payload.size,
-                writePixels = { buf ->
-                    val _ = buf.put(payload).flip()
-                },
-            )
-            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
-            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
-            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            if (canMipmap) {
-                glOps.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
-                glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
-            } else {
-                glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            }
-            if (anisotropicEligible && supportsAnisotropy) {
-                glOps.glTexParameterf(
-                    GLES20.GL_TEXTURE_2D,
-                    GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
-                    currentAnisotropy,
-                )
-            }
-        }
-    } else {
-        uploadPool.withScratch(payload.size) { buf ->
-            val _ = buf.put(payload).flip()
-            runCheckedTextureUpload(texId, restoreUnpackAlignment = useRgb565) {
-                glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, if (useRgb565) 2 else 1)
-                glOps.glTexImage2D(
-                    GLES20.GL_TEXTURE_2D,
-                    0,
-                    internalFormat,
-                    uploadW,
-                    uploadH,
-                    0,
-                    pixelFormat,
-                    pixelType,
-                    buf,
-                )
-                glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
-                glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
-                glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-                if (canMipmap) {
-                    glOps.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
-                    glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
-                } else {
-                    glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-                }
-                if (anisotropicEligible && supportsAnisotropy) {
-                    glOps.glTexParameterf(
-                        GLES20.GL_TEXTURE_2D,
-                        GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
-                        currentAnisotropy,
-                    )
-                }
-            }
-        }
-    }
-    if (uploadError != GLES20.GL_NO_ERROR) {
-        deleteGlTexture(texId)
-        return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
-    }
-    if (!d.isPreviewMip) {
-        sharedPool?.consumeAfterGpuUpload(id)
-    }
-    return GlesTexture(
-        glId = texId,
-        hasAlpha = d.hasAlpha,
-        width = uploadW,
-        height = uploadH,
-        isFullyTransparent = d.isFullyTransparent,
-        isPreviewMip = d.isPreviewMip,
-        targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
-        isTopDown = false,
-        isSrgb = useHardwareSrgb,
-        isAnisotropicEligible = anisotropicEligible,
-    )
-}
-
-internal fun GlesTextureCache.uploadPreparedUncompressedTexture(
-    id: UUID,
-    d: TextureData,
-    prepared: PreparedFilamentTexture,
-    plan: GlesPreparedUploadPlan,
-    colorSpace: TextureColorSpace,
-): GlesTexture {
-    val texId = glOps.glGenTexture()
-    if (texId == 0) return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
-
-    val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && !plan.useRgb565
-    val internalFormat = when {
-        plan.useRgb565 -> GLES20.GL_RGB
-        useHardwareSrgb -> GLES30.GL_SRGB8_ALPHA8
-        else -> GLES20.GL_RGBA
-    }
-    val sizedInternalFormat = when {
-        plan.useRgb565 -> GLES20.GL_RGB565
-        useHardwareSrgb -> GLES30.GL_SRGB8_ALPHA8
-        else -> GLES30.GL_RGBA8
-    }
-    val pixelFormat = if (plan.useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA
-    val pixelType = if (plan.useRgb565) GLES20.GL_UNSIGNED_SHORT_5_6_5 else GLES20.GL_UNSIGNED_BYTE
-    val anisotropicEligible = plan.useMipmapFilter && plan.wrapMode == GlesTextureCache.GL_REPEAT_ENUM
-
-    val uploadError = runCheckedTextureUpload(texId, restoreUnpackAlignment = plan.useRgb565) {
-        glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, if (plan.useRgb565) 2 else 1)
-        glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, plan.wrapMode)
-        glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, plan.wrapMode)
+    val uploadError = runCheckedTextureUpload(texId, restoreUnpackAlignment = useRgb565) {
+        glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, if (useRgb565) 2 else 1)
+        glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
+        glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
         glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        if (isEs3 && plan.maxLevelToSet != null) {
-            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, plan.maxLevelToSet)
+        if (isEs3 && maxLevelToSet != null) {
+            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, maxLevelToSet)
         }
         if (useEs3StorageAndPbo) {
-            val storageLevels = if (plan.generateGpuMipmaps) {
-                GlesTextureCache.fullMipLevelCount(plan.uploadWidth, plan.uploadHeight)
+            val storageLevels = if (generateGpuMipmaps) {
+                GlesTextureCache.fullMipLevelCount(uploadWidth, uploadHeight)
             } else {
-                plan.levelsToUpload
+                levelsToUpload
             }
             glOps.glTexStorage2D(
                 GLES20.GL_TEXTURE_2D,
                 storageLevels,
                 sizedInternalFormat,
-                plan.uploadWidth,
-                plan.uploadHeight,
+                uploadWidth,
+                uploadHeight,
             )
         }
-        var mipW = plan.uploadWidth
-        var mipH = plan.uploadHeight
-        for (dstLevel in 0 until plan.levelsToUpload) {
-            val levelBytes = prepared.levels[plan.startLevel + dstLevel]
+        var mipW = uploadWidth
+        var mipH = uploadHeight
+        for (dstLevel in 0 until levelsToUpload) {
+            val levelBytes = levels[startLevel + dstLevel]
             if (useEs3StorageAndPbo) {
                 uploadSubImage2D(
                     level = dstLevel,
@@ -545,13 +494,13 @@ internal fun GlesTextureCache.uploadPreparedUncompressedTexture(
             mipW = (mipW / 2).coerceAtLeast(1)
             mipH = (mipH / 2).coerceAtLeast(1)
         }
-        if (plan.generateGpuMipmaps) {
+        if (generateGpuMipmaps) {
             glOps.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
         }
         glOps.glTexParameteri(
             GLES20.GL_TEXTURE_2D,
             GLES20.GL_TEXTURE_MIN_FILTER,
-            if (plan.useMipmapFilter) GLES20.GL_LINEAR_MIPMAP_LINEAR else GLES20.GL_LINEAR,
+            if (useMipmapFilter) GLES20.GL_LINEAR_MIPMAP_LINEAR else GLES20.GL_LINEAR,
         )
         if (anisotropicEligible && supportsAnisotropy) {
             glOps.glTexParameterf(
@@ -571,14 +520,40 @@ internal fun GlesTextureCache.uploadPreparedUncompressedTexture(
     return GlesTexture(
         glId = texId,
         hasAlpha = d.hasAlpha,
-        width = plan.uploadWidth,
-        height = plan.uploadHeight,
+        width = uploadWidth,
+        height = uploadHeight,
         isFullyTransparent = d.isFullyTransparent,
         isPreviewMip = d.isPreviewMip,
         targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
-        isTopDown = true,
+        isTopDown = isTopDown,
         isSrgb = useHardwareSrgb,
         isAnisotropicEligible = anisotropicEligible,
+    )
+}
+
+internal fun GlesTextureCache.uploadPreparedUncompressedTexture(
+    id: UUID,
+    d: TextureData,
+    prepared: PreparedFilamentTexture,
+    plan: GlesPreparedUploadPlan,
+    colorSpace: TextureColorSpace,
+): GlesTexture {
+    val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && !plan.useRgb565
+    return uploadUncompressedTextureLevels(
+        id = id,
+        d = d,
+        levels = prepared.levels,
+        startLevel = plan.startLevel,
+        levelsToUpload = plan.levelsToUpload,
+        uploadWidth = plan.uploadWidth,
+        uploadHeight = plan.uploadHeight,
+        useRgb565 = plan.useRgb565,
+        useHardwareSrgb = useHardwareSrgb,
+        generateGpuMipmaps = plan.generateGpuMipmaps,
+        wrapMode = plan.wrapMode,
+        useMipmapFilter = plan.useMipmapFilter,
+        maxLevelToSet = plan.maxLevelToSet,
+        isTopDown = true,
     )
 }
 
@@ -612,131 +587,50 @@ internal fun GlesTextureCache.uploadFallbackRgb565FromTopDownRgba(
     val uploadW = clamped.width
     val uploadH = clamped.height
     val base = clamped.rgba
-    val pot = GlesTextureCache.isPowerOfTwo(uploadW) && GlesTextureCache.isPowerOfTwo(uploadH)
-    val expectedFull = GlesTextureCache.fullMipLevelCount(uploadW, uploadH)
-    val wrapMode = if (isEs3 || pot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
-    val canMipmap = (isEs3 || pot) && expectedFull > 1
-    val useCpuSrgbMipChain = colorSpace == TextureColorSpace.SRGB && canMipmap
-    val levelsToUpload: List<ByteArray>
-    val generateGpuMipmaps: Boolean
-    val useMipmapFilter: Boolean
-    if (useCpuSrgbMipChain) {
-        levelsToUpload = TextureOps.buildSrgbMipChain(
+    val plan = GlesTextureCache.planRawUncompressedUpload(
+        uploadWidth = uploadW,
+        uploadHeight = uploadH,
+        useRgb565 = true,
+        isEs3 = isEs3,
+        allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+        colorSpace = colorSpace,
+    ) ?: return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+
+    val levelsToUpload: List<ByteArray> = if (plan.needsCpuSrgbMipChain) {
+        val mips = TextureOps.buildSrgbMipChain(
             rgba = base,
             w = uploadW,
             h = uploadH,
             flipSourceVertically = false,
             packRgb565 = true,
         )
-        if (levelsToUpload.isEmpty()) {
+        if (mips.isEmpty()) {
             return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
         }
-        generateGpuMipmaps = false
-        useMipmapFilter = levelsToUpload.size > 1
+        mips
     } else {
         val packed = TextureOps.packRgb565NativeOrder(base, uploadW * uploadH)
         if (packed.size != uploadW * uploadH * 2) {
             return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
         }
-        levelsToUpload = listOf(packed)
-        generateGpuMipmaps = allowGpuMipmapGeneration && canMipmap
-        useMipmapFilter = generateGpuMipmaps
+        listOf(packed)
     }
 
-    val texId = glOps.glGenTexture()
-    if (texId == 0) return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
-    val anisotropicEligible = useMipmapFilter && wrapMode == GLES20.GL_REPEAT
-
-    val uploadError = runCheckedTextureUpload(texId, restoreUnpackAlignment = true) {
-        glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 2)
-        glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
-        glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
-        glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        if (useEs3StorageAndPbo) {
-            val storageLevels = if (generateGpuMipmaps) {
-                GlesTextureCache.fullMipLevelCount(uploadW, uploadH)
-            } else {
-                levelsToUpload.size
-            }
-            glOps.glTexStorage2D(
-                GLES20.GL_TEXTURE_2D,
-                storageLevels,
-                GLES20.GL_RGB565,
-                uploadW,
-                uploadH,
-            )
-        }
-        var mipW = uploadW
-        var mipH = uploadH
-        for (dstLevel in levelsToUpload.indices) {
-            val levelBytes = levelsToUpload[dstLevel]
-            if (useEs3StorageAndPbo) {
-                uploadSubImage2D(
-                    level = dstLevel,
-                    xoffset = 0,
-                    yoffset = 0,
-                    width = mipW,
-                    height = mipH,
-                    format = GLES20.GL_RGB,
-                    type = GLES20.GL_UNSIGNED_SHORT_5_6_5,
-                    sizeBytes = levelBytes.size,
-                    writePixels = { buf ->
-                        val _ = buf.put(levelBytes).flip()
-                    },
-                )
-            } else {
-                uploadPool.withScratch(levelBytes.size) { buf ->
-                    val _ = buf.put(levelBytes).flip()
-                    glOps.glTexImage2D(
-                        GLES20.GL_TEXTURE_2D,
-                        dstLevel,
-                        GLES20.GL_RGB,
-                        mipW,
-                        mipH,
-                        0,
-                        GLES20.GL_RGB,
-                        GLES20.GL_UNSIGNED_SHORT_5_6_5,
-                        buf,
-                    )
-                }
-            }
-            mipW = (mipW / 2).coerceAtLeast(1)
-            mipH = (mipH / 2).coerceAtLeast(1)
-        }
-        if (generateGpuMipmaps) {
-            glOps.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
-        }
-        glOps.glTexParameteri(
-            GLES20.GL_TEXTURE_2D,
-            GLES20.GL_TEXTURE_MIN_FILTER,
-            if (useMipmapFilter) GLES20.GL_LINEAR_MIPMAP_LINEAR else GLES20.GL_LINEAR,
-        )
-        if (anisotropicEligible && supportsAnisotropy) {
-            glOps.glTexParameterf(
-                GLES20.GL_TEXTURE_2D,
-                GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
-                currentAnisotropy,
-            )
-        }
-    }
-    if (uploadError != GLES20.GL_NO_ERROR) {
-        deleteGlTexture(texId)
-        return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
-    }
-    if (!d.isPreviewMip) {
-        sharedPool?.consumeAfterGpuUpload(id)
-    }
-    return GlesTexture(
-        glId = texId,
-        hasAlpha = d.hasAlpha,
-        width = uploadW,
-        height = uploadH,
-        isFullyTransparent = d.isFullyTransparent,
-        isPreviewMip = d.isPreviewMip,
-        targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
+    return uploadUncompressedTextureLevels(
+        id = id,
+        d = d,
+        levels = levelsToUpload,
+        startLevel = 0,
+        levelsToUpload = levelsToUpload.size,
+        uploadWidth = plan.uploadWidth,
+        uploadHeight = plan.uploadHeight,
+        useRgb565 = true,
+        useHardwareSrgb = plan.useHardwareSrgb,
+        generateGpuMipmaps = plan.generateGpuMipmaps,
+        wrapMode = plan.wrapMode,
+        useMipmapFilter = plan.useMipmapFilter,
+        maxLevelToSet = null,
         isTopDown = true,
-        isSrgb = false,
-        isAnisotropicEligible = anisotropicEligible,
     )
 }
 
