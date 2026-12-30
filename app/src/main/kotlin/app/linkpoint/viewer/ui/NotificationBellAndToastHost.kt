@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,6 +76,7 @@ fun NotificationBellButton(
     testTagName: String = "topbar_notifications_button",
     minSize: Dp = 48.dp,
     playInteractionSound: Boolean = false,
+    colors: IconButtonColors? = null,
 ) {
     val unreadCount by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     val doNotDisturb by host.session.doNotDisturb.collectAsStateWithLifecycle()
@@ -169,6 +171,7 @@ fun NotificationBellButton(
     } else {
         ThemedIconButton(
             onClick = onClick,
+            colors = colors,
             minSize = minSize,
             playInteractionSound = playInteractionSound,
             modifier = modifier

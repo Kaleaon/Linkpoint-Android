@@ -24,6 +24,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -292,6 +293,14 @@ internal fun HeaderActionIcons(
             }
         }
 
+        val look = LocalLinkpointLook.current
+        val isRetroBevel = look.usesRetroBevelChrome()
+        val retroActionColors = if (isRetroBevel) {
+            IconButtonDefaults.iconButtonColors(containerColor = cs.surface)
+        } else {
+            null
+        }
+
         // Slot 1: Unified Sound header button across all viewport widths and NavChrome shells
         if (host != null) {
             val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -355,11 +364,9 @@ internal fun HeaderActionIcons(
                 HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.onPrimaryContainer
                 HeaderSoundState.IDLE -> cs.onSurfaceVariant
             }
-            val look = LocalLinkpointLook.current
             val layout = LocalLinkpointLayout.current
             val soundShape = look.buttonShape
             val soundInteractionSource = remember { MutableInteractionSource() }
-            val isRetroBevel = look.usesRetroBevelChrome()
             val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
             val soundBevelPolarity = rememberRetroBevelPolarity(
                 look = look,
@@ -435,12 +442,14 @@ internal fun HeaderActionIcons(
                 host = host,
                 onClick = host::openNotificationDrawer,
                 minSize = actionMinSize,
+                colors = retroActionColors,
             )
         }
 
         // Slot 3: Unified Account & Overflow Hub (Balance, Appearance, Profile, Presence, TP History, Alts, Settings, Log Out)
         ThemedIconButton(
             onClick = { showAccountHub = true },
+            colors = retroActionColors,
             minSize = actionMinSize,
             playInteractionSound = false,
             modifier =

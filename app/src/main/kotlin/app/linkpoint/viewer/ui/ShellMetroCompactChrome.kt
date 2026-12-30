@@ -23,8 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -35,7 +35,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 
@@ -126,9 +125,11 @@ internal fun MetroCompactPivotTab(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            LinkpointBadge(
+            ShellTabBadge(
                 count = badgeCount,
-                tag = "nav_badge_${dest.testTagKey}",
+                destination = dest,
+                active = active,
+                activeTabContainerColor = cs.background,
                 modifier = Modifier.padding(top = if (compactPhoneMode) 2.dp else LocalLinkpointDensity.current.microSpacing),
             )
         }
@@ -172,6 +173,7 @@ internal fun metroOverflowMenuActions(
 
     return buildList {
         for (dest in secondaryDestinations) {
+            val destBadgeCount = state.badgeCount(dest)
             add(
                 OverflowMenuAction(
                     label = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
@@ -179,6 +181,17 @@ internal fun metroOverflowMenuActions(
                     onClick = { state.onSelectDestination(dest) },
                     testTag = "metro_appbar_dest_${dest.testTagKey}",
                     playInteractionSound = false,
+                    trailingContent = if (destBadgeCount > 0) {
+                        {
+                            ShellTabBadge(
+                                count = destBadgeCount,
+                                destination = dest,
+                                testTag = "metro_appbar_dest_${dest.testTagKey}_badge",
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 ),
             )
         }
@@ -235,11 +248,22 @@ internal fun formatMetroCompactAppBarStatusText(
     destinationLabel
 }
 
+internal fun formatMetroOverflowStateDescription(
+    activeOverflowLabel: String?,
+    unreadLabel: String?,
+): String? = when {
+    activeOverflowLabel != null && unreadLabel != null -> "$activeOverflowLabel, $unreadLabel"
+    activeOverflowLabel != null -> activeOverflowLabel
+    unreadLabel != null -> unreadLabel
+    else -> null
+}
+
 @Composable
 internal fun MetroCompactAppBarRow(
     statusText: String,
     actions: List<OverflowMenuAction>,
     overflowStateDescription: String? = null,
+    moreBadgeCount: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -264,6 +288,19 @@ internal fun MetroCompactAppBarRow(
             contentDescription = stringResource(R.string.tab_more),
             triggerTestTag = "metro_appbar_more_button",
             stateDescription = overflowStateDescription,
+            triggerBadge = if (moreBadgeCount > 0) {
+                {
+                    ShellTabBadge(
+                        count = moreBadgeCount,
+                        destination = NavDestination.MORE,
+                        modifier = Modifier.clearAndSetSemantics {
+                            testTag = "nav_tab_badge_${NavDestination.MORE.testTagKey}"
+                        },
+                    )
+                }
+            } else {
+                null
+            },
         )
     }
 }

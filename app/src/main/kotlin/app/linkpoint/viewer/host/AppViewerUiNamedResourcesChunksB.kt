@@ -960,6 +960,10 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_clear_history_clearing" -> R.string.settings_clear_history_clearing
     "settings_clear_history_close_cd" -> R.string.settings_clear_history_close_cd
     "settings_clear_history_confirm_none" -> R.string.settings_clear_history_confirm_none
+    "settings_clear_history_error_clear" -> R.string.settings_clear_history_error_clear
+    "settings_clear_history_error_load" -> R.string.settings_clear_history_error_load
+    "settings_clear_history_error_partial" -> R.string.settings_clear_history_error_partial
+    "settings_clear_history_retry" -> R.string.settings_clear_history_retry
     "settings_clear_history_scope_active" -> R.string.settings_clear_history_scope_active
     "settings_clear_history_scope_all" -> R.string.settings_clear_history_scope_all
     "settings_clear_history_sheet_subtitle" -> R.string.settings_clear_history_sheet_subtitle

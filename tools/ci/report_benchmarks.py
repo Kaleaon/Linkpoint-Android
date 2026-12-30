@@ -77,6 +77,7 @@ _MACROBENCHMARK_TIER_PATTERNS: tuple[tuple[str, str], ...] = (
     ("densepbr", "dense-pbr"),
     ("crowdedavatars", "crowded-avatars"),
     ("teleportchurn", "teleport-churn"),
+    ("heavycombined", "heavy-combined"),
 )
 
 
@@ -185,7 +186,15 @@ def validate_workload_contract(
         raise ValueError(
             f"Baseline file {source!r} workloadContract.tierFingerprints must be a JSON object"
         )
-    if set(tier_fingerprints.keys()) != set(expected_fingerprints.keys()):
+    has_pending = "pendingCalibration" in contract
+    if has_pending:
+        if not tier_fingerprints or not set(tier_fingerprints.keys()).issubset(set(expected_fingerprints.keys())):
+            raise ValueError(
+                f"Baseline file {source!r} workloadContract.tierFingerprints keys "
+                f"{sorted(tier_fingerprints.keys())} must be a non-empty subset of canonical tiers "
+                f"{sorted(expected_fingerprints.keys())} while pendingCalibration is active"
+            )
+    elif set(tier_fingerprints.keys()) != set(expected_fingerprints.keys()):
         raise ValueError(
             f"Baseline file {source!r} workloadContract.tierFingerprints keys "
             f"{sorted(tier_fingerprints.keys())} do not match canonical tiers "
@@ -198,7 +207,7 @@ def validate_workload_contract(
                 f"64-character lowercase hexadecimal SHA-256 digest (got {digest!r})"
             )
 
-    if "pendingCalibration" in contract:
+    if has_pending:
         if not allow_pending_calibration:
             raise ValueError(
                 f"Baseline file {source!r} workloadContract must not contain 'pendingCalibration'; "
@@ -348,6 +357,17 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "textureDecodeTotalMs",
         "meshDecodeTotalMs",
         "teleportAvgDurationMs",
+        "heapDeltaMb",
+    }),
+    "heavy-combined": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "sculptDecodeTotalMs",
+        "materialDecodeTotalMs",
+        "bomBakeDurationMs",
         "heapDeltaMb",
     }),
 }
@@ -644,6 +664,9 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
 MACROBENCHMARK_TIMING_METRICS = (
     "timeToInitialDisplayMs",
     "timeToFullDisplayMs",
+    "timeToFirst3DFrameMs",
+    "sceneRez90Ms",
+    "sceneRez100Ms",
 )
 # Derived from tools/ci/perfetto_trace_catalog.json via perfetto_trace_catalog.py.
 # Candidate-only validation until measured emulator/physical runs supply all trace metrics.
