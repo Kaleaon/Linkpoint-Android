@@ -551,13 +551,18 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
     companionResidentName: String,
     notice: GroupNotice,
 ) {
-    if (appInForeground.value || !notifyGroupChat.value) return
+    if (appInForeground.value) return
     if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, clock())) return
     if (notice.groupId in companionFilterPolicy.mutedIds(accountScope)) return
-    val classification = AlertEventClassifier.classifyGroupNotice(notice) ?: return
+    val classification = AlertEventClassifier.classifyGroupNotice(
+        notice = notice,
+        keywordMatcher = keywordMatcherProvider(),
+    ) ?: return
     if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
     val senderId = classification.senderId
     if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
+    val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+    if (!isKeywordMatch && !notifyGroupChat.value) return
     val strings = stringsProvider()
     val privacyShieldActive = isPrivacyShieldActive()
     val showNames = canShowNames()
@@ -577,12 +582,12 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
     } else {
         formatGroupNoticeLine(notice, strings)
     }
-    val channel = classification.backgroundChannel.toNotificationChannel()
+    val deliveryChannel = classification.backgroundChannel.toNotificationChannel()
     val convoKey = companionGroupNoticeKey(accountScope, notice.groupId)
     val snapshot = store.appendMessage(
         conversationKey = convoKey,
-        baseChannel = channel,
-        deliveryChannel = channel,
+        baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
+        deliveryChannel = deliveryChannel,
         title = title,
         lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody",
         timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -594,7 +599,10 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
         ),
         entryKey = "companion:$accountScope:${groupNoticeKey(notice)}",
     ) ?: return
-    postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+    postIncomingConversation(
+        snapshot = snapshot.copy(allowReply = false),
+        bypassCooldown = isKeywordMatch,
+    )
     syncSummary()
 }
 

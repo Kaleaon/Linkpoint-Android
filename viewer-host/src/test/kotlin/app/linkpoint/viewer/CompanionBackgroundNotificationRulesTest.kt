@@ -7,6 +7,7 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.viewer.data.PersistedGroupSilence
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -419,5 +420,136 @@ class CompanionBackgroundNotificationRulesTest {
             "Actualización de pago",
             BackgroundNotificationManager.formatPaymentNoticeLine(systemZeroNoDetail, strings = esStrings),
         )
+    }
+
+    @Test
+    fun companionGroupNoticeKeywordEscalationPreservesPerAccountMuteAndDndFiltering() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val notifyGroupChat = MutableStateFlow(false)
+        val primarySession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val companionSession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val silencedGroupId = UUID.randomUUID()
+        val serverMutedGroupId = UUID.randomUUID()
+        val activeGroupId = UUID.randomUUID()
+        val scopeAria = "secondlife|aria.trader"
+        var nowMs = 1_700_000_000_000L
+
+        @Suppress("UNCHECKED_CAST")
+        (companionSession.mutedIds as MutableStateFlow<Set<UUID>>).value = setOf(serverMutedGroupId)
+
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "restart",
+                rawNegativeKeywords = "ignoreme",
+                watchGroupChat = true,
+            ),
+        )
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope -> if (scope == scopeAria) companionSession else null },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { scope -> if (scope == scopeAria) "osgrid" else null },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { gridScope, _ ->
+                if (gridScope == "osgrid") {
+                    mapOf(silencedGroupId to PersistedGroupSilence.Indefinite)
+                } else {
+                    emptyMap()
+                }
+            },
+            clock = { nowMs },
+        )
+        val manager = BackgroundNotificationManager(
+            session = primarySession,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = notifyGroupChat,
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            alertCooldownMs = 30_000L,
+            keywordMatcherProvider = { matcher },
+            companionFilterPolicy = policy,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        // Silenced group drops even when keyword matches.
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = silencedGroupId,
+                groupName = "Silenced Guild",
+                senderName = "Mod",
+                subject = "Region restart",
+                body = "Silenced group should stay muted.",
+                timestampMs = nowMs,
+            ),
+        )
+        // Server-muted group ID drops even when keyword matches.
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = serverMutedGroupId,
+                groupName = "Server Muted Guild",
+                senderName = "Mod",
+                subject = "Region restart",
+                body = "Server-muted group should stay muted.",
+                timestampMs = nowMs + 1_000L,
+            ),
+        )
+        // Companion DND drops even when keyword matches.
+        companionSession.setDoNotDisturb(true)
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = activeGroupId,
+                groupName = "Active Guild",
+                senderName = "Mod",
+                subject = "Region restart",
+                body = "DND should suppress companion notice.",
+                timestampMs = nowMs + 2_000L,
+            ),
+        )
+        assertTrue(poster.postEvents.isEmpty())
+
+        // Clearing companion DND allows keyword-matched notice on active group even with notifyGroupChat off.
+        companionSession.setDoNotDisturb(false)
+        nowMs += 5_000L
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = activeGroupId,
+                groupName = "Active Guild",
+                senderName = "Mod",
+                subject = "Region restart",
+                body = "Now allowed.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(1, poster.postEvents.size)
+        val (snapshot, onlyAlertOnce) = poster.postEvents[0]
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, snapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, snapshot.deliveryChannel)
+        assertEquals(NotificationDestination.ALT_MONITOR, snapshot.deepLink.destination)
+        assertFalse(snapshot.allowReply)
+        assertFalse(onlyAlertOnce)
     }
 }

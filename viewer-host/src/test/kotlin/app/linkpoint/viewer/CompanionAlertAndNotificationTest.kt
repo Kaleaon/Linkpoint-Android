@@ -2582,4 +2582,272 @@ class CompanionAlertAndNotificationTest {
         assertFalse("Muted child prim alert must not appear", combinedText.contains("Muted child prim body"))
         assertFalse("Muted Linden object alert must not appear", combinedText.contains("Muted Linden object body"))
     }
+
+    @Test
+    fun companionGroupNoticeForegroundRouterEscalatesKeywordsAndSuppressesNegativeMatches() = runTest(UnconfinedTestDispatcher()) {
+        val playedEffects = mutableListOf<UiSoundEffect>()
+        val primarySession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val companionSession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val scopeAria = "secondlife|aria.trader"
+        val groupId = UUID.randomUUID()
+        val mutedGroupId = UUID.randomUUID()
+        val nowMs = 1_700_000_000_000L
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "restart, sale",
+                rawNegativeKeywords = "spam",
+                watchGroupChat = true,
+            ),
+        )
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope -> if (scope == scopeAria) companionSession else null },
+            vipFriendIdsLoader = { emptySet() },
+            gridScopeForAccount = { scope -> if (scope == scopeAria) "osgrid" else null },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { gridScope, _ ->
+                if (gridScope == "osgrid") {
+                    mapOf(mutedGroupId to PersistedGroupSilence.Indefinite)
+                } else {
+                    emptyMap()
+                }
+            },
+            clock = { nowMs },
+        )
+        val router = ForegroundAlertRouter(
+            scope = backgroundScope,
+            chat = MutableStateFlow(emptyList()),
+            groupChat = MutableStateFlow(emptyMap()),
+            conferenceChat = MutableStateFlow(emptyMap()),
+            offers = MutableStateFlow(emptyList()),
+            dialogs = MutableStateFlow(emptyList()),
+            scriptPermissions = MutableStateFlow(emptyList()),
+            paymentNotices = MutableStateFlow(emptyList()),
+            groupNotices = MutableStateFlow(emptyList()),
+            playSound = { effect, _, _, _, _, _ ->
+                val _ = playedEffects.add(effect)
+            },
+            keywordMatcherProvider = { matcher },
+            companionFilterPolicy = policy,
+            isAppInForeground = { true },
+        )
+
+        // Matching keyword notice escalates to KEYWORD_ALERT.
+        router.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Mod.Elena",
+                subject = "Region restart soon",
+                body = "Save your builds.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(listOf(UiSoundEffect.KEYWORD_ALERT), playedEffects)
+
+        // Routine non-matching notice plays standard GROUP_NOTICE sound.
+        router.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Mod.Elena",
+                subject = "Weekly meetup",
+                body = "See you at the plaza.",
+                timestampMs = nowMs + 1_000L,
+            ),
+        )
+        assertEquals(listOf(UiSoundEffect.KEYWORD_ALERT, UiSoundEffect.GROUP_NOTICE), playedEffects)
+
+        // Negative keyword suppresses sound completely, even when a positive keyword is also present.
+        router.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Promo.Bot",
+                subject = "Flash sale",
+                body = "Total spam blast.",
+                timestampMs = nowMs + 2_000L,
+            ),
+        )
+        assertEquals(2, playedEffects.size)
+
+        // Muted group still drops matching keyword notices.
+        router.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = mutedGroupId,
+                groupName = "Muted Guild",
+                senderName = "Mod.Elena",
+                subject = "Region restart",
+                body = "Should stay muted.",
+                timestampMs = nowMs + 3_000L,
+            ),
+        )
+        assertEquals(2, playedEffects.size)
+
+        // Companion DND still drops matching keyword notices.
+        companionSession.setDoNotDisturb(true)
+        router.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Mod.Elena",
+                subject = "Urgent restart",
+                body = "Should respect DND.",
+                timestampMs = nowMs + 4_000L,
+            ),
+        )
+        assertEquals(2, playedEffects.size)
+        assertFalse(primarySession.doNotDisturb.value)
+    }
+
+    @Test
+    fun companionGroupNoticeBackgroundEscalatesKeywordsBypassesToggleAndCooldownAndSuppressesNegativeMatches() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val notifyGroupChat = MutableStateFlow(false)
+        var nowMs = 1_700_000_000_000L
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+        )
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "restart, sale",
+                rawNegativeKeywords = "spam",
+                watchGroupChat = true,
+            ),
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = notifyGroupChat,
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            alertCooldownMs = 30_000L,
+            keywordMatcherProvider = { matcher },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        val scopeAria = "secondlife|aria.trader"
+        val groupId = UUID.randomUUID()
+
+        // Routine non-matching notice drops when notifyGroupChat is false.
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Mod.Elena",
+                subject = "Weekly meetup",
+                body = "See you at the plaza.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertTrue(poster.postEvents.isEmpty())
+
+        // Matching keyword notice posts on KEYWORD_ALERTS with baseChannel GROUP_CHAT even when notifyGroupChat is false.
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Mod.Elena",
+                subject = "Region restart soon",
+                body = "Save your builds.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(1, poster.postEvents.size)
+        val (firstSnapshot, firstOnlyAlertOnce) = poster.postEvents[0]
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, firstSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, firstSnapshot.deliveryChannel)
+        assertEquals("[Aria.Trader] Builders Guild", firstSnapshot.title)
+        assertEquals(NotificationDestination.ALT_MONITOR, firstSnapshot.deepLink.destination)
+        assertFalse(firstSnapshot.allowReply)
+        assertFalse(firstOnlyAlertOnce)
+
+        // A second matching keyword notice within cooldown bypasses cooldown (onlyAlertOnce == false).
+        nowMs += 5_000L
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Mod.Elena",
+                subject = "Flash sale live",
+                body = "50% off today.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(2, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, poster.postEvents[1].first.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postEvents[1].first.deliveryChannel)
+        assertFalse(poster.postEvents[1].second)
+
+        // Enabling notifyGroupChat allows a routine notice, which posts on GROUP_CHAT and respects cooldown.
+        notifyGroupChat.value = true
+        nowMs += 5_000L
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Mod.Elena",
+                subject = "General update",
+                body = "Routine announcement.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(3, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, poster.postEvents[2].first.baseChannel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, poster.postEvents[2].first.deliveryChannel)
+        assertTrue(poster.postEvents[2].second)
+
+        // Negative keyword notice is suppressed silently even when notifyGroupChat is true and a positive keyword matches.
+        nowMs += 5_000L
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Promo.Bot",
+                subject = "Big sale",
+                body = "Obvious spam notice.",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(3, poster.postEvents.size)
+    }
 }
