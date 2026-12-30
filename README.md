@@ -59,7 +59,9 @@ a manual "Check for updates".
 
 ## Design authority
 
-`Kaleaon/linkpoint-design` is the single source of truth for layout
+Reviewed Android fixes override the shared defaults in `Kaleaon/linkpoint-design`.
+Use its `scripts/sync-android.mjs promote` to send Android improvements back,
+then `pull` and `check` against the committed Design revision. Both share layout
 geometry and Ktheme colour — no screen hardcodes what a token owns. The
 new-version design study (2026-11-25) that this repo executes is copied at
 `docs/NEW-VERSION-DESIGN.md`; its DECIDED list governs, its OPEN list is
@@ -130,7 +132,7 @@ Each Linkpoint model gets its own repository:
 
 - `Kaleaon/linkpoint-base` — shared Kotlin Multiplatform protocol core the
   native shells build on
-- `Kaleaon/linkpoint-design` — design authority (layout packs, Kthemes)
+- `Kaleaon/linkpoint-design` — shared design tokens (layout packs, Kthemes, Android overrides)
 - `Kaleaon/React-Linkpoint` — the React/TypeScript web companion and the
   origin of this repo's trunk
 - `Kaleaon/Linkpoint-Apple` — Linkpoint for Apple platforms (iOS + macOS

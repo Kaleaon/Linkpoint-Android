@@ -539,7 +539,7 @@ internal fun OutfitsSavedSubView(
         val parsedId = runCatching { UUID.fromString(pendingThumbnailFolderId) }.getOrNull()
         val latestFolder = if (parsedId != null) {
             outfitFolders.firstOrNull { it.id == parsedId }
-                ?: host.session.inventory.value.folders[parsedId]
+                ?: host.session.inventory.collectAsStateWithLifecycle().value.folders[parsedId]
         } else {
             null
         }

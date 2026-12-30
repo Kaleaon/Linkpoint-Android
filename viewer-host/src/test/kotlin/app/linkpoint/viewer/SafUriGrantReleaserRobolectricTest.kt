@@ -69,6 +69,11 @@ import kotlin.coroutines.CoroutineContext
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class SafUriGrantReleaserRobolectricTest {
+    // Keep persistence synchronous while allowing the store to limit parallelism.
+    private val immediateIo = object : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+    }
+
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
@@ -112,7 +117,7 @@ class SafUriGrantReleaserRobolectricTest {
 
     private fun createHost(
         prefsName: String,
-        persistenceIoDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        persistenceIoDispatcher: CoroutineDispatcher = immediateIo,
     ): ViewerHost {
         val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
@@ -1090,7 +1095,7 @@ class SafUriGrantReleaserRobolectricTest {
         val host = ViewerHost(
             app = faultyApp,
             prefs = Prefs(sp),
-            persistenceIoDispatcher = Dispatchers.Unconfined,
+            persistenceIoDispatcher = immediateIo,
         )
         listOf(securityFailUri, healthyOrphan1, illegalArgFailUri, healthyOrphan2).forEach(::persistReadGrant)
 
