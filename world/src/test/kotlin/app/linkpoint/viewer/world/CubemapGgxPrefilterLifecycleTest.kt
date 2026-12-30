@@ -65,4 +65,38 @@ class CubemapGgxPrefilterLifecycleTest {
         assertEquals(0, queue.pendingRenderTargetCount)
         assertEquals(0, queue.pendingMaterialInstanceCount)
     }
+
+    @Test
+    fun renderTargetOnlyQueueDefersFaceAndReadbackTargetsAcrossFramesUntilPostFrameRetirement() {
+        val destroyedTargets = mutableListOf<String>()
+        val queue = PreViewPassDeferredResourceQueue<String, Unit>(
+            destroyRenderTarget = { destroyedTargets += it },
+            destroyMaterialInstance = {},
+        )
+
+        queue.enqueueRenderTarget("probe-face-0")
+        queue.enqueueRenderTarget("sh-readback-face-0")
+        queue.enqueueRenderTarget("sh-readback-face-1")
+
+        assertTrue("Submitted face and SH readback targets must remain alive until endFrame", destroyedTargets.isEmpty())
+        assertEquals(3, queue.pendingRenderTargetCount)
+
+        queue.onFrameCompleted()
+
+        assertEquals(
+            listOf("probe-face-0", "sh-readback-face-0", "sh-readback-face-1"),
+            destroyedTargets,
+        )
+        assertEquals(0, queue.pendingRenderTargetCount)
+
+        // Next frame enqueues and flushes cleanly during teardown.
+        queue.enqueueRenderTarget("probe-face-1")
+        assertEquals(1, queue.pendingRenderTargetCount)
+        queue.flushAll()
+        assertEquals(
+            listOf("probe-face-0", "sh-readback-face-0", "sh-readback-face-1", "probe-face-1"),
+            destroyedTargets,
+        )
+        assertEquals(0, queue.pendingRenderTargetCount)
+    }
 }
