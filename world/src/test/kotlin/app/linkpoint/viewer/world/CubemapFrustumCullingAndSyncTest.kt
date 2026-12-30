@@ -712,6 +712,9 @@ class CubemapFrustumCullingAndSyncTest {
                 midPoint = grade.vignetteMidPoint,
                 roundness = grade.vignetteRoundness,
                 feather = grade.vignetteFeather,
+                deviceTier = DeviceTier.HIGH_END,
+                capOptionalPostFx = cubemapCaptureActive,
+                powerPolicy = powerPolicy,
             )
             val dithering = WorldRenderOptimization.resolveViewDithering(
                 viewQualityDithering = FilamentDithering.TEMPORAL,
@@ -726,6 +729,7 @@ class CubemapFrustumCullingAndSyncTest {
                 filamentViewRequiresPostProcessing = dithering == FilamentDithering.TEMPORAL,
                 linearOutputRequiresSrgbEncode = true,
                 postProcessingSupported = true,
+                vignetteEnabled = vignettePlan.enabled,
             )
             qualityPostDirty = false
             return SyncedPostState(
