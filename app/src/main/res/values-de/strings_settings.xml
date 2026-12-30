@@ -1125,11 +1125,6 @@
     <string name="settings_compact_density_summary_off">Standardabstände des Layouts — aktivieren für kompaktere Ränder und Listenabstände in allen Layouts</string>
     <string name="settings_compact_density_summary_on">Aktiviert — kompaktere Ränder und Listenabstände in allen Layouts bei 48dp-Mindesttippflächen</string>
     <string name="settings_compact_density_title">Kompakte Dichte</string>
-    <string name="settings_compact_groups_pin_summary_off">Standardmäßige kompakte untere Leiste mit 6 Einträgen beibehalten.</string>
-    <string name="settings_compact_groups_pin_summary_on">Gruppen ersetzt %1$s in der kompakten unteren Leiste mit 6 Einträgen.</string>
-    <string name="settings_compact_groups_pin_title">Gruppen in kompakter unterer Leiste anheften</string>
-    <string name="settings_compact_groups_slot_label">Platz in der kompakten Leiste für Gruppen</string>
-    <string name="settings_compact_groups_slot_replace">%1$s ersetzen</string>
     <string name="settings_connection_auto_reconnect_summary_off">Ausgeschaltet – Eine abgebrochene Verbindung bleibt ausgeloggt, bis Sie sich erneut anmelden</string>
     <string name="settings_connection_auto_reconnect_summary_on">Aktiv – wenn die Verbindung abfällt oder Sie das Netzwerk wechseln, meldet sich Linkpoint automatisch an Ihrem letzten Standort an</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect nach Netzwerkwechsel</string>
@@ -3328,7 +3323,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Kanaleinstellungen öffnen</string>
     <string name="sound_notif_dnd_rotation_guard_title">Bitte-nicht-stören-Ausnahme wird zurückgesetzt</string>
     <string name="sound_notif_os_settings">OS-Einstellungen</string>
-    <string name="sound_notif_panel_subtitle">5 einheitliche Android-Kanäle</string>
+    <string name="sound_notif_panel_subtitle">15 einheitliche Android-Kanäle</string>
     <string name="sound_notif_panel_title">Benachrichtigungshinweise &amp; Töne</string>
     <string name="sound_notif_picker_title">Ton wählen für %1$s</string>
     <string name="sound_notif_preview">Vorschau</string>
@@ -3404,7 +3399,6 @@
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Zurücksetzen</string>
     <string name="sound_ui_source_android_tone">Android-Ton</string>
-    <string name="sound_ui_source_android_tone_silent">Android-Ton · Stumm</string>
     <string name="sound_ui_source_custom">Eigener SL-Klang</string>
     <string name="sound_ui_source_custom_named">Eigener SL-Klang · %1$s</string>
     <string name="sound_ui_source_default_chime">Standardton</string>

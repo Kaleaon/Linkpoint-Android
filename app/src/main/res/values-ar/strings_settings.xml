@@ -1257,11 +1257,6 @@
     <string name="settings_compact_density_summary_off">التباعد الافتراضي للتخطيط — فعّله للحصول على هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات</string>
     <string name="settings_compact_density_summary_on">مفعّل — هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات مع الحفاظ على أهداف لمس بحجم 48dp</string>
     <string name="settings_compact_density_title">وضع الكثافة المدمجة</string>
-    <string name="settings_compact_groups_pin_summary_off">الاحتفاظ بالشريط السفلي المضغوط الافتراضي المكون من 6 عناصر.</string>
-    <string name="settings_compact_groups_pin_summary_on">تحل المجموعات محل %1$s في الشريط السفلي المضغوط المكون من 6 عناصر.</string>
-    <string name="settings_compact_groups_pin_title">تثبيت المجموعات في الشريط السفلي المضغوط</string>
-    <string name="settings_compact_groups_slot_label">الخانة التي تستبدلها المجموعات في الشريط المضغوط</string>
-    <string name="settings_compact_groups_slot_replace">استبدال %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">هناك اتصال مسقط يبقى مُسجلاً حتى تُوقع مُجدداً</string>
     <string name="settings_connection_auto_reconnect_summary_on">نشط، إذا تَسْقطُ الإتّصالَ أَو تَتغيّرُ الشبكاتَ، Linkpoint يَعُودُ في موقعِكَ الأخيرِ تلقائياً</string>
     <string name="settings_connection_auto_reconnect_title">إعادة الاتصال التلقائي بعد تغيير الشبكة</string>
@@ -3636,7 +3631,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">فتح إعدادات القناة</string>
     <string name="sound_notif_dnd_rotation_guard_title">سيتم إعادة تعيين تجاوز وضع عدم الإزعاج</string>
     <string name="sound_notif_os_settings">إعدادات النظام</string>
-    <string name="sound_notif_panel_subtitle">5 قنوات Android موحدة</string>
+    <string name="sound_notif_panel_subtitle">15 قناة Android موحدة</string>
     <string name="sound_notif_panel_title">تنبيهات الإشعارات والنغمات</string>
     <string name="sound_notif_picker_title">اختر نغمة لـ %1$s</string>
     <string name="sound_notif_preview">معاينة</string>
@@ -3712,7 +3707,6 @@
     <string name="sound_ui_preview_teleport">انتقال فوري</string>
     <string name="sound_ui_reset_button">إعادة تعيين</string>
     <string name="sound_ui_source_android_tone">نغمة النظام</string>
-    <string name="sound_ui_source_android_tone_silent">نغمة النظام · صامت</string>
     <string name="sound_ui_source_custom">صوت &#x2066;SL&#x2069; مخصص</string>
     <string name="sound_ui_source_custom_named">صوت &#x2066;SL&#x2069; مخصص · %1$s</string>
     <string name="sound_ui_source_default_chime">النغمة الافتراضية</string>
