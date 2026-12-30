@@ -57,6 +57,7 @@ fun InventoryUnpackStatusBanner(
     val doneState = state as? UnpackProgressState.Done
     var confirmDeleteUnpackedBox by remember(unconfirmedState) { mutableStateOf(false) }
     var showTriageSheet by remember(doneState?.destFolderId) { mutableStateOf(false) }
+    var triageSheetOpenKey by remember(doneState?.destFolderId) { mutableIntStateOf(0) }
     var lastTriageResult by remember(doneState?.destFolderId) { mutableStateOf<TriageBatchExecutionResult?>(null) }
     var undoBusy by remember(doneState?.destFolderId) { mutableStateOf(false) }
     var undoFeedback by remember(doneState?.destFolderId) { mutableStateOf<String?>(null) }
@@ -176,7 +177,6 @@ fun InventoryUnpackStatusBanner(
                 if (!wearWarningText.isNullOrBlank()) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
-                        shape = MaterialTheme.shapes.small,
                         containerColor = inlineAlertColors.containerColor,
                         contentColor = inlineAlertColors.contentColor,
                         borderColor = inlineAlertColors.borderColor,
@@ -212,7 +212,6 @@ fun InventoryUnpackStatusBanner(
                 if (!triageErrorText.isNullOrBlank()) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
-                        shape = MaterialTheme.shapes.small,
                         containerColor = inlineAlertColors.containerColor,
                         contentColor = inlineAlertColors.contentColor,
                         borderColor = inlineAlertColors.borderColor,
@@ -265,7 +264,10 @@ fun InventoryUnpackStatusBanner(
                     ) {
                         if (canOpenTriage) {
                             ThemedButton(
-                                onClick = { showTriageSheet = true },
+                                onClick = {
+                                    triageSheetOpenKey += 1
+                                    showTriageSheet = true
+                                },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("inventory_unpack_banner_triage_file"),
@@ -346,20 +348,22 @@ fun InventoryUnpackStatusBanner(
 
     val destFolderId = doneState?.destFolderId
     if (showTriageSheet && destFolderId != null) {
-        PostUnpackTriageSheet(
-            host = host,
-            folderId = destFolderId,
-            sourceBoxItemId = doneState.sourceBoxItemId,
-            skippedItemCount = doneState.skippedItemCount,
-            onDismiss = { showTriageSheet = false },
-            onCompleted = { result ->
-                showTriageSheet = false
-                if (result.hasChanges || result.failedCount > 0 || result.failureDetails.isNotEmpty()) {
-                    undoFeedback = null
-                    lastTriageResult = result
-                }
-            },
-        )
+        key(destFolderId, triageSheetOpenKey) {
+            PostUnpackTriageSheet(
+                host = host,
+                folderId = destFolderId,
+                sourceBoxItemId = doneState.sourceBoxItemId,
+                skippedItemCount = doneState.skippedItemCount,
+                onDismiss = { showTriageSheet = false },
+                onCompleted = { result ->
+                    showTriageSheet = false
+                    if (result.hasChanges || result.failedCount > 0 || result.failureDetails.isNotEmpty()) {
+                        undoFeedback = null
+                        lastTriageResult = result
+                    }
+                },
+            )
+        }
     }
 
     if (confirmDeleteUnpackedBox && unconfirmedState != null) {

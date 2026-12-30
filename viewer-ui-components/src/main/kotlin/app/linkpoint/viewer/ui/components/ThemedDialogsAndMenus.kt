@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -643,7 +644,9 @@ fun ThemedPopup(
                 ),
             ) {
                 ProvideModalTransitionAudioScope(transitionAudio) {
-                    popupScope.content()
+                    CompositionLocalProvider(LocalFrostedBackdropHost provides false) {
+                        popupScope.content()
+                    }
                 }
             }
         }

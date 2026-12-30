@@ -699,16 +699,24 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         self._assert_sha256_hex(manifest_sha, f"{source} workloadContract.manifestSha256")
 
         tier_fingerprints = contract.get("tierFingerprints")
-        self._assert_tier_fingerprint_map(
-            tier_fingerprints,
-            expected_fingerprints.keys(),
-            f"{source} workloadContract.tierFingerprints",
-        )
-
         if "pendingCalibration" not in contract:
+            self._assert_tier_fingerprint_map(
+                tier_fingerprints,
+                expected_fingerprints.keys(),
+                f"{source} workloadContract.tierFingerprints",
+            )
             self.assertEqual(manifest_sha, expected_manifest_sha)
             self.assertEqual(tier_fingerprints, expected_fingerprints)
             return
+
+        self.assertIsInstance(tier_fingerprints, dict, f"{source} workloadContract.tierFingerprints must be an object")
+        self.assertTrue(tier_fingerprints, f"{source} workloadContract.tierFingerprints must be non-empty")
+        self.assertTrue(
+            set(tier_fingerprints.keys()).issubset(set(expected_fingerprints.keys())),
+            f"{source} workloadContract.tierFingerprints keys {sorted(tier_fingerprints.keys())} must be a subset of {sorted(expected_fingerprints.keys())}",
+        )
+        for tier_id, digest in tier_fingerprints.items():
+            self._assert_sha256_hex(digest, f"{source} workloadContract.tierFingerprints[{tier_id!r}]")
 
         pending = contract.get("pendingCalibration")
         self.assertIsInstance(
@@ -751,7 +759,7 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
     def test_resolve_profile_spec_for_all_canonical_profiles(self):
         self.assertEqual(
             live.CANONICAL_WORKLOAD_PROFILES,
-            ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"),
+            ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn", "heavy-combined"),
         )
         sparse = live.resolve_profile_spec("sparse-baseline", udp_port=9100, neighbour_udp=9101)
         self.assertEqual(len(sparse["regions"]), 1)
@@ -772,6 +780,10 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         self.assertEqual([r["udp_port"] for r in churn["regions"]], [9100, 9101, 9102])
         self.assertEqual([r["region_index"] for r in churn["regions"]], [0, 1, 2])
 
+        heavy = live.resolve_profile_spec("heavy-combined", udp_port=9100, neighbour_udp=9101)
+        self.assertEqual(len(heavy["regions"]), 1)
+        self.assertEqual(len(heavy["accounts"]), 11)
+
     def test_resolve_profile_spec_tracks_canonical_manifest_updates_and_matches_baselines(self):
         manifest = live.load_canonical_workloads()
         self.assertEqual(manifest["schemaVersion"], 1)
@@ -780,7 +792,8 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             self.assertEqual(len(spec["regions"]), tier["regionCount"])
             self.assertEqual(len(spec["accounts"]), tier["opensimAccountCount"])
             self.assertEqual(spec["tier"], tier)
-            self.assertEqual(tier["textureDimensions"], [256, 512])
+            expected_dims = [256, 512, 1024] if tier["id"] == "heavy-combined" else [256, 512]
+            self.assertEqual(tier["textureDimensions"], expected_dims)
         self.assertEqual(live.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL, "headless-jvm-protocol")
         self.assertEqual(live.EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING, "android-device-frame-timing")
 
@@ -1028,7 +1041,7 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
                     "tierFingerprints": {"sparse-baseline": "1" * 64},
                     "pendingCalibration": {
                         "targetManifestSha256": expected_manifest_sha,
-                        "targetTierFingerprints": dict(expected_fingerprints),
+                        "targetTierFingerprints": {"sparse-baseline": expected_fingerprints["sparse-baseline"]},
                         "reason": "Pending recalibration.",
                     },
                 },

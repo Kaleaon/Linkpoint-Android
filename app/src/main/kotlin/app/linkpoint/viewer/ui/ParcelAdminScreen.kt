@@ -37,6 +37,7 @@ import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -205,6 +206,50 @@ internal fun validateParcelPassInput(
     )
 }
 
+internal data class ParcelAdminHeaderDisplay(
+    val title: String,
+    val regionLabel: String,
+)
+
+internal fun resolveParcelAdminHeader(
+    parcelName: String?,
+    regionName: String?,
+    fallbackParcelTitle: String,
+    landAndParcelTitle: String,
+    hideLocation: Boolean,
+    hiddenLocationLabel: String = PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION,
+): ParcelAdminHeaderDisplay {
+    val title = when {
+        parcelName == null -> landAndParcelTitle
+        hideLocation -> hiddenLocationLabel
+        else -> parcelName.ifBlank { fallbackParcelTitle }
+    }
+    val regionLabel = when {
+        regionName.isNullOrBlank() -> "—"
+        hideLocation -> hiddenLocationLabel
+        else -> regionName
+    }
+    return ParcelAdminHeaderDisplay(
+        title = title,
+        regionLabel = regionLabel,
+    )
+}
+
+internal fun resolveParcelAccessResidentLabel(
+    rawLabel: String,
+    agentId: UUID?,
+    selfId: UUID?,
+    hideNames: Boolean,
+    anonymousLabel: String = PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME,
+): String = NearbyChatNamePolicy.displaySender(
+    name = rawLabel,
+    senderId = agentId,
+    selfId = selfId,
+    isObject = false,
+    canShowNames = !hideNames,
+    localizedFallback = anonymousLabel,
+)
+
 @Composable
 fun ParcelAdminScreen(host: ViewerHost) {
     LocalRecompositionObserver.current?.invoke("ParcelAdminScreen")
@@ -371,6 +416,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
             PanelContentWidthPolicy.READING
         }
         val embeddedInFloater = LocalEmbeddedInFloater.current
+        val privacyPolicy = LocalDisplayPrivacyPolicy.current
+        val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+        val headerDisplay = resolveParcelAdminHeader(
+            parcelName = p?.name,
+            regionName = region?.name,
+            fallbackParcelTitle = stringResource(R.string.settings_parcel_admin_title_fallback),
+            landAndParcelTitle = stringResource(R.string.settings_parcel_admin_land_and_parcel),
+            hideLocation = privacyPolicy.hideLocation,
+            hiddenLocationLabel = hiddenLocationLabel,
+        )
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             widthPolicy = contentWidthPolicy,
@@ -381,12 +436,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
             },
         ) {
             ThemedToolPanel(
-                title = p?.name?.ifBlank { stringResource(R.string.settings_parcel_admin_title_fallback) }
-                    ?: stringResource(R.string.settings_parcel_admin_land_and_parcel),
+                title = headerDisplay.title,
                 subtitle =
                 stringResource(
                     R.string.settings_parcel_admin_subtitle,
-                    region?.name ?: "—",
+                    headerDisplay.regionLabel,
                     p?.areaSqm ?: 0,
                     p?.totalPrims?.toString() ?: "—",
                     p?.maxPrims?.toString() ?: "—",
@@ -495,8 +549,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             Text(
                                 text = stringResource(
                                     R.string.settings_parcel_admin_parcel_switched_notice,
-                                    pendingSwitch.name.ifBlank {
-                                        stringResource(R.string.settings_parcel_admin_parcel_number, pendingSwitch.localId)
+                                    if (privacyPolicy.hideLocation) {
+                                        hiddenLocationLabel
+                                    } else {
+                                        pendingSwitch.name.ifBlank {
+                                            stringResource(R.string.settings_parcel_admin_parcel_number, pendingSwitch.localId)
+                                        }
                                     },
                                 ),
                                 style = MaterialTheme.typography.bodySmall,

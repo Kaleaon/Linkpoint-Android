@@ -325,7 +325,7 @@ internal fun FrutigerAeroShell(
                     overflowFadeColor = cs.surfaceContainerHigh,
                 ) {
                     val isCompressed = fitMetrics.compressionPass >= 1
-                    val startOrbSelected = state.isDestinationActive(NavDestination.MORE)
+                    val startOrbSelected = state.isWideDestinationActive(NavDestination.MORE)
                     FrutigerAeroStartOrb(
                         selected = startOrbSelected,
                         glassEnabled = effectiveGlassEnabled,
@@ -340,7 +340,7 @@ internal fun FrutigerAeroShell(
                         minRimRatio = look.chromeFloor,
                     )
                     aeroRailItems.forEach { dest ->
-                        val active = state.isDestinationActive(dest)
+                        val active = state.isWideDestinationActive(dest)
                         val itemModifier = Modifier
                             .fillMaxWidth()
                             .railItemModifier(selected = active, destination = dest)

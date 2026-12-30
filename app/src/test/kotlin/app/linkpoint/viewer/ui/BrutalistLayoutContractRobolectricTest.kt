@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
@@ -119,6 +120,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SkinControlProfile
+import app.linkpoint.viewer.theme.SkinProgressStyle
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
@@ -182,6 +184,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class BrutalistLayoutContractRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -490,6 +494,7 @@ class BrutalistLayoutContractRobolectricTest {
                 radioStyle = RadioControlStyle.BRUTALIST_SQUARE,
                 sliderThumbStyle = SliderThumbStyle.BRUTALIST_BLOCK,
                 sliderTrackStyle = SliderTrackStyle.SHARP,
+                progressStyle = SkinProgressStyle.SHARP_BLOCK,
             ),
             look.controlProfile,
         )

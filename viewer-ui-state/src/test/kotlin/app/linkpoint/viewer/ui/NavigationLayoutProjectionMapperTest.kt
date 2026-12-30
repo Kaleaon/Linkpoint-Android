@@ -576,4 +576,43 @@ class NavigationLayoutProjectionMapperTest {
             projection.overflowItems,
         )
     }
+
+    @Test
+    fun wideSelectionForProjectsOnRailOverflowedHiddenRadarAndMissingMoreFallbacks() {
+        val defaultProjection = NavigationLayoutSettings.DEFAULT.toProjection()
+        // On-rail destinations resolve directly.
+        for (dest in NavDestination.PRIMARY_ITEMS) {
+            assertEquals(dest, defaultProjection.wideSelectionFor(dest))
+        }
+        // Overflowed off-rail destinations project onto MORE.
+        assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.GROUPS))
+        assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.OUTFITS))
+        assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.OBJECTS))
+        assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.PARCEL))
+        assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.TRANSACTIONS))
+        assertEquals(NavDestination.MORE, defaultProjection.wideSelectionFor(NavDestination.MUTE_LIST))
+        // RADAR projects onto FRIENDS when FRIENDS is visible on the wide rail.
+        assertEquals(NavDestination.FRIENDS, defaultProjection.wideSelectionFor(NavDestination.RADAR))
+
+        // Hidden destinations project onto MORE; RADAR falls back to MORE when FRIENDS is hidden.
+        val hiddenFriendsAndInventory = NavigationLayoutSettings.DEFAULT
+            .withHidden(NavigationLayoutSettings.KEY_FRIENDS, true)
+            .withHidden(NavigationLayoutSettings.KEY_INVENTORY, true)
+            .toProjection()
+        assertFalse(NavDestination.FRIENDS in hiddenFriendsAndInventory.wideItems)
+        assertFalse(NavDestination.INVENTORY in hiddenFriendsAndInventory.wideItems)
+        assertEquals(NavDestination.MORE, hiddenFriendsAndInventory.wideSelectionFor(NavDestination.FRIENDS))
+        assertEquals(NavDestination.MORE, hiddenFriendsAndInventory.wideSelectionFor(NavDestination.INVENTORY))
+        assertEquals(NavDestination.MORE, hiddenFriendsAndInventory.wideSelectionFor(NavDestination.RADAR))
+        assertEquals(NavDestination.GROUPS, hiddenFriendsAndInventory.wideSelectionFor(NavDestination.GROUPS))
+
+        // Custom projection omitting MORE falls back to wideItems.first().
+        val withoutMore = NavigationLayoutProjection(
+            wideItems = listOf(NavDestination.WORLD, NavDestination.CHAT),
+        )
+        assertEquals(NavDestination.WORLD, withoutMore.wideSelectionFor(NavDestination.WORLD))
+        assertEquals(NavDestination.CHAT, withoutMore.wideSelectionFor(NavDestination.CHAT))
+        assertEquals(NavDestination.WORLD, withoutMore.wideSelectionFor(NavDestination.GROUPS))
+        assertEquals(NavDestination.WORLD, withoutMore.wideSelectionFor(NavDestination.OUTFITS))
+    }
 }

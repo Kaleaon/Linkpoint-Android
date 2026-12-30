@@ -13,8 +13,10 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.toOffscreenPassBudgetTier
 import kotlin.math.abs
 
 internal data class GlesSunShadowPrograms(
@@ -528,6 +530,44 @@ internal fun resolveGlesGodRaysDepthPlan(
     waterDepthCapturedThisFrame = depthSnapshotCapturedThisFrame,
     refractDepthTexReady = refractDepthTexReady,
 )
+
+/**
+ * Pure-Kotlin adaptive depth-raymarch tap count for OpenGL ES 3.0 crepuscular god rays,
+ * mirroring [FilamentRenderPolicy.resolveGodRaysSampleCount].
+ */
+internal fun resolveGlesGodRaysSampleCount(
+    deviceTier: DeviceTier,
+    thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+): Int = FilamentRenderPolicy.resolveGodRaysSampleCount(
+    deviceTier = deviceTier,
+    thermalPreThrottle = thermalTier == ThermalHeadroomTier.PRE_THROTTLE,
+    thermalThrottled = thermalTier == ThermalHeadroomTier.THROTTLED,
+    budgetTier = budgetTier.toOffscreenPassBudgetTier(),
+)
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 god rays should render into a lazy
+ * half-resolution offscreen FBO and composite additively onto `sceneFbo`.
+ *
+ * Returns `false` on OpenGL ES 2.0, `DeviceTier.CONSTRAINED`, broken/unsupported FBOs,
+ * non-offscreen passes, or inactive strength (`<= 0.005f`) so constrained and ES 2.0 devices
+ * never allocate extra offscreen targets.
+ */
+internal fun shouldUseGlesHalfResGodRays(
+    isEs3: Boolean,
+    activeOffscreen: Boolean,
+    fboBroken: Boolean,
+    godRaysFboUnsupported: Boolean,
+    deviceTier: DeviceTier,
+    godRaysStrength: Float,
+): Boolean = isEs3 &&
+    activeOffscreen &&
+    !fboBroken &&
+    !godRaysFboUnsupported &&
+    deviceTier != DeviceTier.CONSTRAINED &&
+    godRaysStrength.isFinite() &&
+    godRaysStrength > 0.005f
 
 /**
  * Pure-Kotlin gate deciding whether OpenGL ES 3.0 4-array PBR terrain shading (`terrainEs3FragmentShader`)

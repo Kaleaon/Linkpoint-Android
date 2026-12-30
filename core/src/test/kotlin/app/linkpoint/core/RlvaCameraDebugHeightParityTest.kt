@@ -23,10 +23,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaCameraDebugHeightParityTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun `registry classifies new camera behaviours under CAMERA_AND_VISION and adjustheight under WORLD_AND_ENVIRONMENT`() {
         val newCameraBehaviours = listOf(

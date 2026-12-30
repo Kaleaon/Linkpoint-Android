@@ -22,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
@@ -29,6 +30,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class TierAwareAssetCacheTrimTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun capabilityAssetCacheNormalTrimEvictsOldestHalfWhilePreservingHotInFlightFailuresAndDisk() = runBlocking {
@@ -335,6 +338,7 @@ class TierAwareAssetCacheTrimTest {
                 http = http,
                 scope = scope,
                 initialSettingsAssetCacheBytes = 512L * 1024L,
+                logoutTimeoutMs = 100L,
             )
             assertEquals(512L * 1024L, session.settingsAssets.maxCachedBytes)
         } finally {

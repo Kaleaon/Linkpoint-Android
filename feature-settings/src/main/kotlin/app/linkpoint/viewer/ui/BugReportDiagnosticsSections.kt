@@ -560,7 +560,11 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 180.dp)
+                                    .adaptiveViewportMaxHeight(
+                                        viewportFraction = 0.30f,
+                                        minCapFloor = 120.dp,
+                                        fallbackMaxHeight = 180.dp,
+                                    )
                                     .clip(LocalLinkpointLook.current.tileShape),
                             )
                         } else {

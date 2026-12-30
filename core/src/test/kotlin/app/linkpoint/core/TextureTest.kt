@@ -5,6 +5,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.*
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.UUID
@@ -14,6 +15,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 class TextureTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun fixture(name: String) = File(javaClass.getResource("/j2k/$name")!!.toURI()).readBytes()
 
     @Test fun imageIsFlippedAndMipped() {
