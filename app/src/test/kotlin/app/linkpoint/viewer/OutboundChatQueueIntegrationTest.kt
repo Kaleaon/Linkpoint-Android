@@ -7,6 +7,7 @@ import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.QueuedChatStatus
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -26,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,6 +40,8 @@ import java.util.UUID
  * [app.linkpoint.viewer.notifications.ChatDirectReplyReceiver].
  */
 class OutboundChatQueueIntegrationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
@@ -197,6 +201,8 @@ class OutboundChatQueueIntegrationTest {
 
 @RunWith(RobolectricTestRunner::class)
 class OutboundChatQueueReconnectBehaviorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun createHost(name: String): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<Application>()

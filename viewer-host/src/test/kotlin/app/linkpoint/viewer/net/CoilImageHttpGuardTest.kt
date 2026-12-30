@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.net
 
 import android.content.ContextWrapper
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.data.StreamingCacheController
 import com.sun.net.httpserver.HttpServer
@@ -13,6 +14,7 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
@@ -25,6 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.net.SocketFactory
 
 class CoilImageHttpGuardTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun defaultPolicyEnforcesModernTlsHttpsOnlyAndBlocksCleartextAndNonPublicTargets() {
