@@ -46,7 +46,6 @@ internal fun ChatDetailInspector(
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val scope = rememberCoroutineScope()
     val chat by host.session.chat.collectAsStateWithLifecycle()
@@ -143,6 +142,7 @@ internal fun ChatDetailInspector(
                 }
                 val nearbyPreview = remember(nearby) { nearby.sortedBy { it.distance }.take(5) }
                 ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+                    val cs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -312,6 +312,7 @@ internal fun ChatDetailInspector(
                     val moderatorCount = rosterParticipants.count { it.isModerator }
                     val mutedCount = rosterParticipants.count { it.isTextMuted || it.isVoiceMuted || it.isBlocked }
                     ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+                        val cs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -476,6 +477,7 @@ internal fun ChatDetailInspector(
                         .toList()
                 }
                 ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+                    val cs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),

@@ -35,7 +35,6 @@ internal fun RoutineNfcWriteDialog(
     onWriteFeedback: (message: String, isError: Boolean, dismiss: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -148,6 +147,7 @@ internal fun RoutineNfcWriteDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.automation_nfc_write_dialog_title)) },
         text = {
+            val contentCs = MaterialTheme.colorScheme
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
                     text = stringResource(
@@ -165,13 +165,13 @@ internal fun RoutineNfcWriteDialog(
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (nfcEnabled) cs.primary else cs.error,
+                    color = if (nfcEnabled) contentCs.primary else contentCs.error,
                 )
                 statusMessage?.let { status ->
                     Text(
                         text = status,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (statusIsError) cs.error else cs.primary,
+                        color = if (statusIsError) contentCs.error else contentCs.primary,
                     )
                 }
             }

@@ -199,10 +199,11 @@ internal fun PreTeleportReadinessSheetContent(
                     containerColor = cs.surfaceContainerHigh,
                     modifier = Modifier.testTag("pre_teleport_readiness_maturity_badge"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Text(
                         text = stringResource(readinessRatingLabelRes(rating)),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
                     )
                 }
@@ -256,6 +257,7 @@ internal fun PreTeleportReadinessSheetContent(
                 .fillMaxWidth()
                 .testTag("pre_teleport_readiness_protections_card"),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -266,7 +268,7 @@ internal fun PreTeleportReadinessSheetContent(
                     text = stringResource(R.string.teleport_readiness_protections_title),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = frostedCs.onSurface,
                 )
                 SafeArrivalProtectionBullet(
                     text = stringResource(R.string.teleport_readiness_protections_draw_distance),
@@ -541,6 +543,7 @@ internal fun CrowdDietHudBanner(
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_crowd_diet_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -549,7 +552,7 @@ internal fun CrowdDietHudBanner(
             Icon(
                 imageVector = LinkpointIcons.System.PermissionsShield,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(20.dp),
             )
             Column(
@@ -560,7 +563,7 @@ internal fun CrowdDietHudBanner(
                     text = stringResource(R.string.crowd_diet_banner_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -572,7 +575,7 @@ internal fun CrowdDietHudBanner(
                         formatArcInteger(crowdDietState.estimatedArcSaved),
                     ),
                     style = MaterialTheme.typography.labelSmall.withTelemetryTabularMono(),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

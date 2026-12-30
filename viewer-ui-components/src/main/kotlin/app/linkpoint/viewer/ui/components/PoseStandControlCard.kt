@@ -73,7 +73,6 @@ fun PoseStandControlCard(
     modifier: Modifier = Modifier,
     showAutoStandToggle: Boolean = false,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val view = LocalView.current
@@ -87,6 +86,7 @@ fun PoseStandControlCard(
             .fillMaxWidth()
             .testTag("${tagPrefix}_pose_stand_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -106,9 +106,9 @@ fun PoseStandControlCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        containerColor = if (poseStand.active) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
-                        contentColor = if (poseStand.active) cs.primary else cs.onSurface,
-                        borderColor = if (poseStand.active) cs.primary else null,
+                        containerColor = if (poseStand.active) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else contentCs.surfaceContainer,
+                        contentColor = if (poseStand.active) contentCs.primary else contentCs.onSurface,
+                        borderColor = if (poseStand.active) contentCs.primary else null,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointFocusRingIndicator(toggleInteractionSource, shape = look.chipShape)
@@ -135,7 +135,7 @@ fun PoseStandControlCard(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                        .background(cs.primary)
+                                        .background(contentCs.primary)
                                         .testTag("${tagPrefix}_pose_stand_status_dot"),
                                 )
                             }
@@ -153,7 +153,7 @@ fun PoseStandControlCard(
                         Text(
                             text = viewerStringResource("world_pose_stand_ao_paused", "AO Paused"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .linkpointPoliteStatus()
                                 .testTag("${tagPrefix}_pose_stand_ao_paused"),
@@ -190,7 +190,7 @@ fun PoseStandControlCard(
                         Text(
                             text = viewerStringResource("world_pose_stand_auto_stand", "Auto-Stand"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         ThemedSwitch(
                             checked = poseStand.autoStandOnShapeStudio,
@@ -214,9 +214,9 @@ fun PoseStandControlCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
-                        contentColor = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
-                        borderColor = if (isSelected) cs.primary else null,
+                        containerColor = if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else contentCs.surfaceContainer,
+                        contentColor = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
+                        borderColor = if (isSelected) contentCs.primary else null,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointFocusRingIndicator(chipInteractionSource, shape = look.chipShape)
@@ -255,7 +255,7 @@ fun PoseStandControlCard(
                         stringResource(previewStance.labelRes()),
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
@@ -281,7 +281,7 @@ fun PoseStandControlCard(
                         aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: fallbackExternalName,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.tertiary,
+                    color = contentCs.tertiary,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()

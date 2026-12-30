@@ -99,7 +99,6 @@ fun ProxySettingsSheet(
 ) {
     val savedConfig by host.proxyConfig.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -233,6 +232,7 @@ fun ProxySettingsSheet(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
@@ -300,7 +300,7 @@ fun ProxySettingsSheet(
                         Text(
                             text = viewerStringResource("settings_proxy_auth_label", "Authentication"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         FlowRow(
                             modifier = Modifier
@@ -312,7 +312,7 @@ fun ProxySettingsSheet(
                             ThemedChip(
                                 label = viewerStringResource("settings_proxy_auth_none", "None"),
                                 selected = socks5AuthKey == Socks5AuthMode.NONE.storageKey,
-                                accent = cs.primary,
+                                accent = contentCs.primary,
                                 role = Role.RadioButton,
                                 onClick = { socks5AuthKey = Socks5AuthMode.NONE.storageKey },
                                 modifier = Modifier.testTag("proxy_socks5_auth_none"),
@@ -320,7 +320,7 @@ fun ProxySettingsSheet(
                             ThemedChip(
                                 label = viewerStringResource("settings_proxy_auth_user_pass", "Username & Password"),
                                 selected = socks5AuthKey == Socks5AuthMode.USERNAME_PASSWORD.storageKey,
-                                accent = cs.primary,
+                                accent = contentCs.primary,
                                 role = Role.RadioButton,
                                 onClick = { socks5AuthKey = Socks5AuthMode.USERNAME_PASSWORD.storageKey },
                                 modifier = Modifier.testTag("proxy_socks5_auth_user_pass"),
@@ -362,13 +362,13 @@ fun ProxySettingsSheet(
                                 Icon(
                                     imageVector = LinkpointIcons.System.PermissionsShield,
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = contentCs.primary,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = viewerStringResource("settings_proxy_keystore_note", "Encrypted with Android Keystore"),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -456,7 +456,7 @@ fun ProxySettingsSheet(
                     Text(
                         text = viewerStringResource("settings_proxy_other_summary", "Choose how login, capabilities, and asset downloads connect"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     FlowRow(
                         modifier = Modifier
@@ -468,7 +468,7 @@ fun ProxySettingsSheet(
                         ThemedChip(
                             label = viewerStringResource("settings_proxy_other_direct", "Direct"),
                             selected = otherHttpKey == OtherHttpProxyMode.DIRECT.storageKey,
-                            accent = cs.primary,
+                            accent = contentCs.primary,
                             role = Role.RadioButton,
                             onClick = { otherHttpKey = OtherHttpProxyMode.DIRECT.storageKey },
                             modifier = Modifier.testTag("proxy_other_http_direct"),
@@ -476,7 +476,7 @@ fun ProxySettingsSheet(
                         ThemedChip(
                             label = viewerStringResource("settings_proxy_other_http", "Use HTTP Proxy"),
                             selected = otherHttpKey == OtherHttpProxyMode.USE_HTTP_PROXY.storageKey,
-                            accent = cs.primary,
+                            accent = contentCs.primary,
                             role = Role.RadioButton,
                             onClick = { otherHttpKey = OtherHttpProxyMode.USE_HTTP_PROXY.storageKey },
                             modifier = Modifier.testTag("proxy_other_http_http"),
@@ -484,7 +484,7 @@ fun ProxySettingsSheet(
                         ThemedChip(
                             label = viewerStringResource("settings_proxy_other_socks5", "Use SOCKS5 Proxy"),
                             selected = otherHttpKey == OtherHttpProxyMode.USE_SOCKS5_PROXY.storageKey,
-                            accent = cs.primary,
+                            accent = contentCs.primary,
                             role = Role.RadioButton,
                             onClick = { otherHttpKey = OtherHttpProxyMode.USE_SOCKS5_PROXY.storageKey },
                             modifier = Modifier.testTag("proxy_other_http_socks5"),

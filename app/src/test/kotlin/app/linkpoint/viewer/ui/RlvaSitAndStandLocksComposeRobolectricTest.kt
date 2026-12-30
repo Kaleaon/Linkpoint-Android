@@ -392,7 +392,7 @@ class RlvaSitAndStandLocksComposeRobolectricTest {
         return WorldHudLayoutMetrics(
             maxWidth = widthDp,
             maxHeight = heightDp,
-            isCompactPhone = false,
+            isCompactPane = false,
             isCompactHeight = false,
             isTabletViewport = false,
             isNarrowActionStack = false,

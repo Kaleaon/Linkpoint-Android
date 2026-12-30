@@ -126,6 +126,7 @@ internal fun DocumentAudioReaderControlBar(
             containerColor = cs.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -145,13 +146,13 @@ internal fun DocumentAudioReaderControlBar(
                         Icon(
                             imageVector = LinkpointIcons.Media.VolumeOn,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = statusLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("document_audio_status_label"),
@@ -169,7 +170,7 @@ internal fun DocumentAudioReaderControlBar(
                         Text(
                             text = speedLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
+                            color = contentCs.primary,
                         )
                     }
                 }
@@ -197,15 +198,15 @@ internal fun DocumentAudioReaderControlBar(
                         enabled = totalParagraphs > 0,
                         minSize = 48.dp,
                         colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = cs.primaryContainer,
-                            contentColor = cs.onPrimaryContainer,
-                            disabledContainerColor = cs.surfaceContainerHighest,
-                            disabledContentColor = cs.onSurfaceVariant,
+                            containerColor = contentCs.primaryContainer,
+                            contentColor = contentCs.onPrimaryContainer,
+                            disabledContainerColor = contentCs.surfaceContainerHighest,
+                            disabledContentColor = contentCs.onSurfaceVariant,
                         ),
                         modifier = Modifier
                             .size(48.dp)
                             .clip(look.badgeShape)
-                            .background(cs.primaryContainer, look.badgeShape)
+                            .background(contentCs.primaryContainer, look.badgeShape)
                             .testTag("document_audio_play_pause_button"),
                     ) {
                         Icon(
@@ -278,6 +279,7 @@ internal fun DocumentAudioParagraphBlock(
                 .fillMaxWidth()
                 .testTag("notecard_paragraph_active_$index"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -288,14 +290,14 @@ internal fun DocumentAudioParagraphBlock(
                         .width(4.dp)
                         .fillMaxHeight()
                         .background(
-                            color = cs.primaryContainer,
+                            color = contentCs.primaryContainer,
                             shape = look.progressTrackShape,
                         ),
                 )
                 Text(
                     text = text,
                     style = textStyle,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier
                         .weight(1f)
                         .padding(density.cardPadding)
@@ -422,6 +424,7 @@ internal fun DocumentAudioMiniPlayerBar(
                 .semantics { contentDescription = miniPlayerCd }
                 .testTag("document_audio_mini_player_bar"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             AdaptiveContentActionRow(
                 contentPadding = PaddingValues(
                     start = density.cardPadding,
@@ -435,7 +438,7 @@ internal fun DocumentAudioMiniPlayerBar(
                     Icon(
                         imageVector = LinkpointIcons.Media.VolumeOn,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(density.compactSpacing))
@@ -447,7 +450,7 @@ internal fun DocumentAudioMiniPlayerBar(
                             text = state.title.ifBlank { stringResource(R.string.document_audio_listen_ready) },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("document_audio_mini_title"),
@@ -455,7 +458,7 @@ internal fun DocumentAudioMiniPlayerBar(
                         Text(
                             text = progressLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("document_audio_mini_progress"),
@@ -471,7 +474,7 @@ internal fun DocumentAudioMiniPlayerBar(
                         Icon(
                             imageVector = if (state.isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
                             contentDescription = playPauseCd,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(24.dp),
                         )
                     }

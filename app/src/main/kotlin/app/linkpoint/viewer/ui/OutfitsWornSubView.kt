@@ -99,6 +99,10 @@ internal fun OutfitsWornSubView(
     val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive == true
+    val selectedWornWearableId = (splitSelection?.selectedOutfitsDetail as? OutfitsDetailSelection.WornWearableItem)?.itemId
+    val selectedWornAttachmentKey = (splitSelection?.selectedOutfitsDetail as? OutfitsDetailSelection.WornAttachmentItem)?.attachmentKey
     var sortWornByArc by rememberSaveable { mutableStateOf(false) }
     var attachmentsViewMode by rememberSaveable { mutableStateOf(WornAttachmentsViewMode.LIST) }
     var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -409,6 +413,12 @@ internal fun OutfitsWornSubView(
                             slotLayers = wornWearables[worn.wearableType].orEmpty(),
                             isConnected = isConnected,
                             isOutfitMutationBusy = isOutfitMutationBusy,
+                            isSelected = isSplitDetailPaneActive && selectedWornWearableId == worn.itemId,
+                            onSelect = if (isSplitDetailPaneActive) {
+                                { splitSelection.selectWornWearable(worn.itemId, worn.wearableType) }
+                            } else {
+                                null
+                            },
                             onEdit = { host.requestWearableEdit(worn.wearableType, worn.itemId) },
                             onFindOriginal = { host.requestInventoryReveal(worn.itemId, fallbackName = label) },
                             onTakeOff = {
@@ -441,6 +451,12 @@ internal fun OutfitsWornSubView(
                             slotLayers = wornWearables[worn.wearableType].orEmpty(),
                             isConnected = isConnected,
                             isOutfitMutationBusy = isOutfitMutationBusy,
+                            isSelected = isSplitDetailPaneActive && selectedWornWearableId == worn.itemId,
+                            onSelect = if (isSplitDetailPaneActive) {
+                                { splitSelection.selectWornWearable(worn.itemId, worn.wearableType) }
+                            } else {
+                                null
+                            },
                             onEdit = { host.requestWearableEdit(worn.wearableType, worn.itemId) },
                             onFindOriginal = { host.requestInventoryReveal(worn.itemId, fallbackName = label) },
                             onTakeOff = {
@@ -482,7 +498,25 @@ internal fun OutfitsWornSubView(
                                 attachPickerInitialFilter = AttachmentPointFilter.FREE_ONLY
                                 attachPickerItem = invItem
                             },
-                            onInspectAttachmentKey = { key -> actionSheetAttachmentKey = key },
+                            onInspectAttachmentKey = { key ->
+                                if (isSplitDetailPaneActive) {
+                                    val matched = wornAttachments.firstOrNull { it.key == key }
+                                    if (matched != null) {
+                                        val liveId = resolveLiveWornAttachmentLocalId(
+                                            entry = matched,
+                                            scene = host.session.scene,
+                                            ownerLocalId = meObj?.localId,
+                                        )
+                                        splitSelection.selectWornAttachment(
+                                            attachmentKey = matched.key,
+                                            itemId = matched.detachItemId,
+                                            localId = liveId,
+                                        )
+                                    }
+                                } else {
+                                    actionSheetAttachmentKey = key
+                                }
+                            },
                             onStatus = onStatus,
                         )
                     } else {
@@ -546,6 +580,18 @@ internal fun OutfitsWornSubView(
                                 canDetach = isConnected && !isOutfitMutationBusy,
                                 onDetach = { onDetachWornAttachment(entry, resolvedPointName) },
                                 onOpenActions = { actionSheetAttachmentKey = entry.key },
+                                isSelected = isSplitDetailPaneActive && selectedWornAttachmentKey == entry.key,
+                                onSelect = if (isSplitDetailPaneActive) {
+                                    {
+                                        splitSelection.selectWornAttachment(
+                                            attachmentKey = entry.key,
+                                            itemId = entry.detachItemId,
+                                            localId = liveLocalId,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }
@@ -558,6 +604,7 @@ internal fun OutfitsWornSubView(
                     containerColor = cs.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -580,24 +627,24 @@ internal fun OutfitsWornSubView(
                         Icon(
                             imageVector = LinkpointIcons.Status.HealthSafety,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.outfits_diagnostics_section_title),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             Text(
                                 text = stringResource(R.string.outfits_diagnostics_section_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                         Icon(
                             imageVector = if (diagnosticsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -616,6 +663,7 @@ internal fun OutfitsWornSubView(
 
                 item(key = "avatar_health_shortcut", span = { GridItemSpan(maxLineSpan) }) {
                     ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                        val frostedCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -624,18 +672,18 @@ internal fun OutfitsWornSubView(
                             Icon(
                                 imageVector = LinkpointIcons.Status.HealthSafety,
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = frostedCs.primary,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.world_avatar_health_title),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = cs.onSurface,
+                                    color = frostedCs.onSurface,
                                 )
                                 Text(
                                     text = stringResource(R.string.outfits_avatar_health_card_subtitle),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                 )
                             }
                             ThemedButton(
@@ -862,6 +910,8 @@ private fun CurrentlyWornWearableRow(
     onEdit: () -> Unit,
     onFindOriginal: () -> Unit,
     onTakeOff: () -> Unit,
+    isSelected: Boolean = false,
+    onSelect: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val editActionLabel = stringResource(R.string.social_info_edit)
@@ -878,10 +928,10 @@ private fun CurrentlyWornWearableRow(
 
             else -> slotLabel
         }
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainerLow,
-    ) {
+    val rowModifier = Modifier.testTag("worn_wearable_row_${worn.wearableType.name.lowercase()}_${worn.itemId}")
+    val rowContainerColor = if (isSelected) cs.secondaryContainer else cs.surfaceContainerLow
+    val rowContent: @Composable () -> Unit = {
+        val contentCs = MaterialTheme.colorScheme
         AdaptiveContentActionRow(
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -897,7 +947,7 @@ private fun CurrentlyWornWearableRow(
                     Text(
                         text = slotSubtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -908,7 +958,7 @@ private fun CurrentlyWornWearableRow(
                     icon = LinkpointIcons.Action.Edit,
                     actionLabel = editActionLabel,
                     entityName = label,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     iconSize = 18.dp,
                     onClick = onEdit,
                     modifier = Modifier
@@ -936,6 +986,22 @@ private fun CurrentlyWornWearableRow(
                         .testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                 )
             },
+        )
+    }
+    if (onSelect != null) {
+        ThemedSurface(
+            onClick = onSelect,
+            role = ThemedSurfaceRole.TILE,
+            containerColor = rowContainerColor,
+            modifier = rowModifier,
+            content = rowContent,
+        )
+    } else {
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = rowContainerColor,
+            modifier = rowModifier,
+            content = rowContent,
         )
     }
 }

@@ -77,8 +77,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -108,7 +108,6 @@ fun ChatLogHistorySheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val logsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
@@ -256,6 +255,7 @@ fun ChatLogHistorySheet(
         modifier = Modifier.testTag("chat_log_history_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ViewportBoundedSheetBody(
             modifier = Modifier.padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             maxHeight = 620.dp,
@@ -266,7 +266,7 @@ fun ChatLogHistorySheet(
                     horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                     verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                     leading = {
-                        Icon(LinkpointIcons.Nav.History, contentDescription = null, tint = cs.primary)
+                        Icon(LinkpointIcons.Nav.History, contentDescription = null, tint = contentCs.primary)
                     },
                     title = {
                         Text(
@@ -282,7 +282,7 @@ fun ChatLogHistorySheet(
                                 window.totalStoredCount,
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -388,7 +388,7 @@ fun ChatLogHistorySheet(
                                 .minimumInteractiveComponentSize()
                                 .testTag("chat_logs_clear_button"),
                         ) {
-                            Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = stringResource(R.string.social_logs_clear_cd), tint = cs.error)
+                            Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = stringResource(R.string.social_logs_clear_cd), tint = contentCs.error)
                         }
                     },
                 )
@@ -455,7 +455,7 @@ fun ChatLogHistorySheet(
                                 }
                             }
 
-                            ThemedTextField(
+                            ThemedSearchTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 label = { Text(stringResource(R.string.social_presence_and_logs_search_transcripts)) },
@@ -529,7 +529,7 @@ fun ChatLogHistorySheet(
                                 Text(
                                     text = msg,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = cs.primary,
+                                    color = contentCs.primary,
                                     modifier = Modifier.linkpointPoliteStatus(),
                                 )
                             }
@@ -575,7 +575,7 @@ fun ChatLogHistorySheet(
                                             stringResource(R.string.social_logs_no_matching_entries)
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -649,7 +649,7 @@ fun ChatLogHistorySheet(
                                                 text = "$authorshipPrefix · ${entry.senderName}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = if (entry.outgoing) cs.primary else cs.onSurface,
+                                                color = if (entry.outgoing) contentCs.primary else contentCs.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier =
@@ -670,7 +670,7 @@ fun ChatLogHistorySheet(
                                             Text(
                                                 text = "${entry.channelLabel} · $entryTime",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = cs.onSurfaceVariant,
+                                                color = contentCs.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 softWrap = false,
@@ -679,7 +679,7 @@ fun ChatLogHistorySheet(
                                         Text(
                                             text = entry.message,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                         )
                                     }
                                 }
@@ -718,11 +718,12 @@ fun ChatLogHistorySheet(
             title = stringResource(R.string.social_presence_and_logs_clear_chat_logs),
             onDismissRequest = { confirmClear = false },
             confirmButton = {
+                val frostedCs = MaterialTheme.colorScheme
                 ThemedButton(
                     colors =
                     ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = cs.onError,
+                        containerColor = frostedCs.error,
+                        contentColor = frostedCs.onError,
                     ),
                     onClick = {
                         confirmClear = false

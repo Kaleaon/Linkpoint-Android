@@ -88,11 +88,11 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -220,7 +220,6 @@ fun TextureConsoleSheet(
     modifier: Modifier = Modifier,
     onCopyText: ((String) -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val context = LocalContext.current
@@ -304,15 +303,16 @@ fun TextureConsoleSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("texture_console_sheet"),
         headerActions = {
+            val contentCs = MaterialTheme.colorScheme
             val freezeLabel = stringResource(
                 if (isFrozen) R.string.texture_console_resume else R.string.texture_console_freeze,
             )
             val freezeCd = stringResource(
                 if (isFrozen) R.string.texture_console_resume_cd else R.string.texture_console_freeze_cd,
             )
-            val containerColor = if (isFrozen) cs.primaryContainer else cs.surfaceContainer
-            val contentColor = if (isFrozen) cs.onPrimaryContainer else cs.onSurface
-            val borderColor = if (isFrozen) cs.primary else cs.outlineVariant
+            val containerColor = if (isFrozen) contentCs.primaryContainer else contentCs.surfaceContainer
+            val contentColor = if (isFrozen) contentCs.onPrimaryContainer else contentCs.onSurface
+            val borderColor = if (isFrozen) contentCs.primary else contentCs.outlineVariant
             ThemedClickableSurface(
                 onClick = onToggleFreeze,
                 shape = look.chipShape,
@@ -335,7 +335,7 @@ fun TextureConsoleSheet(
                     Icon(
                         imageVector = if (isFrozen) LinkpointIcons.Media.Play else LinkpointIcons.Action.ScrollFreeze,
                         contentDescription = null,
-                        tint = if (isFrozen) contentColor else cs.primary,
+                        tint = if (isFrozen) contentColor else contentCs.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -349,6 +349,7 @@ fun TextureConsoleSheet(
             }
         },
     ) {
+        val frostedCs = MaterialTheme.colorScheme
         // Firestorm-style VRAM and cache summary strip
         TextureConsoleSummaryStrip(
             trackedGpuMb = displayedTrackedGpuMb,
@@ -371,7 +372,7 @@ fun TextureConsoleSheet(
             val fontScale = currentEffectiveFontScale()
             val searchFocusController = remember { MovableFocusController(null) }
             val searchField = rememberMovableSlot(focusController = searchFocusController) { searchModifier ->
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = uuidQuery,
                     onValueChange = { uuidQuery = it },
                     accessibilityLabel = stringResource(R.string.texture_console_search_placeholder),
@@ -387,7 +388,7 @@ fun TextureConsoleSheet(
                         Icon(
                             imageVector = LinkpointIcons.Action.Search,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = frostedCs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                     },
@@ -402,7 +403,7 @@ fun TextureConsoleSheet(
                                 Icon(
                                     imageVector = LinkpointIcons.Action.ClearInput,
                                     contentDescription = stringResource(R.string.texture_console_clear_search_cd),
-                                    tint = cs.onSurfaceVariant,
+                                    tint = frostedCs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -419,16 +420,16 @@ fun TextureConsoleSheet(
                 val currentSortLabel = sortOrderLabel(sortOrder)
                 val sortMenuCd = stringResource(R.string.texture_console_sort_menu_cd, currentSortLabel)
                 val tonalSortExpanded = sortMenuExpanded && look.look.card == CardStyle.TONAL && !look.highContrast
-                val sortContainerColor = if (tonalSortExpanded) cs.secondaryContainer else cs.surfaceContainer
-                val sortContentColor = if (tonalSortExpanded) cs.onSecondaryContainer else cs.onSurface
-                val sortIconTint = if (tonalSortExpanded) cs.onSecondaryContainer else cs.onSurfaceVariant
+                val sortContainerColor = if (tonalSortExpanded) frostedCs.secondaryContainer else frostedCs.surfaceContainer
+                val sortContentColor = if (tonalSortExpanded) frostedCs.onSecondaryContainer else frostedCs.onSurface
+                val sortIconTint = if (tonalSortExpanded) frostedCs.onSecondaryContainer else frostedCs.onSurfaceVariant
                 Box {
                     ThemedClickableSurface(
                         onClick = { sortMenuExpanded = true },
                         shape = look.inputShape,
                         color = sortContainerColor,
                         border = if (sortMenuExpanded) {
-                            look.borderStroke(color = cs.primary)
+                            look.borderStroke(color = frostedCs.primary)
                         } else {
                             null
                         },
@@ -571,7 +572,7 @@ fun TextureConsoleSheet(
                     displayedSnapshot.totalTrackedCount,
                 ),
                 style = monoLabelSmall,
-                color = cs.onSurfaceVariant,
+                color = frostedCs.onSurfaceVariant,
                 modifier = Modifier
                     .padding(top = density.compactSpacing)
                     .linkpointPoliteStatus()
@@ -599,7 +600,7 @@ fun TextureConsoleSheet(
                         },
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = frostedCs.onSurfaceVariant,
                 )
             }
         } else {
@@ -778,7 +779,6 @@ private fun TextureConsoleRowCard(
     monoLabelMedium: androidx.compose.ui.text.TextStyle,
     monoLabelSmall: androidx.compose.ui.text.TextStyle,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
 
     val badgeLabel = stateBadgeLabel(entry.streamState)
@@ -797,6 +797,7 @@ private fun TextureConsoleRowCard(
             .fillMaxWidth()
             .testTag("texture_console_row_${entry.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(horizontal = look.densityTokens.cardPadding, vertical = look.densityTokens.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
@@ -820,7 +821,7 @@ private fun TextureConsoleRowCard(
                             Text(
                                 text = entry.shortUuid,
                                 style = MaterialTheme.typography.titleSmall.withTelemetryTabularMono(),
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 modifier = Modifier
                                     .weight(1f, fill = false)
                                     .testTag("texture_console_row_uuid_${entry.id}"),
@@ -828,7 +829,7 @@ private fun TextureConsoleRowCard(
                             ThemedStatusBadge(
                                 label = badgeLabel,
                                 tone = badgeTone,
-                                surface = cs.surfaceContainer,
+                                surface = contentCs.surfaceContainer,
                                 modifier = Modifier.testTag("texture_console_row_state_${entry.id}"),
                             )
                         }
@@ -837,7 +838,7 @@ private fun TextureConsoleRowCard(
                             style = MaterialTheme.typography.titleSmall
                                 .withTelemetryTabularMono()
                                 .copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             modifier = Modifier.testTag("texture_console_row_vram_${entry.id}"),
                         )
                     }
@@ -855,7 +856,7 @@ private fun TextureConsoleRowCard(
                             Text(
                                 text = entry.shortUuid,
                                 style = MaterialTheme.typography.titleSmall.withTelemetryTabularMono(),
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("texture_console_row_uuid_${entry.id}"),
@@ -863,7 +864,7 @@ private fun TextureConsoleRowCard(
                             ThemedStatusBadge(
                                 label = badgeLabel,
                                 tone = badgeTone,
-                                surface = cs.surfaceContainer,
+                                surface = contentCs.surfaceContainer,
                                 modifier = Modifier.testTag("texture_console_row_state_${entry.id}"),
                             )
                         }
@@ -873,7 +874,7 @@ private fun TextureConsoleRowCard(
                             style = MaterialTheme.typography.titleSmall
                                 .withTelemetryTabularMono()
                                 .copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("texture_console_row_vram_${entry.id}"),
@@ -887,7 +888,7 @@ private fun TextureConsoleRowCard(
                     Text(
                         text = metaLine,
                         style = monoLabelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("texture_console_row_meta_${entry.id}"),
@@ -918,7 +919,7 @@ private fun TextureConsoleRowCard(
                                 if (isCopied) R.string.texture_console_action_copied else R.string.texture_console_action_copy,
                             ),
                             style = monoLabelMedium,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -935,14 +936,14 @@ private fun TextureConsoleRowCard(
                         Text(
                             text = stringResource(R.string.texture_console_action_evict),
                             style = monoLabelMedium,
-                            color = cs.error,
+                            color = contentCs.error,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
                 role = ThemedSurfaceRole.TILE,
-                containerColor = cs.surfaceContainerLow,
+                containerColor = contentCs.surfaceContainerLow,
                 contentPadding = PaddingValues(
                     horizontal = densityTokens.compactSpacing,
                     vertical = densityTokens.microSpacing,

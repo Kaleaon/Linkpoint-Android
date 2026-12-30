@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,38 +47,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSets
-import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.themedBorderTint
-import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AsyncActionFeedback
-import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
@@ -99,243 +87,6 @@ import java.util.UUID
  */
 internal fun storedIdentityUuid(raw: String): UUID? = runCatching { UUID.fromString(raw.trim()) }.getOrNull()
     ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-
-/**
- * Pure-JVM contrast-safe color resolver for a [ContactSet] ARGB swatch on [surface].
- *
- * Sanitizes [colorArgb] via [ContactSets.sanitizeColorArgb] and adjusts lightness via
- * [ColorContrast.ensureMinContrast] so the hue stays recognizable while meeting [minRatio]
- * (defaults to WCAG AA 4.5:1 for text labels; pass [ColorContrast.WCAG_AA_CHROME] for
- * non-text graphical markers such as radar diamonds).
- */
-internal fun contrastSafeContactColor(
-    colorArgb: Long,
-    surface: Color,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
-): Color = ColorContrast.ensureMinContrast(
-    fg = Color(ContactSets.sanitizeColorArgb(colorArgb)),
-    bg = surface,
-    minRatio = minRatio,
-)
-
-/**
- * Composable memoized wrapper around [contrastSafeContactColor] for Contact Set sender labels
- * and markers across light, dark, and custom Linkpoint palettes.
- */
-@Composable
-internal fun rememberContrastSafeContactColor(
-    colorArgb: Long,
-    surface: Color,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
-): Color = remember(colorArgb, surface, minRatio) {
-    contrastSafeContactColor(colorArgb = colorArgb, surface = surface, minRatio = minRatio)
-}
-
-/**
- * Compact color-coded badge pill for a [ContactSet].
- * Uses high-contrast `onSurface` text with a solid swatch dot and tinted border so legibility
- * is preserved across light and dark themes.
- */
-@Composable
-internal fun ContactSetBadge(set: ContactSet, modifier: Modifier = Modifier) {
-    val swatch = Color(set.colorArgb)
-    val look = LocalLinkpointLook.current
-    ThemedTintedBadge(
-        text = set.name,
-        tintColor = swatch,
-        tintAlpha = 0.16f,
-        preferredContentColor = MaterialTheme.colorScheme.onSurface,
-        showBorder = true,
-        fontWeight = FontWeight.SemiBold,
-        horizontalPadding = 7.dp,
-        modifier = modifier,
-        leadingContent = {
-            Box(Modifier.size(7.dp).clip(look.swatchShape).background(swatch))
-        },
-    )
-}
-
-/**
- * Set-level batch action bar for one-tap Conference and confirmed Teleport Set actions.
- */
-@Composable
-internal fun ContactSetBatchActionBar(
-    set: ContactSet,
-    onlineRecipients: List<Friend>,
-    isConnected: Boolean,
-    feedback: AsyncActionFeedback,
-    onDismissFeedback: () -> Unit,
-    onStartConference: () -> Unit,
-    onRequestBatchTeleport: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val swatch = Color(set.colorArgb)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
-            .testTag("contact_set_batch_bar"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-    ) {
-        LinkpointInlineStatusBanner(
-            feedback = feedback,
-            onDismiss = onDismissFeedback,
-            testTag = "contact_set_batch_feedback_banner",
-        )
-        ThemedCard(
-            modifier = Modifier.fillMaxWidth(),
-            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(swatch, alpha = 0.55f)),
-            containerColor = MaterialTheme.colorScheme.themedSurfaceTint(swatch, alpha = 0.08f),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(LocalLinkpointLook.current.swatchShape)
-                            .background(swatch),
-                    )
-                    Text(
-                        text = set.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.social_contact_sets_online_count,
-                            onlineRecipients.size,
-                            onlineRecipients.size,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedChip(
-                        label = stringResource(R.string.social_contact_sets_conference),
-                        icon = LinkpointIcons.Avatar.NearbyGroup,
-                        active = true,
-                        enabled = isConnected && onlineRecipients.size >= 2,
-                        onClick = onStartConference,
-                        modifier = Modifier.testTag("contact_set_batch_conference_btn"),
-                    )
-                    ThemedChip(
-                        label = stringResource(R.string.social_contact_sets_teleport_set),
-                        icon = LinkpointIcons.World.LocationPlace,
-                        enabled = isConnected && onlineRecipients.isNotEmpty(),
-                        onClick = onRequestBatchTeleport,
-                        modifier = Modifier.testTag("contact_set_batch_teleport_btn"),
-                    )
-                }
-            }
-        }
-    }
-}
-
-internal enum class TeleportMessageMode(
-    val defaultMessage: String,
-    @StringRes val defaultMessageRes: Int,
-) {
-    OFFER("Join me", R.string.social_teleport_default_offer_message),
-    REQUEST("Could you send me a teleport?", R.string.social_teleport_default_request_message),
-}
-
-internal data class PendingTeleportPrompt(
-    val targetId: UUID,
-    val recipientName: String,
-    val mode: TeleportMessageMode,
-    val isFriend: Boolean = false,
-)
-
-internal const val MAX_TELEPORT_MESSAGE_UTF8_BYTES = 254
-
-/**
- * Truncates [text] so its UTF-8 encoding does not exceed [maxBytes] without splitting
- * multi-byte code points or surrogate pairs.
- */
-internal fun truncateTeleportMessageUtf8(
-    text: String,
-    maxBytes: Int = MAX_TELEPORT_MESSAGE_UTF8_BYTES,
-): String {
-    if (maxBytes <= 0 || text.isEmpty()) return ""
-    var bytes = 0
-    var index = 0
-    while (index < text.length) {
-        val cp = Character.codePointAt(text, index)
-        val cpBytes = when {
-            cp <= 0x7F -> 1
-            cp <= 0x7FF -> 2
-            cp <= 0xFFFF -> 3
-            else -> 4
-        }
-        if (bytes + cpBytes > maxBytes) break
-        bytes += cpBytes
-        index += Character.charCount(cp)
-    }
-    return if (index == text.length) text else text.substring(0, index)
-}
-
-@Composable
-internal fun HostTeleportMessageDialog(
-    host: ViewerHost,
-    prompt: PendingTeleportPrompt,
-    onConfirm: (message: String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
-    TeleportMessageDialog(
-        recipientName = prompt.recipientName,
-        mode = prompt.mode,
-        isFriend = prompt.isFriend,
-        autoAcceptFriendTp = presence.autoAcceptFriendTp,
-        onAutoAcceptFriendTpChange = { enabled ->
-            host.updateFriendTeleportPolicy(autoAcceptFriendTp = enabled)
-        },
-        busyExemptFriendsFromTpDecline = presence.busyExemptFriendsFromTpDecline,
-        onBusyExemptFriendsFromTpDeclineChange = { enabled ->
-            host.updateFriendTeleportPolicy(busyExemptFriendsFromTpDecline = enabled)
-        },
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-    )
-}
-
-@Composable
-internal fun HostTeleportPromptDispatcher(
-    host: ViewerHost,
-    prompt: PendingTeleportPrompt?,
-    onDismiss: () -> Unit,
-) {
-    prompt?.let { active ->
-        HostTeleportMessageDialog(
-            host = host,
-            prompt = active,
-            onConfirm = { msg ->
-                onDismiss()
-                val _ = runConnectedSessionAction(host.session) {
-                    when (active.mode) {
-                        TeleportMessageMode.OFFER -> host.session.offerTeleport(active.targetId, msg)
-                        TeleportMessageMode.REQUEST -> host.session.requestTeleport(active.targetId, msg)
-                    }
-                }
-            },
-            onDismiss = onDismiss,
-        )
-    }
-}
 
 private sealed interface ContactSetManagerMode {
     data object ListSets : ContactSetManagerMode
@@ -403,12 +154,13 @@ internal fun ContactSetsManagerContent(
             title = stringResource(R.string.social_contact_sets_delete),
             onDismissRequest = { confirmDelete = null },
             confirmButton = {
+                val contentCs = MaterialTheme.colorScheme
                 ThemedButton(
                     onClick = {
                         onDeleteSet(target.id)
                         confirmDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = cs.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = contentCs.error),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("contact_set_delete_confirm_btn"),
@@ -502,6 +254,7 @@ internal fun ContactSetsManagerContent(
                                     .testTag("contact_set_manager_row_${set.id}"),
                                 contentPadding = PaddingValues(),
                             ) {
+                                val frostedCs = MaterialTheme.colorScheme
                                 SafeListItem(
                                     horizontalPadding = rowHorizontalPadding,
                                     leadingContent = {
@@ -534,7 +287,7 @@ internal fun ContactSetsManagerContent(
                                         Text(
                                             text = "$memberText · $alertText",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = frostedCs.onSurfaceVariant,
                                         )
                                     },
                                     trailingContent = {
@@ -570,7 +323,7 @@ internal fun ContactSetsManagerContent(
                                                 Icon(
                                                     LinkpointIcons.Action.Trash,
                                                     contentDescription = stringResource(R.string.social_contact_sets_delete),
-                                                    tint = cs.error,
+                                                    tint = frostedCs.error,
                                                 )
                                             }
                                         }
@@ -858,115 +611,3 @@ internal fun ContactSetsManagerContent(
         }
     }
 }
-
-/**
- * Friend detail section for assigning a private alias and toggling multi-set Contact Set memberships.
- */
-@Composable
-internal fun FriendAliasAndSetsSection(
-    friend: Friend,
-    resolved: ResolvedContactSetInfo,
-    allSets: List<ContactSet>,
-    onSaveAlias: (String?) -> Unit,
-    onToggleSetMembership: (setId: String, isMember: Boolean) -> Unit,
-    onOpenSetsManager: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    var aliasDraft by remember(friend.id, resolved.alias) { mutableStateOf(resolved.alias.orEmpty()) }
-    val memberSetIds = remember(resolved.sets) { resolved.sets.map { it.id }.toHashSet() }
-    val aliasChanged = ContactSets.sanitizeAlias(aliasDraft) != resolved.alias.orEmpty()
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedHorizontalDivider()
-        ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_alias_section))
-        if (resolved.hasAlias && !friend.name.isNullOrBlank()) {
-            Text(
-                text = stringResource(R.string.social_contact_sets_alias_resident_name, friend.name ?: "—"),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        ThemedTextField(
-            value = aliasDraft,
-            onValueChange = { aliasDraft = it.take(ContactSets.MAX_ALIAS_LENGTH) },
-            label = { Text(stringResource(R.string.social_contact_sets_alias_label)) },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("friend_alias_input"),
-        )
-        ThemedFlowActionRow(
-            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                enabled = aliasChanged,
-                onClick = { onSaveAlias(aliasDraft) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("friend_alias_save_button"),
-            ) {
-                Text(stringResource(R.string.social_contact_sets_save))
-            }
-            if (resolved.hasAlias) {
-                ThemedButton(
-                    onClick = {
-                        aliasDraft = ""
-                        onSaveAlias(null)
-                    },
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("friend_alias_clear_button"),
-                ) {
-                    Text(stringResource(R.string.social_contact_sets_clear))
-                }
-            }
-        }
-
-        ThemedHorizontalDivider()
-        ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_title))
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            for (set in allSets) {
-                val isMember = set.id in memberSetIds
-                ThemedChip(
-                    label = set.name,
-                    accent = Color(set.colorArgb),
-                    checked = isMember,
-                    onClick = { onToggleSetMembership(set.id, !isMember) },
-                    modifier = Modifier.testTag("friend_set_chip_${set.id}"),
-                )
-            }
-            ThemedChip(
-                label = stringResource(R.string.social_contact_sets_manage),
-                icon = LinkpointIcons.System.Sliders,
-                onClick = onOpenSetsManager,
-                modifier = Modifier.testTag("friend_detail_manage_sets_button"),
-            )
-        }
-    }
-}
-
-/**
- * Computes a WCAG AA contrast-verified checkmark tint for a selected Contact Set swatch
- * using semantic theme foreground tokens.
- */
-internal fun contactSetSwatchCheckTint(
-    swatchColor: Color,
-    preferred: Color,
-    alternate: Color,
-): Color = ColorContrast.bestOnColor(
-    container = swatchColor,
-    preferred = preferred,
-    alternate = alternate,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
-)

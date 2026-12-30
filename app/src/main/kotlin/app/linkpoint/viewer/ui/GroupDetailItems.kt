@@ -53,10 +53,10 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -417,7 +417,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = noticeSearch,
                 onValueChange = { onNoticeSearchChange(it) },
                 accessibilityLabel = stringResource(R.string.group_notices_search_placeholder),
@@ -845,7 +845,7 @@ internal fun LazyListScope.groupDetailMembersItems(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = memberSearch,
                 onValueChange = { onMemberSearchChange(it) },
                 accessibilityLabel = stringResource(R.string.group_search_members_generic),

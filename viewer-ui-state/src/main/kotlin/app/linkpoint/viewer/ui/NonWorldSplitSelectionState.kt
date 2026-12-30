@@ -15,6 +15,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
@@ -150,6 +151,100 @@ data class ParcelDetailSelectionKey(
     val objectOwnerId: UUID?,
 )
 
+/** Active subview inside Outfits & Appearance routed to [OutfitsDetailInspector]. */
+enum class OutfitsDetailSubView(val subViewId: String) {
+    WORN("outfits"),
+    SAVED("saved"),
+    STARTERS("starters"),
+    FAVORITES("favorites"),
+    APPEARANCE("appearance"),
+    BOM_LAYERS("bom"),
+    ;
+
+    companion object {
+        fun fromScreenState(
+            activeSubView: String,
+            showLayerManager: Boolean = false,
+        ): OutfitsDetailSubView = when (activeSubView) {
+            "favorites" -> FAVORITES
+
+            "appearance" -> APPEARANCE
+
+            "outfits", "saved", "starters" -> if (showLayerManager) {
+                BOM_LAYERS
+            } else {
+                when (activeSubView) {
+                    "saved" -> SAVED
+                    "starters" -> STARTERS
+                    else -> WORN
+                }
+            }
+
+            else -> APPEARANCE
+        }
+    }
+}
+
+/** Active entity selection routed to [OutfitsDetailInspector]. */
+sealed interface OutfitsDetailSelection {
+    data class WornWearableItem(
+        val itemId: UUID,
+        val wearableType: WearableType,
+    ) : OutfitsDetailSelection
+
+    data class WornAttachmentItem(
+        val attachmentKey: String,
+        val itemId: UUID?,
+        val localId: Long?,
+    ) : OutfitsDetailSelection
+
+    data class SavedOutfit(
+        val folderId: UUID,
+    ) : OutfitsDetailSelection
+
+    data class StarterOutfit(
+        val folderId: UUID,
+    ) : OutfitsDetailSelection
+
+    data class FavoriteWearable(
+        val linkItemId: UUID,
+        val targetItemId: UUID,
+    ) : OutfitsDetailSelection
+
+    data class AppearanceSlot(
+        val wearableType: WearableType,
+        val itemId: UUID?,
+    ) : OutfitsDetailSelection
+
+    data class BomChannel(
+        val bakedSlot: Int,
+    ) : OutfitsDetailSelection
+}
+
+/** Returns true when this entity selection belongs to [subView]. */
+fun OutfitsDetailSelection.belongsTo(subView: OutfitsDetailSubView): Boolean = when (this) {
+    is OutfitsDetailSelection.WornWearableItem,
+    is OutfitsDetailSelection.WornAttachmentItem,
+    -> subView == OutfitsDetailSubView.WORN
+
+    is OutfitsDetailSelection.SavedOutfit -> subView == OutfitsDetailSubView.SAVED
+
+    is OutfitsDetailSelection.StarterOutfit -> subView == OutfitsDetailSubView.STARTERS
+
+    is OutfitsDetailSelection.FavoriteWearable -> subView == OutfitsDetailSubView.FAVORITES
+
+    is OutfitsDetailSelection.AppearanceSlot -> subView == OutfitsDetailSubView.APPEARANCE
+
+    is OutfitsDetailSelection.BomChannel -> subView == OutfitsDetailSubView.BOM_LAYERS
+}
+
+/** Composite selection key for Outfits split-pane context, tracking active subview and entity selection. */
+@Immutable
+data class OutfitsDetailSelectionKey(
+    val subView: OutfitsDetailSubView,
+    val selection: OutfitsDetailSelection?,
+)
+
 /** One-shot request from [InventoryDetailInspector] asking [InventoryScreen] to open an item. */
 data class InventoryOpenItemRequest(
     val itemId: UUID,
@@ -204,8 +299,20 @@ class NonWorldSplitSelectionState {
     var pendingInventoryOpenRequest: InventoryOpenItemRequest? by mutableStateOf(null)
         private set
 
+    var activeOutfitsSubView: OutfitsDetailSubView by mutableStateOf(OutfitsDetailSubView.WORN)
+        private set
+
+    var selectedOutfitsDetail: OutfitsDetailSelection? by mutableStateOf(null)
+        private set
+
     var selectedOutfitFolderId: UUID? by mutableStateOf(null)
         private set
+
+    val selectedOutfitsKey: OutfitsDetailSelectionKey
+        get() = OutfitsDetailSelectionKey(
+            subView = activeOutfitsSubView,
+            selection = selectedOutfitsDetail,
+        )
 
     var selectedObjectLocalId: Long? by mutableStateOf(null)
         private set
@@ -264,8 +371,94 @@ class NonWorldSplitSelectionState {
         }
     }
 
+    fun selectOutfitsSubView(subView: OutfitsDetailSubView) {
+        if (activeOutfitsSubView != subView) {
+            activeOutfitsSubView = subView
+            val current = selectedOutfitsDetail
+            if (current != null && !current.belongsTo(subView)) {
+                selectedOutfitsDetail = null
+            }
+            if (subView != OutfitsDetailSubView.SAVED) {
+                selectedOutfitFolderId = null
+            }
+        }
+    }
+
     fun selectOutfitFolder(folderId: UUID?) {
         selectedOutfitFolderId = folderId
+        if (folderId != null) {
+            activeOutfitsSubView = OutfitsDetailSubView.SAVED
+            selectedOutfitsDetail = OutfitsDetailSelection.SavedOutfit(folderId)
+        } else if (selectedOutfitsDetail is OutfitsDetailSelection.SavedOutfit) {
+            selectedOutfitsDetail = null
+        }
+    }
+
+    fun selectStarterOutfitFolder(folderId: UUID?) {
+        activeOutfitsSubView = OutfitsDetailSubView.STARTERS
+        selectedOutfitFolderId = null
+        selectedOutfitsDetail = folderId?.let { OutfitsDetailSelection.StarterOutfit(it) }
+    }
+
+    fun selectWornWearable(
+        itemId: UUID,
+        wearableType: WearableType,
+    ) {
+        activeOutfitsSubView = OutfitsDetailSubView.WORN
+        selectedOutfitFolderId = null
+        selectedOutfitsDetail = OutfitsDetailSelection.WornWearableItem(
+            itemId = itemId,
+            wearableType = wearableType,
+        )
+    }
+
+    fun selectWornAttachment(
+        attachmentKey: String,
+        itemId: UUID?,
+        localId: Long?,
+    ) {
+        activeOutfitsSubView = OutfitsDetailSubView.WORN
+        selectedOutfitFolderId = null
+        selectedOutfitsDetail = OutfitsDetailSelection.WornAttachmentItem(
+            attachmentKey = attachmentKey,
+            itemId = itemId,
+            localId = localId,
+        )
+    }
+
+    fun selectFavoriteWearable(
+        linkItemId: UUID,
+        targetItemId: UUID,
+    ) {
+        activeOutfitsSubView = OutfitsDetailSubView.FAVORITES
+        selectedOutfitFolderId = null
+        selectedOutfitsDetail = OutfitsDetailSelection.FavoriteWearable(
+            linkItemId = linkItemId,
+            targetItemId = targetItemId,
+        )
+    }
+
+    fun selectAppearanceSlot(
+        wearableType: WearableType,
+        itemId: UUID?,
+    ) {
+        activeOutfitsSubView = OutfitsDetailSubView.APPEARANCE
+        selectedOutfitFolderId = null
+        selectedOutfitsDetail = OutfitsDetailSelection.AppearanceSlot(
+            wearableType = wearableType,
+            itemId = itemId,
+        )
+    }
+
+    fun selectBomChannel(bakedSlot: Int?) {
+        activeOutfitsSubView = OutfitsDetailSubView.BOM_LAYERS
+        selectedOutfitFolderId = null
+        selectedOutfitsDetail = bakedSlot?.let { OutfitsDetailSelection.BomChannel(it) }
+    }
+
+    fun clearOutfitsDetailSelection() {
+        selectedOutfitsDetail = null
+        selectedOutfitFolderId = null
     }
 
     fun selectObject(item: AreaSearchItem) {
@@ -325,6 +518,8 @@ class NonWorldSplitSelectionState {
         selectedChatThread = ChatDetailSelection.Local
         selectedInventoryItemId = null
         pendingInventoryOpenRequest = null
+        activeOutfitsSubView = OutfitsDetailSubView.WORN
+        selectedOutfitsDetail = null
         selectedOutfitFolderId = null
         selectedObjectLocalId = null
         selectedObjectSnapshot = null
@@ -352,6 +547,48 @@ class NonWorldSplitSelectionState {
             if (folderId !in inventory.folders) {
                 selectedOutfitFolderId = null
             }
+        }
+        when (val detail = selectedOutfitsDetail) {
+            is OutfitsDetailSelection.SavedOutfit -> {
+                if (detail.folderId !in inventory.folders) {
+                    selectedOutfitsDetail = null
+                    selectedOutfitFolderId = null
+                }
+            }
+
+            is OutfitsDetailSelection.StarterOutfit -> {
+                if (detail.folderId !in inventory.folders) {
+                    selectedOutfitsDetail = null
+                }
+            }
+
+            is OutfitsDetailSelection.WornWearableItem -> {
+                if (inventory.findItem(detail.itemId) == null) {
+                    selectedOutfitsDetail = null
+                }
+            }
+
+            is OutfitsDetailSelection.WornAttachmentItem -> {
+                if (detail.itemId != null && detail.localId == null && inventory.findItem(detail.itemId) == null) {
+                    selectedOutfitsDetail = null
+                }
+            }
+
+            is OutfitsDetailSelection.FavoriteWearable -> {
+                if (inventory.findItem(detail.linkItemId) == null) {
+                    selectedOutfitsDetail = null
+                }
+            }
+
+            is OutfitsDetailSelection.AppearanceSlot -> {
+                if (detail.itemId != null && inventory.findItem(detail.itemId) == null) {
+                    selectedOutfitsDetail = detail.copy(itemId = null)
+                }
+            }
+
+            is OutfitsDetailSelection.BomChannel,
+            null,
+            -> Unit
         }
     }
 

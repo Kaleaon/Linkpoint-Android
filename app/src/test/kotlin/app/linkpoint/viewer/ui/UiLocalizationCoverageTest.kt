@@ -1677,6 +1677,7 @@ class UiLocalizationCoverageTest {
         val basePattern: Regex,
         val bannedPattern: Regex,
         val baseExcludePattern: Regex? = null,
+        val keyExcludePattern: Regex? = null,
     )
 
     // Regexes intentionally kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
@@ -1704,6 +1705,12 @@ class UiLocalizationCoverageTest {
     private val zhTrailingNameArtifactRegex = Regex("""Name\s*$""")
     private val zhBaseSeparatorRegex = Regex("""[·→]""")
     private val zhCorruptedSeparatorRegex = Regex("""\^|\\(?!['"ntr@?u])""")
+    private val generalLabelBaseRegex = Regex("""\bgeneral\b""", RegexOption.IGNORE_CASE)
+    private val maturityKeyExcludeRegex = Regex("""(?:^|_)maturity(?:_|$)""")
+    private val contactSheetBaseRegex = Regex("""\bcontact\s+sheets?\b""", RegexOption.IGNORE_CASE)
+    private val settingsBaseRegex = Regex("""\bsettings\b""", RegexOption.IGNORE_CASE)
+    private val noToysDiscoveredBaseRegex = Regex("""\bno\s+toys\s+discovered\b""", RegexOption.IGNORE_CASE)
+    private val arrowPathBaseRegex = Regex("""→""")
 
     private val glossaryRules = listOf(
         // 3D & UI jargon mistranslations
@@ -2217,6 +2224,55 @@ class UiLocalizationCoverageTest {
             basePattern = Regex("""\btap\b""", RegexOption.IGNORE_CASE),
             bannedPattern = Regex("""磁带"""),
         ),
+        // CJK maturity rating badge bleed onto non-maturity General labels
+        GlossaryRule(
+            localeDirName = "values-ko",
+            category = "glossary_maturity_badge_bleed",
+            basePattern = generalLabelBaseRegex,
+            bannedPattern = Regex("""\(G\)|전체\s*이용가"""),
+            keyExcludePattern = maturityKeyExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_maturity_badge_bleed",
+            basePattern = generalLabelBaseRegex,
+            bannedPattern = Regex("""\(G\)"""),
+            keyExcludePattern = maturityKeyExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_maturity_badge_bleed",
+            basePattern = generalLabelBaseRegex,
+            bannedPattern = Regex("""\(G\)"""),
+            keyExcludePattern = maturityKeyExcludeRegex,
+        ),
+        // Arabic photography Contact Sheet mistranslated as calling/communication board
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_contact_sheet_mistranslation",
+            basePattern = contactSheetBaseRegex,
+            bannedPattern = Regex("""لوحة\s+الاتصال"""),
+        ),
+        // Lovense setup prompt regressions (Arabic transliteration hallucination & Japanese double negative)
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_lovense_setup_mistranslation",
+            basePattern = settingsBaseRegex,
+            bannedPattern = Regex("""ستينينغز"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_lovense_setup_mistranslation",
+            basePattern = noToysDiscoveredBaseRegex,
+            bannedPattern = Regex("""未発見のおもちゃはありません"""),
+        ),
+        // Corrupted caret separator on arrowed setup instruction paths
+        GlossaryRule(
+            localeDirName = "*",
+            category = "glossary_arrow_path_corruption",
+            basePattern = arrowPathBaseRegex,
+            bannedPattern = Regex("""\^"""),
+        ),
     )
 
     // Technical unit plurals where Arabic intentionally keeps identical forms across all CLDR quantities.
@@ -2646,8 +2702,10 @@ class UiLocalizationCoverageTest {
         } else {
             localizedText
         }
+        val resourceName = resourceLabel.substringAfter(':').substringBefore('[')
         for (rule in glossaryRules) {
-            if (rule.localeDirName != localeDirName) continue
+            if (rule.localeDirName != "*" && rule.localeDirName != localeDirName) continue
+            if (rule.keyExcludePattern?.find(resourceName) != null) continue
             if (rule.basePattern.find(baseText) == null) continue
             if (rule.baseExcludePattern?.find(baseText) != null) continue
             if (rule.bannedPattern.find(glossaryMatchText) != null) {
@@ -3853,6 +3911,138 @@ class UiLocalizationCoverageTest {
             )
             assertEquals(
                 "Valid domain translation should pass for $localeDirName (\"$goodLocalizedText\")",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
+    fun semanticQualityValidatorsEnforceMaturityBleedContactSheetLovenseAndArrowPathGlossaryRules() {
+        data class BadGlossaryCase(
+            val keyName: String,
+            val localeDirName: String,
+            val baseText: String,
+            val badLocalizedText: String,
+            val expectedCategory: String,
+        )
+
+        val badCases = listOf(
+            BadGlossaryCase(
+                keyName = "enum_graphics_settings_tab_general",
+                localeDirName = "values-ko",
+                baseText = "General",
+                badLocalizedText = "전체 이용가 (G)",
+                expectedCategory = "glossary_maturity_badge_bleed",
+            ),
+            BadGlossaryCase(
+                keyName = "enum_parcel_admin_tab_general",
+                localeDirName = "values-ja",
+                baseText = "General",
+                badLocalizedText = "一般 (G)",
+                expectedCategory = "glossary_maturity_badge_bleed",
+            ),
+            BadGlossaryCase(
+                keyName = "enum_parcel_admin_tab_general",
+                localeDirName = "values-zh-rCN",
+                baseText = "General",
+                badLocalizedText = "普通 (G)",
+                expectedCategory = "glossary_maturity_badge_bleed",
+            ),
+            BadGlossaryCase(
+                keyName = "contact_sheet_title",
+                localeDirName = "values-ar",
+                baseText = "Contact Sheet",
+                badLocalizedText = "لوحة الاتصال",
+                expectedCategory = "glossary_contact_sheet_mistranslation",
+            ),
+            BadGlossaryCase(
+                keyName = "settings_lovense_no_toys_yet",
+                localeDirName = "values-ar",
+                baseText = "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                badLocalizedText = "لم يتم اكتشاف أي ألعاب بعد. استخدم \"ستينينغز\" ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).",
+                expectedCategory = "glossary_lovense_setup_mistranslation",
+            ),
+            BadGlossaryCase(
+                keyName = "settings_lovense_no_toys_yet",
+                localeDirName = "values-ja",
+                baseText = "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                badLocalizedText = "未発見のおもちゃはありません。設定 → Lovenseハプティックス → おもちゃを発見 (GetToys)。",
+                expectedCategory = "glossary_lovense_setup_mistranslation",
+            ),
+            BadGlossaryCase(
+                keyName = "settings_lovense_no_toys_yet",
+                localeDirName = "values-zh-rCN",
+                baseText = "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                badLocalizedText = "尚未发现任何玩具。请使用设置 ^ Lovense Haptics → 发现玩具 (GetToys)。",
+                expectedCategory = "glossary_arrow_path_corruption",
+            ),
+        )
+        for ((keyName, localeDirName, baseText, badLocalizedText, expectedCategory) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf(keyName to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf(keyName to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            val expectedViolation =
+                "$localeDirName/strings_settings.xml:string:$keyName [$expectedCategory] (\"$badLocalizedText\")"
+            assertTrue(
+                "Expected [$expectedCategory] for $localeDirName:$keyName (\"$badLocalizedText\"), got: $violations",
+                expectedViolation in violations,
+            )
+        }
+
+        // Maturity keys keep (G) / 전체 이용가, and fixed strings pass cleanly.
+        data class GoodGlossaryCase(
+            val keyName: String,
+            val localeDirName: String,
+            val baseText: String,
+            val goodLocalizedText: String,
+        )
+
+        val goodCases = listOf(
+            GoodGlossaryCase("enum_maturity_rating_general", "values-ko", "General", "전체 이용가 (G)"),
+            GoodGlossaryCase("enum_maturity_rating_general", "values-ja", "General", "一般 (G)"),
+            GoodGlossaryCase("enum_maturity_rating_general", "values-zh-rCN", "General", "普通 (G)"),
+            GoodGlossaryCase("enum_graphics_settings_tab_general", "values-ko", "General", "일반"),
+            GoodGlossaryCase("enum_parcel_admin_tab_general", "values-ja", "General", "一般"),
+            GoodGlossaryCase("enum_parcel_admin_tab_general", "values-zh-rCN", "General", "通用"),
+            GoodGlossaryCase("contact_sheet_title", "values-ar", "Contact Sheet", "لوحة الصور المصغّرة"),
+            GoodGlossaryCase(
+                "settings_lovense_no_toys_yet",
+                "values-ar",
+                "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                "لم يتم اكتشاف أي ألعاب بعد. استخدم الإعدادات ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).",
+            ),
+            GoodGlossaryCase(
+                "settings_lovense_no_toys_yet",
+                "values-ja",
+                "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                "おもちゃはまだ見つかっていません。設定 → Lovenseハプティックス → おもちゃを発見 (GetToys) を使用してください。",
+            ),
+            GoodGlossaryCase(
+                "settings_lovense_no_toys_yet",
+                "values-zh-rCN",
+                "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                "尚未发现任何玩具。请使用设置 → Lovense Haptics → 发现玩具 (GetToys)。",
+            ),
+        )
+        for ((keyName, localeDirName, baseText, goodLocalizedText) in goodCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf(keyName to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf(keyName to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Valid localization should pass for $localeDirName:$keyName (\"$goodLocalizedText\")",
                 emptyList<String>(),
                 violations,
             )

@@ -1,8 +1,11 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import org.junit.Assert.assertEquals
@@ -295,7 +298,9 @@ class OfflineLandImpactEstimatorTest {
         val noneEstimate = OfflineLandImpactEstimator.estimatePrim(noneShape)
         val unknownEstimate = OfflineLandImpactEstimator.estimatePrim(unknownShape)
 
-        assertEquals(0.0, noneEstimate.physicsWeight, 1e-6)
+        // Standalone prims cannot use PHYSICS_SHAPE_NONE; they fall back to convex hull physics weight.
+        assertEquals(convexEstimate.physicsWeight, noneEstimate.physicsWeight, 1e-6)
+        assertTrue(noneEstimate.physicsWeight > 0.0)
         assertTrue(noneEstimate.usesMeshAccounting)
 
         assertTrue(convexEstimate.physicsWeight > 0.0)
@@ -1071,5 +1076,287 @@ class OfflineLandImpactEstimatorTest {
         )
         assertEquals(3, duplicateIdEstimate.primCount)
         assertEquals(3, duplicateIdEstimate.landImpact)
+    }
+
+    @Test
+    fun estimatePrimDefaultsIsMeshToFalseForSculptedPrims() {
+        val sculptEstimate = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(
+                pathCurve = 0x20,
+                profileCurve = 0,
+                profileHollow = 0.6f,
+                twist = 0.8f,
+            ),
+            scale = Vec3(2f, 2f, 2f),
+            isSculptOrMesh = true,
+        )
+        assertFalse(sculptEstimate.usesMeshAccounting)
+        assertFalse(sculptEstimate.hasUncertainMeshEstimate)
+        assertEquals(1, sculptEstimate.landImpact)
+
+        val explicitMeshEstimate = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(),
+            scale = Vec3(2f, 2f, 2f),
+            isSculptOrMesh = true,
+            isMesh = true,
+        )
+        assertTrue(explicitMeshEstimate.usesMeshAccounting)
+        assertTrue(explicitMeshEstimate.hasUncertainMeshEstimate)
+    }
+
+    @Test
+    fun linksetRootPhysicsShapeNoneFallsBackToConvexHullWhileChildStaysZero() {
+        val boxParams = PrimParams(pathCurve = 0x10, profileCurve = 1)
+        val rootNone = SimObject(
+            localId = 100L,
+            parentId = 0L,
+            scale = Vec3(1f, 1f, 1f),
+            params = boxParams,
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_NONE),
+        )
+        val rootConvex = rootNone.copy(
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL),
+        )
+        val childNone = SimObject(
+            localId = 101L,
+            parentId = 100L,
+            scale = Vec3(1f, 1f, 1f),
+            params = boxParams,
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_NONE),
+        )
+        val rootConvexEstimate = OfflineLandImpactEstimator.estimatePrim(rootConvex)
+        val linksetWithNoneRootAndChild = OfflineLandImpactEstimator.estimateLinkset(listOf(rootNone, childNone))
+        assertTrue(linksetWithNoneRootAndChild.physicsWeight > 0.0)
+        // Root NONE falls back to convex hull weight; child NONE contributes 0.0.
+        assertEquals(rootConvexEstimate.physicsWeight, linksetWithNoneRootAndChild.physicsWeight, 1e-6)
+
+        val pfsProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "RootNoneLinkset"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 100L,
+                    name = "Root",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                    params = boxParams,
+                    physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_NONE),
+                ),
+                LocalScenePrim(
+                    localId = 101L,
+                    name = "Child",
+                    x = 1f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 100L,
+                    params = boxParams,
+                    physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_NONE),
+                ),
+            ),
+        )
+        val pfsEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(pfsProject)
+        assertEquals(rootConvexEstimate.physicsWeight, pfsEstimate.physicsWeight, 1e-6)
+    }
+
+    @Test
+    fun meshEstimationScalesWithLlMeshHeaderLodAndPhysicsBlocks() {
+        fun buildLlMeshHeaderBytes(
+            highSize: Int,
+            medSize: Int,
+            lowSize: Int,
+            lowestSize: Int,
+            physicsConvexSize: Int? = null,
+            physicsMeshSize: Int? = null,
+        ): ByteArray {
+            val map = LinkedHashMap<String, Any>()
+            var offset = 0
+            map["high_lod"] = mapOf("offset" to offset, "size" to highSize)
+            offset += highSize
+            map["medium_lod"] = mapOf("offset" to offset, "size" to medSize)
+            offset += medSize
+            map["low_lod"] = mapOf("offset" to offset, "size" to lowSize)
+            offset += lowSize
+            map["lowest_lod"] = mapOf("offset" to offset, "size" to lowestSize)
+            offset += lowestSize
+            if (physicsConvexSize != null) {
+                map["physics_convex"] = mapOf("offset" to offset, "size" to physicsConvexSize)
+                offset += physicsConvexSize
+            }
+            if (physicsMeshSize != null) {
+                map["physics_mesh"] = mapOf("offset" to offset, "size" to physicsMeshSize)
+            }
+            return LlsdBinary.encode(map)
+        }
+
+        val simpleMeshId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1")
+        val complexMeshId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2")
+        val simpleBytes = buildLlMeshHeaderBytes(
+            highSize = 320,
+            medSize = 240,
+            lowSize = 180,
+            lowestSize = 120,
+            physicsConvexSize = 200,
+        )
+        val complexBytes = buildLlMeshHeaderBytes(
+            highSize = 60_000,
+            medSize = 30_000,
+            lowSize = 12_000,
+            lowestSize = 5_000,
+            physicsMeshSize = 24_000,
+        )
+
+        val simpleProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "SimpleMesh"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "SimpleMesh",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 2f,
+                    sculpt = SculptInfo(assetId = simpleMeshId, type = 5),
+                ),
+            ),
+            assets = mapOf(
+                simpleMeshId to PfsBundledAsset(
+                    id = simpleMeshId,
+                    extension = "llmesh",
+                    bytes = simpleBytes,
+                    kind = PfsAssetKind.MESH,
+                ),
+            ),
+        )
+        val complexProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "ComplexMesh"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "ComplexMesh",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 2f,
+                    sculpt = SculptInfo(assetId = complexMeshId, type = 5),
+                ),
+            ),
+            assets = mapOf(
+                complexMeshId to PfsBundledAsset(
+                    id = complexMeshId,
+                    extension = "llmesh",
+                    bytes = complexBytes,
+                    kind = PfsAssetKind.MESH,
+                ),
+            ),
+        )
+
+        val simpleEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(simpleProject)
+        val complexEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(complexProject)
+
+        assertTrue(simpleEstimate.usesMeshAccounting)
+        assertFalse(simpleEstimate.hasUncertainMeshEstimate)
+        assertTrue(complexEstimate.usesMeshAccounting)
+        assertFalse(complexEstimate.hasUncertainMeshEstimate)
+        assertTrue(complexEstimate.downloadWeight > simpleEstimate.downloadWeight * 10.0)
+        assertTrue(complexEstimate.physicsWeight > simpleEstimate.physicsWeight * 10.0)
+        assertTrue(complexEstimate.landImpact > simpleEstimate.landImpact)
+    }
+
+    @Test
+    fun meshEstimationScalesWithLocalMeshEntryTriangleCountsAndFlagsMissingGeometry() {
+        val simpleEntry = LocalMeshEntry(
+            id = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"),
+            displayName = "SimpleCube",
+            sourceFileName = "cube.dae",
+            sourceBytes = byteArrayOf(1, 2, 3),
+            decodedLods = emptyMap(),
+            lodTriangleCounts = mapOf(
+                MeshLodTier.HIGH to 12,
+                MeshLodTier.MEDIUM to 12,
+                MeshLodTier.LOW to 12,
+                MeshLodTier.LOWEST to 12,
+            ),
+            uploadOptions = MeshUploadOptions(physicsShapeMode = MeshPhysicsShapeMode.CONVEX_HULL),
+            createdAtMs = 1L,
+        )
+        val denseEntry = LocalMeshEntry(
+            id = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2"),
+            displayName = "DenseStatue",
+            sourceFileName = "statue.dae",
+            sourceBytes = byteArrayOf(4, 5, 6),
+            decodedLods = emptyMap(),
+            lodTriangleCounts = mapOf(
+                MeshLodTier.HIGH to 16_000,
+                MeshLodTier.MEDIUM to 8_000,
+                MeshLodTier.LOW to 3_000,
+                MeshLodTier.LOWEST to 1_000,
+            ),
+            uploadOptions = MeshUploadOptions(
+                physicsSource = MeshPhysicsSource.MEDIUM,
+                physicsShapeMode = MeshPhysicsShapeMode.TRIANGLE_MESH,
+            ),
+            createdAtMs = 2L,
+        )
+
+        val simpleEstimate = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(),
+            scale = Vec3(2f, 2f, 2f),
+            isSculptOrMesh = true,
+            isMesh = true,
+            meshGeometry = MeshGeometryMetrics.fromLocalMeshEntry(simpleEntry),
+        )
+        val denseEstimate = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(),
+            scale = Vec3(2f, 2f, 2f),
+            isSculptOrMesh = true,
+            isMesh = true,
+            meshGeometry = MeshGeometryMetrics.fromLocalMeshEntry(denseEntry),
+        )
+
+        assertFalse(simpleEstimate.hasUncertainMeshEstimate)
+        assertFalse(denseEstimate.hasUncertainMeshEstimate)
+        assertTrue(denseEstimate.downloadWeight > simpleEstimate.downloadWeight * 10.0)
+        assertTrue(denseEstimate.physicsWeight > simpleEstimate.physicsWeight * 10.0)
+        assertTrue(denseEstimate.landImpact > simpleEstimate.landImpact)
+
+        // Missing local geometry triggers explicit uncertainty flag and conservative scale-bounded fallback.
+        val smallUnknown = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(),
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            isSculptOrMesh = true,
+            isMesh = true,
+            meshGeometry = null,
+        )
+        val largeUnknown = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(),
+            scale = Vec3(12f, 12f, 12f),
+            isSculptOrMesh = true,
+            isMesh = true,
+            meshGeometry = null,
+        )
+        val maxScaleUnknown = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(),
+            scale = Vec3(64f, 64f, 64f),
+            isSculptOrMesh = true,
+            isMesh = true,
+            meshGeometry = null,
+        )
+        assertTrue(smallUnknown.hasUncertainMeshEstimate)
+        assertTrue(largeUnknown.hasUncertainMeshEstimate)
+        assertTrue(largeUnknown.downloadWeight > smallUnknown.downloadWeight)
+        assertTrue(largeUnknown.physicsWeight > smallUnknown.physicsWeight)
+        assertTrue(maxScaleUnknown.downloadWeight <= 32.0)
+        assertTrue(maxScaleUnknown.physicsWeight <= 8.0)
     }
 }
