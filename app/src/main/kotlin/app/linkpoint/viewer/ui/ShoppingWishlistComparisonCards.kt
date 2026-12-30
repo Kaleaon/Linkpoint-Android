@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +34,8 @@ import app.linkpoint.viewer.data.WishlistDecision
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -143,6 +146,8 @@ internal fun ShoppingWishlistComparisonCard(
     onToggleDecision: (ShoppingWishlistItem, WishlistDecision) -> Unit,
     onRemove: (ShoppingWishlistItem) -> Unit,
     modifier: Modifier = Modifier,
+    isWearingDemo: Boolean = false,
+    demoActionEnabled: Boolean = !isWearingDemo,
 ) {
     val item = compared.item
     val cs = MaterialTheme.colorScheme
@@ -293,23 +298,34 @@ internal fun ShoppingWishlistComparisonCard(
                             onOpenDemoPicker(item)
                         }
                     },
+                    enabled = demoActionEnabled && !isWearingDemo,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("shopping_wishlist_demo_${item.id}"),
                 ) {
-                    Text(
-                        text = stringResource(
-                            if (hasDemoLink) {
-                                R.string.commerce_wishlist_wear_demo
-                            } else {
-                                R.string.commerce_wishlist_link_demo
-                            },
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (isWearingDemo) {
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            size = 16.dp,
+                            label = stringResource(R.string.commerce_wishlist_wearing_demo),
+                            labelColor = LocalContentColor.current,
+                            modifier = Modifier.testTag("shopping_wishlist_demo_loading_${item.id}"),
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(
+                                if (hasDemoLink) {
+                                    R.string.commerce_wishlist_wear_demo
+                                } else {
+                                    R.string.commerce_wishlist_link_demo
+                                },
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 ThemedIconButton(
                     onClick = { onTeleport(item) },

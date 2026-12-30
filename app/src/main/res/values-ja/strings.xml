@@ -1887,6 +1887,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">すべて (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">%1$dか所の購入ツアーを開始しました</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">購入ツアーを開始できません。購入対象アイテムに有効なストアの場所がありません。</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">ほしい物</string>
     <string name="commerce_wishlist_close_cd">ショッピングほしい物リストを閉じる</string>
@@ -1905,6 +1906,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">デモのリンク解除</string>
     <string name="commerce_wishlist_empty_body">ワールドやエリア検索からベンダーをピン留めして、デモを比較し、予定予算を確認して購入ツアーを開始できます。</string>
     <string name="commerce_wishlist_empty_title">ピン留めされたベンダーはまだありません</string>
+    <string name="commerce_wishlist_item_removed_undo">%1$sをウィッシュリストから削除しました</string>
     <string name="commerce_wishlist_launch_buy_tour">購入ツアー開始 (%1$d)</string>
     <string name="commerce_wishlist_link_demo">デモをリンク</string>
     <string name="commerce_wishlist_mark_purchased_body">「%1$s」を購入しました。ほしい物リストで購入済みにしますか？</string>
@@ -1918,6 +1920,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">%1$s をリストから削除</string>
     <string name="commerce_wishlist_teleport_cd">%1$s へテレポート</string>
+    <string name="commerce_wishlist_teleport_unavailable">%1$sへテレポートできません。有効なストアの場所がありません。</string>
     <string name="commerce_wishlist_title">ショッピングほしい物リスト</string>
     <string name="commerce_wishlist_today_spent">本日: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -1925,8 +1928,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">ゴミ箱へ移動できる未装着のスキップ済みデモはありません。</string>
     <string name="commerce_wishlist_trash_skipped">スキップを削除 (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">ゴミ箱へ移動中…</string>
     <string name="commerce_wishlist_wear_demo">デモを着用</string>
     <string name="commerce_wishlist_wear_demo_started">デモを着用中: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">装着中…</string>
     <string name="conflict_resolver_action_add_stack">追加（重ね着） · %1$d/%2$d</string>
     <string name="conflict_resolver_action_pick_free_slot">空きスロットを選択</string>
     <plurals name="conflict_resolver_action_replace_items">
@@ -2086,6 +2091,7 @@
     <string name="core_login_xmlrpc_fault">ログインサーバーの XML-RPC エラー: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">フォルダー「%1$s」には保護されたフォルダー「%2$s」が含まれているため変更できません。</string>
     <string name="core_notice_ancestor_contains_worn_item">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているためゴミ箱に移動できません。先に外してください。</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているためオブジェクトに追加できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため削除できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため空にできません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_share">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているため共有できません。先に外してください。</string>
@@ -2130,6 +2136,7 @@
     <string name="core_notice_cof_folder_cannot_update">現在のアウトフィットフォルダは直接更新できません。</string>
     <string name="core_notice_cof_folder_cannot_wear">現在のアウトフィットフォルダは直接着用できません。</string>
     <string name="core_notice_cof_folders_protected">現在のアウトフィットのフォルダは自動的に管理されるため変更できません。</string>
+    <string name="core_notice_cof_item_add_object">現在のアウトフィットからアイテムを直接オブジェクトに追加できません。</string>
     <string name="core_notice_cof_item_copy">現在のアウトフィットからアイテムをコピーできません。</string>
     <string name="core_notice_cof_item_create_link">現在のアウトフィット内のアイテムからリンクを作成できません。</string>
     <string name="core_notice_cof_item_delete">現在のアウトフィットからアイテムを直接削除できません。</string>
@@ -2311,6 +2318,8 @@
     <string name="core_notice_user_folder_cannot_empty">保護されたフォルダー「%1$s」は空にできません。先に保護を解除してください。</string>
     <string name="core_notice_user_folder_protected">保護されたフォルダー「%1$s」は変更できません。先に保護を解除してください。</string>
     <string name="core_notice_wearables_syncing">着用アイテムをサーバーと同期中です。しばらくしてからもう一度お試しください。</string>
+    <string name="core_notice_worn_item_cannot_add_object">「%1$s」は装着中のコピー不可アイテムのためオブジェクトに追加できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">装着中のコピー不可アイテムはオブジェクトに追加できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_delete">「%1$s」は装着中のため削除できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_delete_generic">装着中のアイテムは削除できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_share">「%1$s」は装着中のコピー不可アイテムのため共有できません。先に外してください。</string>
@@ -7770,6 +7779,10 @@
     <plurals name="settings_clear_history_count_messages">
         <item quantity="other">%1$,d 件のメッセージ</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">履歴を消去できませんでした: %1$s</string>
+    <string name="settings_clear_history_error_load">履歴件数を読み込めませんでした: %1$s</string>
+    <string name="settings_clear_history_error_partial">%1$sを消去できなかったため、もう一度お試しください。</string>
+    <string name="settings_clear_history_retry">再試行</string>
     <string name="settings_clear_history_scope_active">アクティブグリッド (%1$s)</string>
     <string name="settings_clear_history_scope_all">すべてのグリッド</string>
     <string name="settings_clear_history_sheet_subtitle">3D テクスチャとメッシュキャッシュは保持されます。</string>

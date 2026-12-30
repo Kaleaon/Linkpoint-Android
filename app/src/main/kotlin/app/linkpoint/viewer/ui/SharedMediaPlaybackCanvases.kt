@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -8,6 +10,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -530,11 +533,7 @@ internal fun SharedMediaExoPlayerCanvas(
 
     AndroidView(
         factory = { context ->
-            PlayerView(context).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
+            inflateTexturePlayerView(context).apply {
                 contentDescription = videoCd
                 player = exo
                 useController = false
@@ -548,6 +547,9 @@ internal fun SharedMediaExoPlayerCanvas(
                 view.contentDescription = videoCd
             }
         },
+        onRelease = { view ->
+            view.player = null
+        },
         modifier = Modifier
             .fillMaxSize()
             .semantics {
@@ -555,4 +557,22 @@ internal fun SharedMediaExoPlayerCanvas(
             }
             .testTag("shared_media_exoplayer"),
     )
+}
+
+/**
+ * Inflates a [PlayerView] backed by [android.view.TextureView] (`app:surface_type="texture_view"`)
+ * so video playback inside clipped and scrollable Compose modals honors rounded bounds, overlay
+ * scrims, and sheet/dialog transitions without [android.view.SurfaceView] punch-through.
+ */
+internal fun inflateTexturePlayerView(context: Context): PlayerView {
+    val playerView = LayoutInflater.from(context).inflate(
+        R.layout.view_texture_player,
+        FrameLayout(context),
+        false,
+    ) as PlayerView
+    playerView.layoutParams = ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT,
+    )
+    return playerView
 }

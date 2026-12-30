@@ -227,6 +227,19 @@ internal class ViewerSessionGestureHandler(
                 message = msg,
             )
         }
+        if (inv.isCurrentOutfitFolder(folderId)) {
+            val msg = "Cannot create gestures inside Current Outfit."
+            val _ = session._notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.CannotCreateInCurrentOutfit,
+                ),
+            )
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY,
+                message = msg,
+            )
+        }
     }
 
     suspend fun saveGestureAsset(

@@ -1940,6 +1940,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">All (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Started Buy Tour with %1$d stops</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">Unable to start Buy Tour — no Buy items have a valid store location.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Wishlist</string>
     <string name="commerce_wishlist_close_cd">Close Shopping Wishlist</string>
@@ -1958,6 +1959,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Unlink Demo</string>
     <string name="commerce_wishlist_empty_body">Pin vendors from World or Area Search to compare demos, track planned spend, and launch a Buy Tour.</string>
     <string name="commerce_wishlist_empty_title">No pinned vendors yet</string>
+    <string name="commerce_wishlist_item_removed_undo">Removed %1$s from wishlist</string>
     <string name="commerce_wishlist_launch_buy_tour">Launch Buy Tour (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Link Demo</string>
     <string name="commerce_wishlist_mark_purchased_body">You just bought \"%1$s\". Mark it as Purchased on your Shopping Wishlist?</string>
@@ -1971,6 +1973,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Remove %1$s from wishlist</string>
     <string name="commerce_wishlist_teleport_cd">Teleport to %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">Unable to teleport to %1$s — no valid store location.</string>
     <string name="commerce_wishlist_title">Shopping Wishlist</string>
     <string name="commerce_wishlist_today_spent">Today: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -1979,8 +1982,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">No non-worn skipped demos available to trash.</string>
     <string name="commerce_wishlist_trash_skipped">Trash Skipped (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Trashing…</string>
     <string name="commerce_wishlist_wear_demo">Wear Demo</string>
     <string name="commerce_wishlist_wear_demo_started">Wearing demo: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Wearing…</string>
     <string name="conflict_resolver_action_add_stack">Add (Stack) · %1$d/%2$d</string>
     <string name="conflict_resolver_action_pick_free_slot">Pick Free Slot</string>
     <plurals name="conflict_resolver_action_replace_items">
@@ -2150,6 +2155,7 @@
     <string name="core_login_xmlrpc_fault">Login server XML-RPC fault: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Folder %1$s contains protected folder %2$s and cannot be modified.</string>
     <string name="core_notice_ancestor_contains_worn_item">Folder %1$s contains worn item %2$s and cannot be moved to Trash. Take off or detach it first.</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">Folder %1$s contains worn no-copy item %2$s and cannot be added to an object. Take off or detach it first.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Folder %1$s contains worn item %2$s and cannot be deleted. Take off or detach it first.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Folder %1$s contains worn item %2$s and cannot be emptied. Take off or detach it first.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">Folder %1$s contains worn no-copy item %2$s and cannot be shared. Take off or detach it first.</string>
@@ -2195,6 +2201,7 @@
     <string name="core_notice_cof_folder_cannot_update">Cannot update the Current Outfit folder directly.</string>
     <string name="core_notice_cof_folder_cannot_wear">Cannot wear the Current Outfit folder directly.</string>
     <string name="core_notice_cof_folders_protected">Current Outfit folders are managed automatically and cannot be modified.</string>
+    <string name="core_notice_cof_item_add_object">Cannot add items directly from Current Outfit to an object.</string>
     <string name="core_notice_cof_item_copy">Cannot copy items from Current Outfit.</string>
     <string name="core_notice_cof_item_create_link">Cannot create links from items in Current Outfit.</string>
     <string name="core_notice_cof_item_delete">Cannot delete items directly from Current Outfit.</string>
@@ -2386,6 +2393,8 @@
     <string name="core_notice_user_folder_cannot_empty">Protected folder %1$s cannot be emptied. Unprotect it first.</string>
     <string name="core_notice_user_folder_protected">Protected folder %1$s cannot be modified. Unprotect it first.</string>
     <string name="core_notice_wearables_syncing">Wearables are still syncing from the server. Try again in a moment.</string>
+    <string name="core_notice_worn_item_cannot_add_object">%1$s is currently worn and cannot be added to an object without copy permission. Take off or detach it first.</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">Worn no-copy items cannot be added to an object. Take off or detach the worn item first.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s is currently worn and cannot be deleted. Take off or detach it first.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Worn items cannot be deleted. Take off or detach the worn item first.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s is currently worn and cannot be shared without copy permission. Take off or detach it first.</string>
@@ -8060,6 +8069,10 @@
         <item quantity="one">%1$,d message</item>
         <item quantity="other">%1$,d messages</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Could not clear history: %1$s</string>
+    <string name="settings_clear_history_error_load">Could not load history counts: %1$s</string>
+    <string name="settings_clear_history_error_partial">Could not clear %1$s; please try again.</string>
+    <string name="settings_clear_history_retry">Retry</string>
     <string name="settings_clear_history_scope_active">Active Grid (%1$s)</string>
     <string name="settings_clear_history_scope_all">All Grids</string>
     <string name="settings_clear_history_sheet_subtitle">3D texture and mesh caches stay intact.</string>

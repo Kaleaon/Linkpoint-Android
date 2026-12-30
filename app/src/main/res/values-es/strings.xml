@@ -1979,6 +1979,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">Todos (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Ruta de compra iniciada con %1$d paradas</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">No se puede iniciar la ruta de compra: ningún artículo para comprar tiene una ubicación de tienda válida.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Lista de deseos</string>
     <string name="commerce_wishlist_close_cd">Cerrar lista de compras</string>
@@ -1997,6 +1998,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Desvincular demo</string>
     <string name="commerce_wishlist_empty_body">Fija vendedores desde el mundo o Búsqueda de área para comparar demos, controlar el gasto planeado e iniciar una ruta de compra.</string>
     <string name="commerce_wishlist_empty_title">Aún no hay vendedores fijados</string>
+    <string name="commerce_wishlist_item_removed_undo">Se eliminó %1$s de la lista de compras</string>
     <string name="commerce_wishlist_launch_buy_tour">Iniciar ruta de compra (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Vincular demo</string>
     <string name="commerce_wishlist_mark_purchased_body">Acabas de comprar \"%1$s\". ¿Marcarlo como Comprado en tu lista de compras?</string>
@@ -2010,6 +2012,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Quitar %1$s de la lista</string>
     <string name="commerce_wishlist_teleport_cd">Teletransportarse a %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">No se puede teletransportar a %1$s: no hay una ubicación de tienda válida.</string>
     <string name="commerce_wishlist_title">Lista de compras</string>
     <string name="commerce_wishlist_today_spent">Hoy: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -2019,8 +2022,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">No hay demos omitidas sin vestir para enviar a la Papelera.</string>
     <string name="commerce_wishlist_trash_skipped">Borrar omitidas (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Enviando a la papelera…</string>
     <string name="commerce_wishlist_wear_demo">Probar demo</string>
     <string name="commerce_wishlist_wear_demo_started">Probando demo: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Poniendo…</string>
     <string name="conflict_resolver_action_add_stack">Añadir (Apilar) · %1$d/%2$d</string>
     <string name="conflict_resolver_action_pick_free_slot">Elegir espacio libre</string>
     <plurals name="conflict_resolver_action_replace_items">
@@ -2196,6 +2201,7 @@
     <string name="core_login_xmlrpc_fault">Error XML-RPC del servidor de inicio de sesión: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">La carpeta %1$s contiene la carpeta protegida %2$s y no se puede modificar.</string>
     <string name="core_notice_ancestor_contains_worn_item">La carpeta %1$s contiene el elemento puesto %2$s y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede añadir a un objeto. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">La carpeta %1$s contiene el elemento puesto %2$s y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">La carpeta %1$s contiene el elemento puesto %2$s y no se puede vaciar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede compartir. Quítatelo o sepáralo primero.</string>
@@ -2242,6 +2248,7 @@
     <string name="core_notice_cof_folder_cannot_update">No se puede actualizar directamente la carpeta Atuendo actual.</string>
     <string name="core_notice_cof_folder_cannot_wear">No se puede vestir directamente la carpeta Atuendo actual.</string>
     <string name="core_notice_cof_folders_protected">Las carpetas de Atuendo actual se administran automáticamente y no se pueden modificar.</string>
+    <string name="core_notice_cof_item_add_object">No se pueden añadir elementos directamente desde Atuendo actual a un objeto.</string>
     <string name="core_notice_cof_item_copy">No se pueden copiar elementos desde Atuendo actual.</string>
     <string name="core_notice_cof_item_create_link">No se pueden crear enlaces desde elementos en Atuendo actual.</string>
     <string name="core_notice_cof_item_delete">No se pueden eliminar elementos directamente desde Atuendo actual.</string>
@@ -2441,6 +2448,8 @@
     <string name="core_notice_user_folder_cannot_empty">La carpeta protegida %1$s no se puede vaciar. Desprotégela primero.</string>
     <string name="core_notice_user_folder_protected">La carpeta protegida %1$s no se puede modificar. Desprotégela primero.</string>
     <string name="core_notice_wearables_syncing">Las prendas aún se están sincronizando con el servidor. Inténtalo de nuevo en un momento.</string>
+    <string name="core_notice_worn_item_cannot_add_object">%1$s está puesto actualmente y no se puede añadir a un objeto sin permiso de copia. Quítatelo o sepáralo primero.</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">No se pueden añadir objetos puestos sin permiso de copia a un objeto. Quítate o separa el objeto puesto primero.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s está puesto actualmente y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Los elementos puestos no se pueden eliminar. Quítatelos o desconéctalos primero.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s está puesto actualmente y no se puede compartir sin permiso de copia. Quítatelo o sepáralo primero.</string>
@@ -8292,6 +8301,10 @@
         <item quantity="many">%1$,d mensajes</item>
         <item quantity="other">%1$,d mensajes</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">No se pudo borrar el historial: %1$s</string>
+    <string name="settings_clear_history_error_load">No se pudieron cargar los recuentos del historial: %1$s</string>
+    <string name="settings_clear_history_error_partial">No se pudo borrar %1$s; inténtalo de nuevo.</string>
+    <string name="settings_clear_history_retry">Reintentar</string>
     <string name="settings_clear_history_scope_active">Grid activo (%1$s)</string>
     <string name="settings_clear_history_scope_all">Todos los grids</string>
     <string name="settings_clear_history_sheet_subtitle">Las cachés de texturas y mallas 3D permanecen intactas.</string>

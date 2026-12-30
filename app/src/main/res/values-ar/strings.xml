@@ -2117,6 +2117,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">الكل (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">بدأت جولة الشراء بـ %1$d محطات</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">تعذر بدء جولة الشراء — لا توجد عناصر للشراء لها موقع متجر صالح.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">قائمة الأمنيات</string>
     <string name="commerce_wishlist_close_cd">إغلاق قائمة أمنيات التسوق</string>
@@ -2135,6 +2136,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">إلغاء ربط النسخة التجريبية</string>
     <string name="commerce_wishlist_empty_body">ثبّت البائعين من العالم أو البحث في المنطقة لمقارنة النسخ التجريبية وتتبع الإنفاق المخطط وبدء جولة الشراء.</string>
     <string name="commerce_wishlist_empty_title">لا يوجد بائعون مثبّتون بعد</string>
+    <string name="commerce_wishlist_item_removed_undo">تمت إزالة %1$s من قائمة الرغبات</string>
     <string name="commerce_wishlist_launch_buy_tour">بدء جولة الشراء (%1$d)</string>
     <string name="commerce_wishlist_link_demo">ربط نسخة تجريبية</string>
     <string name="commerce_wishlist_mark_purchased_body">لقد اشتريت للتو \"%1$s\". هل تريد تحديده كتم الشراء في قائمة أمنيات التسوق؟</string>
@@ -2148,6 +2150,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">إزالة %1$s من قائمة الأمنيات</string>
     <string name="commerce_wishlist_teleport_cd">الانتقال إلى %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">تعذر الانتقال إلى %1$s — لا يوجد موقع متجر صالح.</string>
     <string name="commerce_wishlist_title">قائمة أمنيات التسوق</string>
     <string name="commerce_wishlist_today_spent">اليوم: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -2160,8 +2163,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">لا توجد نسخ تجريبية متخطاة غير مرتداة لنقلها إلى المهملات.</string>
     <string name="commerce_wishlist_trash_skipped">حذف المتخطى (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">جارٍ النقل إلى المهملات…</string>
     <string name="commerce_wishlist_wear_demo">ارتداء التجريبي</string>
     <string name="commerce_wishlist_wear_demo_started">جارٍ ارتداء النسخة التجريبية: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">جارٍ الارتداء…</string>
     <string name="conflict_resolver_action_add_stack">إضافة (تكديس) · %1$d/%2$d</string>
     <string name="conflict_resolver_action_pick_free_slot">اختيار موضع متاح</string>
     <plurals name="conflict_resolver_action_replace_items">
@@ -2361,6 +2366,7 @@
     <string name="core_login_xmlrpc_fault">خطأ XML-RPC في خادم تسجيل الدخول: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">يحتوي المجلد %1$s على المجلد المحمي %2$s ولا يمكن تعديله.</string>
     <string name="core_notice_ancestor_contains_worn_item">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن إضافته إلى كائن. اخلعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن إفراغه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن مشاركته. اخلعه أو افصله أولاً.</string>
@@ -2410,6 +2416,7 @@
     <string name="core_notice_cof_folder_cannot_update">لا يمكن تحديث مجلد الزي الحالي مباشرة.</string>
     <string name="core_notice_cof_folder_cannot_wear">لا يمكن ارتداء مجلد الزي الحالي مباشرة.</string>
     <string name="core_notice_cof_folders_protected">تُدار مجلدات الزي الحالي تلقائياً ولا يمكن تعديلها.</string>
+    <string name="core_notice_cof_item_add_object">لا يمكن إضافة العناصر مباشرة من مجلد الزي الحالي إلى كائن.</string>
     <string name="core_notice_cof_item_copy">لا يمكن نسخ العناصر من مجلد الزي الحالي.</string>
     <string name="core_notice_cof_item_create_link">لا يمكن إنشاء روابط من العناصر في مجلد الزي الحالي.</string>
     <string name="core_notice_cof_item_delete">لا يمكن حذف العناصر مباشرة من مجلد الزي الحالي.</string>
@@ -2636,6 +2643,8 @@
     <string name="core_notice_user_folder_cannot_empty">لا يمكن إفراغ المجلد المحمي %1$s. قم بإلغاء حمايته أولًا.</string>
     <string name="core_notice_user_folder_protected">لا يمكن تعديل المجلد المحمي %1$s. قم بإلغاء حمايته أولًا.</string>
     <string name="core_notice_wearables_syncing">لا تزال الملابس قيد المزامنة مع الخادم. حاول مرة أخرى بعد لحظة.</string>
+    <string name="core_notice_worn_item_cannot_add_object">العنصر %1$s قيد الارتداء حاليًا ولا يمكن إضافته إلى كائن دون إذن النسخ. اخلعه أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">لا يمكن إضافة العناصر المرتداة غير القابلة للنسخ إلى كائن. اخلع العنصر المرتدى أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_delete">العنصر %1$s مرتدى حالياً ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">لا يمكن حذف العناصر المرتداة. انزع العنصر أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_share">العنصر %1$s قيد الارتداء حاليًا ولا يمكن مشاركته دون إذن النسخ. اخلعه أو افصله أولاً.</string>
@@ -9075,6 +9084,10 @@
         <item quantity="many">%1$,d رسالة</item>
         <item quantity="other">%1$,d رسالة</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">تعذر مسح السجل: %1$s</string>
+    <string name="settings_clear_history_error_load">تعذر تحميل أعداد السجل: %1$s</string>
+    <string name="settings_clear_history_error_partial">تعذر مسح %1$s؛ يرجى المحاولة مرة أخرى.</string>
+    <string name="settings_clear_history_retry">إعادة المحاولة</string>
     <string name="settings_clear_history_scope_active">الشبكة النشطة (%1$s)</string>
     <string name="settings_clear_history_scope_all">جميع الشبكات</string>
     <string name="settings_clear_history_sheet_subtitle">تبقى ذاكرة التخزين المؤقت للأنسجة والمجسمات ثلاثية الأبعاد سليمة.</string>

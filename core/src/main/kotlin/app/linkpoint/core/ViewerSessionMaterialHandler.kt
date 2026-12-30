@@ -25,6 +25,7 @@ enum class MaterialAuthoringError {
     NO_MODIFY_PERMISSION,
     LIBRARY_FOLDER_READ_ONLY,
     TRASH_FOLDER_READ_ONLY,
+    CURRENT_OUTFIT_FOLDER_READ_ONLY,
     CAPABILITY_UNAVAILABLE,
     UPDATE_REQUEST_HTTP_ERROR,
     MALFORMED_UPDATE_RESPONSE,
@@ -166,6 +167,19 @@ internal class ViewerSessionMaterialHandler(
             )
             throw MaterialAuthoringValidationException(
                 error = MaterialAuthoringError.TRASH_FOLDER_READ_ONLY,
+                message = msg,
+            )
+        }
+        if (inv.isCurrentOutfitFolder(folderId)) {
+            val msg = "Cannot create materials inside Current Outfit."
+            val _ = session._notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.CannotCreateInCurrentOutfit,
+                ),
+            )
+            throw MaterialAuthoringValidationException(
+                error = MaterialAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY,
                 message = msg,
             )
         }

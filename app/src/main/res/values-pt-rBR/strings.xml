@@ -1979,6 +1979,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">Todos (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Rota de compras iniciada com %1$d paradas</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">Não foi possível iniciar o tour de compras — nenhum item marcado para comprar tem um local de loja válido.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Lista de desejos</string>
     <string name="commerce_wishlist_close_cd">Fechar lista de compras</string>
@@ -1997,6 +1998,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Desvincular demo</string>
     <string name="commerce_wishlist_empty_body">Fixe vendedores no mundo ou na Busca de área para comparar demos, acompanhar gastos planejados e iniciar uma rota de compras.</string>
     <string name="commerce_wishlist_empty_title">Nenhum vendedor fixado ainda</string>
+    <string name="commerce_wishlist_item_removed_undo">%1$s removido da lista de desejos</string>
     <string name="commerce_wishlist_launch_buy_tour">Iniciar rota de compras (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Vincular demo</string>
     <string name="commerce_wishlist_mark_purchased_body">Você acabou de comprar \"%1$s\". Marcar como Comprado na sua lista de compras?</string>
@@ -2010,6 +2012,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Remover %1$s da lista</string>
     <string name="commerce_wishlist_teleport_cd">Teletransportar para %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">Não foi possível teleportar para %1$s — nenhum local de loja válido.</string>
     <string name="commerce_wishlist_title">Lista de compras</string>
     <string name="commerce_wishlist_today_spent">Hoje: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -2019,8 +2022,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Nenhuma demo pulada não vestida disponível para a Lixeira.</string>
     <string name="commerce_wishlist_trash_skipped">Descartar puladas (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Movendo para a lixeira…</string>
     <string name="commerce_wishlist_wear_demo">Vestir demo</string>
     <string name="commerce_wishlist_wear_demo_started">Vestindo demo: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Vestindo…</string>
     <string name="conflict_resolver_action_add_stack">Adicionar (Empilhar) · %1$d/%2$d</string>
     <string name="conflict_resolver_action_pick_free_slot">Escolher espaço livre</string>
     <plurals name="conflict_resolver_action_replace_items">
@@ -2196,6 +2201,7 @@
     <string name="core_login_xmlrpc_fault">Falha XML-RPC do servidor de login: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">A pasta %1$s contém a pasta protegida %2$s e não pode ser modificada.</string>
     <string name="core_notice_ancestor_contains_worn_item">A pasta %1$s contém o item vestido %2$s e não pode ser movida para a Lixeira. Remova-o ou desanexe-o primeiro.</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">A pasta %1$s contém o item vestido sem cópia %2$s e não pode ser adicionada a um objeto. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">A pasta %1$s contém o item vestido %2$s e não pode ser excluída. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">A pasta %1$s contém o item vestido %2$s e não pode ser esvaziada. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">A pasta %1$s contém o item vestido sem cópia %2$s e não pode ser compartilhada. Remova-o ou desanexe-o primeiro.</string>
@@ -2242,6 +2248,7 @@
     <string name="core_notice_cof_folder_cannot_update">Não é possível atualizar diretamente a pasta Traje Atual.</string>
     <string name="core_notice_cof_folder_cannot_wear">Não é possível vestir diretamente a pasta Traje Atual.</string>
     <string name="core_notice_cof_folders_protected">As pastas de Traje Atual são gerenciadas automaticamente e não podem ser modificadas.</string>
+    <string name="core_notice_cof_item_add_object">Não é possível adicionar itens diretamente de Traje Atual a um objeto.</string>
     <string name="core_notice_cof_item_copy">Não é possível copiar itens de Traje Atual.</string>
     <string name="core_notice_cof_item_create_link">Não é possível criar links a partir de itens em Traje Atual.</string>
     <string name="core_notice_cof_item_delete">Não é possível excluir itens diretamente de Traje Atual.</string>
@@ -2441,6 +2448,8 @@
     <string name="core_notice_user_folder_cannot_empty">A pasta protegida %1$s não pode ser esvaziada. Remova a proteção primeiro.</string>
     <string name="core_notice_user_folder_protected">A pasta protegida %1$s não pode ser modificada. Remova a proteção primeiro.</string>
     <string name="core_notice_wearables_syncing">Os vestíveis ainda estão sincronizando com o servidor. Tente novamente em instantes.</string>
+    <string name="core_notice_worn_item_cannot_add_object">%1$s está vestido no momento e não pode ser adicionado a um objeto sem permissão de cópia. Remova-o ou desanexe-o primeiro.</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">Itens vestidos sem permissão de cópia não podem ser adicionados a um objeto. Remova ou desanexe o item vestido primeiro.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s está vestido no momento e não pode ser excluído. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Itens vestidos não podem ser excluídos. Remova-os ou desanexe-os primeiro.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s está vestido no momento e não pode ser compartilhado sem permissão de cópia. Remova-o ou desanexe-o primeiro.</string>
@@ -8292,6 +8301,10 @@
         <item quantity="many">%1$,d mensagens</item>
         <item quantity="other">%1$,d mensagens</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Não foi possível limpar o histórico: %1$s</string>
+    <string name="settings_clear_history_error_load">Não foi possível carregar as contagens do histórico: %1$s</string>
+    <string name="settings_clear_history_error_partial">Não foi possível limpar %1$s; tente novamente.</string>
+    <string name="settings_clear_history_retry">Tentar novamente</string>
     <string name="settings_clear_history_scope_active">Grid ativa (%1$s)</string>
     <string name="settings_clear_history_scope_all">Todas as grids</string>
     <string name="settings_clear_history_sheet_subtitle">Os caches de texturas e malhas 3D permanecem intactos.</string>

@@ -1933,6 +1933,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">Alle (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Kauftour mit %1$d Stopps gestartet</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">Kauftour konnte nicht gestartet werden – keine Kaufartikel haben einen gültigen Ladenstandort.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Wunschliste</string>
     <string name="commerce_wishlist_close_cd">Einkaufswunschliste schließen</string>
@@ -1951,6 +1952,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Demo trennen</string>
     <string name="commerce_wishlist_empty_body">Pinne Verkäufer aus der Welt oder Bereichssuche, um Demos zu vergleichen, geplante Ausgaben zu prüfen und eine Kauftour zu starten.</string>
     <string name="commerce_wishlist_empty_title">Noch keine Verkäufer gepinnt</string>
+    <string name="commerce_wishlist_item_removed_undo">%1$s von der Wunschliste entfernt</string>
     <string name="commerce_wishlist_launch_buy_tour">Kauftour starten (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Demo verknüpfen</string>
     <string name="commerce_wishlist_mark_purchased_body">Du hast gerade \"%1$s\" gekauft. Auf deiner Einkaufswunschliste als Gekauft markieren?</string>
@@ -1964,6 +1966,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">%1$s von der Wunschliste entfernen</string>
     <string name="commerce_wishlist_teleport_cd">Zu %1$s teleportieren</string>
+    <string name="commerce_wishlist_teleport_unavailable">Teleport zu %1$s nicht möglich – kein gültiger Ladenstandort.</string>
     <string name="commerce_wishlist_title">Einkaufswunschliste</string>
     <string name="commerce_wishlist_today_spent">Heute: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -1972,8 +1975,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Keine ungetragenen übersprungenen Demos zum Löschen vorhanden.</string>
     <string name="commerce_wishlist_trash_skipped">Übersprungene löschen (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Wird gelöscht…</string>
     <string name="commerce_wishlist_wear_demo">Demo tragen</string>
     <string name="commerce_wishlist_wear_demo_started">Demo wird getragen: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Wird angezogen…</string>
     <string name="conflict_resolver_action_add_stack">Hinzufügen (Stapeln) · %1$d/%2$d</string>
     <string name="conflict_resolver_action_pick_free_slot">Freien Platz wählen</string>
     <plurals name="conflict_resolver_action_replace_items">
@@ -2141,6 +2146,7 @@
     <string name="core_login_xmlrpc_fault">XML-RPC-Fehler des Login-Servers: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Der Ordner %1$s enthält den geschützten Ordner %2$s und kann nicht geändert werden.</string>
     <string name="core_notice_ancestor_contains_worn_item">Der Ordner %1$s enthält den getragenen Gegenstand %2$s und kann nicht in den Papierkorb verschoben werden. Lege ihn zuerst ab.</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">Der Ordner %1$s enthält das getragene, nicht kopierbare Objekt %2$s und kann nicht zu einem Objekt hinzugefügt werden. Ziehe es zuerst aus oder löse es.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Der Ordner %1$s enthält den getragenen Gegenstand %2$s und kann nicht gelöscht werden. Lege ihn zuerst ab.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Der Ordner %1$s enthält den getragenen Gegenstand %2$s und kann nicht geleert werden. Lege ihn zuerst ab.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">Der Ordner %1$s enthält das getragene, nicht kopierbare Objekt %2$s und kann nicht geteilt werden. Ziehe es zuerst aus oder löse es.</string>
@@ -2186,6 +2192,7 @@
     <string name="core_notice_cof_folder_cannot_update">Der Ordner Aktuelles Outfit kann nicht direkt aktualisiert werden.</string>
     <string name="core_notice_cof_folder_cannot_wear">Der Ordner Aktuelles Outfit kann nicht direkt getragen werden.</string>
     <string name="core_notice_cof_folders_protected">Ordner in Aktuelles Outfit werden automatisch verwaltet und können nicht geändert werden.</string>
+    <string name="core_notice_cof_item_add_object">Elemente können nicht direkt aus Aktuelles Outfit zu einem Objekt hinzugefügt werden.</string>
     <string name="core_notice_cof_item_copy">Elemente aus Aktuelles Outfit können nicht kopiert werden.</string>
     <string name="core_notice_cof_item_create_link">Aus Elementen in Aktuelles Outfit können keine Links erstellt werden.</string>
     <string name="core_notice_cof_item_delete">Elemente können nicht direkt aus Aktuelles Outfit gelöscht werden.</string>
@@ -2376,6 +2383,8 @@
     <string name="core_notice_user_folder_cannot_empty">Der geschützte Ordner %1$s kann nicht geleert werden. Hebe zuerst den Schutz auf.</string>
     <string name="core_notice_user_folder_protected">Der geschützte Ordner %1$s kann nicht geändert werden. Hebe zuerst den Schutz auf.</string>
     <string name="core_notice_wearables_syncing">Kleidung wird noch vom Server synchronisiert. Bitte gleich erneut versuchen.</string>
+    <string name="core_notice_worn_item_cannot_add_object">%1$s wird derzeit getragen und kann ohne Kopierberechtigung nicht zu einem Objekt hinzugefügt werden. Ziehe es zuerst aus oder löse es.</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">Getragene, nicht kopierbare Objekte können nicht zu einem Objekt hinzugefügt werden. Ziehe das getragene Objekt zuerst aus oder löse es.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s wird derzeit getragen und kann nicht gelöscht werden. Lege es zuerst ab.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Getragene Gegenstände können nicht gelöscht werden. Lege sie zuerst ab.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s wird derzeit getragen und kann ohne Kopierberechtigung nicht geteilt werden. Ziehe es zuerst aus oder löse es.</string>
@@ -8031,6 +8040,10 @@
         <item quantity="one">%1$,d Nachricht</item>
         <item quantity="other">%1$,d Nachrichten</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Verlauf konnte nicht gelöscht werden: %1$s</string>
+    <string name="settings_clear_history_error_load">Verlaufszähler konnten nicht geladen werden: %1$s</string>
+    <string name="settings_clear_history_error_partial">%1$s konnte nicht gelöscht werden; bitte erneut versuchen.</string>
+    <string name="settings_clear_history_retry">Erneut versuchen</string>
     <string name="settings_clear_history_scope_active">Aktives Grid (%1$s)</string>
     <string name="settings_clear_history_scope_all">Alle Grids</string>
     <string name="settings_clear_history_sheet_subtitle">3D-Textur- und Mesh-Caches bleiben erhalten.</string>

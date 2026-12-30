@@ -1979,6 +1979,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">Tout (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Tournée d\'achat lancée avec %1$d étapes</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">Impossible de démarrer la tournée d’achat : aucun article à acheter n’a d’emplacement de boutique valide.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Liste d\'envies</string>
     <string name="commerce_wishlist_close_cd">Fermer la liste d\'achats</string>
@@ -1997,6 +1998,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Dissocier la démo</string>
     <string name="commerce_wishlist_empty_body">Épinglez des vendeurs depuis le monde ou la Recherche de zone pour comparer des démos, suivre le budget prévu et lancer une tournée d\'achat.</string>
     <string name="commerce_wishlist_empty_title">Aucun vendeur épinglé</string>
+    <string name="commerce_wishlist_item_removed_undo">%1$s retiré de la liste de souhaits</string>
     <string name="commerce_wishlist_launch_buy_tour">Lancer la tournée (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Lier une démo</string>
     <string name="commerce_wishlist_mark_purchased_body">Vous venez d\'acheter \"%1$s\". Le marquer comme Acheté dans votre liste d\'achats ?</string>
@@ -2010,6 +2012,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Retirer %1$s de la liste</string>
     <string name="commerce_wishlist_teleport_cd">Se téléporter vers %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">Impossible de se téléporter vers %1$s : aucun emplacement de boutique valide.</string>
     <string name="commerce_wishlist_title">Liste d\'achats</string>
     <string name="commerce_wishlist_today_spent">Aujourd\'hui : %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -2019,8 +2022,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Aucune démo ignorée non portée à placer dans la Corbeille.</string>
     <string name="commerce_wishlist_trash_skipped">Jeter ignorées (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Mise à la corbeille…</string>
     <string name="commerce_wishlist_wear_demo">Porter la démo</string>
     <string name="commerce_wishlist_wear_demo_started">Essai de la démo : %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Enfilage…</string>
     <string name="conflict_resolver_action_add_stack">Ajouter (Empiler) · %1$d/%2$d</string>
     <string name="conflict_resolver_action_pick_free_slot">Choisir un emplacement libre</string>
     <plurals name="conflict_resolver_action_replace_items">
@@ -2196,6 +2201,7 @@
     <string name="core_login_xmlrpc_fault">Erreur XML-RPC du serveur de connexion : %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Le dossier %1$s contient le dossier protégé %2$s et ne peut pas être modifié.</string>
     <string name="core_notice_ancestor_contains_worn_item">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être ajouté à un objet. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être vidé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être partagé. Retirez-le ou détachez-le d\'abord.</string>
@@ -2242,6 +2248,7 @@
     <string name="core_notice_cof_folder_cannot_update">Impossible de mettre à jour directement le dossier Tenue actuelle.</string>
     <string name="core_notice_cof_folder_cannot_wear">Impossible de porter directement le dossier Tenue actuelle.</string>
     <string name="core_notice_cof_folders_protected">Les dossiers de la tenue actuelle sont gérés automatiquement et ne peuvent pas être modifiés.</string>
+    <string name="core_notice_cof_item_add_object">Impossible d\'ajouter des éléments directement de la tenue actuelle à un objet.</string>
     <string name="core_notice_cof_item_copy">Impossible de copier des éléments depuis la tenue actuelle.</string>
     <string name="core_notice_cof_item_create_link">Impossible de créer des liens à partir d\'éléments de la tenue actuelle.</string>
     <string name="core_notice_cof_item_delete">Impossible de supprimer des éléments directement de la tenue actuelle.</string>
@@ -2441,6 +2448,8 @@
     <string name="core_notice_user_folder_cannot_empty">Le dossier protégé %1$s ne peut pas être vidé. Retirez d\'abord la protection.</string>
     <string name="core_notice_user_folder_protected">Le dossier protégé %1$s ne peut pas être modifié. Retirez d\'abord la protection.</string>
     <string name="core_notice_wearables_syncing">Les vêtements sont encore en cours de synchronisation avec le serveur. Réessayez dans un instant.</string>
+    <string name="core_notice_worn_item_cannot_add_object">%1$s est actuellement porté et ne peut pas être ajouté à un objet sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">Les objets portés non copiables ne peuvent pas être ajoutés à un objet. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s est actuellement porté et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Les éléments portés ne peuvent pas être supprimés. Retirez-les ou détachez-les d\'abord.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s est actuellement porté et ne peut pas être partagé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
@@ -8292,6 +8301,10 @@
         <item quantity="many">%1$,d lignes</item>
         <item quantity="other">%1$,d lignes</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Impossible d\'effacer l\'historique : %1$s</string>
+    <string name="settings_clear_history_error_load">Impossible de charger les compteurs d\'historique : %1$s</string>
+    <string name="settings_clear_history_error_partial">Impossible d\'effacer %1$s ; veuillez réessayer.</string>
+    <string name="settings_clear_history_retry">Réessayer</string>
     <string name="settings_clear_history_scope_active">Grille active (%1$s)</string>
     <string name="settings_clear_history_scope_all">Toutes les grilles</string>
     <string name="settings_clear_history_sheet_subtitle">Les caches de textures et maillages 3D restent intacts.</string>
