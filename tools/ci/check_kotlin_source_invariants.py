@@ -1902,9 +1902,6 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         "feature-build-studio/src/main/kotlin/",
         "feature-settings/src/main/kotlin/",
     )
-    permitted_import = (
-        "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"
-    )
     raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
     material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")
     alias_call = re.compile(r"\bMaterialCircularProgressIndicator\s*\(")
@@ -1912,14 +1909,13 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
     for path, source in main_sources.items():
         if not path.startswith(checked_prefixes):
             continue
-        is_wrapper = path == wrapper
         if raw_call.search(source):
             errors.append(f"{path}: unbranded CircularProgressIndicator call")
         imports = [m.group(0).strip() for m in material_import.finditer(source)]
-        if imports != ([permitted_import] if is_wrapper else []):
-            errors.append(f"{path}: only ThemedControls may import the Material loading fallback")
-        if len(alias_call.findall(source)) != (2 if is_wrapper else 0):
-            errors.append(f"{path}: only the two shared Material loading fallback calls are permitted")
+        if imports:
+            errors.append(f"{path}: Material loading fallback import is forbidden (skin-native dispatch is exhaustive)")
+        if alias_call.search(source):
+            errors.append(f"{path}: Material loading fallback calls are forbidden (skin-native dispatch is exhaustive)")
 
     info_paths = [
         ui_prefix + name for name in (
