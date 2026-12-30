@@ -205,6 +205,10 @@ class EndpointPolicy private constructor(
     fun validateUrl(rawUrl: String, allowUnresolvedHost: Boolean = false): URI {
         val uri = parseHttpUri(rawUrl)
         val host = uri.host ?: throw EndpointBlockedException("URL is missing a host")
+        if (allowUnresolvedHost && allowsLocal) {
+            validateHostLiteral(host)
+            return uri
+        }
         val isHttps = uri.scheme.equals("https", ignoreCase = true)
         try {
             val _ = resolveAndValidate(host, allowTrustedGridPrivateProxy = isHttps)

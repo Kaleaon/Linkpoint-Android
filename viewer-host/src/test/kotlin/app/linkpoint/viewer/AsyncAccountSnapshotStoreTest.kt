@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -130,5 +131,33 @@ class AsyncAccountSnapshotStoreTest {
         assertEquals(listOf("disk-item", "sync-edit"), disk["grid_a_user1"])
         store.runAfterHydration { callbackSnapshot = it }
         assertEquals(listOf("disk-item", "sync-edit"), callbackSnapshot)
+    }
+
+    @Test
+    fun unconfinedIoDispatcherHydratesInlineInsteadOfThrowing() = runTest {
+        val disk = LinkedHashMap<String, List<String>>()
+        disk["grid_a_user1"] = listOf("disk-1")
+        var inMemory = emptyList<String>()
+
+        val store = AsyncAccountSnapshotStore<List<String>>(
+            loadFromDisk = { scope -> disk[scope].orEmpty() },
+            saveToDisk = { scope, snapshot -> disk[scope] = snapshot },
+            clearAccountOnDisk = { scope -> val _ = disk.remove(scope) },
+            clearGridOnDisk = { grid -> val _ = disk.keys.removeIf { it.startsWith("${grid}_") } },
+            matchesGrid = { scope, safeGrid -> scope.startsWith("${safeGrid}_", ignoreCase = true) },
+            currentSnapshot = { inMemory },
+            publishSnapshot = { snapshot, _ -> inMemory = snapshot },
+            onAccountCleared = { inMemory = emptyList() },
+            onDehydrated = { inMemory = emptyList() },
+            scope = this,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+
+        store.bindAccount("grid_a_user1")
+        store.ensureHydrated()
+        assertTrue(store.isBoundAccountHydrated())
+        assertEquals(listOf("disk-1"), inMemory)
+        assertTrue(store.mutate { it + "edit-1" })
+        assertEquals(listOf("disk-1", "edit-1"), disk["grid_a_user1"])
     }
 }
