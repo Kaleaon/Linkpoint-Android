@@ -79,6 +79,11 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
         retainedDrawCache.invalidate()
     }
+    val currentSplitTransThickReadyGen = splitTransmissionThicknessPackCache.readyGeneration
+    if (currentSplitTransThickReadyGen != lastSplitTransmissionThicknessReadyGeneration) {
+        lastSplitTransmissionThicknessReadyGeneration = currentSplitTransThickReadyGen
+        retainedDrawCache.invalidate()
+    }
     syncRetainedDrawCacheRenderFlags()
     val drawListStartNs = System.nanoTime()
 
@@ -544,6 +549,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             allowWaterRefractionBudget = currentBudget.allowWaterRefraction,
             showWater = effectiveFilter.showWater,
             isolatedLocalId = effectiveFilter.isolatedLocalId,
+            hasTransmissiveItems = buckets.transmissive.isNotEmpty(),
         )
         val wantParticleSoftDepth = shouldUseGlesParticleSoftDepthFade(
             isEs3 = isEs3,
@@ -1595,14 +1601,14 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             } else {
                 0
             }
-        if (refractTexId != 0) {
-            GLES20.glDisable(GLES20.GL_BLEND)
-            GLES20.glDepthMask(true)
-        } else {
+        val transPassState = resolveGlesTransmissivePassState(refractTexId)
+        if (transPassState.blendEnabled) {
             GLES20.glEnable(GLES20.GL_BLEND)
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-            GLES20.glDepthMask(false)
+            GLES20.glBlendFunc(transPassState.blendSrcFactor, transPassState.blendDstFactor)
+        } else {
+            GLES20.glDisable(GLES20.GL_BLEND)
         }
+        GLES20.glDepthMask(transPassState.depthWriteEnabled)
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
         drawBucket(
