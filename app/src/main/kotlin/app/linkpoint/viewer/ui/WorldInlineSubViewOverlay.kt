@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +37,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
@@ -44,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
@@ -63,6 +68,7 @@ internal const val WORLD_INLINE_CAM_PILL_HEIGHT_DP: Float = 56f
 internal const val WORLD_INLINE_CAM_ROW_WIDTH_DP: Float = 256f
 internal const val WORLD_INLINE_CAM_ROW_HEIGHT_DP: Float = 48f
 private val WORLD_INLINE_SEATED_EXTRA_CLEARANCE: Dp = 56.dp
+private val WORLD_INLINE_GFX_POLICY_INDICATOR_BASE_SIZE: Dp = 12.dp
 private const val WORLD_INLINE_GFX_TILE_TEXT_LINE_HEIGHT_DP: Float = 36f
 private const val WORLD_INLINE_GFX_TILE_CHROME_VERTICAL_DP: Float = 10f
 private const val WORLD_INLINE_PILL_CHROME_VERTICAL_DP: Float = 8f
@@ -475,12 +481,51 @@ internal fun nextInlineFrameRateCap(currentCap: FrameRateCap): FrameRateCap {
     return entries[(currentCap.ordinal + 1) % entries.size]
 }
 
-/** Cycles Filament shadow detail (`0` None -> `1` Sun/Moon -> `2` Sun/Moon + Projectors -> `0`). */
-internal fun nextInlineShadowDetail(currentDetail: Int): Int = (currentDetail.coerceIn(0, 2) + 1) % 3
+/**
+ * Resolves the live V-Sync target FPS to display in the inline `FPS` tile when runtime policy
+ * clamps presentation below the user's selected [frameRateCap] (or caps [FrameRateCap.AUTO]),
+ * returning `null` when the tile should display [frameRateCap]'s own label.
+ */
+internal fun resolveInlineEffectiveFpsTarget(
+    frameRateCap: FrameRateCap,
+    liveTargetFps: Int?,
+    hasPolicyCap: Boolean,
+): Int? {
+    val live = liveTargetFps?.takeIf { it > 0 } ?: return null
+    val selectedCap = frameRateCap.targetFps
+    return when {
+        selectedCap != null && live < selectedCap -> live
+        selectedCap == null && hasPolicyCap -> live
+        else -> null
+    }
+}
 
 /**
- * Stateful host connecting [WorldInlineSubViewOverlay] to live [ViewerHost] graphics flows and
- * [ScreenSubViewRegistry.SCREEN_WORLD] sub-view selection.
+ * Cycles Filament shadow detail across allowed runtime levels:
+ * - `0` None -> `1` Sun/Moon -> `2` Sun/Moon + Projectors -> `0` when all levels are enabled.
+ * - `0` None <-> `1` Sun/Moon when [projectorsShadowEnabled] is false.
+ * - `0` None when [sunMoonShadowEnabled] is false.
+ */
+internal fun nextInlineShadowDetail(
+    currentDetail: Int,
+    sunMoonShadowEnabled: Boolean = true,
+    projectorsShadowEnabled: Boolean = true,
+): Int {
+    if (!sunMoonShadowEnabled) return 0
+    val effectiveCurrent = when {
+        !projectorsShadowEnabled && currentDetail >= 2 -> 1
+        else -> currentDetail.coerceIn(0, 2)
+    }
+    return if (projectorsShadowEnabled) {
+        (effectiveCurrent + 1) % 3
+    } else {
+        if (effectiveCurrent == 0) 1 else 0
+    }
+}
+
+/**
+ * Stateful host connecting [WorldInlineSubViewOverlay] to live [ViewerHost] graphics flows,
+ * [rememberGraphicsRuntimePolicyState], and [ScreenSubViewRegistry.SCREEN_WORLD] sub-view selection.
  */
 @Composable
 internal fun WorldInlineSubViewOverlayHost(
@@ -494,6 +539,8 @@ internal fun WorldInlineSubViewOverlayHost(
     gfxStripMode: WorldInlineGfxStripMode = WorldInlineGfxStripMode.FULL,
     hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
+    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+    val controlCap = runtimePolicy.capabilities
     val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
@@ -505,15 +552,42 @@ internal fun WorldInlineSubViewOverlayHost(
     val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing) {
         displayInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing)
     }
+    val effectiveDrawDistanceMeters = remember(
+        graphicsSnapshot.drawDistanceMeters,
+        runtimePolicy.governorBudget.drawDistanceScale,
+    ) {
+        WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+            userDrawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
+            drawDistanceScale = runtimePolicy.governorBudget.drawDistanceScale,
+        )
+    }
+    val drawDistanceScaledDown = effectiveDrawDistanceMeters < graphicsSnapshot.drawDistanceMeters - 0.5f
+    val drawPolicyBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
+    val fpsPolicyBadgeLabel = runtimePolicy.frameRateCapBadgeKey?.localizedLabel()
+    val effectiveFpsTarget = resolveInlineEffectiveFpsTarget(
+        frameRateCap = frameRateCap,
+        liveTargetFps = runtimePolicy.vsyncDecision.targetFps.roundToInt(),
+        hasPolicyCap = runtimePolicy.frameRateCapBadgeKey != null,
+    )
+    val effectiveShadowDetail = controlCap.effectiveShadowDetail(graphicsSnapshot.shadowDetail)
+    val shadowsEnabled = controlCap.sunMoonShadowEnabled
+    val shadowPolicyBadgeLabel = when {
+        !controlCap.sunMoonShadowEnabled -> controlCap.sunMoonShadowBadgeKey?.localizedLabel()
+        !controlCap.projectorsShadowEnabled -> controlCap.projectorsShadowBadgeKey?.localizedLabel()
+        else -> null
+    }
+    val effectiveBatterySaver = controlCap.effectiveBatterySaverChecked(batterySaverEnabled)
+    val batterySaverControlEnabled = controlCap.isBatterySaverControlEnabled
+    val batteryPolicyBadgeLabel = controlCap.batterySaverBadgeKey?.localizedLabel()
 
     WorldInlineSubViewOverlay(
         worldSubView = worldSubView,
         camMode = camMode,
-        drawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
+        drawDistanceMeters = effectiveDrawDistanceMeters,
         qualityPreset = displayPreset,
         frameRateCap = frameRateCap,
-        shadowDetail = graphicsSnapshot.shadowDetail,
-        batterySaverEnabled = batterySaverEnabled,
+        shadowDetail = effectiveShadowDetail,
+        batterySaverEnabled = effectiveBatterySaver,
         onSelectSubView = { subViewId ->
             host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, subViewId)
         },
@@ -533,15 +607,32 @@ internal fun WorldInlineSubViewOverlayHost(
             host.setFrameRateCap(nextInlineFrameRateCap(frameRateCap))
         },
         onCycleShadowDetail = {
-            host.setShadowDetail(nextInlineShadowDetail(graphicsSnapshot.shadowDetail))
+            if (controlCap.sunMoonShadowEnabled) {
+                host.setShadowDetail(
+                    nextInlineShadowDetail(
+                        currentDetail = graphicsSnapshot.shadowDetail,
+                        sunMoonShadowEnabled = controlCap.sunMoonShadowEnabled,
+                        projectorsShadowEnabled = controlCap.projectorsShadowEnabled,
+                    ),
+                )
+            }
         },
         onToggleBatterySaver = {
-            host.setBatterySaverEnabled(!batterySaverEnabled)
+            if (controlCap.isBatterySaverControlEnabled) {
+                host.setBatterySaverEnabled(!batterySaverEnabled)
+            }
         },
         modifier = modifier,
         gfxStripMode = gfxStripMode,
         telemetryVerbosity = telemetryVerbosity,
         hudScale = hudScale,
+        drawPolicyBadgeLabel = drawPolicyBadgeLabel,
+        effectiveFpsTarget = effectiveFpsTarget,
+        fpsPolicyBadgeLabel = fpsPolicyBadgeLabel,
+        shadowsEnabled = shadowsEnabled,
+        shadowPolicyBadgeLabel = shadowPolicyBadgeLabel,
+        batterySaverControlEnabled = batterySaverControlEnabled,
+        batteryPolicyBadgeLabel = batteryPolicyBadgeLabel,
     )
 }
 
@@ -573,6 +664,13 @@ internal fun WorldInlineSubViewOverlay(
     gfxStripMode: WorldInlineGfxStripMode = WorldInlineGfxStripMode.FULL,
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
     hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    drawPolicyBadgeLabel: String? = null,
+    effectiveFpsTarget: Int? = null,
+    fpsPolicyBadgeLabel: String? = null,
+    shadowsEnabled: Boolean = true,
+    shadowPolicyBadgeLabel: String? = null,
+    batterySaverControlEnabled: Boolean = true,
+    batteryPolicyBadgeLabel: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -650,6 +748,13 @@ internal fun WorldInlineSubViewOverlay(
                 onCycleFrameRateCap = onCycleFrameRateCap,
                 onCycleShadowDetail = onCycleShadowDetail,
                 onToggleBatterySaver = onToggleBatterySaver,
+                drawPolicyBadgeLabel = drawPolicyBadgeLabel,
+                effectiveFpsTarget = effectiveFpsTarget,
+                fpsPolicyBadgeLabel = fpsPolicyBadgeLabel,
+                shadowsEnabled = shadowsEnabled,
+                shadowPolicyBadgeLabel = shadowPolicyBadgeLabel,
+                batterySaverControlEnabled = batterySaverControlEnabled,
+                batteryPolicyBadgeLabel = batteryPolicyBadgeLabel,
             )
         } else {
             WorldInlineCamPresetRow(
@@ -732,12 +837,23 @@ private fun WorldInlineGfxReadoutStrip(
     onCycleFrameRateCap: () -> Unit,
     onCycleShadowDetail: () -> Unit,
     onToggleBatterySaver: () -> Unit,
+    drawPolicyBadgeLabel: String? = null,
+    effectiveFpsTarget: Int? = null,
+    fpsPolicyBadgeLabel: String? = null,
+    shadowsEnabled: Boolean = true,
+    shadowPolicyBadgeLabel: String? = null,
+    batterySaverControlEnabled: Boolean = true,
+    batteryPolicyBadgeLabel: String? = null,
 ) {
     val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val scaledCompactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing * scaleTokens.clampedScale
     val drawValue = "${drawDistanceMeters.roundToInt()} m"
     val qualityValue = stringResource(qualityPreset.shortLabelRes)
-    val fpsValue = stringResource(frameRateCap.labelRes())
+    val fpsValue = if (effectiveFpsTarget != null) {
+        stringResource(R.string.settings_graphics_fps_value, effectiveFpsTarget)
+    } else {
+        stringResource(frameRateCap.labelRes())
+    }
     val shadowsValue = when (shadowDetail.coerceIn(0, 2)) {
         0 -> stringResource(
             if (isSimple) R.string.world_inline_gfx_shadows_off_simple else R.string.world_inline_gfx_shadows_off,
@@ -761,6 +877,67 @@ private fun WorldInlineGfxReadoutStrip(
         )
     }
 
+    val drawBaseCd = stringResource(
+        if (isSimple) R.string.world_inline_gfx_draw_cd_simple else R.string.world_inline_gfx_draw_cd,
+        drawValue,
+    )
+    val drawCd = if (drawPolicyBadgeLabel != null) {
+        stringResource(R.string.world_inline_gfx_policy_capped_cd, drawBaseCd, drawPolicyBadgeLabel)
+    } else {
+        drawBaseCd
+    }
+
+    val fpsBaseCd = stringResource(
+        if (isSimple) R.string.world_inline_gfx_fps_cd_simple else R.string.world_inline_gfx_fps_cd,
+        fpsValue,
+    )
+    val fpsCd = if (fpsPolicyBadgeLabel != null) {
+        stringResource(R.string.world_inline_gfx_policy_capped_cd, fpsBaseCd, fpsPolicyBadgeLabel)
+    } else {
+        fpsBaseCd
+    }
+
+    val shadowsLabel = stringResource(R.string.world_inline_gfx_shadows_label)
+    val shadowsBaseCd = stringResource(R.string.world_inline_gfx_shadows_cd, shadowsValue)
+    val shadowsCd = when {
+        !shadowsEnabled && shadowPolicyBadgeLabel != null -> stringResource(
+            R.string.world_inline_gfx_shadows_disabled_cd,
+            shadowsValue,
+            shadowPolicyBadgeLabel,
+        )
+
+        !shadowsEnabled -> stringResource(
+            R.string.world_inline_gfx_disabled_cd,
+            shadowsLabel,
+            shadowsValue,
+        )
+
+        shadowPolicyBadgeLabel != null -> stringResource(
+            R.string.world_inline_gfx_policy_capped_cd,
+            shadowsBaseCd,
+            shadowPolicyBadgeLabel,
+        )
+
+        else -> shadowsBaseCd
+    }
+
+    val batteryLabel = stringResource(R.string.world_inline_gfx_battery_label)
+    val batteryCd = when {
+        !batterySaverControlEnabled && batteryPolicyBadgeLabel != null -> stringResource(
+            R.string.world_inline_gfx_battery_disabled_cd,
+            batteryValue,
+            batteryPolicyBadgeLabel,
+        )
+
+        !batterySaverControlEnabled -> stringResource(
+            R.string.world_inline_gfx_disabled_cd,
+            batteryLabel,
+            batteryValue,
+        )
+
+        else -> stringResource(R.string.world_inline_gfx_battery_cd, batteryValue)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -778,13 +955,19 @@ private fun WorldInlineGfxReadoutStrip(
                     if (isSimple) R.string.world_inline_gfx_draw_label_simple else R.string.world_inline_gfx_draw_label,
                 ),
                 value = drawValue,
-                accessibleDescription = stringResource(
-                    if (isSimple) R.string.world_inline_gfx_draw_cd_simple else R.string.world_inline_gfx_draw_cd,
-                    drawValue,
-                ),
+                accessibleDescription = drawCd,
                 highlighted = false,
                 scaleTokens = scaleTokens,
                 onClick = onCycleDrawDistance,
+                policyIndicator = drawPolicyBadgeLabel?.let {
+                    {
+                        WorldInlineGfxPolicyIndicator(
+                            locked = false,
+                            scaleTokens = scaleTokens,
+                            modifier = Modifier.testTag("world_inline_gfx_draw_policy_indicator"),
+                        )
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("world_inline_gfx_draw"),
@@ -807,13 +990,19 @@ private fun WorldInlineGfxReadoutStrip(
                     if (isSimple) R.string.world_inline_gfx_fps_label_simple else R.string.world_inline_gfx_fps_label,
                 ),
                 value = fpsValue,
-                accessibleDescription = stringResource(
-                    if (isSimple) R.string.world_inline_gfx_fps_cd_simple else R.string.world_inline_gfx_fps_cd,
-                    fpsValue,
-                ),
+                accessibleDescription = fpsCd,
                 highlighted = false,
                 scaleTokens = scaleTokens,
                 onClick = onCycleFrameRateCap,
+                policyIndicator = fpsPolicyBadgeLabel?.let {
+                    {
+                        WorldInlineGfxPolicyIndicator(
+                            locked = false,
+                            scaleTokens = scaleTokens,
+                            modifier = Modifier.testTag("world_inline_gfx_fps_policy_indicator"),
+                        )
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("world_inline_gfx_fps"),
@@ -827,23 +1016,47 @@ private fun WorldInlineGfxReadoutStrip(
                 horizontalArrangement = Arrangement.spacedBy(scaledCompactSpacing),
             ) {
                 WorldInlineGfxReadoutTile(
-                    label = stringResource(R.string.world_inline_gfx_shadows_label),
+                    label = shadowsLabel,
                     value = shadowsValue,
-                    accessibleDescription = stringResource(R.string.world_inline_gfx_shadows_cd, shadowsValue),
+                    accessibleDescription = shadowsCd,
                     highlighted = shadowDetail > 0,
                     scaleTokens = scaleTokens,
                     onClick = onCycleShadowDetail,
+                    enabled = shadowsEnabled,
+                    policyIndicator = if (!shadowsEnabled || shadowPolicyBadgeLabel != null) {
+                        {
+                            WorldInlineGfxPolicyIndicator(
+                                locked = !shadowsEnabled,
+                                scaleTokens = scaleTokens,
+                                modifier = Modifier.testTag("world_inline_gfx_shadows_policy_indicator"),
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("world_inline_gfx_shadows"),
                 )
                 WorldInlineGfxReadoutTile(
-                    label = stringResource(R.string.world_inline_gfx_battery_label),
+                    label = batteryLabel,
                     value = batteryValue,
-                    accessibleDescription = stringResource(R.string.world_inline_gfx_battery_cd, batteryValue),
+                    accessibleDescription = batteryCd,
                     highlighted = batterySaverEnabled,
                     scaleTokens = scaleTokens,
                     onClick = onToggleBatterySaver,
+                    enabled = batterySaverControlEnabled,
+                    policyIndicator = if (!batterySaverControlEnabled || batteryPolicyBadgeLabel != null) {
+                        {
+                            WorldInlineGfxPolicyIndicator(
+                                locked = !batterySaverControlEnabled,
+                                scaleTokens = scaleTokens,
+                                modifier = Modifier.testTag("world_inline_gfx_battery_policy_indicator"),
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("world_inline_gfx_battery"),
@@ -851,6 +1064,27 @@ private fun WorldInlineGfxReadoutStrip(
             }
         }
     }
+}
+
+@Composable
+private fun WorldInlineGfxPolicyIndicator(
+    locked: Boolean,
+    scaleTokens: SecondaryHudOverlayScaleTokens,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
+    val tint = if (locked) {
+        cs.onSurfaceVariant.copy(alpha = stateTokens.disabledAlpha)
+    } else {
+        cs.tertiary
+    }
+    Icon(
+        imageVector = if (locked) LinkpointIcons.System.Locked else LinkpointIcons.Status.WarningAmber,
+        contentDescription = null,
+        tint = tint,
+        modifier = modifier.size(WORLD_INLINE_GFX_POLICY_INDICATOR_BASE_SIZE * scaleTokens.clampedScale),
+    )
 }
 
 @Composable
@@ -862,24 +1096,48 @@ private fun WorldInlineGfxReadoutTile(
     scaleTokens: SecondaryHudOverlayScaleTokens,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    policyIndicator: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
     val performHaptic = rememberHapticPerformer()
     val touchTargetMinSize = scaleTokens.touchTargetMinSize
     val labelStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.labelSmall)
     val valueStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.titleSmall)
+    val microGap = look.densityTokens.microSpacing * scaleTokens.clampedScale
+    val accentColor = when {
+        !enabled -> cs.outlineVariant.copy(alpha = stateTokens.disabledAlpha)
+        highlighted -> cs.primary
+        else -> cs.outlineVariant
+    }
+    val labelColor = if (enabled) {
+        cs.onSurfaceVariant
+    } else {
+        cs.onSurfaceVariant.copy(alpha = stateTokens.disabledAlpha)
+    }
+    val valueColor = when {
+        !enabled && highlighted -> cs.primary.copy(alpha = stateTokens.disabledAlpha)
+        !enabled -> cs.onSurface.copy(alpha = stateTokens.disabledAlpha)
+        highlighted -> cs.primary
+        else -> cs.onSurface
+    }
 
     ThemedHudSurface(
-        accentColor = if (highlighted) cs.primary else cs.outlineVariant,
+        accentColor = accentColor,
         modifier = modifier
             .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
             .clip(look.panelShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibleDescription
                 role = Role.Button
+                if (!enabled) {
+                    disabled()
+                }
             }
             .audioClickable(
+                enabled = enabled,
                 role = Role.Button,
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
@@ -899,20 +1157,29 @@ private fun WorldInlineGfxReadoutTile(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing * scaleTokens.clampedScale),
+                verticalArrangement = Arrangement.spacedBy(microGap),
             ) {
-                Text(
-                    text = label,
-                    style = labelStyle,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(microGap),
+                ) {
+                    Text(
+                        text = label,
+                        style = labelStyle,
+                        color = labelColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (policyIndicator != null) {
+                        policyIndicator()
+                    }
+                }
                 Text(
                     text = value,
                     style = valueStyle,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (highlighted) cs.primary else cs.onSurface,
+                    color = valueColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

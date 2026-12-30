@@ -48,6 +48,7 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
     maxNonImpostorAvatars: Int,
     maxAvatarDistanceMeters: Float? = null,
     isolatedLocalId: Long? = null,
+    visibilityFilter: AvatarVisibilityFilter? = null,
 ) {
     crowdDemotedAvatarIds.clear()
     if (maxNonImpostorAvatars <= 0 || maxNonImpostorAvatars == RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS) {
@@ -57,10 +58,16 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
 
     avatarRankScratch.clear()
     val guard = griefGuard
-    val maxAvatarDistSq = resolveMaxAvatarDistanceSq(maxAvatarDistanceMeters)
+    val effectiveFilter = visibilityFilter ?: AvatarVisibilityFilter(
+        renderFriendsOnly = false,
+        friendAvatarIds = friendAvatarIds,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+        isolatedLocalId = isolatedLocalId,
+        ownAvatarId = ownAvatarId,
+    )
     for (av in avatars) {
-        val isSelf = ownAvatarId != null && av.fullId == ownAvatarId
-        if (isSelf) continue
+        if (effectiveFilter.isSelfAvatar(av)) continue
+        if (effectiveFilter.isHiddenByFriendsOnly(av, scene)) continue
         val override = av.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
         val alreadyQuarantined = av.fullId != null && guard?.isAvatarQuarantined(av.fullId) == true
         if (alreadyQuarantined || override == AvatarRenderOverride.ALWAYS_JELLYDOLL) continue
@@ -68,11 +75,10 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
         if (existing?.baseJellyDolled == true) continue
         val pos = scene.interpolatedWorldTransform(av, nowNanos)?.first ?: av.position
         val camDistSq = distanceSquared(pos, cameraPos)
-        val isIsolated = isolatedLocalId != null && av.localId == isolatedLocalId
-        if (!isIsolated && cameraPos != null && maxAvatarDistSq != null && camDistSq > maxAvatarDistSq) {
+        if (cameraPos != null && !effectiveFilter.isAvatarVisible(av, camDistSq, scene)) {
             continue
         }
-        val isFriendExempt = alwaysShowFriends && av.fullId != null && av.fullId in friendAvatarIds
+        val isFriendExempt = alwaysShowFriends && effectiveFilter.isFriendAvatar(av.fullId)
         val priorityTier = when {
             override == AvatarRenderOverride.ALWAYS_RENDER -> CROWD_PRIORITY_ALWAYS_RENDER
             isFriendExempt -> CROWD_PRIORITY_FRIEND
@@ -106,6 +112,7 @@ internal fun SharedAvatarPoseCoordinator.resolveMorphCapDemotedAvatars(
     gpuMorphTargetsSupported: Boolean = false,
     maxAvatarDistanceMeters: Float? = null,
     isolatedLocalId: Long? = null,
+    visibilityFilter: AvatarVisibilityFilter? = null,
 ) {
     morphCapDemotedAvatarIds.clear()
     if (gpuMorphTargetsSupported ||
@@ -114,10 +121,16 @@ internal fun SharedAvatarPoseCoordinator.resolveMorphCapDemotedAvatars(
     ) {
         return
     }
+    val effectiveFilter = visibilityFilter ?: AvatarVisibilityFilter(
+        renderFriendsOnly = false,
+        friendAvatarIds = friendAvatarIds,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+        isolatedLocalId = isolatedLocalId,
+        ownAvatarId = ownAvatarId,
+    )
     if (maxMorphedRemoteAvatars == 0) {
         for (av in avatars) {
-            val isSelf = ownAvatarId != null && av.fullId == ownAvatarId
-            if (!isSelf) {
+            if (!effectiveFilter.isSelfAvatar(av)) {
                 morphCapDemotedAvatarIds += av.localId
             }
         }
@@ -127,10 +140,9 @@ internal fun SharedAvatarPoseCoordinator.resolveMorphCapDemotedAvatars(
     morphRankScratch.clear()
     val guard = griefGuard
     val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
-    val maxAvatarDistSq = resolveMaxAvatarDistanceSq(maxAvatarDistanceMeters)
     for (av in avatars) {
-        val isSelf = ownAvatarId != null && av.fullId == ownAvatarId
-        if (isSelf) continue
+        if (effectiveFilter.isSelfAvatar(av)) continue
+        if (effectiveFilter.isHiddenByFriendsOnly(av, scene)) continue
         if (forceJellyDollNonSelf) continue
         if (av.localId in crowdDemotedAvatarIds) continue
         val override = av.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
@@ -145,9 +157,8 @@ internal fun SharedAvatarPoseCoordinator.resolveMorphCapDemotedAvatars(
             if (!frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, avatarRadius)) continue
         }
         val camDistSq = distanceSquared(pos, cameraPos)
-        val isIsolated = isolatedLocalId != null && av.localId == isolatedLocalId
         if (cameraPos != null && camDistSq > maxSkinDistSq) continue
-        if (!isIsolated && cameraPos != null && maxAvatarDistSq != null && camDistSq > maxAvatarDistSq) continue
+        if (cameraPos != null && !effectiveFilter.isAvatarVisible(av, camDistSq, scene)) continue
         val dist = if (cameraPos != null) sqrt(camDistSq) else 0f
         val currentlyMorphed = existing != null && existing.vertexMorphEligible && !existing.cachedBodyMorphWeights.isNeutral
         if (cameraPos != null && !RenderTierPolicy.allowsAvatarVertexMorphAtDistance(
@@ -176,7 +187,7 @@ internal fun SharedAvatarPoseCoordinator.resolveMorphCapDemotedAvatars(
         }
         if (!hasNonNeutralMorph) continue
 
-        val isFriendExempt = alwaysShowFriends && av.fullId != null && av.fullId in friendAvatarIds
+        val isFriendExempt = alwaysShowFriends && effectiveFilter.isFriendAvatar(av.fullId)
         val priorityTier = when {
             override == AvatarRenderOverride.ALWAYS_RENDER -> CROWD_PRIORITY_ALWAYS_RENDER
             isFriendExempt -> CROWD_PRIORITY_FRIEND

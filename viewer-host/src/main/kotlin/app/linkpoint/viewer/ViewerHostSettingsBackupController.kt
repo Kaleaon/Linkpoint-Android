@@ -110,6 +110,7 @@ import app.linkpoint.viewer.data.notifyMcpApprovals
 import app.linkpoint.viewer.data.notifyMissedVoiceCalls
 import app.linkpoint.viewer.data.notifyPrivateIm
 import app.linkpoint.viewer.data.notifyRadarAlerts
+import app.linkpoint.viewer.data.notifyScheduledGroupNotices
 import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.data.performanceMonitorEnabled
@@ -130,6 +131,7 @@ import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.data.resolveChatTranslationTargetLanguage
 import app.linkpoint.viewer.data.restoreDebugSettingRollback
 import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.rezPlatformSizeMeters
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
 import app.linkpoint.viewer.data.sendImTypingIndicators
@@ -356,6 +358,7 @@ class ViewerHostSettingsBackupController(
         host.sendImTypingIndicators.value = prefs.sendImTypingIndicators
         host.syncTypingSettingsToSession()
         host.chatBarCommandLineEnabled.value = prefs.chatBarCommandLineEnabled
+        host.rezPlatformSizeMeters.value = prefs.rezPlatformSizeMeters
         host.chatAllowMuPose.value = prefs.chatAllowMuPose
         host.chatAutoCloseOoc.value = prefs.chatAutoCloseOoc
         host.chatAutoSplitLongMessages.value = prefs.chatAutoSplitLongMessages
@@ -427,6 +430,7 @@ class ViewerHostSettingsBackupController(
         host.notifyRadarAlerts.value = prefs.notifyRadarAlerts
         host.notifyMcpApprovals.value = prefs.notifyMcpApprovals
         host.notifyEventReminders.value = prefs.notifyEventReminders
+        host.notifyScheduledGroupNotices.value = prefs.notifyScheduledGroupNotices
         host.radarAlertChatRange.value = prefs.radarAlertChatRange
         host.radarAlertDrawDistance.value = prefs.radarAlertDrawDistance
         host.radarAlertRegion.value = prefs.radarAlertRegion
