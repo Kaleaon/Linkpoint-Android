@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -362,10 +363,11 @@ internal fun RadarPlotPanel(
                             shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.hudOverlaySurface(look),
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Text(
                                 text = nearestReadoutText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
@@ -483,10 +485,11 @@ internal fun RadarPlotPanel(
                             shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.hudOverlaySurface(look),
                         ) {
+                            val frostedCs = MaterialTheme.colorScheme
                             Text(
                                 text = nearestReadoutText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = frostedCs.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
@@ -760,6 +763,7 @@ internal fun RadarScope(
         border = look.cardBorder,
         borderColor = outline,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(Modifier.fillMaxSize().padding(if (compact) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing)) {
             RadarPlotCanvas(
                 host = host,
@@ -797,7 +801,7 @@ internal fun RadarScope(
                         .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_ring_legend"),
                     shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = cs.hudOverlaySurface(look),
+                    containerColor = contentCs.hudOverlaySurface(look),
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -829,12 +833,12 @@ internal fun RadarScope(
                         .padding(if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_nearest_readout"),
                     shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = cs.hudOverlaySurface(look),
+                    containerColor = contentCs.hudOverlaySurface(look),
                 ) {
                     Text(
                         text = nearestReadoutText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(

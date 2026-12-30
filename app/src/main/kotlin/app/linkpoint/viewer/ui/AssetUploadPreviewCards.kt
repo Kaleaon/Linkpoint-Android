@@ -135,6 +135,7 @@ internal fun ColladaToGltfPipelineCard(
             .testTag("collada_gltf_pipeline_card"),
         borderColor = MaterialTheme.colorScheme.themedBorderTint(accent, alpha = 0.55f),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -170,7 +171,7 @@ internal fun ColladaToGltfPipelineCard(
                             stringResource(R.string.commerce_upload_gltf_mesh_pipeline)
                         },
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -224,7 +225,7 @@ internal fun ColladaToGltfPipelineCard(
                 Text(
                     text = convertDesc,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -399,7 +400,7 @@ internal fun ColladaToGltfPipelineCard(
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.surfaceContainerLowest,
+                            containerColor = contentCs.surfaceContainerLowest,
                             shape = LocalLinkpointLook.current.tileShape,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -412,7 +413,7 @@ internal fun ColladaToGltfPipelineCard(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 modifier = Modifier
                                     .verticalScroll(rememberScrollState())
                                     .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
@@ -563,7 +564,6 @@ internal fun NonMeshAssetInspectionCard(
     bvhOptions: BvhEncodeOptions = BvhEncodeOptions(),
     onBvhOptionsChanged: ((BvhEncodeOptions) -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
 
     ThemedSurface(
@@ -572,6 +572,7 @@ internal fun NonMeshAssetInspectionCard(
             .fillMaxWidth()
             .testTag("asset_inspection_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -590,8 +591,8 @@ internal fun NonMeshAssetInspectionCard(
                                 .fillMaxWidth()
                                 .heightIn(min = 160.dp, max = 200.dp)
                                 .clip(LocalLinkpointLook.current.tileShape)
-                                .background(cs.surfaceContainerLowest)
-                                .themedBorder(color = cs.outlineVariant, shape = LocalLinkpointLook.current.tileShape),
+                                .background(contentCs.surfaceContainerLowest)
+                                .themedBorder(color = contentCs.outlineVariant, shape = LocalLinkpointLook.current.tileShape),
                         )
                     }
                     TelemetryStatRow(
@@ -660,7 +661,7 @@ internal fun NonMeshAssetInspectionCard(
                         Text(
                             text = stringResource(R.string.commerce_upload_animation_priority_range),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         ThemedFlowActionRow(
                             modifier = Modifier.selectableGroup(),
@@ -755,7 +756,7 @@ internal fun NonMeshAssetInspectionCard(
                                 .size(24.dp)
                                 .clip(swatchShape)
                                 .background(swatchColor)
-                                .themedBorder(color = cs.outline, shape = swatchShape),
+                                .themedBorder(color = contentCs.outline, shape = swatchShape),
                         )
                         Text(
                             text = stringResource(
@@ -819,7 +820,7 @@ internal fun NonMeshAssetInspectionCard(
                     if (inspection.previewSnippet.isNotBlank()) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.surfaceContainerLowest,
+                            containerColor = contentCs.surfaceContainerLowest,
                             shape = LocalLinkpointLook.current.tileShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -828,7 +829,7 @@ internal fun NonMeshAssetInspectionCard(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                 ),
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 6,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
@@ -1082,6 +1083,7 @@ internal fun ServerFeeQuoteTray(
             else -> null
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1098,13 +1100,13 @@ internal fun ServerFeeQuoteTray(
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 val (badgeLabel, badgeTint) = when (quoteState) {
-                    UploadQuoteState.Idle -> stringResource(R.string.upload_quote_badge_unquoted) to cs.onSurfaceVariant
+                    UploadQuoteState.Idle -> stringResource(R.string.upload_quote_badge_unquoted) to contentCs.onSurfaceVariant
 
-                    UploadQuoteState.Quoting -> stringResource(R.string.upload_quote_badge_quoting) to cs.primary
+                    UploadQuoteState.Quoting -> stringResource(R.string.upload_quote_badge_quoting) to contentCs.primary
 
                     is UploadQuoteState.Quoted -> if (quoteState.quote.uploadPrice == 0) {
                         stringResource(R.string.upload_quote_badge_free) to lp.ok
@@ -1112,13 +1114,13 @@ internal fun ServerFeeQuoteTray(
                         stringResource(R.string.upload_quote_badge_quoted) to lp.ok
                     }
 
-                    is UploadQuoteState.Confirming -> stringResource(R.string.upload_quote_badge_confirming) to cs.primary
+                    is UploadQuoteState.Confirming -> stringResource(R.string.upload_quote_badge_confirming) to contentCs.primary
 
-                    is UploadQuoteState.Uploading -> stringResource(R.string.upload_quote_badge_uploading) to cs.primary
+                    is UploadQuoteState.Uploading -> stringResource(R.string.upload_quote_badge_uploading) to contentCs.primary
 
-                    is UploadQuoteState.Expired -> stringResource(R.string.upload_quote_badge_expired) to cs.error
+                    is UploadQuoteState.Expired -> stringResource(R.string.upload_quote_badge_expired) to contentCs.error
 
-                    is UploadQuoteState.Failed -> stringResource(R.string.upload_quote_badge_failed) to cs.error
+                    is UploadQuoteState.Failed -> stringResource(R.string.upload_quote_badge_failed) to contentCs.error
                 }
                 ThemedTintedBadge(
                     text = badgeLabel,
@@ -1152,7 +1154,7 @@ internal fun ServerFeeQuoteTray(
                         fontFamily = LocalLinkpointLook.current.monoFontFamily,
                         fontFeatureSettings = "tnum",
                     ),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("quote_land_impact_row"),
                 )
             }
@@ -1172,7 +1174,7 @@ internal fun ServerFeeQuoteTray(
                         fontFeatureSettings = "tnum",
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    color = if (shortfall > 0) cs.error else cs.onSurface,
+                    color = if (shortfall > 0) contentCs.error else contentCs.onSurface,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("quote_fee_summary"),
@@ -1183,7 +1185,7 @@ internal fun ServerFeeQuoteTray(
                 Text(
                     text = quoteState.reason.formatLocalized(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier
                         .linkpointPoliteStatus()
                         .testTag("quote_error_text"),
@@ -1192,7 +1194,7 @@ internal fun ServerFeeQuoteTray(
                 Text(
                     text = quoteState.reason.formatLocalized(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier
                         .linkpointPoliteStatus()
                         .testTag("quote_error_text"),

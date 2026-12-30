@@ -334,6 +334,7 @@ fun LinkpointInlineTextField(
             .defaultMinSize(minHeight = minHeight)
             .linkpointFocusRing(interactionSource = resolvedInteractionSource, shape = resolvedShape),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -351,8 +352,8 @@ fun LinkpointInlineTextField(
                 readOnly = readOnly,
                 singleLine = singleLine,
                 interactionSource = resolvedInteractionSource,
-                textStyle = textStyle.copy(color = cs.onSurface),
-                cursorBrush = SolidColor(cs.primary),
+                textStyle = textStyle.copy(color = contentCs.onSurface),
+                cursorBrush = SolidColor(contentCs.primary),
                 keyboardOptions = keyboardOptions,
                 keyboardActions = resolvedKeyboardActions,
                 decorationBox = { innerTextField ->
@@ -367,7 +368,7 @@ fun LinkpointInlineTextField(
                             Text(
                                 text = placeholder,
                                 style = placeholderStyle,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

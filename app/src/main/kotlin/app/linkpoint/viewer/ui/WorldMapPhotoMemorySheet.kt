@@ -202,7 +202,6 @@ internal fun WorldMapPhotoMemorySheet(
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val config = LocalConfiguration.current
     val activeLocaleTags = config.locales.toLanguageTags()
@@ -262,6 +261,7 @@ internal fun WorldMapPhotoMemorySheet(
         modifier = modifier.testTag("world_map_photo_memory_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -278,7 +278,7 @@ internal fun WorldMapPhotoMemorySheet(
                     Text(
                         text = pin.regionName,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("world_map_photo_memory_region"),
@@ -286,7 +286,7 @@ internal fun WorldMapPhotoMemorySheet(
                     Text(
                         text = coordLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -299,7 +299,7 @@ internal fun WorldMapPhotoMemorySheet(
                             pin.entries.size,
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.secondary,
+                        color = contentCs.secondary,
                         modifier = Modifier.testTag("world_map_photo_memory_count"),
                     )
                 }
@@ -313,7 +313,7 @@ internal fun WorldMapPhotoMemorySheet(
                 minHeight = WORLD_MAP_PHOTO_MEMORY_COMPACT_MIN_HEIGHT,
                 previewModifier = Modifier
                     .clip(LocalLinkpointLook.current.cardShape)
-                    .background(cs.surfaceContainerHigh)
+                    .background(contentCs.surfaceContainerHigh)
                     .testTag("world_map_photo_memory_preview_box"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -330,7 +330,7 @@ internal fun WorldMapPhotoMemorySheet(
                     Icon(
                         imageVector = LinkpointIcons.Media.Camera,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier
                             .size(32.dp)
                             .testTag("world_map_photo_memory_fallback_icon"),
@@ -341,7 +341,7 @@ internal fun WorldMapPhotoMemorySheet(
             Text(
                 text = stringResource(R.string.world_map_photo_memory_captured_at, formattedDate),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("world_map_photo_memory_date"),
             )
 
@@ -349,7 +349,7 @@ internal fun WorldMapPhotoMemorySheet(
                 Text(
                     text = stringResource(R.string.world_map_photo_memory_file_missing),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier.testTag("world_map_photo_memory_missing_notice"),
                 )
             }

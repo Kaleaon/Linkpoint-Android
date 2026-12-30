@@ -258,16 +258,17 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
                 .fillMaxWidth()
                 .testTag("region_tracker_empty_state"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
                 Text(
                     text = stringResource(R.string.region_tracker_empty_title),
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Text(
                     text = stringResource(R.string.region_tracker_empty_hint),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }
@@ -388,6 +389,7 @@ private fun TrackedRegionCard(
             .fillMaxWidth()
             .testTag("region_tracker_card_$regionTagSuffix"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
@@ -417,7 +419,7 @@ private fun TrackedRegionCard(
                                 text = item.entry.displayTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
@@ -433,7 +435,7 @@ private fun TrackedRegionCard(
                             Text(
                                 text = item.entry.regionName,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -441,9 +443,9 @@ private fun TrackedRegionCard(
                     }
                     Spacer(Modifier.width(density.itemSpacing))
                     val statusColor = when (item.live.status) {
-                        RegionTrackerStatus.ONLINE -> cs.secondary
-                        RegionTrackerStatus.OFFLINE -> cs.error
-                        RegionTrackerStatus.UNKNOWN -> cs.onSurfaceVariant
+                        RegionTrackerStatus.ONLINE -> contentCs.secondary
+                        RegionTrackerStatus.OFFLINE -> contentCs.error
+                        RegionTrackerStatus.UNKNOWN -> contentCs.onSurfaceVariant
                     }
                     val statusText = when (item.live.status) {
                         RegionTrackerStatus.ONLINE -> stringResource(R.string.region_tracker_status_online)
@@ -487,7 +489,7 @@ private fun TrackedRegionCard(
                         Text(
                             text = agentsText,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (isOffline) cs.onSurfaceVariant else cs.onSurface,
+                            color = if (isOffline) contentCs.onSurfaceVariant else contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -505,7 +507,7 @@ private fun TrackedRegionCard(
                             Icon(
                                 imageVector = LinkpointIcons.Nav.WorldMap,
                                 contentDescription = stringResource(R.string.region_tracker_open_on_map),
-                                tint = cs.onSurfaceVariant,
+                                tint = contentCs.onSurfaceVariant,
                             )
                         }
                         Box {
@@ -518,7 +520,7 @@ private fun TrackedRegionCard(
                                 Icon(
                                     imageVector = LinkpointIcons.Action.MoreVertical,
                                     contentDescription = stringResource(R.string.region_tracker_more_options),
-                                    tint = cs.onSurfaceVariant,
+                                    tint = contentCs.onSurfaceVariant,
                                 )
                             }
                             ThemedDropdownMenu(
@@ -578,7 +580,7 @@ private fun TrackedRegionCard(
                             .align(Alignment.CenterStart)
                             .width(4.dp)
                             .fillMaxHeight()
-                            .background(cs.error)
+                            .background(contentCs.error)
                             .testTag("region_tracker_offline_accent_$regionTagSuffix"),
                     )
                 }
@@ -606,11 +608,17 @@ private fun TrackerMaturityBadge(
         containerColor = cs.themedSubtleContainerTint(tone),
         borderColor = tint,
     ) {
+        val contentCs = MaterialTheme.colorScheme
+        val contentTint = when (rating) {
+            RegionRatingKind.GENERAL -> contentCs.secondary
+            RegionRatingKind.MODERATE -> contentCs.tertiary
+            RegionRatingKind.ADULT -> contentCs.error
+        }
         Text(
             text = code,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = tint,
+            color = contentTint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = density.compactSpacing, vertical = 2.dp),
@@ -684,7 +692,6 @@ internal fun RegionTrackerTrackDialog(
     onDismiss: () -> Unit,
     onConfirm: (customLabel: String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     var customLabel by rememberSaveable(regionName, initialLabel) { mutableStateOf(initialLabel) }
 
@@ -717,7 +724,7 @@ internal fun RegionTrackerTrackDialog(
                 text = regionName,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = cs.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

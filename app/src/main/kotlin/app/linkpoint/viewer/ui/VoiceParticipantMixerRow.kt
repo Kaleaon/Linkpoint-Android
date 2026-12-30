@@ -103,6 +103,7 @@ internal fun ParticipantMixerRow(
         borderColor = if (participant.speaking) cs.primary else null,
         modifier = modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -128,7 +129,7 @@ internal fun ParticipantMixerRow(
                             muted = !muted
                             onToggleMute(muted)
                         },
-                        tint = if (muted) cs.error else cs.onSurface,
+                        tint = if (muted) contentCs.error else contentCs.onSurface,
                     )
                     if (hasModerationAction) {
                         val modCd = if (participant.muted) {
@@ -143,7 +144,7 @@ internal fun ParticipantMixerRow(
                             onClick = { onModeratorToggleMute(!participant.muted) },
                             enabled = !moderationBusy,
                             modifier = Modifier.testTagForPersonId("voice_moderate_speaker", participant.agentId),
-                            tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
+                            tint = if (participant.muted) contentCs.error else contentCs.onSurfaceVariant,
                             iconSize = 18.dp,
                         )
                     }
@@ -170,15 +171,15 @@ internal fun ParticipantMixerRow(
                             text = initials,
                             baseSize = 36.dp,
                             containerColor = if (participant.speaking) {
-                                cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                                contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                             } else {
-                                cs.surfaceContainerHigh
+                                contentCs.surfaceContainerHigh
                             },
-                            contentColor = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
+                            contentColor = if (participant.speaking) contentCs.primary else contentCs.onSurfaceVariant,
                             shape = initialsBadgeShape,
                             textStyle = MaterialTheme.typography.labelMedium,
                             border = LocalLinkpointLook.current.borderStroke(
-                                color = if (participant.speaking) cs.primary else cs.outlineVariant,
+                                color = if (participant.speaking) contentCs.primary else contentCs.outlineVariant,
                                 width = if (participant.speaking) 2.dp else 1.dp,
                             ),
                         )
@@ -203,9 +204,9 @@ internal fun ParticipantMixerRow(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (participant.speaking) FontWeight.Medium else FontWeight.Normal,
                                     color = when {
-                                        participant.speaking -> cs.primary
-                                        muted -> cs.onSurfaceVariant
-                                        else -> cs.onSurface
+                                        participant.speaking -> contentCs.primary
+                                        muted -> contentCs.onSurfaceVariant
+                                        else -> contentCs.onSurface
                                     },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -230,7 +231,7 @@ internal fun ParticipantMixerRow(
                             }
                             ThemedLinearTrack(
                                 progress = participant.level.coerceIn(0f, 1f),
-                                fillColor = if (participant.speaking) cs.primary else cs.outlineVariant,
+                                fillColor = if (participant.speaking) contentCs.primary else contentCs.outlineVariant,
                                 height = 6.dp,
                                 contentDescription = levelDesc,
                                 modifier = Modifier.padding(top = 2.dp),

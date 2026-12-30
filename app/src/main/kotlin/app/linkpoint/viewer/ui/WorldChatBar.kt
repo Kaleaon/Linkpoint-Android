@@ -858,10 +858,11 @@ fun WorldChatBar(
                 applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
                 modifier = surfaceModifier,
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 FrostedBackdropScope(
                     active = worldChatFrostedParams != null,
-                    containerTint = cs.surfaceContainerHigh,
-                    rawContentColor = chatBarSurfaceConfig.contentColor ?: cs.onSurface,
+                    containerTint = contentCs.surfaceContainerHigh,
+                    rawContentColor = chatBarSurfaceConfig.contentColor ?: contentCs.onSurface,
                     glassAlpha = worldChatFrostedParams?.first ?: 0.80f,
                     refractionStrength = worldChatFrostedParams?.second ?: 0.90f,
                 ) {
@@ -885,14 +886,14 @@ fun WorldChatBar(
 
                     // Cycle Say / Shout / Whisper local range (stacked with active channel on narrow phones < 420dp)
                     val rangeAccent = when (range) {
-                        LocalChatRange.SAY -> cs.primaryContainer
-                        LocalChatRange.SHOUT -> cs.tertiaryContainer
-                        LocalChatRange.WHISPER -> cs.secondaryContainer
+                        LocalChatRange.SAY -> contentCs.primaryContainer
+                        LocalChatRange.SHOUT -> contentCs.tertiaryContainer
+                        LocalChatRange.WHISPER -> contentCs.secondaryContainer
                     }
                     val rangeOnAccent = when (range) {
-                        LocalChatRange.SAY -> cs.onPrimaryContainer
-                        LocalChatRange.SHOUT -> cs.onTertiaryContainer
-                        LocalChatRange.WHISPER -> cs.onSecondaryContainer
+                        LocalChatRange.SAY -> contentCs.onPrimaryContainer
+                        LocalChatRange.SHOUT -> contentCs.onTertiaryContainer
+                        LocalChatRange.WHISPER -> contentCs.onSecondaryContainer
                     }
                     val rangeShortLabel = stringResource(range.shortLabelRes)
                     val rangeLabel = if (pack.uppercaseHeaders) rangeShortLabel.uppercase() else rangeShortLabel
@@ -958,8 +959,8 @@ fun WorldChatBar(
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
                                         shape = look.badgeShape,
-                                        containerColor = cs.primaryContainer,
-                                        contentColor = cs.onPrimaryContainer,
+                                        containerColor = contentCs.primaryContainer,
+                                        contentColor = contentCs.onPrimaryContainer,
                                         applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
@@ -1006,8 +1007,8 @@ fun WorldChatBar(
                             if (!isCompact && showChannelBadge) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.BADGE,
-                                    containerColor = resolveWorldChatChannelBadgeContainerColor(cs),
-                                    contentColor = cs.onSurfaceVariant,
+                                    containerColor = resolveWorldChatChannelBadgeContainerColor(contentCs),
+                                    contentColor = contentCs.onSurfaceVariant,
                                     applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
                                     modifier = Modifier.testTag("world_chat_channel_label"),
                                 ) {

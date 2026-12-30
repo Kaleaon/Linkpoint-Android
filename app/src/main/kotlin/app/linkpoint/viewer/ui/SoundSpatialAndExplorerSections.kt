@@ -177,6 +177,7 @@ internal fun LiveSpatialMixerSection(
                         .fillMaxWidth()
                         .testTag("live_mixer_row_$sourceKey"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
@@ -197,7 +198,7 @@ internal fun LiveSpatialMixerSection(
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (isMuted) cs.error else cs.onSurfaceVariant,
+                                    color = if (isMuted) contentCs.error else contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -220,7 +221,7 @@ internal fun LiveSpatialMixerSection(
                                     } else {
                                         muteSessionLabel
                                     },
-                                    tint = if (isMuted) cs.error else cs.primary,
+                                    tint = if (isMuted) contentCs.error else contentCs.primary,
                                 )
                             }
                         }
@@ -265,7 +266,7 @@ internal fun LiveSpatialMixerSection(
                             Text(
                                 text = "$gainPercent%",
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                color = if (isMuted) cs.error else cs.onSurface,
+                                color = if (isMuted) contentCs.error else contentCs.onSurface,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 44.dp)
                                     .testTag("live_mixer_percent_$sourceKey"),

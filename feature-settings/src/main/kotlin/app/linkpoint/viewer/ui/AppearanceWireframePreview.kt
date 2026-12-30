@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1070,6 +1071,7 @@ fun MaterialYouPaletteTile(
             colorScheme = cs,
         ),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(
                 Palettes.MATERIAL_YOU.localizedName(),
@@ -1096,7 +1098,7 @@ fun MaterialYouPaletteTile(
                                 .size(15.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
-                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
                         )
                     }
                 }
@@ -1104,7 +1106,7 @@ fun MaterialYouPaletteTile(
             titleAccessory = {
                 PalettePolarityIcon(
                     isLight = !systemDarkTheme,
-                    tint = if (selected) cs.primary else cs.onSurfaceVariant,
+                    tint = if (selected) contentCs.primary else contentCs.onSurfaceVariant,
                 )
             },
         )
@@ -1138,6 +1140,7 @@ fun PaletteRow(
             groupAccent = groupAccent,
         ),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(
                 palette.localizedName(),
@@ -1158,7 +1161,7 @@ fun PaletteRow(
                                 .size(15.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(Color(palette.c.getValue(k)))
-                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
                         )
                     }
                 }
@@ -1166,7 +1169,7 @@ fun PaletteRow(
             titleAccessory = {
                 PalettePolarityIcon(
                     isLight = palette.light,
-                    tint = if (selected) groupAccent else cs.onSurfaceVariant,
+                    tint = if (selected) groupAccent else contentCs.onSurfaceVariant,
                 )
             },
         )

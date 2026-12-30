@@ -268,11 +268,12 @@ internal fun StylusHoverReticleOverlay(
                         testTag = "stylus_hover_label"
                     },
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),

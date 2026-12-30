@@ -9,6 +9,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -443,6 +444,7 @@ fun AppearanceColourPackSection(
                 .fillMaxWidth()
                 .testTag("colour_presets_active_summary"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -462,7 +464,7 @@ fun AppearanceColourPackSection(
                                 .size(14.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
-                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
                         )
                     }
                 }
@@ -478,7 +480,7 @@ fun AppearanceColourPackSection(
                             ),
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -495,7 +497,7 @@ fun AppearanceColourPackSection(
                             viewerStringResource("settings_appearance_picker_tap_any_preset_group_below", "%1\$s · Tap any preset group below to expand", stringResource(activeGroup.labelRes))
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -809,6 +811,7 @@ private fun LayoutPackTile(
             colorScheme = cs,
         ),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -827,8 +830,8 @@ private fun LayoutPackTile(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = SettingsThemeStyle.badgeShape(activeLayout),
-                        containerColor = cs.primary,
-                        contentColor = cs.onPrimary,
+                        containerColor = contentCs.primary,
+                        contentColor = contentCs.onPrimary,
                     ) {
                         Icon(
                             LinkpointIcons.Status.Confirm,
@@ -855,7 +858,7 @@ private fun LayoutPackTile(
             Text(
                 text = pack.localizedSubtitle(),
                 style = tileTypography.subtitleStyle,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

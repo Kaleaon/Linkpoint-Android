@@ -129,6 +129,7 @@ internal fun VoiceMicrophoneInputCard(
                 .fillMaxWidth()
                 .testTag("voice_mic_input_card"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -144,7 +145,7 @@ internal fun VoiceMicrophoneInputCard(
                             text = stringResource(R.string.social_voice_mic_input_level_label),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                     },
                     actions = {
@@ -162,17 +163,17 @@ internal fun VoiceMicrophoneInputCard(
                             checked = checkActive,
                             colors = if (checkActive) {
                                 ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
-                                    contentColor = cs.primary,
+                                    containerColor = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY),
+                                    contentColor = contentCs.primary,
                                 )
                             } else {
                                 ButtonDefaults.outlinedButtonColors(
-                                    containerColor = cs.surfaceContainerHigh,
-                                    contentColor = cs.onSurfaceVariant,
+                                    containerColor = contentCs.surfaceContainerHigh,
+                                    contentColor = contentCs.onSurfaceVariant,
                                 )
                             },
                             border = look.borderStroke(
-                                color = if (checkActive) cs.primary else cs.outlineVariant,
+                                color = if (checkActive) contentCs.primary else contentCs.outlineVariant,
                             ),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -216,9 +217,9 @@ internal fun VoiceMicrophoneInputCard(
                         for (segmentIndex in 0 until MIC_METER_SEGMENT_COUNT) {
                             val lit = segmentIndex < activeSegments
                             val segmentColor = when {
-                                !lit -> cs.surfaceVariant
-                                segmentIndex >= OVERDRIVEN_FIRST_SEGMENT_INDEX -> cs.error
-                                else -> cs.primary
+                                !lit -> contentCs.surfaceVariant
+                                segmentIndex >= OVERDRIVEN_FIRST_SEGMENT_INDEX -> contentCs.error
+                                else -> contentCs.primary
                             }
                             Box(
                                 modifier = Modifier
@@ -233,7 +234,7 @@ internal fun VoiceMicrophoneInputCard(
                     Text(
                         text = meterCaption,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (meterState.clipping) cs.error else cs.onSurfaceVariant,
+                        color = if (meterState.clipping) contentCs.error else contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("voice_mic_meter_caption"),
                     )
                 }
@@ -266,14 +267,14 @@ internal fun VoiceMicrophoneInputCard(
                         Text(
                             text = stringResource(R.string.social_voice_mic_agc_helper_note),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("voice_mic_agc_helper_note"),
                         )
                     } else {
                         Text(
                             text = stringResource(R.string.social_voice_mic_gain_helper_note),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("voice_mic_gain_helper_note"),
                         )
                     }

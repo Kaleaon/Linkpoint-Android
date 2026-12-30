@@ -48,7 +48,6 @@ internal fun TeleportRallyStatusCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val spacing = look.densityTokens.listSpacing
     val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
@@ -77,6 +76,7 @@ internal fun TeleportRallyStatusCard(
             vertical = LocalLinkpointDensity.current.rowVerticalPadding,
         ),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
@@ -89,7 +89,7 @@ internal fun TeleportRallyStatusCard(
                 Icon(
                     imageVector = LinkpointIcons.World.LocationPlace,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -104,7 +104,7 @@ internal fun TeleportRallyStatusCard(
                         Text(
                             text = rally.hostRegionName,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -115,7 +115,7 @@ internal fun TeleportRallyStatusCard(
                         text = progressSummary,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         modifier = Modifier
                             .linkpointPoliteStatus()
                             .testTag("teleport_rally_progress_text"),
@@ -136,7 +136,7 @@ internal fun TeleportRallyStatusCard(
                 val fraction = (rally.progressPercent / 100f).coerceIn(0f, 1f)
                 ThemedLinearTrack(
                     progress = fraction,
-                    fillColor = cs.primary,
+                    fillColor = contentCs.primary,
                     height = 6.dp,
                     contentDescription = progressSummary,
                     modifier = Modifier.testTag("teleport_rally_progress_bar"),

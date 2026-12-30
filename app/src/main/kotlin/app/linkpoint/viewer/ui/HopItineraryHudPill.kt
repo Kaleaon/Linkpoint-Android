@@ -125,6 +125,7 @@ fun HopItineraryHudPill(
             )
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -149,7 +150,7 @@ fun HopItineraryHudPill(
                         contentDescription = stringResource(
                             if (collapsed) R.string.hop_itinerary_hud_expand_cd else R.string.hop_itinerary_hud_collapse_cd,
                         ),
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier
                             .size(collapseIconSize)
                             .testTag("hop_hud_collapse_icon"),
@@ -165,13 +166,13 @@ fun HopItineraryHudPill(
                             text = progressLabel,
                             style = labelMediumStyle,
                             fontWeight = FontWeight.Bold,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             modifier = Modifier.testTag("hop_hud_progress_count"),
                         )
                         Text(
                             text = itinerary.name,
                             style = labelSmallStyle,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -181,7 +182,7 @@ fun HopItineraryHudPill(
                                 text = stringResource(R.string.hop_itinerary_hud_paused_badge),
                                 style = labelSmallStyle,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.tertiary,
+                                color = contentCs.tertiary,
                                 modifier = Modifier.testTag("hop_hud_paused_badge"),
                             )
                         }
@@ -190,7 +191,7 @@ fun HopItineraryHudPill(
                         text = stopHeadline,
                         style = bodySmallStyle,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -239,7 +240,7 @@ fun HopItineraryHudPill(
                         Text(
                             text = stringResource(R.string.hop_itinerary_hud_deferred_summary, itinerary.deferredCount),
                             style = labelSmallStyle,
-                            color = cs.secondary,
+                            color = contentCs.secondary,
                             modifier = Modifier
                                 .padding(horizontal = 6.dp)
                                 .testTag("hop_hud_deferred_summary"),

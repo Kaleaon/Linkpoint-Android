@@ -169,7 +169,6 @@ internal fun ContactSetBatchActionBar(
     onRequestBatchTeleport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val swatch = Color(set.colorArgb)
     Column(
         modifier = modifier
@@ -188,6 +187,7 @@ internal fun ContactSetBatchActionBar(
             border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(swatch, alpha = 0.55f)),
             containerColor = MaterialTheme.colorScheme.themedSurfaceTint(swatch, alpha = 0.08f),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -217,7 +217,7 @@ internal fun ContactSetBatchActionBar(
                             onlineRecipients.size,
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 FlowRow(
@@ -403,12 +403,13 @@ internal fun ContactSetsManagerContent(
             title = stringResource(R.string.social_contact_sets_delete),
             onDismissRequest = { confirmDelete = null },
             confirmButton = {
+                val contentCs = MaterialTheme.colorScheme
                 ThemedButton(
                     onClick = {
                         onDeleteSet(target.id)
                         confirmDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = cs.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = contentCs.error),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("contact_set_delete_confirm_btn"),
@@ -502,6 +503,7 @@ internal fun ContactSetsManagerContent(
                                     .testTag("contact_set_manager_row_${set.id}"),
                                 contentPadding = PaddingValues(),
                             ) {
+                                val frostedCs = MaterialTheme.colorScheme
                                 SafeListItem(
                                     horizontalPadding = rowHorizontalPadding,
                                     leadingContent = {
@@ -534,7 +536,7 @@ internal fun ContactSetsManagerContent(
                                         Text(
                                             text = "$memberText · $alertText",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = frostedCs.onSurfaceVariant,
                                         )
                                     },
                                     trailingContent = {
@@ -570,7 +572,7 @@ internal fun ContactSetsManagerContent(
                                                 Icon(
                                                     LinkpointIcons.Action.Trash,
                                                     contentDescription = stringResource(R.string.social_contact_sets_delete),
-                                                    tint = cs.error,
+                                                    tint = frostedCs.error,
                                                 )
                                             }
                                         }

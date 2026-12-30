@@ -165,6 +165,7 @@ fun DisplayAccessibilityColorVisionSection(
             .fillMaxWidth()
             .testTag("settings_color_vision_preview"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -174,7 +175,7 @@ fun DisplayAccessibilityColorVisionSection(
             Text(
                 text = viewerStringResource("settings_color_vision_preview_label", "Live preview"),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -190,14 +191,14 @@ fun DisplayAccessibilityColorVisionSection(
                 )
                 ColorVisionPreviewStatusChip(
                     kind = PresenceMarkerKind.BLOCKED,
-                    markerColor = cs.error,
+                    markerColor = contentCs.error,
                     label = viewerStringResource("settings_color_vision_preview_blocked", "Blocked (Spam)"),
                     contentDescription = viewerStringResource("settings_color_vision_preview_blocked_cd", "Spam, blocked"),
                     testTag = "settings_color_vision_preview_blocked",
                 )
                 ColorVisionPreviewStatusChip(
                     kind = PresenceMarkerKind.OFFLINE,
-                    markerColor = cs.outline,
+                    markerColor = contentCs.outline,
                     label = viewerStringResource("settings_color_vision_preview_offline", "Offline (Sam)"),
                     contentDescription = viewerStringResource("settings_color_vision_preview_offline_cd", "Sam, offline"),
                     testTag = "settings_color_vision_preview_offline",
@@ -233,7 +234,7 @@ fun DisplayAccessibilityColorVisionSection(
                         color = extra.ok,
                     )
                 }
-                val blockedBorderColor = cs.error
+                val blockedBorderColor = contentCs.error
                 val blockedBadgeShape = look.badgeShape
                 Row(
                     modifier = Modifier
@@ -298,6 +299,7 @@ private fun ColorVisionPreviewStatusChip(
         contentColor = cs.onSurface,
         modifier = Modifier.testTag(testTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.padding(
                 horizontal = density.listSpacing,
@@ -315,7 +317,7 @@ private fun ColorVisionPreviewStatusChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
         }
     }
@@ -350,6 +352,7 @@ fun DisplayAccessibilityDyslexiaSection(
             .fillMaxWidth()
             .testTag("settings_dyslexia_reading_mode_preview"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -359,7 +362,7 @@ fun DisplayAccessibilityDyslexiaSection(
             Text(
                 text = viewerStringResource("settings_dyslexia_reading_mode_preview_label", "Reading preview"),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             val previewStyle = if (dyslexiaReadingModeEnabled) {
                 LayoutPacks.applyDyslexiaReadingStyle(MaterialTheme.typography.bodyMedium)
@@ -369,7 +372,7 @@ fun DisplayAccessibilityDyslexiaSection(
             Text(
                 text = viewerStringResource("settings_dyslexia_reading_mode_preview_sample", "Welcome to Bellisseria Harbor. Please keep build clearance above 2.5 m near the pier."),
                 style = previewStyle,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.testTag("settings_dyslexia_reading_mode_preview_sample"),
             )
         }
