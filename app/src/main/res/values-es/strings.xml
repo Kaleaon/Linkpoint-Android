@@ -2634,6 +2634,7 @@
         <item quantity="other">%1$d / %2$d etiquetas</item>
     </plurals>
     <string name="outfits_tag_editor_empty">Aún no hay etiquetas. Elige una categoría y añade una arriba.</string>
+    <string name="outfits_tag_editor_facet_label">Categoría de etiqueta</string>
     <string name="outfits_tag_editor_placeholder">p. ej. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Quitar etiqueta %1$s</string>
     <string name="outfits_tag_editor_title">Etiquetas de %1$s</string>
@@ -2642,6 +2643,12 @@
     <string name="outfits_tag_facet_head">Cabeza</string>
     <string name="outfits_tag_facet_style">Estilo</string>
     <string name="outfits_tag_filter_all">Todas las etiquetas</string>
+    <string name="outfits_tag_filter_group_cd">Filtrar atuendos por etiqueta</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d etiqueta más</item>
+        <item quantity="many">%1$d etiquetas más</item>
+        <item quantity="other">%1$d etiquetas más</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">Atuendo activo actualizado</string>
     <string name="outfits_updating_folder_status">Actualizando %1$s…</string>
     <string name="pay_price_load_failed">La región no reportó opciones de pago para este objeto.</string>

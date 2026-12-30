@@ -597,6 +597,7 @@
     <string name="inventory_smart_collection_deleted_notice">Colección inteligente «%1$s» eliminada.</string>
     <string name="inventory_smart_collection_limit_reached">Puedes guardar hasta %1$d colecciones inteligentes por cuenta.</string>
     <string name="inventory_smart_collection_manage_action">Renombrar o eliminar ajuste</string>
+    <string name="inventory_smart_collection_manage_cd">Administrar colección inteligente %1$s</string>
     <string name="inventory_smart_collection_manage_title">Gestionar colección inteligente</string>
     <string name="inventory_smart_collection_name_label">Nombre del ajuste</string>
     <string name="inventory_smart_collection_name_placeholder">p. ej., Atuendos de rol</string>
@@ -621,6 +622,11 @@
     <string name="inventory_tags_editor_title">Etiquetas y color: %1$s</string>
     <string name="inventory_tags_input_label">Nueva etiqueta</string>
     <string name="inventory_tags_input_placeholder">p. ej., formal, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="one">%1$d etiqueta más</item>
+        <item quantity="many">%1$d etiquetas más</item>
+        <item quantity="other">%1$d etiquetas más</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">Quitar etiqueta %1$s</string>
     <string name="inventory_tags_section_color_label">Etiqueta de color</string>

@@ -597,6 +597,7 @@
     <string name="inventory_smart_collection_deleted_notice">Collection intelligente « %1$s » supprimée.</string>
     <string name="inventory_smart_collection_limit_reached">Vous pouvez enregistrer jusqu’à %1$d collections intelligentes par compte.</string>
     <string name="inventory_smart_collection_manage_action">Renommer ou supprimer le préréglage</string>
+    <string name="inventory_smart_collection_manage_cd">Gérer la collection intelligente %1$s</string>
     <string name="inventory_smart_collection_manage_title">Gérer la collection intelligente</string>
     <string name="inventory_smart_collection_name_label">Nom du préréglage</string>
     <string name="inventory_smart_collection_name_placeholder">ex. Tenues de jeu de rôle</string>
@@ -621,6 +622,11 @@
     <string name="inventory_tags_editor_title">Tags et étiquette : %1$s</string>
     <string name="inventory_tags_input_label">Nouveau tag</string>
     <string name="inventory_tags_input_placeholder">ex. formel, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="one">%1$d étiquette supplémentaire</item>
+        <item quantity="many">%1$d étiquettes supplémentaires</item>
+        <item quantity="other">%1$d étiquettes supplémentaires</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">Retirer le tag %1$s</string>
     <string name="inventory_tags_section_color_label">Étiquette couleur</string>

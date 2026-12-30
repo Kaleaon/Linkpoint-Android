@@ -2746,6 +2746,7 @@
         <item quantity="other">%1$d / %2$d тега</item>
     </plurals>
     <string name="outfits_tag_editor_empty">Тегов пока нет. Выберите категорию и добавьте тег выше.</string>
+    <string name="outfits_tag_editor_facet_label">Категория тега</string>
     <string name="outfits_tag_editor_placeholder">напр. Maitreya, EvoX, Addams, Casual</string>
     <string name="outfits_tag_editor_remove_cd">Удалить тег %1$s</string>
     <string name="outfits_tag_editor_title">Теги для %1$s</string>
@@ -2754,6 +2755,13 @@
     <string name="outfits_tag_facet_head">Голова</string>
     <string name="outfits_tag_facet_style">Стиль</string>
     <string name="outfits_tag_filter_all">Все теги</string>
+    <string name="outfits_tag_filter_group_cd">Фильтр нарядов по тегу</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">Ещё %1$d тег</item>
+        <item quantity="few">Ещё %1$d тега</item>
+        <item quantity="many">Ещё %1$d тегов</item>
+        <item quantity="other">Ещё %1$d тегов</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">Активный наряд обновлён</string>
     <string name="outfits_updating_folder_status">Обновление %1$s…</string>
     <string name="pay_price_load_failed">Регион не сообщил варианты оплаты для этого объекта.</string>
