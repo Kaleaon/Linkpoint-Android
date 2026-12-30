@@ -128,7 +128,6 @@ EXPECTED_IMPORT_BUILD_SCRIPTS_HASH = (
 )
 EXPECTED_SHARD_TIMINGS_HASH = "hashFiles('tools/ci/app_test_shard_timings.json')"
 EXPECTED_CONFIG_CACHE_SAVE_KEY = "${{ steps.restore-config-cache.outputs.cache-key }}"
-EXPECTED_CONFIG_CACHE_KEY_SUFFIX = "${{ github.run_id }}-${{ github.run_attempt }}"
 
 EXPECTED_DEPENDENCIES_ACCESSORS_PATH = "~/.gradle/caches/*/dependencies-accessors"
 EXPECTED_BUILD_LOGIC_GRADLE_PATH = "build-logic/.gradle"
@@ -224,15 +223,20 @@ _BASH_ARRAY_ASSIGN_RE = re.compile(
 )
 
 
-def _arrays_with_skip_native_build(run_script: str) -> set[str]:
-    """Return bash array variable names in run_script that include -Plinkpoint.skipNativeBuild=true."""
+def _arrays_with_flag(run_script: str, flag: str) -> set[str]:
+    """Return bash array variable names in run_script that include the given flag."""
     arrays_with_flag: set[str] = set()
     for var_name, op, body in _BASH_ARRAY_ASSIGN_RE.findall(run_script):
         if op == "=":
             arrays_with_flag.discard(var_name)
-        if "-Plinkpoint.skipNativeBuild=true" in body:
+        if flag in body:
             arrays_with_flag.add(var_name)
     return arrays_with_flag
+
+
+def _arrays_with_skip_native_build(run_script: str) -> set[str]:
+    """Return bash array variable names in run_script that include -Plinkpoint.skipNativeBuild=true."""
+    return _arrays_with_flag(run_script, "-Plinkpoint.skipNativeBuild=true")
 
 
 def _find_slim_sdk_skip_native_build_violations(workflows: dict[str, dict]) -> list[str]:
@@ -265,11 +269,17 @@ def _find_slim_sdk_skip_native_build_violations(workflows: dict[str, dict]) -> l
                 build_lines = _extract_gradlew_build_lines(run_script)
                 gradlew_lines_found += len(build_lines)
                 arrays_with_flag = _arrays_with_skip_native_build(run_script)
+                arrays_with_jvm_only = _arrays_with_flag(run_script, "-Plinkpoint.jvmOnly=true")
                 step_label = str(step.get("name") or step.get("id") or f"step[{step_idx}]")
                 for line in build_lines:
+                    expanded_arrays = _BASH_ARRAY_EXPANSION_RE.findall(line)
+                    is_jvm_only = "-Plinkpoint.jvmOnly=true" in line or any(
+                        var_name in arrays_with_jvm_only for var_name in expanded_arrays
+                    )
+                    if is_jvm_only:
+                        continue
                     has_flag = "-Plinkpoint.skipNativeBuild=true" in line or any(
-                        var_name in arrays_with_flag
-                        for var_name in _BASH_ARRAY_EXPANSION_RE.findall(line)
+                        var_name in arrays_with_flag for var_name in expanded_arrays
                     )
                     if not has_flag:
                         violations.append(
@@ -622,6 +632,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
                     self.assertIn("github.ref == 'refs/heads/main'", build_save_if)
                     self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                    self.assertRegex(
+                        build_save_if,
+                        r"steps\.[a-z0-9-]+\.outputs\.save_build_cache == 'true'",
+                        f"{job_id}: canonical writer must gate build-cache save on new build-cache-1 entries",
+                    )
+                    gradle_save_build_steps = [
+                        s
+                        for s in steps
+                        if isinstance(s, dict)
+                        and "save_build_cache=true" in str(s.get("run") or "")
+                        and "comm -13" in str(s.get("run") or "")
+                        and "[0-9a-f]{32}" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(gradle_save_build_steps),
+                        1,
+                        f"{job_id}: canonical writer must compare 32-hex-char build-cache-1 entries before/after ./gradlew",
+                    )
 
                     prune_steps = [
                         (idx, s)
@@ -723,6 +751,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.event_name != 'pull_request'", pkg_if)
                     self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", pkg_if)
                     self.assertIn("steps.restore-lint-build-cache.outputs.cache-hit != 'true'", pkg_if)
+                    self.assertRegex(
+                        pkg_if,
+                        r"steps\.[a-z0-9-]+\.outputs\.save_build_cache == 'true'",
+                        f"{job_id}: dedicated lint writer must gate delta packaging on new build-cache-1 entries",
+                    )
+                    gradle_save_build_steps = [
+                        s
+                        for s in steps
+                        if isinstance(s, dict)
+                        and "save_build_cache=true" in str(s.get("run") or "")
+                        and "comm -13" in str(s.get("run") or "")
+                        and "[0-9a-f]{32}" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(gradle_save_build_steps),
+                        1,
+                        f"{job_id}: dedicated lint writer must compare 32-hex-char build-cache-1 entries before/after ./gradlew",
+                    )
 
                     lint_delta_saves = [
                         (idx, s)
@@ -746,6 +792,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.ref == 'refs/heads/main'", build_save_if)
                     self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", build_save_if)
                     self.assertIn("steps.restore-lint-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                    self.assertRegex(
+                        build_save_if,
+                        r"steps\.[a-z0-9-]+\.outputs\.save_build_cache == 'true'",
+                        f"{job_id}: dedicated lint writer must gate build-cache save on new build-cache-1 entries",
+                    )
                     self.assertIn("steps.package-lint-build-cache-delta.outputs.has_entries == 'true'", build_save_if)
 
                     prune_steps = [
@@ -908,8 +959,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(restore_with.get("key-version"), "v5")
                 self.assertEqual(
                     str(restore_with.get("key-suffix") or "").strip(),
-                    EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
-                    f"{job_id}: v5 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+                    "",
+                    f"{job_id}: v5 config-cache restore must omit key-suffix for content-addressed exact hits",
                 )
                 self.assertTrue(
                     str(restore_with.get("task-signature") or "").strip(),
@@ -1100,6 +1151,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         prune_wf = _load_workflow(PRUNE_ACTIONS_CACHES_YML)
         prune_on = prune_wf.get("on") or prune_wf.get("true") or {}
+        self.assertIn("workflow_run", prune_on, "prune-actions-caches.yml must run after CI completes on main")
+        prune_workflow_run = prune_on.get("workflow_run") or {}
+        self.assertEqual(prune_workflow_run.get("workflows"), ["CI"])
+        self.assertEqual(prune_workflow_run.get("types"), ["completed"])
+        self.assertEqual(prune_workflow_run.get("branches"), ["main"])
         self.assertIn("schedule", prune_on, "prune-actions-caches.yml must run on schedule")
         self.assertIn("workflow_dispatch", prune_on, "prune-actions-caches.yml must allow workflow_dispatch")
         self.assertEqual(prune_wf.get("permissions"), {"contents": "read"})
@@ -1386,8 +1442,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(restore_with.get("key-version"), "v5")
         self.assertEqual(
             str(restore_with.get("key-suffix") or "").strip(),
-            EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
-            f"{job_label}: v5 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+            "",
+            f"{job_label}: v5 config-cache restore must omit key-suffix for content-addressed exact hits",
         )
         self.assertTrue(
             str(restore_with.get("task-signature") or "").strip(),
@@ -2184,6 +2240,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ("benchmark-baseline-refresh.yml", "refresh-baseline"),
             ("publish.yml", "build-wear"),
             ("dependency-submission.yml", "submit-gradle-dependencies"),
+            ("refresh-verification-metadata.yml", "compute-refresh"),
         ):
             self.assertIn(expected_job, slim_sdk_jobs)
         self.assertEqual(
@@ -2312,6 +2369,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                             },
                         ]
                     },
+                    "compliant-jvm-only-and-android-job": {
+                        "steps": [
+                            {
+                                "uses": "./.github/actions/setup-android-sdk",
+                                "with": {"include-ndk": False},
+                            },
+                            {
+                                "name": "JVM-only and Android Gradle calls",
+                                "run": (
+                                    "./gradlew :core:compileTestKotlin -Plinkpoint.jvmOnly=true\n"
+                                    "./gradlew :app:compileDebugUnitTestKotlin -Plinkpoint.skipNativeBuild=true\n"
+                                ),
+                            },
+                        ]
+                    },
                 }
             }
         }
@@ -2322,6 +2394,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertTrue(any("missing-flag-array-job" in v for v in violations), violations)
         self.assertFalse(any("compliant-job" in v for v in violations), violations)
         self.assertFalse(any("compliant-array-job" in v for v in violations), violations)
+        self.assertFalse(any("compliant-jvm-only-and-android-job" in v for v in violations), violations)
 
     def test_non_shader_jobs_skip_filament_materials_and_matc_setup(self) -> None:
         all_workflows = {
@@ -2419,9 +2492,25 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "app-unit-tests task-signature must not skip Filament materials",
             )
 
-        # refresh-verification-metadata.yml compute-refresh skips unused matc/ccache setup
-        # and passes skipNativeBuild/skipFilamentMaterials on its Android Gradle commands.
+        # refresh-verification-metadata.yml compute-refresh uses slim SDK (include-ndk: false),
+        # skips unused matc/ccache setup, and passes skipNativeBuild/skipFilamentMaterials on
+        # its Android Gradle commands.
         refresh_steps = all_workflows["refresh-verification-metadata.yml"]["jobs"]["compute-refresh"]["steps"]
+        refresh_sdk_steps = [
+            s
+            for s in refresh_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-android-sdk"
+        ]
+        self.assertEqual(
+            len(refresh_sdk_steps),
+            1,
+            "refresh-verification-metadata.yml:compute-refresh must have 1 setup-android-sdk step",
+        )
+        self.assertIs(
+            (refresh_sdk_steps[0].get("with") or {}).get("include-ndk"),
+            False,
+            "refresh-verification-metadata.yml:compute-refresh must set include-ndk: false on setup-android-sdk",
+        )
         refresh_uses = [str(s.get("uses") or "") for s in refresh_steps if isinstance(s, dict)]
         self.assertNotIn(
             "./.github/actions/setup-filament-matc",
@@ -4420,7 +4509,8 @@ fi
         self.assertEqual(sync_config_restores[0]["with"]["key-version"], "v5")
         self.assertEqual(
             str(sync_config_restores[0]["with"].get("key-suffix") or "").strip(),
-            EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
+            "",
+            "sync-branches.yml: v5 config-cache restore must omit key-suffix for content-addressed exact hits",
         )
         self.assertTrue(
             str(sync_config_restores[0]["with"].get("task-signature") or "").strip(),
@@ -6034,6 +6124,10 @@ fi
             self.assertIn(gles_method, run_script)
             self.assertIn(slice_dir, run_script)
             self.assertIn("preserve_slice_outputs", run_script)
+            if workflow_path == PSS_SOAK_BASELINE_REFRESH_YML:
+                self.assertIn("tools/ci/capture_gmd_logcat_diagnostics.py", run_script)
+                self.assertIn("--buffers crash,events", run_script)
+                self.assertIn("/diagnostics", run_script)
 
             stub_gradlew = (
                 "#!/usr/bin/env bash\n"

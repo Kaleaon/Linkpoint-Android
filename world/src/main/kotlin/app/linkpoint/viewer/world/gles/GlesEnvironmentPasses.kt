@@ -862,6 +862,7 @@ class GlesEnvironmentPasses(
         regionDisplacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
         counters: GlesFrameCounters? = null,
         underwaterCameraZ: Float = cameraPos[2],
+        waterPrimEffectsEnabled: Boolean = true,
     ) = drawWaterImpl(
         program = program,
         viewProj = viewProj,
@@ -885,6 +886,7 @@ class GlesEnvironmentPasses(
         regionDisplacers = regionDisplacers,
         counters = counters,
         underwaterCameraZ = underwaterCameraZ,
+        waterPrimEffectsEnabled = waterPrimEffectsEnabled,
     )
 
     fun drawParticlesAndBeacon(

@@ -634,6 +634,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">지원 헤드셋에서 머리 추적 공간 음향 사용</string>
     <string name="settings_audio_voice_master_note">월드 오디오, 음악 및 구획 미디어를 제어합니다.</string>
     <string name="settings_audio_voice_master_volume_label">마스터 볼륨</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">앱 전환 시 3D 월드 오디오, 구획 음악 및 구획 미디어를 음소거합니다</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">최소화 시 오디오 음소거</string>
     <string name="settings_audio_voice_open_mixer_button">라이브 사운드 믹서 열기</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UI 사운드 및 미리듣기 열기</string>
     <string name="settings_audio_voice_open_voice_button">음성 믹서 및 라우팅 열기</string>
@@ -959,7 +961,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">1,023바이트를 초과하는 메시지를 단어 경계에서 순서대로 분할하여 전송합니다</string>
     <string name="settings_chat_auto_split_long_messages_title">긴 메시지 자동 분할</string>
     <string name="settings_chat_bar_command_line_summary_off">채팅 명령에 앞 슬래시를 요구하고 일반 단어는 로컬 채팅으로 전송합니다</string>
-    <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, dd, cao, calc)을 실행합니다</string>
+    <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, rezplat, dd, cao, calc)을 실행합니다</string>
     <string name="settings_chat_bar_command_line_title">채팅바 명령줄</string>
     <string name="settings_chat_behavior_panel_title">채팅 동작 및 입력</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">자동 바꾸기</string>
@@ -990,6 +992,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">꺼짐 — 로컬 채팅 입력 중 아바타가 현재 포즈를 유지합니다</string>
     <string name="settings_chat_play_typing_animation_summary_on">켜짐 — 로컬 채팅 입력 중 아바타 타이핑 애니메이션을 재생합니다</string>
     <string name="settings_chat_play_typing_animation_title">타이핑 애니메이션 재생</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat 및 Build Studio에서 사용하는 기본 너비(미터)</string>
+    <string name="settings_chat_rez_platform_size_title">기본 플랫폼 크기</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">꺼짐 — 1:1 IM 중 입력 중 표시를 숨깁니다</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">켜짐 — 1:1 IM에서 입력 중일 때 상대방에게 알립니다</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM 입력 알림 보내기</string>
@@ -3244,7 +3248,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">채널 설정 열기</string>
     <string name="sound_notif_dnd_rotation_guard_title">방해 금지 무시 설정이 초기화됩니다</string>
     <string name="sound_notif_os_settings">OS 설정</string>
-    <string name="sound_notif_panel_subtitle">통합 Android 채널 5개</string>
+    <string name="sound_notif_panel_subtitle">통합 Android 채널 15개</string>
     <string name="sound_notif_panel_title">알림 경고 및 알림음</string>
     <string name="sound_notif_picker_title">%1$s 알림음 선택</string>
     <string name="sound_notif_preview">미리 듣기</string>
