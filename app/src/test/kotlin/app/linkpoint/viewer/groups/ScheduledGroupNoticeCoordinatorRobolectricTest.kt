@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
@@ -32,6 +33,7 @@ import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.data.addCustomGrid
 import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.ui.consumeGroupNoticesNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -997,5 +999,57 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         assertEquals(groupId, deepLink.targetId)
         assertEquals("Builders Guild", deepLink.displayName)
         assertTrue(deepLink.showNotices)
+    }
+
+    @Test
+    fun postOfflineReminderNotificationResolvesStringsInPerAppLocaleOnApi31() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val prefs = Prefs(app)
+        prefs.appLanguageTag = "ja"
+        AppLocaleController.sdkIntOverrideForTest = Build.VERSION_CODES.S
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+        try {
+            val unredactedNotice = ScheduledGroupNotice(
+                id = "notice-ja-unredacted",
+                accountScope = accountScope,
+                groupId = groupId.toString(),
+                groupName = "",
+                subject = "Weekly Meetup",
+                body = "Details",
+                attachmentItemId = null,
+                attachmentName = null,
+                scheduledAtMs = 5_000L,
+                createdAtMs = 1_000L,
+                status = ScheduledNoticeStatus.DUE_OFFLINE,
+            )
+            assertTrue(ScheduledGroupNoticeCoordinator.postOfflineReminderNotification(context, unredactedNotice))
+
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val unredacted = Shadows.shadowOf(nm).allNotifications.last()
+            val expectedGroupsLabel = jaContext.getString(R.string.cmd_palette_shortcut_open_groups_title)
+            val expectedTitle = jaContext.getString(R.string.group_scheduled_notice_reminder_title, expectedGroupsLabel)
+            val expectedBody = jaContext.getString(R.string.group_scheduled_notice_reminder_body, "Weekly Meetup")
+            assertEquals(expectedTitle, unredacted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+            assertEquals(expectedBody, unredacted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+
+            // Also verify redacted title/body resolve in Japanese on API 31.
+            app.host.setPrivacyShieldManualEnabled(true)
+            val redactedNotice = unredactedNotice.copy(id = "notice-ja-redacted", groupName = "Builders Guild")
+            assertTrue(ScheduledGroupNoticeCoordinator.postOfflineReminderNotification(context, redactedNotice))
+
+            val redacted = Shadows.shadowOf(nm).allNotifications.last()
+            assertEquals(
+                jaContext.getString(R.string.privacy_shield_redacted_notification_title),
+                redacted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString(),
+            )
+            assertEquals(
+                jaContext.getString(R.string.privacy_shield_redacted_notification_body),
+                redacted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString(),
+            )
+        } finally {
+            AppLocaleController.sdkIntOverrideForTest = null
+            app.hostOrNull?.setPrivacyShieldManualEnabled(false)
+            prefs.appLanguageTag = ""
+        }
     }
 }

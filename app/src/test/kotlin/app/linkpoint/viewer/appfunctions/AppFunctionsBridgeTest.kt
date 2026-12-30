@@ -3,6 +3,7 @@ package app.linkpoint.viewer.appfunctions
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpAppFunctionsSchema
@@ -22,6 +23,7 @@ import app.linkpoint.viewer.McpRuntime
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.locale.AppLocaleController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1119,5 +1121,83 @@ class AppFunctionsBridgeTest {
         assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_ERROR, handle.resultCode.get())
         assertEquals(ExternalRoutineTriggerReceiver.RESULT_DATA_UNEXPECTED_ERROR, handle.resultData.get())
         assertEquals(1, handle.finishCalls.get())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun externalRoutineReceiverLocalizesTimeoutUnexpectedAndDispatchErrorsOnApi31() = runTest {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = Prefs(app)
+        prefs.appLanguageTag = "ja"
+        AppLocaleController.sdkIntOverrideForTest = Build.VERSION_CODES.S
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val approvalGate = CompletableDeferred<AppFunctionDispatchResult>()
+
+        try {
+            // 1. Timeout returns Japanese localized timeout string on API 31.
+            val timeoutHandle = RecordingPendingResultHandle()
+            val timeoutReceiver = ExternalRoutineTriggerReceiver(
+                ioDispatcher = dispatcher,
+                timeoutMs = ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS,
+                beginAsync = { timeoutHandle },
+                workHandler = { _, _ -> approvalGate.await() },
+            )
+            timeoutReceiver.onReceive(app, Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE))
+            advanceTimeBy(ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS)
+            ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
+
+            val expectedJaTimeout = jaContext.getString(R.string.app_functions_error_external_routine_timeout)
+            assertFalse(expectedJaTimeout == ExternalRoutineTriggerReceiver.RESULT_DATA_TIMEOUT)
+            assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_ERROR, timeoutHandle.resultCode.get())
+            assertEquals(expectedJaTimeout, timeoutHandle.resultData.get())
+
+            // 2. Synchronous launch rejection returns Japanese localized unexpected error on API 31.
+            val unexpectedHandle = RecordingPendingResultHandle()
+            val rejectingDispatcher = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable): Unit = throw RejectedExecutionException("Simulated rejection")
+            }
+            val rejectingReceiver = ExternalRoutineTriggerReceiver(
+                ioDispatcher = rejectingDispatcher,
+                timeoutMs = ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS,
+                beginAsync = { unexpectedHandle },
+                workHandler = { _, _ ->
+                    AppFunctionDispatchResult.Success(McpExecutionResult(text = "never reached"))
+                },
+            )
+            rejectingReceiver.onReceive(app, Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE))
+            ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
+
+            val expectedJaUnexpected = jaContext.getString(R.string.app_functions_error_external_routine_unexpected)
+            assertFalse(expectedJaUnexpected == ExternalRoutineTriggerReceiver.RESULT_DATA_UNEXPECTED_ERROR)
+            assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_ERROR, unexpectedHandle.resultCode.get())
+            assertEquals(expectedJaUnexpected, unexpectedHandle.resultData.get())
+
+            // 3. Dispatch error formats via LocalizedContextProvider.wrap on API 31.
+            val deniedHandle = RecordingPendingResultHandle()
+            val deniedReceiver = ExternalRoutineTriggerReceiver(
+                ioDispatcher = dispatcher,
+                timeoutMs = ExternalRoutineTriggerReceiver.DEFAULT_TIMEOUT_MS,
+                beginAsync = { deniedHandle },
+                workHandler = { _, _ ->
+                    AppFunctionDispatchResult.Error(
+                        kind = AppFunctionErrorKind.DENIED,
+                        reason = AppFunctionErrorReason.InvalidTriggerToken,
+                    )
+                },
+            )
+            deniedReceiver.onReceive(app, Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE))
+            advanceUntilIdle()
+            ExternalRoutineTriggerReceiver.awaitPendingWorkForTesting()
+
+            val expectedJaDenied = AppFunctionErrorReason.InvalidTriggerToken.formatLocalized(jaContext)
+            assertFalse(expectedJaDenied == AppFunctionErrorReason.InvalidTriggerToken.formatLocalized(app))
+            assertEquals(ExternalRoutineTriggerReceiver.RESULT_CODE_DENIED, deniedHandle.resultCode.get())
+            assertEquals(expectedJaDenied, deniedHandle.resultData.get())
+        } finally {
+            AppLocaleController.sdkIntOverrideForTest = null
+            val _ = approvalGate.complete(AppFunctionDispatchResult.Success(McpExecutionResult(text = "cleanup")))
+            prefs.appLanguageTag = ""
+        }
     }
 }

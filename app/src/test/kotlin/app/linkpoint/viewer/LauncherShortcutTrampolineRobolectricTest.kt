@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Intent
 import android.content.pm.ShortcutManager
+import android.os.Build
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -554,5 +555,89 @@ class LauncherShortcutTrampolineRobolectricTest {
             dynamicAfter[LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK]?.longLabel?.toString(),
         )
         assertNull("refreshLocalizedLabels must not initialize ViewerHost", app.hostOrNull)
+    }
+
+    @Test
+    fun trampolineResolvesShortcutFallbackLabelsInPerAppLocaleOnApi31() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(app)
+        prefs.appLanguageTag = "ja"
+        AppLocaleController.sdkIntOverrideForTest = Build.VERSION_CODES.S
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+        val host = app.host
+        host.dismissPendingInboundActions()
+
+        try {
+            val landmarkAssetId = UUID.randomUUID()
+            val landmarkIntent = Intent(app, LauncherShortcutActivity::class.java).apply {
+                action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK
+                putExtra(LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID, landmarkAssetId.toString())
+                putExtra(LauncherShortcutActions.EXTRA_LANDMARK_NAME, "   ")
+            }
+            val landmarkController = Robolectric.buildActivity(LauncherShortcutActivity::class.java, landmarkIntent)
+            try {
+                val _ = landmarkController.create().get()
+                val expectedLabel = jaContext.getString(R.string.shortcut_fallback_favorite_landmark)
+                val enLabel = app.getString(R.string.shortcut_fallback_favorite_landmark)
+                assertNotEquals(enLabel, expectedLabel)
+                assertEquals(
+                    PendingShortcutAction.TeleportLandmark(
+                        assetId = landmarkAssetId,
+                        landmarkName = expectedLabel,
+                    ),
+                    host.pendingShortcutAction.value,
+                )
+            } finally {
+                host.dismissPendingInboundActions()
+                val _ = landmarkController.destroy()
+            }
+
+            val outfitFolderId = UUID.randomUUID()
+            val outfitIntent = Intent(app, LauncherShortcutActivity::class.java).apply {
+                action = LauncherShortcutActions.ACTION_EQUIP_OUTFIT
+                putExtra(LauncherShortcutActions.EXTRA_OUTFIT_FOLDER_ID, outfitFolderId.toString())
+                putExtra(LauncherShortcutActions.EXTRA_OUTFIT_NAME, "")
+            }
+            val outfitController = Robolectric.buildActivity(LauncherShortcutActivity::class.java, outfitIntent)
+            try {
+                val _ = outfitController.create().get()
+                val expectedOutfit = jaContext.getString(R.string.offline_hub_inventory_type_outfit)
+                assertEquals(
+                    PendingShortcutAction.EquipOutfit(
+                        folderId = outfitFolderId,
+                        outfitName = expectedOutfit,
+                    ),
+                    host.pendingShortcutAction.value,
+                )
+            } finally {
+                host.dismissPendingInboundActions()
+                val _ = outfitController.destroy()
+            }
+
+            val friendId = UUID.randomUUID()
+            val friendIntent = Intent(app, LauncherShortcutActivity::class.java).apply {
+                action = LauncherShortcutActions.ACTION_OPEN_FRIEND_IM
+                putExtra(LauncherShortcutActions.EXTRA_FRIEND_AGENT_ID, friendId.toString())
+                putExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME, "")
+            }
+            val friendController = Robolectric.buildActivity(LauncherShortcutActivity::class.java, friendIntent)
+            try {
+                val _ = friendController.create().get()
+                val expectedResident = jaContext.getString(R.string.notif_fallback_resident)
+                assertEquals(
+                    PendingShortcutAction.OpenFriendIm(
+                        agentId = friendId,
+                        friendName = expectedResident,
+                    ),
+                    host.pendingShortcutAction.value,
+                )
+            } finally {
+                host.dismissPendingInboundActions()
+                val _ = friendController.destroy()
+            }
+        } finally {
+            AppLocaleController.sdkIntOverrideForTest = null
+            prefs.appLanguageTag = ""
+        }
     }
 }
