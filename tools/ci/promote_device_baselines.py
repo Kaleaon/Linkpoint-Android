@@ -860,7 +860,7 @@ def apply_ci_ratchets(
             'JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"',
         ):
             activated.append("check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1")
-        _replace_ratchet_token(
+        if _replace_ratchet_token(
             guardrails_path,
             (
                 r'(^\s*if kind == "jvm":\n'
@@ -869,7 +869,10 @@ def apply_ci_ratchets(
                 r'\("workflow", "runId"\)(\)$)'
             ),
             r'\1("workflow", "runId", "benchmarksSha256")\2',
-        )
+        ):
+            activated.append(
+                "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256"
+            )
 
     if "macrobenchmark" in promoted_keys:
         if _replace_ratchet_token(
