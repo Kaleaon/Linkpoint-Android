@@ -658,6 +658,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio espacial con seguimiento de cabeza activado para auriculares compatibles</string>
     <string name="settings_audio_voice_master_note">Controla el audio del mundo, la música y los medios de parcela.</string>
     <string name="settings_audio_voice_master_volume_label">Volumen maestro</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Silenciar el audio 3D del mundo, la música y los medios de parcela al cambiar de app</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Silenciar audio al minimizar</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mezclador de sonido en vivo</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Abrir sonidos de interfaz y vistas previas</string>
     <string name="settings_audio_voice_open_voice_button">Abrir mezclador de voz y enrutamiento</string>

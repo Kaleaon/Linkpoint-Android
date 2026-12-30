@@ -19,6 +19,7 @@ import app.linkpoint.viewer.data.mediaVolume
 import app.linkpoint.viewer.data.migrateLegacyImUiSoundSettingsOnce
 import app.linkpoint.viewer.data.musicOn
 import app.linkpoint.viewer.data.musicVolume
+import app.linkpoint.viewer.data.muteWhenMinimized
 import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
 import app.linkpoint.viewer.data.sleepTimerFadeSeconds
@@ -66,6 +67,7 @@ enum class SpokenReadoutChannel {
 data class AudioSettings(
     val masterMuted: Boolean = false,
     val masterVolume: Float = 1.0f,
+    val muteWhenMinimized: Boolean = true,
     val soundOn: Boolean = true,
     val soundVolume: Float = 0.8f,
     val musicOn: Boolean = true,
@@ -108,6 +110,9 @@ data class AudioSettings(
 ) {
     val effectiveSoundOn: Boolean get() = !masterMuted && soundOn
     val effectiveSoundVolume: Float get() = if (effectiveSoundOn) (masterVolume * soundVolume).coerceIn(0f, 1f) else 0f
+
+    /** True when local viewer audio should be muted because the app is backgrounded. */
+    fun isMutedForForegroundState(appInForeground: Boolean): Boolean = !appInForeground && muteWhenMinimized
 
     val effectiveRolloffFactor: Float
         get() = if (rolloffFactor.isFinite()) rolloffFactor.coerceIn(MIN_ROLLOFF_FACTOR, MAX_ROLLOFF_FACTOR) else DEFAULT_ROLLOFF_FACTOR
@@ -295,6 +300,7 @@ data class AudioSettings(
             return AudioSettings(
                 masterMuted = p.masterMuted,
                 masterVolume = p.masterVolume,
+                muteWhenMinimized = p.muteWhenMinimized,
                 soundOn = p.soundOn,
                 soundVolume = p.soundVolume,
                 musicOn = p.musicOn,

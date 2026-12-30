@@ -14,6 +14,9 @@ var Prefs.masterMuted: Boolean
 var Prefs.masterVolume: Float
     get() = sp.getFloat("master_volume", 1.0f).coerceIn(0f, 1f)
     set(v) = editPrefs { putFloat("master_volume", v.coerceIn(0f, 1f)) }
+var Prefs.muteWhenMinimized: Boolean
+    get() = sp.getBoolean("mute_when_minimized", true)
+    set(v) = editPrefs { putBoolean("mute_when_minimized", v) }
 var Prefs.soundOn: Boolean
     get() = sp.getBoolean("sound_on", true)
     set(v) = editPrefs { putBoolean("sound_on", v) }

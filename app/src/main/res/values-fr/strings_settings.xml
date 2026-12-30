@@ -658,6 +658,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spatial avec suivi de la tête activé pour les casques compatibles</string>
     <string name="settings_audio_voice_master_note">Contrôle l\'audio du monde, la musique et les médias de parcelle.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Couper l\'audio 3D du monde, la musique et les médias de parcelle lors du changement d\'application</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Couper le son en arrière-plan</string>
     <string name="settings_audio_voice_open_mixer_button">Ouvrir le mixeur audio en direct</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Ouvrir les sons d\'interface et aperçus</string>
     <string name="settings_audio_voice_open_voice_button">Ouvrir le mixeur vocal et routage</string>

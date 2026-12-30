@@ -646,6 +646,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Kopfverfolgtes Raumklang-Audio für unterstützte Kopfhörer aktiviert</string>
     <string name="settings_audio_voice_master_note">Steuert Weltaudio, Musik und Parzellenmedien.</string>
     <string name="settings_audio_voice_master_volume_label">Gesamtlautstärke</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">3D-Weltaudio, Parzellenmusik und Parzellenmedien beim App-Wechsel stummschalten</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Audio bei Minimierung stummschalten</string>
     <string name="settings_audio_voice_open_mixer_button">Live-Audiomixer öffnen</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UI-Klänge &amp; Vorschauen öffnen</string>
     <string name="settings_audio_voice_open_voice_button">Sprachmixer &amp; Routing öffnen</string>
