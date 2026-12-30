@@ -485,6 +485,15 @@ class BackgroundGeometryWorker(
         )
     }
 
+    internal fun seedReadyForTest(entries: List<ReadyPackedGeometry>) {
+        synchronized(lock) {
+            if (closed) return
+            for (i in entries.indices) {
+                publishReadyLocked(entries[i])
+            }
+        }
+    }
+
     internal fun awaitIdleForTest(timeoutMs: Long): Boolean {
         val deadlineNs = System.nanoTime() + timeoutMs.coerceAtLeast(1L) * 1_000_000L
         while (System.nanoTime() < deadlineNs) {
