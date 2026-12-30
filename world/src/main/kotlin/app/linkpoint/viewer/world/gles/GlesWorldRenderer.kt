@@ -727,6 +727,8 @@ class GlesWorldRenderer(
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     internal val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
     internal val isThermalThrottling: Boolean get() = appliedThermalTier != ThermalHeadroomTier.NORMAL
+    internal val effectiveThermalThrottling: Boolean
+        get() = isThermalThrottling || displayPowerMonitor.telemetry.value.powerState.thermalThrottling
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
 
     internal fun isEffectiveStereoPreviewActive(width: Int = viewportWidth): Boolean = shouldAllowStereoPreviewForRenderer(
