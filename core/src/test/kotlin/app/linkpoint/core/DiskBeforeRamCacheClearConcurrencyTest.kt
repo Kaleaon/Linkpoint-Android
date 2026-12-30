@@ -20,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -28,6 +29,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class DiskBeforeRamCacheClearConcurrencyTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private lateinit var tempRoot: File
     private lateinit var rev5Bytes: ByteArray
     private lateinit var toneOggBytes: ByteArray

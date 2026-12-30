@@ -460,6 +460,9 @@ private fun ViewerSession.createFolderReconciler(): app.linkpoint.core.inventory
     override fun snapshotFolder(folderId: String): app.linkpoint.core.inventory.FolderReconciliationSnapshot? {
         val folderUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return null
         val state = _inventory.value
+        if (folderUuid !in state.loaded) {
+            return null
+        }
         return app.linkpoint.core.inventory.FolderReconciliationSnapshot(
             folders = state.folders.values.filter { it.parentId == folderUuid },
             items = state.items[folderUuid].orEmpty(),

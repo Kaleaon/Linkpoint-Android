@@ -19,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.InetSocketAddress
 
@@ -30,6 +31,8 @@ import java.net.InetSocketAddress
  * [EventDrivenTestHarness].
  */
 class MockGridNetworkResilienceTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun defaultMockGridHasZeroImpairmentAndTightLoopbackBounds(): Unit = runBlocking {

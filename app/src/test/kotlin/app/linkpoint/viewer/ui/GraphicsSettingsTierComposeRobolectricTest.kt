@@ -7,21 +7,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.ViewerHost
@@ -29,6 +35,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.batterySaverEnabled
 import app.linkpoint.viewer.data.dynamicResolutionEnabled
 import app.linkpoint.viewer.data.governorDegradationPriorityKey
+import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.data.predictiveTexturePreloading
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -56,6 +63,8 @@ import org.robolectric.Shadows
 
 @RunWith(RobolectricTestRunner::class)
 class GraphicsSettingsTierComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1235,5 +1244,79 @@ class GraphicsSettingsTierComposeRobolectricTest {
         assertEquals(1.5f, host.lodFactor.value, 1e-3f)
         assertEquals(200_000, host.maxAvatarComplexity.value)
         assertEquals(25, host.maxNonImpostorAvatars.value)
+    }
+
+    @Test
+    fun constrainedDeviceDisablesHighTextureChipsAndShowsConstrainedArcBadgeWithoutMutatingPrefs() {
+        val host = createHostForTier("graphics_constrained_tex_arc", DeviceTier.CONSTRAINED)
+        host.setMaxAvatarComplexity(120_000)
+        host.setMaxTextureDimension(1024)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Mesh & Avatars tab: constrained tier caps ARC at 35,000 with Constrained tier badge even at governor FULL.
+        val meshTab = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars")
+        val _ = meshTab.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = meshTab.assertIsSelected()
+
+        val arcBadge = composeRule.onNodeWithTag("settings_arc_governor_badge")
+        val _ = arcBadge.performScrollTo()
+        val _ = arcBadge.assert(hasAnyDescendant(hasText("Constrained tier", substring = true)))
+        val _ = composeRule.onNodeWithText("120000 ARC", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("35000 ARC", substring = true).assertExists()
+        assertEquals(120_000, host.maxAvatarComplexity.value)
+
+        // Hardware tab: 128px and 256px enabled; 512px and 1024px disabled with tier badge and 256px cap notice.
+        val hardwareTab = composeRule.onNodeWithTag("settings_graphics_tab_hardware")
+        val _ = hardwareTab.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = hardwareTab.assertIsSelected()
+
+        val texBadge = composeRule.onNodeWithTag("settings_max_texture_res_badge")
+        val _ = texBadge.performScrollTo()
+        val _ = texBadge.assert(hasAnyDescendant(hasText("Constrained tier", substring = true)))
+        val _ = composeRule.onNodeWithTag("settings_max_texture_dim_128").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("settings_max_texture_dim_256").performScrollTo().assertIsEnabled().assertIsSelected()
+        val _ = composeRule.onNodeWithTag("settings_max_texture_dim_512").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_max_texture_dim_1024").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_max_texture_res_summary")
+            .performScrollTo()
+            .assertTextContains("256px", substring = true)
+        assertEquals(1024, host.prefs.maxTextureDimension)
+    }
+
+    @Test
+    fun proactiveThermalHeadroomShowsThermalLimitInVsyncLiveSummary() {
+        val host = createHostForTier("graphics_proactive_thermal_vsync", DeviceTier.STANDARD)
+        host.displayPowerMonitor.setThermalOverrideForTesting(
+            DevicePowerDisplayMonitor.ThermalSensorOverride(
+                thermalThrottling = false,
+                thermalHeadroom = 0.92f,
+            ),
+        )
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val vsyncSummary = composeRule.onNodeWithTag("settings_vsync_live_summary")
+            val _ = vsyncSummary.performScrollTo()
+            val _ = vsyncSummary.assertTextContains("Thermal limit", substring = true)
+        } finally {
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+        }
     }
 }

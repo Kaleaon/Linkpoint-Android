@@ -49,6 +49,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -59,6 +60,9 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 class BuildAndTaskInventoryTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun textureEntrySerializeRoundTripsDefaultAndPerFaceOverrides() {
         val texDefault = UUID.fromString("11111111-2222-3333-4444-555555555555")
