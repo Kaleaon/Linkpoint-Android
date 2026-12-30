@@ -382,48 +382,17 @@ fun WardrobeLayerPickerSheet(
                             modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         )
                     }
-                } else if (useUnifiedScroll) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        currentCandidates.forEach { candidate ->
-                            val attachBlockReason = remember(
-                                candidate.item,
-                                candidate.isAttachableObject,
-                                candidate.isAlreadyWorn,
-                                rlvaEnabled,
-                                rlvaRestrictions,
-                                attachedIds,
-                                selfAttachmentRevision,
-                                activeLocaleTags,
-                            ) {
-                                if (candidate.isAttachableObject && !candidate.isAlreadyWorn) {
-                                    host.session.queryRlvaAttachInventoryItemBlockReason(
-                                        item = candidate.item,
-                                        attachmentPt = 0,
-                                        add = true,
-                                    )?.formatLocalized(context)
-                                } else {
-                                    null
-                                }
-                            }
-                            WardrobeCandidateRow(
-                                candidate = candidate,
-                                actionsEnabled = wearEnabled,
-                                attachBlockReason = attachBlockReason,
-                                onAddLayer = { onWearItem(candidate.item, false) },
-                                onReplaceSlot = { onWearItem(candidate.item, true) },
-                            )
-                        }
-                    }
                 } else {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
+                            .then(
+                                if (useUnifiedScroll) {
+                                    Modifier
+                                } else {
+                                    Modifier.weight(1f, fill = false)
+                                },
+                            )
                             .viewportBoundedHeightIn(
                                 availableMaxHeight = availableMaxHeight,
                                 maxHeight = 360.dp,
