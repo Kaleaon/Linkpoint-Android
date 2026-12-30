@@ -290,6 +290,7 @@ class DressingRoomFrameScheduler(
             return true
         }
         surfaceDirty = true
+        requestRender()
         return false
     }
 }
