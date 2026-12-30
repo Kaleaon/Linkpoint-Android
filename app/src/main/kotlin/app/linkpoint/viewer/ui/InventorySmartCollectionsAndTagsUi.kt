@@ -16,6 +16,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -135,6 +136,7 @@ internal fun InventorySmartCollectionsStrip(
                         { onManagePreset(preset) }
                     },
                 )
+                .semantics { this.selected = selected }
                 .testTag("inventory_smart_collection_chip_${preset.id}")
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
@@ -693,6 +695,12 @@ internal fun InventorySmartCollectionAndTagModalsHost(
                     when (val result = controller.addSmartCollection(name = presetName, filterSpec = spec)) {
                         is AddSmartCollectionResult.Added -> {
                             activeSmartCollectionId = result.preset.id
+                            activeSmartCollectionBaselineRecentWindow = if (filterState.tab == InventoryTab.RECENT) {
+                                recentWindow
+                            } else {
+                                null
+                            }
+                            pendingSmartCollectionTabSwitchTarget = null
                             outfitNotice = ctx.getString(
                                 R.string.inventory_smart_collection_saved_notice,
                                 LocaleFormatters.isolateBidi(result.preset.name),
@@ -730,7 +738,7 @@ internal fun InventorySmartCollectionAndTagModalsHost(
                 onDelete = {
                     managingSmartCollection = null
                     if (activeSmartCollectionId == preset.id) {
-                        activeSmartCollectionId = null
+                        clearActiveSmartCollection()
                     }
                     val controller = host.inventoryOrganizationController
                     controller.ensureAccountBound(host.activeAccountKey())
