@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -84,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -416,12 +419,22 @@ fun ConnectionSettingsPanel(
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val proxySummary = proxyRoutingStatusSummary(proxyConfig)
+        val proxyInteractionSource = remember { MutableInteractionSource() }
+        val rowShape = MaterialTheme.shapes.small
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .clip(MaterialTheme.shapes.small)
-                .audioClickable(role = Role.Button) {
+                .clip(rowShape)
+                .themedInteractiveState(
+                    interactionSource = proxyInteractionSource,
+                    shape = rowShape,
+                )
+                .audioClickable(
+                    interactionSource = proxyInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                ) {
                     showProxySettingsSheet = true
                 }
                 .padding(vertical = 6.dp)
@@ -494,12 +507,21 @@ fun ConnectionSettingsPanel(
             onCheckedChange = { host.setKeepWifiOn(it) },
             modifier = Modifier.testTag("settings_keep_wifi_on_toggle"),
         )
+        val batteryInteractionSource = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .clip(MaterialTheme.shapes.small)
-                .audioClickable(role = Role.Button) {
+                .clip(rowShape)
+                .themedInteractiveState(
+                    interactionSource = batteryInteractionSource,
+                    shape = rowShape,
+                )
+                .audioClickable(
+                    interactionSource = batteryInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                ) {
                     val outcome = openBatteryOptimizationSettings(ctx)
                     batterySettingsUnavailable = outcome == BatterySettingsLaunchOutcome.UNAVAILABLE
                 }
@@ -559,12 +581,21 @@ fun ConnectionSettingsPanel(
             )
         }
         if (showExactAlarmSetting) {
+            val exactAlarmInteractionSource = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                    .clip(MaterialTheme.shapes.small)
-                    .audioClickable(role = Role.Button) {
+                    .clip(rowShape)
+                    .themedInteractiveState(
+                        interactionSource = exactAlarmInteractionSource,
+                        shape = rowShape,
+                    )
+                    .audioClickable(
+                        interactionSource = exactAlarmInteractionSource,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                    ) {
                         val outcome = openExactAlarmPermissionSettings(ctx, sdkInt)
                         exactAlarmSettingsUnavailable = outcome == ExactAlarmSettingsLaunchOutcome.UNAVAILABLE
                     }

@@ -321,8 +321,20 @@ internal fun BackgroundNotificationManager.observeNotifications() {
 internal fun BackgroundNotificationManager.observeLogoutForTrackedReplies() {
     scope.launch {
         sessionStateFlow.collect { state ->
-            if (state == ConnectionState.LOGGING_OUT) {
-                clearTrackedDirectReplies()
+            when (state) {
+                ConnectionState.LOGGING_OUT -> {
+                    clearTrackedDirectReplies()
+                    clearAllPendingGroupDigests()
+                }
+
+                ConnectionState.CONNECTED -> {
+                    flushPendingGroupDigests()
+                }
+
+                ConnectionState.DISCONNECTED,
+                ConnectionState.CONNECTING,
+                ConnectionState.RECONNECTING,
+                -> Unit
             }
         }
     }

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -141,17 +144,16 @@ internal fun TeleportRallyStatusCard(
             }
 
             if (rally.offlineSlurlSentCount > 0) {
-                Text(
-                    text = pluralStringResource(
+                ThemedInlineStatusBanner(
+                    message = pluralStringResource(
                         R.plurals.social_rally_offline_sent_badge,
                         rally.offlineSlurlSentCount,
                         rally.offlineSlurlSentCount,
                     ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("teleport_rally_offline_badge"),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("teleport_rally_offline_badge"),
                 )
             }
 

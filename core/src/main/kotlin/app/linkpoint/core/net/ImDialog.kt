@@ -69,3 +69,11 @@ object LookAtTargetType {
     const val MOUSELOOK = 9
     const val CLEAR = 10
 }
+
+/** Second Life `EffectPointAt` target type codes (`EPointAtType` in `llhudeffectpointat.h`). */
+object PointAtTargetType {
+    const val NONE = 0
+    const val SELECT = 1
+    const val GRAB = 2
+    const val CLEAR = 3
+}

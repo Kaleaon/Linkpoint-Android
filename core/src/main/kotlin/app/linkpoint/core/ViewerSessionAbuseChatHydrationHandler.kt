@@ -91,17 +91,21 @@ internal fun ViewerSession.rejectIncomingVoiceCallImpl(callId: String? = null): 
 }
 
 internal fun ViewerSession.sendChatImpl(text: String, chatType: Int = 1, channel: Int = 0) {
-    val _ = sendChatWithResultImpl(text, chatType, channel)
+    val _ = sendChatResultImpl(text, chatType, channel)
 }
 
-internal fun ViewerSession.sendChatWithResultImpl(text: String, chatType: Int = 1, channel: Int = 0): Boolean {
+internal fun ViewerSession.sendChatWithResultImpl(text: String, chatType: Int = 1, channel: Int = 0): Boolean = sendChatResultImpl(text, chatType, channel).isExecuted
+
+internal fun ViewerSession.sendChatResultImpl(text: String, chatType: Int = 1, channel: Int = 0): SessionActionResult {
     requireConnected()
     val t = text.trim()
-    if (t.isEmpty()) return false
+    if (t.isEmpty()) return SessionActionResult.Skipped("Chat message is empty")
     recordUserActivity()
     val outboundOptions = chatOutboundOptionsBacking
     val transformed = ChatOutboundPipeline.transformText(t, channel = channel, options = outboundOptions)
     var sent = false
+    var blockedReason: String? = null
+    var blockedTypedReason: SessionNoticeReason? = null
     val dispatch = { msg: String, type: Int, ch: Int ->
         RlvaChatFilter.dispatchOutgoing(
             rlva,
@@ -115,6 +119,8 @@ internal fun ViewerSession.sendChatWithResultImpl(text: String, chatType: Int = 
                 }
             },
             onBlock = { reason, typedReason ->
+                blockedReason = reason
+                blockedTypedReason = typedReason
                 val _ = _notices.tryEmit(ViewerNotice.Error(reason, typedReason = typedReason))
             },
         )
@@ -133,11 +139,19 @@ internal fun ViewerSession.sendChatWithResultImpl(text: String, chatType: Int = 
                     dispatch(p.message, p.chatType, p.channel)
                 }
             }
-            return sent
+            return when {
+                sent -> SessionActionResult.Executed
+                blockedReason != null -> SessionActionResult.BlockedByRlva(blockedReason, blockedTypedReason)
+                else -> SessionActionResult.Skipped("Chat message was consumed by a gesture")
+            }
         }
     }
     dispatch(transformed, chatType, channel)
-    return sent
+    return when {
+        sent -> SessionActionResult.Executed
+        blockedReason != null -> SessionActionResult.BlockedByRlva(blockedReason, blockedTypedReason)
+        else -> SessionActionResult.Skipped("Chat message was not sent")
+    }
 }
 
 /**

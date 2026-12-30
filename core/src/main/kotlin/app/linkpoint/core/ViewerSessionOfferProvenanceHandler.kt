@@ -236,21 +236,38 @@ internal suspend fun ViewerSession.requestProfileImpl(avatarId: UUID): AvatarPro
 internal fun ViewerSession.acceptAutoTeleportLure(offer: PendingOffer.Lure) = acceptAutoTeleportLureOffer(this, offer)
 
 internal fun ViewerSession.acceptOfferImpl(offer: PendingOffer) {
+    val _ = acceptOfferResultImpl(offer)
+}
+
+internal fun ViewerSession.acceptOfferResultImpl(offer: PendingOffer): SessionActionResult {
     requireConnected()
     when (offer) {
-        is PendingOffer.Lure -> if (!acceptPendingLureOffer(this, offer)) return
+        is PendingOffer.Lure -> {
+            val result = acceptPendingLureOfferResult(this, offer)
+            if (result !is SessionActionResult.Executed) return result
+        }
 
         is PendingOffer.TeleportRequest -> {
             if (!MuteListCodec.isLinden(offer.fromName) && !rlva.canAcceptTeleportRequest(offer.fromId)) {
-                _notices.tryEmit(
+                val _ = _notices.tryEmit(
                     ViewerNotice.Error(
                         "Teleport requests are restricted by RLVa",
                         typedReason = SessionNoticeReason.RlvaTeleportRequestRestricted,
                     ),
                 )
-                return
+                return SessionActionResult.BlockedByRlva(
+                    reason = "Teleport requests are restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaTeleportRequestRestricted,
+                )
             }
-            offerTeleport(offer.fromId, "Here is a teleport to my location")
+            val lureResult = offerTeleportResultImpl(
+                offer.fromId,
+                "Here is a teleport to my location",
+                peerName = offer.fromName,
+            )
+            if (lureResult !is SessionActionResult.Executed) {
+                return lureResult
+            }
         }
 
         is PendingOffer.Friend -> {
@@ -332,8 +349,7 @@ internal fun ViewerSession.acceptOfferImpl(offer: PendingOffer) {
         }
 
         is PendingOffer.ConferenceInvitation -> {
-            acceptConferenceInvitation(offer)
-            return
+            return acceptConferenceInvitationResultImpl(offer)
         }
     }
     if (offer !is PendingOffer.Lure) {
@@ -343,6 +359,7 @@ internal fun ViewerSession.acceptOfferImpl(offer: PendingOffer) {
         recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
     }
     resolveNotificationsByReference(offer.id.toString(), NotificationStatus.RESOLVED, "Accepted")
+    return SessionActionResult.Executed
 }
 
 internal fun ViewerSession.declineOfferImpl(offer: PendingOffer) {

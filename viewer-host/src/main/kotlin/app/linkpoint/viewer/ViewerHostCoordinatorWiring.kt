@@ -403,6 +403,7 @@ internal fun createViewerHostRoleplayController(runtime: ViewerHostRuntime): Rol
     RoleplaySessionController(
         scope = scope,
         isConnected = { with(runtime.host) { session.state.value == ConnectionState.CONNECTED } },
+        canOpenInventory = { with(runtime.host) { !rlvaEnabled.value || session.rlva.canOpenInventory() } },
         wearOutfitFolder = { folderId, replace ->
             with(runtime.host) {
                 val owner = roleplayController.accountScope.value
