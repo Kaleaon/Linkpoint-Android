@@ -6,6 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry
 import app.linkpoint.core.liveIoTestScope
@@ -21,8 +24,10 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +42,7 @@ import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -707,6 +713,108 @@ class McpSessionBridgeWireStatusTest {
                 ?: error("Expected frameTelemetry.gpu object in render-stats JSON")
             assertEquals(30, gpuObj["sampleCount"]?.jsonPrimitive?.int)
             assertEquals(source, gpuObj["source"]?.jsonPrimitive?.content)
+        }
+    }
+
+    @Test(timeout = 30_000L)
+    fun `render-stats resource exports GLES PBO counters in cached fallback, clamps negatives, and preserves live snapshot values`() {
+        val (host, bridge) = newBridgeWithHost()
+
+        // 1. Cached fallback path (no active render engine registered).
+        host.latestWorldStats.value = WorldStats(
+            engineLabel = "GLES 3.0",
+            pboStagingBytes = 786_432L,
+            pboUploadCount = 42L,
+            pboCpuFallbackCount = 3L,
+        )
+        val fallbackResult = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+        assertFalse(fallbackResult.isError)
+        val fallbackJson = Json.parseToJsonElement(fallbackResult.text).jsonObject
+        assertEquals(786_432L, fallbackJson["pboStagingBytes"]?.jsonPrimitive?.long)
+        assertEquals(42L, fallbackJson["pboUploadCount"]?.jsonPrimitive?.long)
+        assertEquals(3L, fallbackJson["pboCpuFallbackCount"]?.jsonPrimitive?.long)
+        val fallbackPipeline = fallbackJson["pipeline"]?.jsonObject
+            ?: error("Expected pipeline object in cached fallback render-stats JSON")
+        assertEquals(786_432L, fallbackPipeline["pboStagingBytes"]?.jsonPrimitive?.long)
+        assertEquals(42L, fallbackPipeline["pboUploadCount"]?.jsonPrimitive?.long)
+        assertEquals(3L, fallbackPipeline["pboCpuFallbackCount"]?.jsonPrimitive?.long)
+
+        // 2. Negative values clamp to 0L in both cached fallback pipeline and top-level fields.
+        host.latestWorldStats.value = WorldStats(
+            engineLabel = "GLES 3.0",
+            pboStagingBytes = -1024L,
+            pboUploadCount = -7L,
+            pboCpuFallbackCount = -2L,
+        )
+        val clampedResult = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+        assertFalse(clampedResult.isError)
+        val clampedJson = Json.parseToJsonElement(clampedResult.text).jsonObject
+        assertEquals(0L, clampedJson["pboStagingBytes"]?.jsonPrimitive?.long)
+        assertEquals(0L, clampedJson["pboUploadCount"]?.jsonPrimitive?.long)
+        assertEquals(0L, clampedJson["pboCpuFallbackCount"]?.jsonPrimitive?.long)
+        val clampedPipeline = clampedJson["pipeline"]?.jsonObject
+            ?: error("Expected pipeline object in clamped render-stats JSON")
+        assertEquals(0L, clampedPipeline["pboStagingBytes"]?.jsonPrimitive?.long)
+        assertEquals(0L, clampedPipeline["pboUploadCount"]?.jsonPrimitive?.long)
+        assertEquals(0L, clampedPipeline["pboCpuFallbackCount"]?.jsonPrimitive?.long)
+
+        // 3. Live snapshot path from registered WorldRenderEngine.
+        val liveEngine = object : FakeWorldRenderEngine() {
+            override fun captureSceneDiagnostics(
+                includeMeshIntegrityCheck: Boolean,
+                includeAllRegionObjects: Boolean,
+            ): SceneDiagnosticsSnapshot = SceneDiagnosticsSnapshot(
+                regionName = "LivePboRegion",
+                cameraEye = Vec3.ZERO,
+                cameraLookAt = Vec3(0f, 1f, 0f),
+                cameraMode = "ORBIT",
+                fovDegrees = 60f,
+                drawDistanceMeters = 128f,
+                waterHeight = 20f,
+                drawnCount = 1,
+                inSightTotalCount = 1,
+                regionObjectCount = 1,
+                avatarsCount = 1,
+                attachmentsCount = 0,
+                particlesCount = 0,
+                lightsCount = 0,
+                skyEnabled = true,
+                cloudsActive = false,
+                starsActive = false,
+                terrainActive = true,
+                waterActive = true,
+                filter = RenderDebugFilter(),
+                pipelineTelemetry = RenderPipelineTelemetry(
+                    backendLabel = "OpenGL ES 3.0",
+                    pboStagingBytes = 2_097_152L,
+                    pboUploadCount = 128L,
+                    pboCpuFallbackCount = 5L,
+                ),
+                materialStatuses = emptyList(),
+                objects = emptyList(),
+            )
+        }
+        host.latestWorldStats.value = WorldStats(
+            engineLabel = "GLES 3.0",
+            pboStagingBytes = 2_097_152L,
+            pboUploadCount = 128L,
+            pboCpuFallbackCount = 5L,
+        )
+        host.registerActiveRenderEngine(liveEngine)
+        try {
+            val liveResult = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+            assertFalse(liveResult.isError)
+            val liveJson = Json.parseToJsonElement(liveResult.text).jsonObject
+            assertEquals(2_097_152L, liveJson["pboStagingBytes"]?.jsonPrimitive?.long)
+            assertEquals(128L, liveJson["pboUploadCount"]?.jsonPrimitive?.long)
+            assertEquals(5L, liveJson["pboCpuFallbackCount"]?.jsonPrimitive?.long)
+            val livePipeline = liveJson["pipeline"]?.jsonObject
+                ?: error("Expected pipeline object in live render-stats JSON")
+            assertEquals(2_097_152L, livePipeline["pboStagingBytes"]?.jsonPrimitive?.long)
+            assertEquals(128L, livePipeline["pboUploadCount"]?.jsonPrimitive?.long)
+            assertEquals(5L, livePipeline["pboCpuFallbackCount"]?.jsonPrimitive?.long)
+        } finally {
+            host.unregisterActiveRenderEngine(liveEngine)
         }
     }
 }

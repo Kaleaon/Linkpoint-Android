@@ -211,6 +211,7 @@ data class StudioPlanQuoteRequestKey(
     val hasRenderMaterialsCapability: Boolean,
     val connectionState: ConnectionState,
     val unpromotedAssetCount: Int,
+    val manifestRefreshRevision: Long = 0L,
 )
 
 sealed interface StudioPlanOrOxpRead {

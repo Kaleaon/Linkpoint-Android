@@ -10,10 +10,13 @@ and ``tests-only``.
 
 Opt-in stale mode (``--prune-stale-without-pr``) evaluates unmerged remote
 branches that have no open pull request on GitHub, have no post-merge commits on
-an already-merged PR, and either meet both ``--min-commits-behind`` (default:
-250) and ``--max-age-days`` (default: 7 days), or meet the severe-drift
-fast-track gate of ``--orphan-severe-drift-commits`` (default: 1000) and
-``--orphan-min-age-days`` (default: 1 day). Closed-unmerged and SHA-mismatch PR
+an already-merged PR, and meet one of: both ``--min-commits-behind`` (default:
+250) and ``--max-age-days`` (default: 7 days); the automated conflict-drift
+fast-track gate for ``dot/``, ``codex/``, ``stitch/``, and ``follow-up/pr-``
+branches (conflicting merge-tree, ``>= --min-commits-behind``, and
+``>= --orphan-min-age-days``); or the severe-drift fast-track gate of
+``--orphan-severe-drift-commits`` (default: 1000) and ``--orphan-min-age-days``
+(default: 1 day). Closed-unmerged and SHA-mismatch PR
 branches expire on ``--closed-sha-mismatch-max-age-days`` (default: 14 days),
 conflicting drift (``>= --min-commits-behind`` and ``>= --orphan-min-age-days``),
 or severe drift (``>= --orphan-severe-drift-commits`` and
@@ -113,6 +116,14 @@ POST_MERGE_GUARD_MARKER_PREFIX = "post-merge-push-guard"
 POST_MERGE_RECOVERY_MARKER_PREFIX = "post-merge-recovery-pr"
 POST_MERGE_RECOVERY_RECORDED_MARKER_PREFIX = "post-merge-recovery-recorded"
 FOLLOW_UP_BRANCH_PREFIX = "follow-up/pr-"
+AUTOMATED_PRLESS_CONFLICT_EXPIRY_PREFIXES: tuple[str, ...] = (
+    *DEFAULT_AUTOMATED_PR_EXPIRY_PREFIXES,
+    FOLLOW_UP_BRANCH_PREFIX,
+)
+
+
+def _is_automated_prless_branch(branch: str) -> bool:
+    return branch.startswith(AUTOMATED_PRLESS_CONFLICT_EXPIRY_PREFIXES)
 
 _HEX_OID_RE = re.compile(r"^[0-9a-f]{40,64}$")
 
@@ -1067,6 +1078,15 @@ def classify_reconciliation_branch(
         and age_days is not None
         and age_days >= effective_prless_max_age
     )
+    conflict_drift_prless_expired = (
+        _is_automated_prless_branch(branch)
+        and tree_eval is not None
+        and tree_eval.is_conflict
+        and commits_behind is not None
+        and commits_behind >= min_commits_behind
+        and age_days is not None
+        and age_days >= orphan_min_age_days
+    )
     severe_drift_prless_expired = (
         commits_behind is not None
         and commits_behind >= orphan_severe_drift_commits
@@ -1098,7 +1118,7 @@ def classify_reconciliation_branch(
                 age_days=age_days,
             )
         if (tree_eval is None or tree_eval.status != "error") and (
-            standard_prless_expired or severe_drift_prless_expired
+            standard_prless_expired or conflict_drift_prless_expired or severe_drift_prless_expired
         ):
             if stale_mode:
                 return BranchDecision(
@@ -1117,6 +1137,11 @@ def classify_reconciliation_branch(
                 prless_detail = (
                     f"is {commits_behind} commits behind (>= {min_commits_behind}) "
                     f"and {age_days:.1f}d old (>= {effective_prless_max_age}d)"
+                )
+            elif conflict_drift_prless_expired:
+                prless_detail = (
+                    f"conflicts with '{base_branch}', {commits_behind} commits behind "
+                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
                 )
             else:
                 prless_detail = (
@@ -1138,12 +1163,17 @@ def classify_reconciliation_branch(
 
     if stale_mode:
         if (tree_eval is None or tree_eval.status != "error") and (
-            standard_prless_expired or severe_drift_prless_expired
+            standard_prless_expired or conflict_drift_prless_expired or severe_drift_prless_expired
         ):
             if standard_prless_expired:
                 prless_detail = (
                     f"is {commits_behind} commits behind (>= {min_commits_behind}) "
                     f"and {age_days:.1f}d old (>= {effective_prless_max_age}d)"
+                )
+            elif conflict_drift_prless_expired:
+                prless_detail = (
+                    f"conflicts with '{base_branch}', {commits_behind} commits behind "
+                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
                 )
             else:
                 prless_detail = (
@@ -4140,7 +4170,13 @@ def collect_reconciliation_candidates(
         tree_eval = None
         ordered_closed = _sort_prs_most_recent(closed_prs)
         is_prless_follow_up = not ordered_closed and branch.startswith(FOLLOW_UP_BRANCH_PREFIX)
-        if ordered_closed or is_prless_follow_up:
+        is_prless_automated_conflict_candidate = (
+            not ordered_closed
+            and _is_automated_prless_branch(branch)
+            and behind >= min_commits_behind
+            and age_days >= orphan_min_age_days
+        )
+        if ordered_closed or is_prless_follow_up or is_prless_automated_conflict_candidate:
             tree_eval = evaluator(base_ref, branch_ref)
         decision = classify_reconciliation_branch(
             branch=branch,

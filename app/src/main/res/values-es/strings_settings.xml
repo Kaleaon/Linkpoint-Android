@@ -658,6 +658,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio espacial con seguimiento de cabeza activado para auriculares compatibles</string>
     <string name="settings_audio_voice_master_note">Controla el audio del mundo, la música y los medios de parcela.</string>
     <string name="settings_audio_voice_master_volume_label">Volumen maestro</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Silenciar el audio 3D del mundo, la música y los medios de parcela al cambiar de app</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Silenciar audio al minimizar</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mezclador de sonido en vivo</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Abrir sonidos de interfaz y vistas previas</string>
     <string name="settings_audio_voice_open_voice_button">Abrir mezclador de voz y enrutamiento</string>
@@ -1011,7 +1013,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Dividir mensajes de más de 1.023 bytes en límites de palabras en paquetes ordenados</string>
     <string name="settings_chat_auto_split_long_messages_title">Dividir mensajes largos automáticamente</string>
     <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; las palabras sin barra se envían al chat local</string>
-    <string name="settings_chat_bar_command_line_summary_on">Ejecutar comandos de Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sin barra inicial</string>
+    <string name="settings_chat_bar_command_line_summary_on">Ejecutar comandos de Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) sin barra inicial</string>
     <string name="settings_chat_bar_command_line_title">Línea de comandos en la barra de chat</string>
     <string name="settings_chat_behavior_panel_title">Comportamiento y entrada del chat</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Autorreemplazo</string>
@@ -1042,6 +1044,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Desactivado — el avatar mantiene su pose actual al escribir en el chat local</string>
     <string name="settings_chat_play_typing_animation_summary_on">Activado — reproducir la animación de escritura del avatar en el chat local</string>
     <string name="settings_chat_play_typing_animation_title">Reproducir animación de escritura</string>
+    <string name="settings_chat_rez_platform_size_summary">Ancho predeterminado en metros usado por /rezplat y Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Tamaño predeterminado de plataforma</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Desactivado — ocultar tu indicador de escritura en mensajes instantáneos 1 a 1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Activado — avisar al otro residente cuando escribes en mensajes instantáneos 1 a 1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Enviar notificaciones de escritura en MI</string>
@@ -1278,6 +1282,8 @@
     <string name="settings_controller_stick_deflection_right">derecha %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">arriba %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Mantén Saltar en el suelo para empezar a volar, o mantén Agacharse al volar para aterrizar</string>
+    <string name="settings_controls_automatic_fly_title">Mantener saltar o agacharse para volar</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Asignado</string>
     <string name="settings_controls_binding_pad_none">Mando —</string>
@@ -1303,8 +1309,6 @@
     <string name="settings_controls_reset_defaults_undo">Reiniciar el teclado y las uniones del teclado del juego a los predeterminados</string>
     <string name="settings_controls_scan_controllers_cd">Buscar mandos</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilidad y ejes</string>
-    <string name="settings_controls_settings_automatic_fly">Mantener salto o agacharse para volar</string>
-    <string name="settings_controls_settings_automatic_fly_summary">Mantén Saltar en el suelo para empezar a volar, o mantén Agacharse mientras vuelas para aterrizar</string>
     <string name="settings_controls_settings_bind_esc">Asignar Esc</string>
     <string name="settings_controls_settings_bind_tab">Asignar Tab</string>
     <string name="settings_controls_settings_binding_conflict">Conflicto vinculante</string>
@@ -1325,13 +1329,13 @@
     <string name="settings_controls_settings_reset_sl_defaults">Restablecer valores SL</string>
     <string name="settings_controls_settings_stick_deadzone">Zona muerta del stick: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Pulse cualquier tecla o botón del controlador para rebinar</string>
-    <string name="settings_controls_settings_tap_tap_hold_run">Tocar dos veces y mantener para correr</string>
-    <string name="settings_controls_settings_tap_tap_hold_run_summary">Pulsa dos veces y mantén Adelante en el teclado o mando para esprintar temporalmente</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Flechas mueven, Shift+A/D desplazamiento lateral, E/C saltar/agacharse, F volar, M vista de ratón</string>
     <string name="settings_controls_stick_deadzone">Zona muerta del joystick</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Mando %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Háptica táctil activa · Controles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Háptica táctil desactivada · Controles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Pulsa dos veces y mantén Adelante en el teclado o mando para esprintar temporalmente</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Doble toque y mantener para correr</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Usar la cabina dividida en dos paneles en pantallas de 1440dp o más</string>
@@ -3402,7 +3406,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Abrir ajustes del canal</string>
     <string name="sound_notif_dnd_rotation_guard_title">Se restablecerá Omitir No molestar</string>
     <string name="sound_notif_os_settings">Ajustes del SO</string>
-    <string name="sound_notif_panel_subtitle">5 canales unificados de Android</string>
+    <string name="sound_notif_panel_subtitle">15 canales unificados de Android</string>
     <string name="sound_notif_panel_title">Alertas de notificación y tonos</string>
     <string name="sound_notif_picker_title">Elegir tono para %1$s</string>
     <string name="sound_notif_preview">Probar</string>

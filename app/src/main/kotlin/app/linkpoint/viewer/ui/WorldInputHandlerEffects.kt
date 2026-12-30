@@ -382,7 +382,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         lastDispatchedAvatarYaw = host.session.bodyYawRadians
         cameraTurnPulseActive = false
         decoupledYawState.reset(lastDispatchedAvatarYaw)
-        val automaticFlyHoldTracker = AutomaticFlyHoldTracker()
+        val automaticFlyTracker = AutomaticFlyHoldTracker()
         var lastTickNs: Long? = null
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
@@ -476,6 +476,12 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             }
             val touchStrafe = touchHorizontal.strafe
             val touchTurn = touchHorizontal.turn
+            val currentFly = host.session.isFlying.value
+            val touchUp = when {
+                upPressed && !downPressed -> 1
+                downPressed && !upPressed -> -1
+                else -> stepUp
+            }
 
             val currentMode = activeCamMode
             val isMouselook = currentMode == CameraMode.MOUSELOOK
@@ -508,31 +514,30 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             }
             val hwTurn = analogTurnDirection(remappedHw.turnAxis)
 
-            val automaticFlyTransition = automaticFlyHoldTracker.step(
+            val autoFlyTransition = automaticFlyTracker.step(
                 enabled = cfg.automaticFly,
                 connected = host.session.state.value == ConnectionState.CONNECTED,
                 isSeated = host.session.isSeated.value,
-                isFlying = host.session.isFlying.value,
+                isFlying = currentFly,
                 hasVerticalScriptCapture = currentScriptControls.hasVerticalCapture,
                 hwUp = hwUp,
                 elapsedMs = tickStep.elapsedMs,
             )
-            if (automaticFlyTransition != AutomaticFlyTransition.NONE) {
-                val nextFly = automaticFlyTransition == AutomaticFlyTransition.START_FLYING
+            if (autoFlyTransition != null) {
+                val nextFly = autoFlyTransition == AutomaticFlyTransition.START_FLYING
                 host.session.setFlying(nextFly)
                 val applied = host.session.isFlying.value == nextFly
                 if (applied && !nextFly) {
                     upStepJob?.cancel()
                     stepUp = 0
                 }
+                resolveDiscreteWorldActionSound(
+                    action = WorldAction.TOGGLE_FLY,
+                    executed = applied,
+                    nextToggleState = nextFly,
+                )?.let(performUiAudio)
             }
-
-            val currentFly = host.session.isFlying.value
-            val touchUp = when {
-                upPressed && !downPressed -> 1
-                downPressed && !upPressed -> -1
-                else -> stepUp
-            }
+            val effectiveFly = host.session.isFlying.value
 
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
             val strafe = if (hwStrafe != 0) hwStrafe else touchStrafe
@@ -554,7 +559,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 strafe != lastStrafe ||
                 vertical != lastUp ||
                 explicitTurn != lastTurn ||
-                currentFly != lastFly ||
+                effectiveFly != lastFly ||
                 fastMove != lastFast ||
                 isMouselook != lastMouselook ||
                 isMouselook != host.session.isMouselookActive ||
@@ -582,7 +587,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 lastStrafe = strafe
                 lastUp = vertical
                 lastTurn = explicitTurn
-                lastFly = currentFly
+                lastFly = effectiveFly
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 lastPrimaryFire = primaryFireActive
@@ -594,7 +599,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                     strafe = strafe,
                     up = vertical,
                     yaw = step.avatarYaw,
-                    fly = currentFly,
+                    fly = effectiveFly,
                     fast = transientFast,
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
@@ -603,7 +608,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 )
                 decoupledYawState.onDispatched(step.avatarYaw)
             } else if (!autoPilotIdle) {
-                lastFly = currentFly
+                lastFly = effectiveFly
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 cameraTurnPulseActive = false
@@ -625,27 +630,29 @@ private const val WORLD_INPUT_NANOS_PER_MS: Long = 1_000_000L
 private const val WORLD_INPUT_NANOS_PER_SEC: Float = 1_000_000_000f
 
 internal enum class AutomaticFlyTransition {
-    NONE,
     START_FLYING,
     STOP_FLYING,
 }
 
 /**
- * Tracks sustained hardware vertical input (`hwUp > 0` while grounded, `hwUp < 0` while flying)
- * to trigger automatic flight start or auto-landing after [holdThresholdMs], latching each
- * transition until vertical input returns to zero.
+ * Pure hold-duration state tracker for Second Life "Automatic Fly" behavior:
+ * - Holding Jump (`hwUp > 0`) for [thresholdMs] while grounded emits [AutomaticFlyTransition.START_FLYING].
+ * - Holding Crouch (`hwUp < 0`) for [thresholdMs] while flying emits [AutomaticFlyTransition.STOP_FLYING].
+ *
+ * Each transition latches until `hwUp` returns to `0`, preventing repeated triggers while the key or
+ * controller button remains held.
  */
 internal class AutomaticFlyHoldTracker(
-    private val holdThresholdMs: Long = AUTOMATIC_FLY_HOLD_THRESHOLD_MS,
+    private val thresholdMs: Long = AUTOMATIC_FLY_HOLD_THRESHOLD_MS,
 ) {
     private var heldDirection: Int = 0
-    private var heldAccumMs: Long = 0L
-    private var latchedDirection: Int = 0
+    private var heldDurationMs: Long = 0L
+    private var latchedUntilRelease: Boolean = false
 
     fun reset() {
         heldDirection = 0
-        heldAccumMs = 0L
-        latchedDirection = 0
+        heldDurationMs = 0L
+        latchedUntilRelease = false
     }
 
     fun step(
@@ -656,39 +663,43 @@ internal class AutomaticFlyHoldTracker(
         hasVerticalScriptCapture: Boolean,
         hwUp: Int,
         elapsedMs: Long,
-    ): AutomaticFlyTransition {
-        if (hwUp == 0) {
+    ): AutomaticFlyTransition? {
+        val dir = hwUp.coerceIn(-1, 1)
+        if (dir == 0) {
             reset()
-            return AutomaticFlyTransition.NONE
+            return null
         }
         if (!enabled || !connected || isSeated || hasVerticalScriptCapture) {
             heldDirection = 0
-            heldAccumMs = 0L
-            return AutomaticFlyTransition.NONE
+            heldDurationMs = 0L
+            return null
         }
-        val dir = if (hwUp > 0) 1 else -1
-        if (latchedDirection == dir) {
-            return AutomaticFlyTransition.NONE
+        if (latchedUntilRelease) {
+            return null
         }
-        val eligible = (dir > 0 && !isFlying) || (dir < 0 && isFlying)
-        if (!eligible) {
+        val desiredTransition = when {
+            dir > 0 && !isFlying -> AutomaticFlyTransition.START_FLYING
+            dir < 0 && isFlying -> AutomaticFlyTransition.STOP_FLYING
+            else -> null
+        }
+        if (desiredTransition == null) {
             heldDirection = 0
-            heldAccumMs = 0L
-            return AutomaticFlyTransition.NONE
+            heldDurationMs = 0L
+            return null
         }
+        val safeElapsedMs = elapsedMs.coerceAtLeast(0L)
         if (heldDirection != dir) {
             heldDirection = dir
-            heldAccumMs = 0L
-            latchedDirection = 0
+            heldDurationMs = safeElapsedMs
+        } else {
+            heldDurationMs += safeElapsedMs
         }
-        heldAccumMs += elapsedMs.coerceAtLeast(0L)
-        if (heldAccumMs >= holdThresholdMs) {
-            heldAccumMs = 0L
-            heldDirection = 0
-            latchedDirection = dir
-            return if (dir > 0) AutomaticFlyTransition.START_FLYING else AutomaticFlyTransition.STOP_FLYING
+        if (heldDurationMs >= thresholdMs) {
+            latchedUntilRelease = true
+            heldDurationMs = 0L
+            return desiredTransition
         }
-        return AutomaticFlyTransition.NONE
+        return null
     }
 }
 

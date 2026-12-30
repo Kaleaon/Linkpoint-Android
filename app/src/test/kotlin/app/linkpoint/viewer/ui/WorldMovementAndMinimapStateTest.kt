@@ -524,9 +524,9 @@ class WorldMovementAndMinimapStateTest {
     fun automaticFlyHoldTrackerTriggersAfter500msAndLatchesUntilRelease() {
         val tracker = AutomaticFlyHoldTracker()
 
-        // Holding jump while grounded accumulates toward 500ms threshold.
+        // Holding jump while grounded accumulates until 500 ms threshold.
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = true,
                 connected = true,
@@ -534,7 +534,7 @@ class WorldMovementAndMinimapStateTest {
                 isFlying = false,
                 hasVerticalScriptCapture = false,
                 hwUp = 1,
-                elapsedMs = 300L,
+                elapsedMs = 499L,
             ),
         )
         assertEquals(
@@ -546,13 +546,13 @@ class WorldMovementAndMinimapStateTest {
                 isFlying = false,
                 hasVerticalScriptCapture = false,
                 hwUp = 1,
-                elapsedMs = 200L,
+                elapsedMs = 1L,
             ),
         )
 
-        // Staying held after transition remains latched even if flight stayed false (e.g., RLVa @fly=n).
+        // Remains latched while hwUp stays non-zero (even if flight was rejected by RLVa).
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = true,
                 connected = true,
@@ -564,9 +564,9 @@ class WorldMovementAndMinimapStateTest {
             ),
         )
 
-        // Releasing to 0 clears the latch.
+        // Releasing vertical input resets latch so holding crouch while flying can land.
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = true,
                 connected = true,
@@ -577,10 +577,8 @@ class WorldMovementAndMinimapStateTest {
                 elapsedMs = 16L,
             ),
         )
-
-        // Holding crouch while flying triggers auto-land after 500ms and latches until release.
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = true,
                 connected = true,
@@ -588,7 +586,7 @@ class WorldMovementAndMinimapStateTest {
                 isFlying = true,
                 hasVerticalScriptCapture = false,
                 hwUp = -1,
-                elapsedMs = 450L,
+                elapsedMs = 250L,
             ),
         )
         assertEquals(
@@ -600,11 +598,13 @@ class WorldMovementAndMinimapStateTest {
                 isFlying = true,
                 hasVerticalScriptCapture = false,
                 hwUp = -1,
-                elapsedMs = 50L,
+                elapsedMs = 250L,
             ),
         )
+
+        // Latched until crouch is released.
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = true,
                 connected = true,
@@ -618,12 +618,11 @@ class WorldMovementAndMinimapStateTest {
     }
 
     @Test
-    fun automaticFlyHoldTrackerRespectsDisabledSeatedDisconnectedAndScriptCaptureGuards() {
+    fun automaticFlyHoldTrackerSuppressesWhenDisabledDisconnectedSeatedOrScriptCaptured() {
         val tracker = AutomaticFlyHoldTracker()
 
-        // Disabled config never triggers.
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = false,
                 connected = true,
@@ -631,13 +630,11 @@ class WorldMovementAndMinimapStateTest {
                 isFlying = false,
                 hasVerticalScriptCapture = false,
                 hwUp = 1,
-                elapsedMs = 700L,
+                elapsedMs = 600L,
             ),
         )
-
-        // Disconnected never triggers.
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = true,
                 connected = false,
@@ -645,13 +642,11 @@ class WorldMovementAndMinimapStateTest {
                 isFlying = false,
                 hasVerticalScriptCapture = false,
                 hwUp = 1,
-                elapsedMs = 700L,
+                elapsedMs = 600L,
             ),
         )
-
-        // Seated avatar never triggers automatic flight.
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = true,
                 connected = true,
@@ -659,13 +654,11 @@ class WorldMovementAndMinimapStateTest {
                 isFlying = false,
                 hasVerticalScriptCapture = false,
                 hwUp = 1,
-                elapsedMs = 700L,
+                elapsedMs = 600L,
             ),
         )
-
-        // Script vertical control capture suppresses both start-flying and auto-land.
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = true,
                 connected = true,
@@ -673,11 +666,11 @@ class WorldMovementAndMinimapStateTest {
                 isFlying = false,
                 hasVerticalScriptCapture = true,
                 hwUp = 1,
-                elapsedMs = 700L,
+                elapsedMs = 600L,
             ),
         )
         assertEquals(
-            AutomaticFlyTransition.NONE,
+            null,
             tracker.step(
                 enabled = true,
                 connected = true,
@@ -685,7 +678,7 @@ class WorldMovementAndMinimapStateTest {
                 isFlying = true,
                 hasVerticalScriptCapture = true,
                 hwUp = -1,
-                elapsedMs = 700L,
+                elapsedMs = 600L,
             ),
         )
     }

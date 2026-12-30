@@ -17,6 +17,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.rezFoliage
+import app.linkpoint.core.rezPlatform
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
@@ -122,6 +123,21 @@ class LiveSessionBuildBackend(
             onDisconnected = onError,
         ) {
             rezzed = session.rezPrim(preset)
+        }
+        return executed && rezzed
+    }
+
+    override fun rezPlatform(
+        widthMeters: Float,
+        onError: (String) -> Unit,
+    ): Boolean {
+        var rezzed = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            rezzed = session.rezPlatform(widthMeters) != null
         }
         return executed && rezzed
     }

@@ -311,9 +311,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                     ThemedSwitchRow(
-                        title = viewerStringResource("settings_controls_settings_automatic_fly", "Hold jump or crouch to fly"),
+                        title = viewerStringResource("settings_controls_automatic_fly_title", "Hold jump or crouch to fly"),
                         summary = viewerStringResource(
-                            "settings_controls_settings_automatic_fly_summary",
+                            "settings_controls_automatic_fly_summary",
                             "Hold Jump while grounded to start flying, or hold Crouch while flying to land",
                         ),
                         checked = config.automaticFly,
@@ -329,9 +329,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                     ThemedSwitchRow(
-                        title = viewerStringResource("settings_controls_settings_tap_tap_hold_run", "Tap-tap-hold to run"),
+                        title = viewerStringResource("settings_controls_tap_tap_hold_run_title", "Tap-tap-hold to run"),
                         summary = viewerStringResource(
-                            "settings_controls_settings_tap_tap_hold_run_summary",
+                            "settings_controls_tap_tap_hold_run_summary",
                             "Double-tap and hold Forward on keyboard or controller to sprint temporarily",
                         ),
                         checked = config.tapTapHoldRun,
