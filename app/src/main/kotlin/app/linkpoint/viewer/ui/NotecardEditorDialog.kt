@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -35,6 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveAdaptiveEditorLineBounds
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -55,7 +58,9 @@ fun NotecardEditorDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
+    val hostWindowHeightDp = rememberWindowHeightDp()
+    val hostImeVisible = rememberImeVisible()
+    val effectiveFontScale = currentEffectiveFontScale()
     val isCreate = mode is NotecardEditMode.Create
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -335,6 +340,7 @@ fun NotecardEditorDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -413,7 +419,7 @@ fun NotecardEditorDialog(
                                     Icon(
                                         imageVector = NotecardReaderLogic.iconForAssetType(embedded.assetType),
                                         contentDescription = null,
-                                        tint = cs.onSurfaceVariant,
+                                        tint = contentCs.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Column(
@@ -423,14 +429,14 @@ fun NotecardEditorDialog(
                                         Text(
                                             text = embedded.name,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(embedded.assetType)),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -466,12 +472,17 @@ fun NotecardEditorDialog(
                     }
                 }
             }
+            val editorLineBounds = resolveAdaptiveEditorLineBounds(
+                windowHeightDp = hostWindowHeightDp,
+                isImeVisible = hostImeVisible || rememberImeVisible(),
+                effectiveFontScale = effectiveFontScale,
+            )
             ThemedTextField(
                 value = body,
                 onValueChange = { body = it },
                 label = { Text(stringResource(R.string.commerce_inventory_shopping_too_notecard_body_utf_8)) },
-                minLines = 7,
-                maxLines = 14,
+                minLines = editorLineBounds.minLines,
+                maxLines = editorLineBounds.maxLines,
                 enabled = !saving,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -491,7 +502,7 @@ fun NotecardEditorDialog(
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isOverLimit) cs.error else cs.onSurfaceVariant,
+                    color = if (isOverLimit) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("notecard_editor_size_counter"),
                 )
                 if (isDirty) {
@@ -504,7 +515,7 @@ fun NotecardEditorDialog(
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         fontWeight = FontWeight.Medium,
                     )
                 }

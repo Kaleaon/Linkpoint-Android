@@ -46,8 +46,8 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -75,7 +75,6 @@ internal fun InventoryAssetPickerSheet(
     },
 ) {
     val session = host.session
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val inv by session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
@@ -190,6 +189,7 @@ internal fun InventoryAssetPickerSheet(
         modifier = modifier.testTag("inventory_asset_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
@@ -207,7 +207,7 @@ internal fun InventoryAssetPickerSheet(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -227,7 +227,7 @@ internal fun InventoryAssetPickerSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_build_studio_close),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -243,7 +243,7 @@ internal fun InventoryAssetPickerSheet(
                 return@Column
             }
 
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text(stringResource(R.string.world_build_studio_picker_search_hint)) },
@@ -318,7 +318,7 @@ internal fun InventoryAssetPickerSheet(
                             Icon(
                                 imageVector = LinkpointIcons.Nav.Back,
                                 contentDescription = stringResource(R.string.world_build_studio_picker_up),
-                                tint = cs.primary,
+                                tint = contentCs.primary,
                             )
                         }
                     }
@@ -328,7 +328,7 @@ internal fun InventoryAssetPickerSheet(
                     Text(
                         text = pathText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -342,7 +342,7 @@ internal fun InventoryAssetPickerSheet(
                         Icon(
                             imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = stringResource(R.string.world_build_studio_picker_refresh),
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                         )
                     }
                 }
@@ -354,7 +354,7 @@ internal fun InventoryAssetPickerSheet(
                 Text(
                     text = stringResource(R.string.world_build_studio_picker_loading),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
@@ -368,14 +368,14 @@ internal fun InventoryAssetPickerSheet(
 
             if (visible.folders.isEmpty() && visible.items.isEmpty() && !fetchState.isLoading && activeFolderLoadError == null) {
                 ThemedSurface(
-                    containerColor = cs.surfaceContainerLow,
+                    containerColor = contentCs.surfaceContainerLow,
                     shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = stringResource(R.string.world_build_studio_picker_empty),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     )
                 }
@@ -386,7 +386,7 @@ internal fun InventoryAssetPickerSheet(
                             hasUserNavigated = true
                             currentFolderId = folder.id
                         },
-                        containerColor = cs.surfaceContainerLow,
+                        containerColor = contentCs.surfaceContainerLow,
                         shape = LocalLinkpointLook.current.tileShape,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -404,12 +404,12 @@ internal fun InventoryAssetPickerSheet(
                             Icon(
                                 imageVector = LinkpointIcons.Inventory.Folder,
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = contentCs.primary,
                             )
                             Text(
                                 text = folder.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -426,7 +426,7 @@ internal fun InventoryAssetPickerSheet(
                                 onSelect(resolvedAssetId, displayName)
                                 onDismiss()
                             },
-                            containerColor = cs.surfaceContainerHigh,
+                            containerColor = contentCs.surfaceContainerHigh,
                             shape = LocalLinkpointLook.current.tileShape,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -448,20 +448,20 @@ internal fun InventoryAssetPickerSheet(
                                         LinkpointIcons.Inventory.Texture
                                     },
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = contentCs.primary,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = displayName,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = resolvedAssetId.toString(),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

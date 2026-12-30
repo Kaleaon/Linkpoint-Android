@@ -145,6 +145,7 @@ fun PbrColorCard(
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -157,7 +158,7 @@ fun PbrColorCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    color = if (enabled) contentCs.onSurface else contentCs.onSurfaceVariant,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -180,7 +181,7 @@ fun PbrColorCard(
                             BuildStudioTextureLogic.channelTo255(b),
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }

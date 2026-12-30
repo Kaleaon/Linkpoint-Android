@@ -428,6 +428,7 @@ private fun MeshLodSourceDropdown(
                 )
                 .testTag("mesh_lod_source_$tierTag"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -438,13 +439,13 @@ private fun MeshLodSourceDropdown(
                 Text(
                     text = modeLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -520,6 +521,7 @@ private fun MeshLodTrailingControl(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("mesh_lod_file_$tierTag"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.padding(horizontal = density.compactSpacing, vertical = density.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -528,13 +530,13 @@ private fun MeshLodTrailingControl(
                     Icon(
                         imageVector = LinkpointIcons.Inventory.FolderOpen,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = fileLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = cs.primary,
+                        color = contentCs.primary,
                     )
                 }
             }
@@ -548,6 +550,7 @@ private fun MeshLodTrailingControl(
                 containerColor = cs.surfaceContainerLow,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ThemedIconButton(
                         onClick = {
@@ -573,7 +576,7 @@ private fun MeshLodTrailingControl(
                             fontFamily = look.monoFontFamily,
                             fontFeatureSettings = "tnum",
                         ),
-                        color = cs.onSurface,
+                        color = frostedCs.onSurface,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .widthIn(min = 64.dp)
@@ -887,6 +890,7 @@ private fun MeshPhysicsSourceDropdown(
                 )
                 .testTag("mesh_physics_source_dropdown"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -897,13 +901,13 @@ private fun MeshPhysicsSourceDropdown(
                 Text(
                     text = sourceLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1164,6 +1168,7 @@ private fun MeshStudioSummaryStrip(
             .linkpointPoliteStatus(mergeDescendants = true)
             .testTag("mesh_studio_summary_strip"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1177,13 +1182,13 @@ private fun MeshStudioSummaryStrip(
                 Icon(
                     imageVector = LinkpointIcons.Inventory.Object,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = stringResource(R.string.commerce_upload_mesh_summary_physics, physicsSourceDetail),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             Row(
@@ -1193,13 +1198,13 @@ private fun MeshStudioSummaryStrip(
                 Icon(
                     imageVector = LinkpointIcons.System.SlidersHorizontal,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = stringResource(R.string.commerce_upload_mesh_summary_options, scaleStr, texturesStr, rigStr),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }
@@ -1219,6 +1224,7 @@ private fun MeshScaleStepperControl(
         containerColor = cs.surfaceContainerLow,
         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(verticalAlignment = Alignment.CenterVertically) {
             ThemedIconButton(
                 onClick = {
@@ -1241,7 +1247,7 @@ private fun MeshScaleStepperControl(
                     fontFamily = look.monoFontFamily,
                     fontFeatureSettings = "tnum",
                 ),
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .widthIn(min = 56.dp)

@@ -47,7 +47,6 @@ fun PresenceQuickStatusMenu(
     modifier: Modifier = Modifier,
 ) {
     val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
-    val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
@@ -60,6 +59,7 @@ fun PresenceQuickStatusMenu(
             onDismissRequest = { menuExpanded = false },
             modifier = Modifier.testTag("presence_quick_status_menu"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(modifier = Modifier.selectableGroup()) {
                 PresenceStatus.entries.forEach { st ->
                     val isSelected = presence.status == st
@@ -74,7 +74,7 @@ fun PresenceQuickStatusMenu(
                             Icon(
                                 imageVector = st.icon(),
                                 contentDescription = null,
-                                tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                tint = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -83,7 +83,7 @@ fun PresenceQuickStatusMenu(
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Confirm,
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = contentCs.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -110,7 +110,7 @@ fun PresenceQuickStatusMenu(
                     Icon(
                         imageVector = LinkpointIcons.Comms.Reply,
                         contentDescription = null,
-                        tint = if (presence.autoResponseEnabled) cs.primary else cs.onSurfaceVariant,
+                        tint = if (presence.autoResponseEnabled) contentCs.primary else contentCs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 },
@@ -137,7 +137,7 @@ fun PresenceQuickStatusMenu(
                     Icon(
                         imageVector = LinkpointIcons.Nav.Settings,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 },

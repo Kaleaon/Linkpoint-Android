@@ -55,6 +55,10 @@ object CompactChromeLazyScrollGuardrailScanner {
         """(?:@Composable\s+)(?:(private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(""",
     )
     private val CALL_NAME_RE = Regex("""\b([A-Z][A-Za-z0-9_]*)\s*\(""")
+    private val SIMPLE_IDENTIFIER_RE = Regex("""^[A-Za-z_]\w*$""")
+    private val CONFIRM_VALUE_CHANGE_RE = Regex("""\bconfirmValueChange\s*=""")
+    private val REMEMBER_MODAL_SHEET_STATE_RE = Regex("""\brememberModalBottomSheetState\s*\(""")
+    private val REMEMBER_GUARDED_SHEET_STATE_RE = Regex("""\brememberGuardedThemedBottomSheetState\s*\(""")
 
     private val EXCLUDED_INFRA_FILES = setOf(
         "CompactChromeScrollContract.kt",
@@ -245,12 +249,22 @@ object CompactChromeLazyScrollGuardrailScanner {
             val shellName = shellMatch.groupValues[1]
             val openParenIdx = shellMatch.range.last
             val (args, bodyStart, body) = extractCallArgsAndTrailingLambda(masked, openParenIdx)
+            val shellLine = lineNumberAt(masked, shellMatch.range.first)
+            if (shellName == "ThemedBottomSheet" && args.isNotEmpty()) {
+                checkGuardedBottomSheetState(
+                    fileName = fileName,
+                    shellLine = shellLine,
+                    shellOffset = shellMatch.range.first,
+                    args = args,
+                    masked = masked,
+                    violations = violations,
+                )
+            }
             if (body.isEmpty()) continue
             val isAdaptive = !ADAPTIVE_DISABLED_RE.containsMatchIn(args)
             val isScrollingDialog = shellName == "ThemedDialog" && !SCROLLABLE_BODY_DISABLED_RE.containsMatchIn(args)
             if (!isAdaptive && !isScrollingDialog) continue
 
-            val shellLine = lineNumberAt(masked, shellMatch.range.first)
             val inlineBody = maskModalWindowSubtrees(body)
 
             // 1. Direct lazy / nested verticalScroll children inside the shell body.
@@ -800,6 +814,131 @@ object CompactChromeLazyScrollGuardrailScanner {
             }
         }
         return String(chars)
+    }
+
+    /**
+     * Verifies that a [ThemedBottomSheet] call specifying a non-trivial `canDismiss` argument does
+     * not also pass an explicit `sheetState` created via `rememberModalBottomSheetState(...)`
+     * without `confirmValueChange`, which would bypass the shell's swipe-down dismissal veto.
+     */
+    private fun checkGuardedBottomSheetState(
+        fileName: String,
+        shellLine: Int,
+        shellOffset: Int,
+        args: String,
+        masked: String,
+        violations: MutableList<String>,
+    ) {
+        val topLevelArgs = extractTopLevelNamedArgs(args)
+        val canDismissExpr = topLevelArgs["canDismiss"]?.trim() ?: return
+        if (canDismissExpr == "true") return
+        val sheetStateExpr = topLevelArgs["sheetState"]?.trim() ?: return
+        if (sheetStateExpr == "null") return
+        if (REMEMBER_GUARDED_SHEET_STATE_RE.containsMatchIn(sheetStateExpr)) return
+
+        val inlineModalMatch = REMEMBER_MODAL_SHEET_STATE_RE.find(sheetStateExpr)
+        if (inlineModalMatch != null) {
+            val (modalArgs, _, _) = extractCallArgsAndTrailingLambda(sheetStateExpr, inlineModalMatch.range.last)
+            if (!CONFIRM_VALUE_CHANGE_RE.containsMatchIn(modalArgs)) {
+                violations += "$fileName:$shellLine passes unguarded inline rememberModalBottomSheetState " +
+                    "to ThemedBottomSheet alongside canDismiss = $canDismissExpr; omit sheetState, " +
+                    "use rememberGuardedThemedBottomSheetState, or supply confirmValueChange."
+            }
+            return
+        }
+
+        if (!SIMPLE_IDENTIFIER_RE.matches(sheetStateExpr)) return
+        val varDeclRegex = Regex("""\b(?:val|var)\s+${Regex.escape(sheetStateExpr)}\b(?:\s*:\s*[^=]+)?\s*=""")
+        val prefix = masked.substring(0, shellOffset)
+        val lastDecl = varDeclRegex.findAll(prefix).lastOrNull() ?: return
+        val afterEquals = prefix.substring(lastDecl.range.last + 1).trimStart()
+        if (REMEMBER_GUARDED_SHEET_STATE_RE.find(afterEquals)?.range?.first == 0) return
+        val rememberMatch = REMEMBER_MODAL_SHEET_STATE_RE.find(afterEquals) ?: return
+        if (rememberMatch.range.first != 0) return
+        val (modalArgs, _, _) = extractCallArgsAndTrailingLambda(afterEquals, rememberMatch.range.last)
+        if (!CONFIRM_VALUE_CHANGE_RE.containsMatchIn(modalArgs)) {
+            violations += "$fileName:$shellLine passes unguarded sheetState '$sheetStateExpr' " +
+                "(created without confirmValueChange) to ThemedBottomSheet alongside " +
+                "canDismiss = $canDismissExpr; omit sheetState, use " +
+                "rememberGuardedThemedBottomSheetState, or supply confirmValueChange."
+        }
+    }
+
+    /**
+     * Parses top-level `name = value` pairs from a parenthesized call argument string `( ... )`.
+     */
+    private fun extractTopLevelNamedArgs(args: String): Map<String, String> {
+        if (args.length < 2 || args.first() != '(' || args.last() != ')') return emptyMap()
+        val inner = args.substring(1, args.length - 1)
+        val parts = mutableListOf<String>()
+        var start = 0
+        var parenDepth = 0
+        var braceDepth = 0
+        var bracketDepth = 0
+        for (i in inner.indices) {
+            when (inner[i]) {
+                '(' -> parenDepth++
+
+                ')' -> if (parenDepth > 0) parenDepth--
+
+                '{' -> braceDepth++
+
+                '}' -> if (braceDepth > 0) braceDepth--
+
+                '[' -> bracketDepth++
+
+                ']' -> if (bracketDepth > 0) bracketDepth--
+
+                ',' -> if (parenDepth == 0 && braceDepth == 0 && bracketDepth == 0) {
+                    parts += inner.substring(start, i)
+                    start = i + 1
+                }
+            }
+        }
+        if (start < inner.length) {
+            parts += inner.substring(start)
+        }
+        val result = LinkedHashMap<String, String>()
+        for (part in parts) {
+            val eqIdx = findTopLevelEquals(part)
+            if (eqIdx > 0) {
+                val name = part.substring(0, eqIdx).trim()
+                if (SIMPLE_IDENTIFIER_RE.matches(name)) {
+                    result[name] = part.substring(eqIdx + 1).trim()
+                }
+            }
+        }
+        return result
+    }
+
+    private fun findTopLevelEquals(segment: String): Int {
+        var parenDepth = 0
+        var braceDepth = 0
+        var bracketDepth = 0
+        for (i in segment.indices) {
+            when (segment[i]) {
+                '(' -> parenDepth++
+
+                ')' -> if (parenDepth > 0) parenDepth--
+
+                '{' -> braceDepth++
+
+                '}' -> if (braceDepth > 0) braceDepth--
+
+                '[' -> bracketDepth++
+
+                ']' -> if (bracketDepth > 0) bracketDepth--
+
+                '=' -> if (parenDepth == 0 && braceDepth == 0 && bracketDepth == 0) {
+                    val prev = segment.getOrNull(i - 1)
+                    val next = segment.getOrNull(i + 1)
+                    if (prev != '=' && prev != '!' && prev != '<' && prev != '>' && next != '=') {
+                        return i
+                    }
+                }
+            }
+        }
+        return -1
     }
 
     private fun lineNumberAt(code: String, offset: Int): Int {

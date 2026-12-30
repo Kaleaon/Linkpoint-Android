@@ -196,7 +196,6 @@ internal fun ProfileFriendControlsDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val canMutate = isConnected && friend.id != host.session.selfId
     var confirmRemove by remember(friend.id) { mutableStateOf(false) }
     var inlineStatus by remember(friend.id) { mutableStateOf<String?>(null) }
@@ -219,6 +218,7 @@ internal fun ProfileFriendControlsDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -227,7 +227,7 @@ internal fun ProfileFriendControlsDialog(
                 Text(
                     text = msg,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (inlineStatusError) cs.error else cs.primary,
+                    color = if (inlineStatusError) contentCs.error else contentCs.primary,
                     modifier = Modifier
                         .linkpointPoliteStatus()
                         .testTag("profile_friend_controls_status"),
@@ -262,7 +262,7 @@ internal fun ProfileFriendControlsDialog(
             ThemedButton(
                 enabled = canMutate,
                 onClick = { confirmRemove = true },
-                colors = ButtonDefaults.buttonColors(containerColor = cs.error),
+                colors = ButtonDefaults.buttonColors(containerColor = contentCs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -312,7 +312,6 @@ internal fun InviteResidentToGroupDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val groupProfiles by host.session.groupProfiles.collectAsStateWithLifecycle()
     val groupRolesMap by host.session.groupRoles.collectAsStateWithLifecycle()
@@ -394,6 +393,7 @@ internal fun InviteResidentToGroupDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -404,7 +404,7 @@ internal fun InviteResidentToGroupDialog(
                 Text(
                     text = stringResource(R.string.social_profile_group_invite_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("profile_group_invite_empty"),
                 )
             } else {
@@ -420,7 +420,7 @@ internal fun InviteResidentToGroupDialog(
                         val groupInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
                             shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                            containerColor = if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY) else contentCs.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -454,7 +454,7 @@ internal fun InviteResidentToGroupDialog(
                                 Icon(
                                     imageVector = LinkpointIcons.Avatar.NearbyGroup,
                                     contentDescription = null,
-                                    tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                    tint = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
@@ -469,7 +469,7 @@ internal fun InviteResidentToGroupDialog(
                                     Icon(
                                         imageVector = LinkpointIcons.Status.CheckCircle,
                                         contentDescription = null,
-                                        tint = cs.primary,
+                                        tint = contentCs.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -488,7 +488,7 @@ internal fun InviteResidentToGroupDialog(
                         Text(
                             text = stringResource(R.string.group_invite_role_label),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         Box {
                             ThemedButton(

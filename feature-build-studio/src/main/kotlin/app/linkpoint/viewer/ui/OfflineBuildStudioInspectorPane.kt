@@ -134,7 +134,6 @@ fun OfflineBuildStudioInspectorPane(
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean> = { null to false },
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
@@ -153,6 +152,7 @@ fun OfflineBuildStudioInspectorPane(
     ) {
         // Header card with summary and unified scene Undo/Redo actions
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -170,7 +170,7 @@ fun OfflineBuildStudioInspectorPane(
                         Icon(
                             imageVector = LinkpointIcons.World.BuildTools,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(20.dp),
                         )
                         Column {
@@ -178,14 +178,14 @@ fun OfflineBuildStudioInspectorPane(
                                 text = viewerStringResource("offline_build_studio_title", "Offline Build Studio"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = viewerStringResource("offline_build_studio_subtitle", "Local prim workspace · No account or network required"),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -240,7 +240,7 @@ fun OfflineBuildStudioInspectorPane(
                         state.selectedLocalIds.size,
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     modifier = Modifier.testTag("offline_build_prim_count"),
                 )
 
@@ -263,7 +263,7 @@ fun OfflineBuildStudioInspectorPane(
                     text = advisorySummaryText,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
-                    color = if (budgetEvaluation?.isOverBudget == true) cs.error else cs.onSurface,
+                    color = if (budgetEvaluation?.isOverBudget == true) contentCs.error else contentCs.onSurface,
                     modifier = Modifier.testTag("offline_build_advisory_li_summary"),
                 )
 
@@ -275,7 +275,7 @@ fun OfflineBuildStudioInspectorPane(
                             budgetEvaluation.remainingBudget,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("offline_build_budget_remaining"),
                     )
                 }
@@ -363,7 +363,7 @@ fun OfflineBuildStudioInspectorPane(
                                     LocaleFormatters.formatDecimal(advisoryEstimate.downloadWeight, decimals = 1),
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 modifier = Modifier.testTag("offline_build_li_download"),
                             )
                             Text(
@@ -373,7 +373,7 @@ fun OfflineBuildStudioInspectorPane(
                                     LocaleFormatters.formatDecimal(advisoryEstimate.physicsWeight, decimals = 1),
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 modifier = Modifier.testTag("offline_build_li_physics"),
                             )
                             Text(
@@ -383,14 +383,14 @@ fun OfflineBuildStudioInspectorPane(
                                     LocaleFormatters.formatDecimal(advisoryEstimate.serverWeight, decimals = 1),
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 modifier = Modifier.testTag("offline_build_li_server"),
                             )
                         }
                         Text(
                             text = viewerStringResource("offline_build_advisory_li_note", "Advisory estimate — simulator GetObjectCost is authoritative when connected."),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("offline_build_advisory_li_note"),
                         )
                     }
@@ -406,7 +406,7 @@ fun OfflineBuildStudioInspectorPane(
                         Text(
                             text = viewerStringResource("offline_build_budget_title", "Target parcel budget (advisory)"),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         ThemedFlowActionRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -617,7 +617,7 @@ fun OfflineBuildStudioInspectorPane(
                                 },
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         ThemedLinearProgressIndicator(
                             modifier = Modifier
@@ -630,7 +630,7 @@ fun OfflineBuildStudioInspectorPane(
                     Text(
                         text = viewerStringResource("offline_build_outbox_no_account_notice", "Select a saved account in Offline Companion Hub before queueing builds to the Outbox."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("offline_build_outbox_no_account_notice"),
@@ -781,8 +781,8 @@ fun OfflineBuildStudioInspectorPane(
                         onClick = { runGuardedAction(handleDeleteSelectedPrims) },
                         enabled = canDelete,
                         variant = ThemedButtonVariant.OUTLINED,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                        border = LocalLinkpointLook.current.borderStroke(color = if (canDelete) cs.error else cs.outlineVariant),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
+                        border = LocalLinkpointLook.current.borderStroke(color = if (canDelete) contentCs.error else contentCs.outlineVariant),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("offline_build_delete_prim_button"),
@@ -816,10 +816,11 @@ fun OfflineBuildStudioInspectorPane(
                     .fillMaxWidth()
                     .testTag("offline_build_empty_scene"),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Text(
                     text = viewerStringResource("offline_build_studio_empty_scene", "No prims in local scene yet. Tap Create Prim to start prototyping."),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = frostedCs.onSurfaceVariant,
                 )
             }
         } else {
@@ -1127,6 +1128,7 @@ fun OfflineBuildStudioInspectorPane(
                         .fillMaxWidth()
                         .testTag("offline_build_sub_object_section"),
                 ) {
+                    val innerCs = MaterialTheme.colorScheme
                     Column(
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -1251,13 +1253,13 @@ fun OfflineBuildStudioInspectorPane(
                                             existingEditableMesh.triangleCount,
                                         ),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = cs.onSurfaceVariant,
+                                        color = innerCs.onSurfaceVariant,
                                         modifier = Modifier.testTag("offline_build_sub_object_selection_summary"),
                                     )
                                     Text(
                                         text = viewerStringResource("offline_build_sub_object_selection_hint", "Tap a vertex, edge, or triangle in the viewport, then drag the gizmo to translate."),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = innerCs.onSurfaceVariant,
                                     )
                                 }
                             }

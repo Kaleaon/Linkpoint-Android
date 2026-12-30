@@ -109,9 +109,9 @@ import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.retroInputWell
@@ -156,7 +156,7 @@ fun WorldChatBar(
     val context = LocalContext.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion()
     val highContrast = rememberHighContrastEnabled()
 
     val allChat by host.session.chat.collectAsStateWithLifecycle()
@@ -592,8 +592,8 @@ fun WorldChatBar(
         }
         // Auto-fading nearby local chat overlay strip above the collapsed 3D chat bar.
         // Never attaches a live region; TalkBack relies exclusively on world_chat_live_region.
-        val overlayEnter = resolveNearbyChatOverlayEnterTransition(reducedMotion)
-        val overlayExit = resolveNearbyChatOverlayExitTransition(reducedMotion)
+        val overlayEnter = resolveNearbyChatOverlayEnterTransition(motion)
+        val overlayExit = resolveNearbyChatOverlayExitTransition(motion)
         AnimatedVisibility(
             visible = shouldShowNearbyChatOverlay(
                 showFeed = showFeed,
@@ -695,7 +695,11 @@ fun WorldChatBar(
                 )
             }
 
-            AnimatedVisibility(visible = roleplayStripExpanded) {
+            AnimatedVisibility(
+                visible = roleplayStripExpanded,
+                enter = motion.expandEnterTransition(),
+                exit = motion.shrinkExitTransition(),
+            ) {
                 RoleplayChatStrip(
                     host = host,
                     onOpenPersonaStudio = {
@@ -854,10 +858,11 @@ fun WorldChatBar(
                 applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
                 modifier = surfaceModifier,
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 FrostedBackdropScope(
                     active = worldChatFrostedParams != null,
-                    containerTint = cs.surfaceContainerHigh,
-                    rawContentColor = chatBarSurfaceConfig.contentColor ?: cs.onSurface,
+                    containerTint = contentCs.surfaceContainerHigh,
+                    rawContentColor = chatBarSurfaceConfig.contentColor ?: contentCs.onSurface,
                     glassAlpha = worldChatFrostedParams?.first ?: 0.80f,
                     refractionStrength = worldChatFrostedParams?.second ?: 0.90f,
                 ) {
@@ -881,14 +886,14 @@ fun WorldChatBar(
 
                     // Cycle Say / Shout / Whisper local range (stacked with active channel on narrow phones < 420dp)
                     val rangeAccent = when (range) {
-                        LocalChatRange.SAY -> cs.primaryContainer
-                        LocalChatRange.SHOUT -> cs.tertiaryContainer
-                        LocalChatRange.WHISPER -> cs.secondaryContainer
+                        LocalChatRange.SAY -> contentCs.primaryContainer
+                        LocalChatRange.SHOUT -> contentCs.tertiaryContainer
+                        LocalChatRange.WHISPER -> contentCs.secondaryContainer
                     }
                     val rangeOnAccent = when (range) {
-                        LocalChatRange.SAY -> cs.onPrimaryContainer
-                        LocalChatRange.SHOUT -> cs.onTertiaryContainer
-                        LocalChatRange.WHISPER -> cs.onSecondaryContainer
+                        LocalChatRange.SAY -> contentCs.onPrimaryContainer
+                        LocalChatRange.SHOUT -> contentCs.onTertiaryContainer
+                        LocalChatRange.WHISPER -> contentCs.onSecondaryContainer
                     }
                     val rangeShortLabel = stringResource(range.shortLabelRes)
                     val rangeLabel = if (pack.uppercaseHeaders) rangeShortLabel.uppercase() else rangeShortLabel
@@ -954,8 +959,8 @@ fun WorldChatBar(
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
                                         shape = look.badgeShape,
-                                        containerColor = cs.primaryContainer,
-                                        contentColor = cs.onPrimaryContainer,
+                                        containerColor = contentCs.primaryContainer,
+                                        contentColor = contentCs.onPrimaryContainer,
                                         applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
@@ -1002,8 +1007,8 @@ fun WorldChatBar(
                             if (!isCompact && showChannelBadge) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.BADGE,
-                                    containerColor = resolveWorldChatChannelBadgeContainerColor(cs),
-                                    contentColor = cs.onSurfaceVariant,
+                                    containerColor = resolveWorldChatChannelBadgeContainerColor(contentCs),
+                                    contentColor = contentCs.onSurfaceVariant,
                                     applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
                                     modifier = Modifier.testTag("world_chat_channel_label"),
                                 ) {

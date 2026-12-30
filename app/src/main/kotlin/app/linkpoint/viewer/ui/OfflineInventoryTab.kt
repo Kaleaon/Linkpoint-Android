@@ -78,7 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -266,7 +266,7 @@ internal fun OfflineInventoryTab(
                 )
             }
 
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text(stringResource(R.string.offline_hub_inventory_search_label)) },
@@ -765,7 +765,6 @@ private fun OfflineInventoryFolderRow(
     folder: OfflineInventoryFolder,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         onClick = onClick,
         modifier = Modifier
@@ -774,6 +773,7 @@ private fun OfflineInventoryFolderRow(
             .semantics { onClick(label = folder.name, action = null) }
             .testTag("offline_hub_inventory_folder_${folder.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -782,7 +782,7 @@ private fun OfflineInventoryFolderRow(
             Icon(
                 imageVector = LinkpointIcons.Inventory.Folder,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(22.dp),
             )
             Text(
@@ -796,7 +796,7 @@ private fun OfflineInventoryFolderRow(
             Icon(
                 imageVector = LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -808,7 +808,6 @@ private fun OfflineInventoryItemRow(
     entry: OfflineInventorySearchEntry,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val item = entry.item
     val assetTypeLabel = stringResource(assetTypeLabelRes(item.assetType))
     val subtitle = if (entry.folderPath.isNotBlank()) {
@@ -825,6 +824,7 @@ private fun OfflineInventoryItemRow(
             .semantics { onClick(label = item.name, action = null) }
             .testTag("offline_hub_inventory_item_${item.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -833,7 +833,7 @@ private fun OfflineInventoryItemRow(
             Icon(
                 imageVector = assetTypeIcon(item.assetType),
                 contentDescription = null,
-                tint = if (entry.isNotecard && entry.isNotecardCached) cs.primary else cs.onSurfaceVariant,
+                tint = if (entry.isNotecard && entry.isNotecardCached) contentCs.primary else contentCs.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
             )
             Column(
@@ -850,7 +850,7 @@ private fun OfflineInventoryItemRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -866,7 +866,7 @@ private fun OfflineInventoryItemRow(
                 Text(
                     text = badgeText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (entry.isNotecardCached) cs.primary else cs.onSurfaceVariant,
+                    color = if (entry.isNotecardCached) contentCs.primary else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag(
                         if (entry.isNotecardCached) {
                             "offline_hub_inventory_notecard_cached_${item.id}"
@@ -889,7 +889,6 @@ internal fun OfflineNotecardReaderSheet(
     onSaveAsOutboxDraft: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val context = LocalContext.current
     val subtitle = if (notecard.entry.folderPath.isNotBlank()) {
@@ -954,6 +953,7 @@ internal fun OfflineNotecardReaderSheet(
             )
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -966,7 +966,7 @@ internal fun OfflineNotecardReaderSheet(
                     stringResource(R.string.offline_hub_notecard_empty_body)
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.testTag("offline_notecard_reader_body"),
             )
 
@@ -975,7 +975,7 @@ internal fun OfflineNotecardReaderSheet(
                 Text(
                     text = stringResource(R.string.offline_hub_notecard_slurls_heading),
                     style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing)) {
                     notecard.slurls.forEachIndexed { idx, dest ->
@@ -999,13 +999,13 @@ internal fun OfflineNotecardReaderSheet(
                                     Icon(
                                         imageVector = LinkpointIcons.World.LandmarkPin,
                                         contentDescription = null,
-                                        tint = cs.primary,
+                                        tint = contentCs.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Text(
                                         text = slurlString,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = cs.primary,
+                                        color = contentCs.primary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),

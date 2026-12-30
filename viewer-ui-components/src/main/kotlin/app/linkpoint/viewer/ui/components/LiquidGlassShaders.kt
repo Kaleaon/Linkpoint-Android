@@ -95,12 +95,12 @@ fun XmbSilkWaveBackdrop(
 ) {
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion()
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimate =
         AccessibleControlsDefaults.shouldRunDecorativeAnimation(
             requested = animate && !highContrast,
-            reducedMotion = reducedMotion,
+            reducedMotion = motion.isMotionCollapsed,
             decorativeMotionAllowed = decorativeMotionAllowed,
         )
     val phaseState: State<Float> = if (shouldAnimate) {
@@ -238,12 +238,12 @@ fun WinampEqVisualizer(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion()
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimate =
         AccessibleControlsDefaults.shouldRunDecorativeAnimation(
             requested = active,
-            reducedMotion = reducedMotion,
+            reducedMotion = motion.isMotionCollapsed,
             decorativeMotionAllowed = decorativeMotionAllowed,
         )
     val tickState: State<Float>? = if (shouldAnimate) {

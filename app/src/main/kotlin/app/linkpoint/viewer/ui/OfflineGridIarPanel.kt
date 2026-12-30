@@ -270,6 +270,7 @@ internal fun OfflineGridIarPanelContent(
                     .fillMaxWidth()
                     .testTag("offline_grid_iar_preview_card"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -294,13 +295,13 @@ internal fun OfflineGridIarPanelContent(
                             LocaleFormatters.formatInteger(inspectedIar.assetEntryCount),
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = contentCs.primary,
                     )
                     inspectedIar.creatorName?.takeIf { it.isNotBlank() }?.let { creator ->
                         Text(
                             text = stringResource(R.string.offline_grid_iar_creator, creator),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                     val topFolders = inspectedIar.topLevelFolders()
@@ -308,13 +309,13 @@ internal fun OfflineGridIarPanelContent(
                         Text(
                             text = stringResource(R.string.offline_grid_iar_empty),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     } else if (topFolders.isNotEmpty()) {
                         Text(
                             text = stringResource(R.string.offline_grid_iar_select_folders),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         for (folder in topFolders.take(8)) {
                             val checked = folder.id in selectedFolderIds
@@ -349,7 +350,7 @@ internal fun OfflineGridIarPanelContent(
                                 Text(
                                     text = LocaleFormatters.formatInteger(itemCount),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                         }

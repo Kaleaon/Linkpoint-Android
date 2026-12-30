@@ -93,6 +93,7 @@ internal fun ScriptDialogHistoryList(
                             .fillMaxWidth()
                             .testTag("script_dialog_history_item_$index"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.padding(look.densityTokens.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
@@ -114,8 +115,8 @@ internal fun ScriptDialogHistoryList(
                                 ThemedSurface(
                                     shape = look.badgeShape,
                                     role = ThemedSurfaceRole.BADGE,
-                                    containerColor = cs.surfaceContainerLowest,
-                                    contentColor = cs.onSurfaceVariant,
+                                    containerColor = contentCs.surfaceContainerLowest,
+                                    contentColor = contentCs.onSurfaceVariant,
                                     useDefaultBorder = look.usesWireframeHudChrome,
                                     modifier = Modifier.testTag("script_dialog_history_outcome_$index"),
                                 ) {
@@ -130,7 +131,7 @@ internal fun ScriptDialogHistoryList(
                                 Text(
                                     text = entry.message,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )

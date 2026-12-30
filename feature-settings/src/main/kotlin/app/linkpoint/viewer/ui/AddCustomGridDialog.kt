@@ -115,7 +115,6 @@ fun AddCustomGridDialog(
         ) -> Grid
     )? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val context = LocalContext.current
@@ -323,17 +322,18 @@ fun AddCustomGridDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             stringResource(
                 if (isEditMode) ViewerResourceBridge.stringResByName("custom_grid_edit_subtitle", "Update connection details or refresh /get_grid_info without losing saved accounts.") else ViewerResourceBridge.stringResByName("shell_login_enter_an_opensim_login_uri", "Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable."),
             ),
             style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
         )
         if (!isEditMode && (scanningNearby || discoveredGrids.isNotEmpty())) {
             ThemedSurface(
                 shape = look.panelShape,
-                containerColor = cs.surfaceContainer,
+                containerColor = contentCs.surfaceContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("custom_grid_nearby_section"),
@@ -350,13 +350,13 @@ fun AddCustomGridDialog(
                         Icon(
                             imageVector = LinkpointIcons.System.Wifi,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = viewerStringResource("custom_grid_nearby_heading", "Nearby Grids"),
                             style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -387,7 +387,7 @@ fun AddCustomGridDialog(
                                 enabled = !probing,
                                 role = ThemedSurfaceRole.CARD,
                                 shape = look.panelShape,
-                                color = cs.surface,
+                                color = contentCs.surface,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -401,14 +401,14 @@ fun AddCustomGridDialog(
                                     Text(
                                         text = grid.displayName,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                     )
                                     Text(
                                         text = grid.loginUrl,
                                         style = MaterialTheme.typography.bodySmall.copy(
                                             fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                         ),
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -584,7 +584,7 @@ fun AddCustomGridDialog(
                     Text(
                         text = viewerStringResource("custom_grid_resolved_info_title", "Resolved Grid Info"),
                         style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                     ResolvedGridInfoUrlRow(
                         label = viewerStringResource("custom_grid_info_splash_label", "Splash:"),
@@ -629,7 +629,7 @@ fun AddCustomGridDialog(
                             },
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (endpointChangesCacheNamespace) cs.tertiary else cs.onSurfaceVariant,
+                        color = if (endpointChangesCacheNamespace) contentCs.tertiary else contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag(
                             if (endpointChangesCacheNamespace) {
                                 "custom_grid_cache_namespace_notice"

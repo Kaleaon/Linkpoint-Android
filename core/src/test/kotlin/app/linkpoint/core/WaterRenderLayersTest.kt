@@ -40,21 +40,23 @@ class WaterRenderLayersTest {
         assertFalse(WaterRenderLayers.screenOverlayVisible(WaterRenderLayers.REFRACTION_VIEW_LAYERS))
     }
 
-    @Test fun waterReflectionViewShowsDefaultAndNonCasterWithoutWaterMirrorOrScreenOverlay() {
-        assertEquals(0x09, WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS)
+    @Test fun waterReflectionViewShowsDefaultNonCasterAndMouselookSelfWithoutWaterMirrorOrScreenOverlay() {
+        assertEquals(0x29, WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS)
         assertTrue(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS and WaterRenderLayers.DEFAULT_LAYER_MASK != 0)
         assertTrue(WaterRenderLayers.nonCasterVisible(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS))
+        assertTrue(WaterRenderLayers.mouselookSelfHiddenVisible(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS))
         assertFalse(WaterRenderLayers.waterVisible(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS))
         assertFalse(WaterRenderLayers.mirrorVisible(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS))
         assertFalse(WaterRenderLayers.screenOverlayVisible(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS))
     }
 
-    @Test fun projectorShadowViewExcludesWaterMirrorNonCastersAndScreenOverlay() {
+    @Test fun projectorShadowViewExcludesWaterMirrorNonCastersScreenOverlayAndMouselookSelf() {
         assertEquals(0x01, WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS)
         assertFalse(WaterRenderLayers.waterVisible(WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS))
         assertFalse(WaterRenderLayers.mirrorVisible(WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS))
         assertFalse(WaterRenderLayers.nonCasterVisible(WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS))
         assertFalse(WaterRenderLayers.screenOverlayVisible(WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS))
+        assertFalse(WaterRenderLayers.mouselookSelfHiddenVisible(WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS))
     }
 
     @Test fun layerMaskSelectAndValues() {
@@ -189,9 +191,9 @@ class WaterRenderLayersTest {
         assertTrue(WaterRenderLayers.screenOverlayVisible(WaterRenderLayers.MAIN_VIEW_WITH_MIRROR_LAYERS))
     }
 
-    @Test fun mirrorAndProbeViewsExcludeMirrorAndScreenOverlayLayers() {
-        assertEquals(0x0B, WaterRenderLayers.MIRROR_VIEW_LAYERS)
-        assertEquals(0x0B, WaterRenderLayers.PROBE_CAPTURE_VIEW_LAYERS)
+    @Test fun mirrorAndProbeViewsIncludeMouselookSelfAndExcludeMirrorAndScreenOverlayLayers() {
+        assertEquals(0x2B, WaterRenderLayers.MIRROR_VIEW_LAYERS)
+        assertEquals(0x2B, WaterRenderLayers.PROBE_CAPTURE_VIEW_LAYERS)
         assertFalse(WaterRenderLayers.mirrorVisible(WaterRenderLayers.MIRROR_VIEW_LAYERS))
         assertFalse(WaterRenderLayers.mirrorVisible(WaterRenderLayers.PROBE_CAPTURE_VIEW_LAYERS))
         assertFalse(WaterRenderLayers.screenOverlayVisible(WaterRenderLayers.MIRROR_VIEW_LAYERS))
@@ -199,6 +201,45 @@ class WaterRenderLayersTest {
         assertTrue(WaterRenderLayers.waterVisible(WaterRenderLayers.MIRROR_VIEW_LAYERS))
         assertTrue(WaterRenderLayers.nonCasterVisible(WaterRenderLayers.MIRROR_VIEW_LAYERS))
         assertTrue(WaterRenderLayers.nonCasterVisible(WaterRenderLayers.PROBE_CAPTURE_VIEW_LAYERS))
+        assertTrue(WaterRenderLayers.mouselookSelfHiddenVisible(WaterRenderLayers.MIRROR_VIEW_LAYERS))
+        assertTrue(WaterRenderLayers.mouselookSelfHiddenVisible(WaterRenderLayers.PROBE_CAPTURE_VIEW_LAYERS))
+    }
+
+    @Test fun mouselookSelfHiddenLayerIsBitFiveAndOnlyVisibleInReflectionAndProbeViews() {
+        assertEquals(5, WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER)
+        assertEquals(0x20, WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_MASK)
+        assertEquals(0x21, WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_SELECT)
+        assertEquals(0x29, WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT)
+        assertEquals(0x20, WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_VALUES)
+
+        val selfHiddenMask = WaterRenderLayers.mouselookSelfHiddenOnlyLayerMask(WaterRenderLayers.DEFAULT_LAYER_MASK)
+        assertEquals(0x20, selfHiddenMask)
+        assertEquals(0x20, WaterRenderLayers.mouselookSelfHiddenOnlyLayerMask(WaterRenderLayers.NON_CASTER_LAYER_MASK))
+        assertEquals(0x20, WaterRenderLayers.mouselookSelfHiddenOnlyLayerMask(0x20))
+        // Bits 0 and 3 cleared, bit 5 set, unrelated bits preserved: 0xFF -> 0xF6.
+        assertEquals(0xF6, WaterRenderLayers.mouselookSelfHiddenOnlyLayerMask(0xFF))
+
+        assertTrue(WaterRenderLayers.isOnMouselookSelfHiddenLayer(selfHiddenMask))
+        assertTrue(WaterRenderLayers.isOnMouselookSelfHiddenLayer(0x21))
+        assertFalse(WaterRenderLayers.isOnMouselookSelfHiddenLayer(0x01))
+        assertFalse(WaterRenderLayers.isOnMouselookSelfHiddenLayer(0x08))
+        assertFalse(WaterRenderLayers.isOnMouselookSelfHiddenLayer(0x10))
+        assertFalse(WaterRenderLayers.isOnMouselookSelfHiddenLayer(0x00))
+
+        // Excluded from main, refraction, and projector shadow views.
+        assertFalse(WaterRenderLayers.mouselookSelfHiddenVisible(WaterRenderLayers.MAIN_VIEW_LAYERS))
+        assertFalse(WaterRenderLayers.mouselookSelfHiddenVisible(WaterRenderLayers.MAIN_VIEW_WITH_MIRROR_LAYERS))
+        assertFalse(WaterRenderLayers.mouselookSelfHiddenVisible(WaterRenderLayers.REFRACTION_VIEW_LAYERS))
+        assertFalse(WaterRenderLayers.mouselookSelfHiddenVisible(WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS))
+        assertEquals(0, selfHiddenMask and WaterRenderLayers.MAIN_VIEW_LAYERS)
+        assertEquals(0, selfHiddenMask and WaterRenderLayers.MAIN_VIEW_WITH_MIRROR_LAYERS)
+        assertEquals(0, selfHiddenMask and WaterRenderLayers.REFRACTION_VIEW_LAYERS)
+        assertEquals(0, selfHiddenMask and WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS)
+
+        // Included in planar mirror, water reflection, and local probe capture views.
+        assertTrue(selfHiddenMask and WaterRenderLayers.MIRROR_VIEW_LAYERS != 0)
+        assertTrue(selfHiddenMask and WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS != 0)
+        assertTrue(selfHiddenMask and WaterRenderLayers.PROBE_CAPTURE_VIEW_LAYERS != 0)
     }
 
     @Test fun mirrorLayerSelectValuesAndMaskTransform() {

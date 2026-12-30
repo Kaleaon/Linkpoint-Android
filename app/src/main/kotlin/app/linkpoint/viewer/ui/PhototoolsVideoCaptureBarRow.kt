@@ -109,10 +109,11 @@ internal fun PhototoolsVideoCaptureBarRow(
                 borderColor = if (activeVideoState.isRecording) cs.error else null,
                 modifier = Modifier.align(Alignment.CenterVertically),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = ViewportVideoMediaStore.formatDurationLabel(activeVideoState.elapsedMs),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (activeVideoState.isRecording) cs.error else cs.onSurfaceVariant,
+                    color = if (activeVideoState.isRecording) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .padding(
                             horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,

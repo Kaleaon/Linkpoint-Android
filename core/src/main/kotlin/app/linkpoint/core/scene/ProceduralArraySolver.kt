@@ -278,8 +278,8 @@ object ProceduralArraySolver {
             if (!canCreate && primCount > 0) {
                 blockers += ProceduralArrayPreflightBlocker.ParcelCreateDenied
             }
-            if (parcel.maxPrims != null && parcel.totalPrims != null) {
-                val remaining = (parcel.maxPrims - parcel.totalPrims).coerceAtLeast(0)
+            val remaining = parcel.effectiveRemainingPrims()
+            if (remaining != null) {
                 remainingParcelPrims = remaining
                 if (primCount > remaining) {
                     blockers += ProceduralArrayPreflightBlocker.InsufficientParcelCapacity(

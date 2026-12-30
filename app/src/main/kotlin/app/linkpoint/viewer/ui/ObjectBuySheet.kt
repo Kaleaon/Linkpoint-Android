@@ -820,11 +820,12 @@ private fun ObjectBuyTaskItemRow(
             useDefaultBorder = false,
             modifier = Modifier.size(32.dp),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = taskItemIcon(assetType),
                     contentDescription = typeLabel,
-                    tint = cs.secondary,
+                    tint = contentCs.secondary,
                     modifier = Modifier.size(18.dp),
                 )
             }

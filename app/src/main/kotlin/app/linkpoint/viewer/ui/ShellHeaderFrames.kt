@@ -176,6 +176,7 @@ internal fun ShellCompactRailHeaderSection(
     headerTestTag: String = "shell_compact_rail_header",
     triggerTestTag: String = "shell_rail_header_actions_button",
     menuTestTag: String = "shell_rail_header_actions_menu",
+    iconTint: Color = LocalContentColor.current,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     topContent: (@Composable ColumnScope.() -> Unit)? = null,
     topContentSpacing: Dp = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
@@ -203,6 +204,7 @@ internal fun ShellCompactRailHeaderSection(
                         state = state,
                         triggerTestTag = triggerTestTag,
                         menuTestTag = menuTestTag,
+                        iconTint = iconTint,
                     )
                 }
             } else {
@@ -210,6 +212,7 @@ internal fun ShellCompactRailHeaderSection(
                     state = state,
                     triggerTestTag = triggerTestTag,
                     menuTestTag = menuTestTag,
+                    iconTint = iconTint,
                 )
             }
         }
@@ -227,6 +230,7 @@ internal fun ShellCompactRailHeaderSection(
                 state = state,
                 triggerTestTag = triggerTestTag,
                 menuTestTag = menuTestTag,
+                iconTint = iconTint,
             )
         }
     }

@@ -83,7 +83,10 @@ fun SettingsOverheadChatBubblesSection(
                 enabled = showChatBubbles,
                 label = {
                     Text(
-                        viewerPluralStringResource("settings_overhead_chat_bubbles_fade_seconds", "%1\$d second", "%1\$d seconds",
+                        viewerPluralStringResource(
+                            "settings_overhead_chat_bubbles_fade_seconds",
+                            "%1\$d second",
+                            "%1\$d seconds",
                             seconds,
                             seconds,
                         ),

@@ -585,6 +585,7 @@ private fun ReadyKitAccordionSection(
         shape = look.cardShape,
         containerColor = cs.surfaceContainerLow,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -600,7 +601,7 @@ private fun ReadyKitAccordionSection(
                 Text(
                     text = stringResource(R.string.event_ready_kit_accordion_title),
                     style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
@@ -610,7 +611,7 @@ private fun ReadyKitAccordionSection(
                         LinkpointIcons.Nav.ChevronDown
                     },
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }

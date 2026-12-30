@@ -865,6 +865,7 @@ internal fun AreaSearchResultRow(
             else -> null
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -954,7 +955,7 @@ internal fun AreaSearchResultRow(
                         Text(
                             text = subtitleParts,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1011,7 +1012,7 @@ internal fun AreaSearchResultRow(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.tertiary,
+                            color = contentCs.tertiary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("area_search_sale_badge_${item.localId}"),
@@ -1021,7 +1022,7 @@ internal fun AreaSearchResultRow(
                         Text(
                             text = item.description.orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1030,7 +1031,7 @@ internal fun AreaSearchResultRow(
                         Text(
                             text = item.hoverText.orEmpty().replace('\n', ' '),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1043,7 +1044,7 @@ internal fun AreaSearchResultRow(
                             icon = LinkpointIcons.Action.MoreVertical,
                             actionLabel = moreLabel,
                             entityName = displayName,
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                             onClick = { menuExpanded = true },
                             modifier = Modifier.testTag("area_search_more_${item.localId}"),
                         )
@@ -1071,12 +1072,12 @@ internal fun AreaSearchResultRow(
                             }
                             if (onPay != null) {
                                 ThemedDropdownMenuItem(
-                                    text = { Text(payLabel, color = if (payEnabled) cs.primary else cs.onSurfaceVariant) },
+                                    text = { Text(payLabel, color = if (payEnabled) contentCs.primary else contentCs.onSurfaceVariant) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = LinkpointIcons.World.PayLinden,
                                             contentDescription = null,
-                                            tint = if (payEnabled) cs.primary else cs.onSurfaceVariant,
+                                            tint = if (payEnabled) contentCs.primary else contentCs.onSurfaceVariant,
                                         )
                                     },
                                     enabled = payEnabled,
@@ -1117,7 +1118,7 @@ internal fun AreaSearchResultRow(
                         label = standLabel,
                         icon = LinkpointIcons.Avatar.SitTarget,
                         active = true,
-                        accent = cs.tertiary,
+                        accent = contentCs.tertiary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(standLabel, displayName),
                         onClick = onStand,
                         modifier = Modifier
@@ -1139,7 +1140,7 @@ internal fun AreaSearchResultRow(
                     ThemedChip(
                         label = inspectLabel,
                         icon = LinkpointIcons.Action.Search,
-                        accent = cs.primary,
+                        accent = contentCs.primary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(inspectLabel, displayName),
                         onClick = inspectAction,
                         modifier = Modifier
@@ -1152,7 +1153,7 @@ internal fun AreaSearchResultRow(
                     icon = LinkpointIcons.World.Compass,
                     active = isBeaconActive,
                     checked = isBeaconActive,
-                    accent = cs.primary,
+                    accent = contentCs.primary,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(trackLabel, displayName),
                     onClick = onToggleBeacon,
                     modifier = Modifier
@@ -1188,7 +1189,7 @@ internal fun AreaSearchResultRow(
                         active = buyEnabled,
                         enabled = buyEnabled,
                         stateDescription = if (buyEnabled) null else (buyDisabledState ?: buyUnavailableLabel),
-                        accent = cs.tertiary,
+                        accent = contentCs.tertiary,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(buyLabel, displayName),
                         onClick = { if (buyEnabled) onBuy() },
                         modifier = Modifier
@@ -1223,7 +1224,7 @@ internal fun AreaSearchResultRow(
                     ThemedChip(
                         label = derezLabel,
                         icon = LinkpointIcons.Action.Trash,
-                        accent = cs.error,
+                        accent = contentCs.error,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(derezLabel, displayName),
                         onClick = onDerez,
                         modifier = Modifier

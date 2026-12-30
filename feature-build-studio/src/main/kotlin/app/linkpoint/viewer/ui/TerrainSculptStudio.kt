@@ -220,6 +220,7 @@ fun TerrainSculptTopStatusPill(
                     ),
                     modifier = pillModifier.testTag("terrain_sculpt_telemetry_pill"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(densitySpacing.compactSpacing),
@@ -232,7 +233,7 @@ fun TerrainSculptTopStatusPill(
                             text = elevationLabel,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (lockedHeightMeters != null) lp.warn else innerCs.primary,
+                            color = if (lockedHeightMeters != null) lp.warn else contentCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -240,7 +241,7 @@ fun TerrainSculptTopStatusPill(
                             modifier = Modifier
                                 .width(1.dp)
                                 .height(12.dp)
-                                .background(innerCs.outlineVariant),
+                                .background(contentCs.outlineVariant),
                         )
                         StylusPressureBars(
                             fraction = pressureFraction,
@@ -294,6 +295,7 @@ fun TerrainSculptTopStatusPill(
                         }
                         .testTag("terrain_sculpt_undo_button"),
                 ) {
+                    val frostedCs = MaterialTheme.colorScheme
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.padding(horizontal = densitySpacing.itemSpacing),
@@ -305,14 +307,14 @@ fun TerrainSculptTopStatusPill(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Undo,
                                 contentDescription = null,
-                                tint = if (undoEnabled) innerCs.primary else stateTokens.hudDisabledContentColor,
+                                tint = if (undoEnabled) frostedCs.primary else stateTokens.hudDisabledContentColor,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = viewerStringResource("world_terrain_sculpt_undo", "Undo"),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (undoEnabled) innerCs.onSurface else stateTokens.hudDisabledContentColor,
+                                color = if (undoEnabled) frostedCs.onSurface else stateTokens.hudDisabledContentColor,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -733,6 +735,7 @@ fun TerrainSculptDockedPanel(
                     .semantics { role = Role.Button }
                     .testTag("terrain_sculpt_sample_z"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.padding(horizontal = densitySpacing.listSpacing),
@@ -745,9 +748,9 @@ fun TerrainSculptDockedPanel(
                             imageVector = LinkpointIcons.World.TargetCrosshair,
                             contentDescription = null,
                             tint = when {
-                                sampleMode -> cs.onPrimaryContainer
+                                sampleMode -> contentCs.onPrimaryContainer
                                 lockedHeightMeters != null -> lp.warn
-                                else -> cs.primary
+                                else -> contentCs.primary
                             },
                             modifier = Modifier.size(16.dp),
                         )
@@ -858,6 +861,7 @@ private fun TerrainCompactSliderCard(
         ),
         modifier = modifier,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(densitySpacing.microSpacing),
             modifier = Modifier.padding(
@@ -873,7 +877,7 @@ private fun TerrainCompactSliderCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -881,7 +885,7 @@ private fun TerrainCompactSliderCard(
                     text = valueText,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

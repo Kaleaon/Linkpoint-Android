@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -702,12 +703,12 @@ private fun TerrainGroundSurfacesCard(
     onOpenDiffusePicker: (Int) -> Unit,
     onOpenMaterialPicker: (Int) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("estate_terrain_surfaces_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -717,12 +718,12 @@ private fun TerrainGroundSurfacesCard(
                 Text(
                     text = viewerStringResource("settings_estate_admin_terrain_ground_surfaces", "Ground Surfaces"),
                     style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Text(
                     text = viewerStringResource("settings_estate_admin_terrain_slot_count", "4 Slots"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -754,7 +755,7 @@ private fun TerrainGroundSurfacesCard(
             if (surfaceMode == TerrainSurfaceMode.PBR && !hasModifyRegionCap) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = cs.surfaceContainerHigh,
+                    containerColor = contentCs.surfaceContainerHigh,
                     contentPadding = PaddingValues(LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -763,7 +764,7 @@ private fun TerrainGroundSurfacesCard(
                     Text(
                         text = viewerStringResource("settings_estate_admin_terrain_pbr_unavailable", "PBR terrain materials require the ModifyRegion capability, which is unavailable on this grid."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -836,12 +837,12 @@ private fun TerrainGroundSurfacesCard(
                     Text(
                         text = viewerStringResource("settings_estate_admin_terrain_uv_transform", "UV Transform"),
                         style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     Text(
                         text = activeSlotLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         modifier = Modifier.testTag("estate_terrain_uv_slot_label"),
                     )
                 }
@@ -915,17 +916,17 @@ private fun TerrainElevationRangesCard(
     onStartHeightChange: (Int, String) -> Unit,
     onHeightRangeChange: (Int, String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("estate_terrain_elevation_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = viewerStringResource("settings_estate_admin_terrain_elevation_ranges", "Elevation Ranges"),
                 style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             for (rowIdx in 0 until 2) {
                 Row(
@@ -936,7 +937,7 @@ private fun TerrainElevationRangesCard(
                         val cornerIdx = rowIdx * 2 + colIdx
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
-                            containerColor = cs.surfaceContainerLow,
+                            containerColor = contentCs.surfaceContainerLow,
                             contentPadding = PaddingValues(LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -944,7 +945,7 @@ private fun TerrainElevationRangesCard(
                                 Text(
                                     text = stringResource(TERRAIN_CORNER_LABEL_RES[cornerIdx]),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -995,17 +996,17 @@ private fun TerrainWaterLimitsCard(
     onLowerLimitChange: (String) -> Unit,
     onApplyChanges: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("estate_terrain_limits_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = viewerStringResource("settings_estate_admin_terrain_water_and_limits", "Water & Terraform Limits"),
                 style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1063,17 +1064,17 @@ private fun TerrainOperationsCard(
     onRequestDownloadRaw: () -> Unit,
     onRequestUploadRaw: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("estate_terrain_operations_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = viewerStringResource("settings_estate_admin_terrain_operations", "Terrain Operations"),
                 style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
 
             rawTransferProgress?.let {
@@ -1091,7 +1092,7 @@ private fun TerrainOperationsCard(
                 onClick = onRequestBake,
                 enabled = canEdit && rawTransferProgress == null,
                 variant = ThemedButtonVariant.OUTLINED,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.tertiary),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.tertiary),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -1148,6 +1149,7 @@ private fun TerrainSurfaceSwatch(
         contentPadding = PaddingValues(0.dp),
         modifier = modifier.aspectRatio(1f),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(modifier = Modifier.fillMaxSize()) {
             if (mode == TerrainSurfaceMode.DIFFUSE) {
                 FeatureBuildStudioHostBridge.modals.TexturePreview(
@@ -1162,7 +1164,7 @@ private fun TerrainSurfaceSwatch(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (hasMat) cs.surfaceContainerHigh else cs.surfaceContainerLow),
+                        .background(if (hasMat) contentCs.surfaceContainerHigh else contentCs.surfaceContainerLow),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -1173,13 +1175,13 @@ private fun TerrainSurfaceSwatch(
                         Icon(
                             imageVector = LinkpointIcons.Layout.Layers,
                             contentDescription = null,
-                            tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                            tint = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
                         )
                         Text(
                             text = if (hasMat) materialId.toString().take(8) else "—",
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1191,8 +1193,8 @@ private fun TerrainSurfaceSwatch(
                 ThemedSurface(
                     onClick = onEditClick,
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = cs.hudOverlaySurface(look),
-                    borderColor = if (isSelected) cs.primary else null,
+                    containerColor = contentCs.hudOverlaySurface(look),
+                    borderColor = if (isSelected) contentCs.primary else null,
                     contentPadding = PaddingValues(6.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -1203,7 +1205,7 @@ private fun TerrainSurfaceSwatch(
                         Icon(
                             imageVector = LinkpointIcons.Action.Edit,
                             contentDescription = viewerStringResource("settings_estate_admin_terrain_edit_slot_cd", "Edit %1\$s", slotLabel),
-                            tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                            tint = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -1214,13 +1216,13 @@ private fun TerrainSurfaceSwatch(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
+                    .background(contentCs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                     .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 6.dp),
             ) {
                 Text(
                     text = slotLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isSelected) cs.primary else cs.onSurface,
+                    color = if (isSelected) contentCs.primary else contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1313,7 +1315,6 @@ fun InventoryMaterialPickerDialog(
         host.session.fetchInventoryFolder(folderId, force = force)
     },
 ) {
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
@@ -1375,6 +1376,7 @@ fun InventoryMaterialPickerDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1402,7 +1404,7 @@ fun InventoryMaterialPickerDialog(
                     )
                 }
             }
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(viewerStringResource("social_texture_picker_search_placeholder", "Filter by texture name or folder…")) },
@@ -1433,7 +1435,7 @@ fun InventoryMaterialPickerDialog(
                     Text(
                         text = viewerStringResource("settings_estate_admin_terrain_material_picker_empty", "No PBR materials found in inventory."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = LocalLinkpointLook.current.densityTokens.cardPadding),
                     )
                 }
@@ -1476,7 +1478,7 @@ fun InventoryMaterialPickerDialog(
                                         text = entry.displayName,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1484,7 +1486,7 @@ fun InventoryMaterialPickerDialog(
                                         Text(
                                             text = entry.folderName,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )

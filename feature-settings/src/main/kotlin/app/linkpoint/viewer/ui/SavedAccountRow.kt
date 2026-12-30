@@ -60,6 +60,7 @@ fun SavedAccountRow(
         },
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
@@ -94,7 +95,7 @@ fun SavedAccountRow(
                                 gridLabel
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isActive) cs.primary else cs.onSurfaceVariant,
+                            color = if (isActive) contentCs.primary else contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -102,7 +103,7 @@ fun SavedAccountRow(
                             Icon(
                                 imageVector = LinkpointIcons.System.AuthKey,
                                 contentDescription = viewerStringResource("social_accounts_saved_password_cd", "Saved password"),
-                                tint = cs.primary,
+                                tint = contentCs.primary,
                                 modifier = Modifier.size(12.dp),
                             )
                         }
@@ -118,7 +119,7 @@ fun SavedAccountRow(
                     Icon(
                         imageVector = LinkpointIcons.Action.Trash,
                         contentDescription = viewerStringResource("social_accounts_remove_resident_cd", "Remove %1\$s", profile.residentName),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }

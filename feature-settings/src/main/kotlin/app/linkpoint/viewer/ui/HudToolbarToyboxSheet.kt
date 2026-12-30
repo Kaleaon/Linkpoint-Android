@@ -58,11 +58,11 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
@@ -283,7 +283,9 @@ fun HudToolbarToyboxSheetBody(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle(
-                    title = viewerStringResource("hud_toolbar_active_section_header", "ACTIVE ON %1\$s DOCK (%2\$d)",
+                    title = viewerStringResource(
+                        "hud_toolbar_active_section_header",
+                        "ACTIVE ON %1\$s DOCK (%2\$d)",
                         dockLabel.uppercase(),
                         activeSpecs.size,
                     ),
@@ -293,7 +295,9 @@ fun HudToolbarToyboxSheetBody(
                 )
                 if (isFull) {
                     Text(
-                        text = viewerStringResource("hud_toolbar_dock_capacity_full", "Full (%1\$d/%2\$d)",
+                        text = viewerStringResource(
+                            "hud_toolbar_dock_capacity_full",
+                            "Full (%1\$d/%2\$d)",
                             activeSpecs.size,
                             maxCapacity,
                         ),
@@ -337,7 +341,7 @@ fun HudToolbarToyboxSheetBody(
                 fillMaxWidth = true,
             )
 
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 singleLine = true,
@@ -413,7 +417,6 @@ private fun HudToolbarActiveActionRow(
     onMoveDown: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val label = stringResource(spec.labelRes)
@@ -424,6 +427,7 @@ private fun HudToolbarActiveActionRow(
             .fillMaxWidth()
             .testTag("hud_toolbar_active_row_${spec.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -443,14 +447,14 @@ private fun HudToolbarActiveActionRow(
                 Icon(
                     imageVector = spec.icon,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
