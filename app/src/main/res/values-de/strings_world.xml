@@ -804,6 +804,8 @@
     <string name="phototools_scene_preset_empty">Speichern Sie eine Szene, um Himmel, Stil, Qualität und Kamera mit einem Tippen abzurufen.</string>
     <string name="phototools_scene_preset_menu_cd">Optionen für %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Name der Voreinstellung</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">%1$s angewendet · Begrenzt: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">%1$s angewendet · Begrenzt: %2$s · Übersprungen: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">%1$s angewendet · Übersprungen: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Übersprungen für %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Mit aktuellen Werten überschreiben</string>
@@ -814,11 +816,14 @@
     <string name="phototools_scene_preset_selective_apply">Ausgewählt anwenden…</string>
     <string name="phototools_scene_preset_skip_battery">Energiesparmodus</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Kamera nicht verfügbar</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Eingeschränktes Gerät</string>
+    <string name="phototools_scene_preset_skip_gles">GLES-Limit</string>
     <string name="phototools_scene_preset_skip_gles2">GLES-2-Limit</string>
     <string name="phototools_scene_preset_skip_inventory">EEP-Asset nicht verfügbar</string>
     <string name="phototools_scene_preset_skip_not_saved">Nicht gespeichert</string>
     <string name="phototools_scene_preset_skip_rlva">Durch RLVa gesperrt</string>
     <string name="phototools_scene_preset_skip_thermal">Thermische Drosselung</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Thermische Vorbegrenzung</string>
     <string name="phototools_split_compare">Teilen</string>
     <string name="phototools_split_compare_cd">Live-Splitscreen-Vergleich umschalten</string>
     <string name="phototools_split_fallback_battery">Live-Split-Wipe im Energiesparmodus pausiert; zum Prüfen Vergleichen gedrückt halten.</string>

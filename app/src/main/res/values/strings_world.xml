@@ -803,6 +803,8 @@
     <string name="phototools_scene_preset_empty">Save a scene to recall Sky, Look, Quality, and Camera in one tap.</string>
     <string name="phototools_scene_preset_menu_cd">Options for %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Preset name</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">Applied %1$s · Capped: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">Applied %1$s · Capped: %2$s · Skipped: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">Applied %1$s · Skipped: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Skipped for %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Overwrite with current</string>
@@ -813,11 +815,14 @@
     <string name="phototools_scene_preset_selective_apply">Selective apply…</string>
     <string name="phototools_scene_preset_skip_battery">Battery Saver</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Camera unavailable</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Constrained device</string>
+    <string name="phototools_scene_preset_skip_gles">GLES limit</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 limit</string>
     <string name="phototools_scene_preset_skip_inventory">EEP asset unavailable</string>
     <string name="phototools_scene_preset_skip_not_saved">Not saved</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa locked</string>
     <string name="phototools_scene_preset_skip_thermal">Thermal throttling</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Thermal pre-throttle</string>
     <string name="phototools_split_compare">Split</string>
     <string name="phototools_split_compare_cd">Toggle live split-screen compare</string>
     <string name="phototools_split_fallback_battery">Live split-wipe paused in Battery Saver; press and hold Compare to preview.</string>

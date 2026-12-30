@@ -795,6 +795,8 @@
     <string name="phototools_scene_preset_empty">保存场景即可一键恢复天空、风格、画质和镜头设置。</string>
     <string name="phototools_scene_preset_menu_cd">%1$s 的选项</string>
     <string name="phototools_scene_preset_name_placeholder">预设名称</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">已应用 %1$s · 已限制：%2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">已应用 %1$s · 已限制：%2$s · 已跳过：%3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">已应用 %1$s · 已跳过：%2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">%1$s 已跳过：%2$s</string>
     <string name="phototools_scene_preset_overwrite">用当前设置覆盖</string>
@@ -805,11 +807,14 @@
     <string name="phototools_scene_preset_selective_apply">选择性应用…</string>
     <string name="phototools_scene_preset_skip_battery">省电模式</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">镜头不可用</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">受限设备</string>
+    <string name="phototools_scene_preset_skip_gles">GLES 限制</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 限制</string>
     <string name="phototools_scene_preset_skip_inventory">EEP 资产不可用</string>
     <string name="phototools_scene_preset_skip_not_saved">未保存</string>
     <string name="phototools_scene_preset_skip_rlva">已被 RLVa 锁定</string>
     <string name="phototools_scene_preset_skip_thermal">温控降频</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">温控预限制</string>
     <string name="phototools_split_compare">分屏</string>
     <string name="phototools_split_compare_cd">切换实时分屏对比</string>
     <string name="phototools_split_fallback_battery">省电模式下已暂停实时分屏；按住“对比”可预览原图。</string>

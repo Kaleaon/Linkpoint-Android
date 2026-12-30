@@ -813,6 +813,8 @@
     <string name="phototools_scene_preset_empty">Enregistrez une scène pour rappeler Ciel, Rendu, Qualité et Caméra en un geste.</string>
     <string name="phototools_scene_preset_menu_cd">Options pour %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Nom du préréglage</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">%1$s appliqué · Limité : %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">%1$s appliqué · Limité : %2$s · Ignorés : %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">%1$s appliqué · Ignoré : %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Ignoré pour %1$s : %2$s</string>
     <string name="phototools_scene_preset_overwrite">Écraser avec l’actuel</string>
@@ -823,11 +825,14 @@
     <string name="phototools_scene_preset_selective_apply">Application sélective…</string>
     <string name="phototools_scene_preset_skip_battery">Économiseur de batterie</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Caméra indisponible</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Appareil limité</string>
+    <string name="phototools_scene_preset_skip_gles">Limite GLES</string>
     <string name="phototools_scene_preset_skip_gles2">Limite GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">Ressource EEP indisponible</string>
     <string name="phototools_scene_preset_skip_not_saved">Non enregistré</string>
     <string name="phototools_scene_preset_skip_rlva">Verrouillé par RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Limitation thermique</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Pré-limitation thermique</string>
     <string name="phototools_split_compare">Diviser</string>
     <string name="phototools_split_compare_cd">Activer ou désactiver la comparaison en écran divisé</string>
     <string name="phototools_split_fallback_battery">Comparaison divisée en pause en économie d\'énergie ; maintenez Comparer pour prévisualiser.</string>
