@@ -5,8 +5,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudToolbarActionCategory
 import app.linkpoint.viewer.data.HudToolbarActionIds
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LinkpointIcons
 
 /**
  * Curated descriptor for a single customizable HUD toolbar button in [HudToolbarActionCatalog].

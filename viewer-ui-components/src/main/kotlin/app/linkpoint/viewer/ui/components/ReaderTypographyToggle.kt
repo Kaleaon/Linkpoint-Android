@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
@@ -35,7 +36,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 const val READER_TYPOGRAPHY_TOGGLE_TEST_TAG: String = "reader_typography_toggle"
 const val READER_DYSLEXIA_TOGGLE_TEST_TAG: String = "reader_dyslexia_toggle"

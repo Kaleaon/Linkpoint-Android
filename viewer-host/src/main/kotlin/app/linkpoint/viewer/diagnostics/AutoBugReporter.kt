@@ -914,15 +914,21 @@ class AutoBugReporter(
         val launched =
             urlLauncher?.invoke(ctx, payload.issueUrl)
                 ?: (ctx != null && launchBrowserUrl(ctx, payload.issueUrl))
-        if (!launched && urlLauncher == null && ctx != null) {
-            val _ = runCatching { shareReport(ctx, latest) }
-        }
+        val shareLaunched =
+            if (!launched && urlLauncher == null && ctx != null) {
+                runCatching { shareReport(ctx, latest) }.getOrDefault(false)
+            } else {
+                false
+            }
+        val delivered = launched || shareLaunched
 
         val toPersist = ArrayList<BugReport>()
         synchronized(storeLock) {
             val exists = _reports.value.any { it.id == latest.id }
             val updated =
-                if (exists) {
+                if (!delivered) {
+                    _reports.value
+                } else if (exists) {
                     _reports.value.map { r ->
                         if (r.id == latest.id) {
                             r
@@ -942,8 +948,10 @@ class AutoBugReporter(
                     listOf(saved) + _reports.value
                 }
             _reports.value = updated
-            _pendingCrashPrompt.value = null
-            prefs.setUnacknowledgedCrashId(null)
+            if (delivered) {
+                _pendingCrashPrompt.value = null
+                prefs.setUnacknowledgedCrashId(null)
+            }
         }
         if (toPersist.isNotEmpty()) {
             enqueueDiskWork {

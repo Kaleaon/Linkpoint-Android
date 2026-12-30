@@ -276,31 +276,20 @@ internal fun ProtectedFoldersSheetContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else if (useUnifiedScroll) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("protected_folders_list"),
-                ) {
-                    entries.forEachIndexed { index, entry ->
-                        if (index > 0) {
-                            ThemedHorizontalDivider()
-                        }
-                        ProtectedFolderRow(
-                            entry = entry,
-                            onOpen = { onOpenFolder(entry.folder) },
-                            onUnprotect = { onUnprotectFolder(entry.folder) },
-                        )
-                    }
-                }
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
+                        .then(
+                            if (useUnifiedScroll) {
+                                Modifier
+                            } else {
+                                Modifier.weight(1f, fill = false)
+                            },
+                        )
                         .viewportBoundedHeightIn(
                             availableMaxHeight = availableMaxHeight,
-                            maxHeight = listMaxHeight,
+                            maxHeight = if (useUnifiedScroll) 360.dp else listMaxHeight,
                         )
                         .testTag("protected_folders_list"),
                 ) {

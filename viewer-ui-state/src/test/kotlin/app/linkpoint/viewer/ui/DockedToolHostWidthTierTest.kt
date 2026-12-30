@@ -16,6 +16,7 @@ class DockedToolHostWidthTierTest {
             ActiveWorldTool.BODY_SHAPE,
             ActiveWorldTool.EEP_EDITOR,
             ActiveWorldTool.OUTFITS,
+            ActiveWorldTool.PLACES,
         )
         for (tool in creativeTools) {
             assertEquals(WorldToolPresentationMode.DOCKED_VIEWPORT, tool.presentationMode)
@@ -30,7 +31,6 @@ class DockedToolHostWidthTierTest {
             ActiveWorldTool.AO,
             ActiveWorldTool.PHOTOTOOLS,
             ActiveWorldTool.POSER,
-            ActiveWorldTool.PLACES,
             ActiveWorldTool.ANIMATION_EXPLORER,
             ActiveWorldTool.TERRAIN_SCULPT,
             ActiveWorldTool.SCRIPT_DEBUG,
