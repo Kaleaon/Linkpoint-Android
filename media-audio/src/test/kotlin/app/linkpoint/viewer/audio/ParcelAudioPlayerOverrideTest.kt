@@ -459,4 +459,100 @@ class ParcelAudioPlayerOverrideTest {
             ),
         )
     }
+
+    @Test
+    fun audioSettingsMuteWhenMinimizedDefaultsEnabledAndGatesForegroundState() {
+        val defaultCfg = AudioSettings()
+        assertTrue(defaultCfg.muteWhenMinimized)
+        assertFalse(defaultCfg.isMutedForForegroundState(appInForeground = true))
+        assertTrue(defaultCfg.isMutedForForegroundState(appInForeground = false))
+
+        val disabledCfg = defaultCfg.copy(muteWhenMinimized = false)
+        assertFalse(disabledCfg.isMutedForForegroundState(appInForeground = true))
+        assertFalse(disabledCfg.isMutedForForegroundState(appInForeground = false))
+    }
+
+    @Test
+    fun localPlaybackGateMutesImmediatelyWhenMinimizedAndResumesOnForegroundWithoutAlteringManualPause() {
+        val cfg = AudioSettings(
+            masterMuted = false,
+            masterVolume = 1.0f,
+            musicOn = true,
+            musicVolume = 0.6f,
+            mediaOn = true,
+            mediaVolume = 0.75f,
+            muteWhenMinimized = true,
+        )
+
+        // Foreground: both streams play at configured volume and request media focus.
+        val fgGate = ParcelAudioPlaybackControlLogic.resolveLocalPlaybackGate(
+            cfg = cfg,
+            appInForeground = true,
+            musicWanted = true,
+            mediaWanted = true,
+            focusState = MediaFocusState.GAINED,
+        )
+        assertFalse(fgGate.mutedForBackground)
+        assertTrue(fgGate.wantMediaFocus)
+        assertTrue(fgGate.playMusic)
+        assertTrue(fgGate.playMedia)
+        assertEquals(0.6f, fgGate.musicVolume, 0.0001f)
+        assertEquals(0.75f, fgGate.mediaVolume, 0.0001f)
+
+        // Minimized with muteWhenMinimized=true: pauses local streams, zeroes volume, releases media focus.
+        val bgGate = ParcelAudioPlaybackControlLogic.resolveLocalPlaybackGate(
+            cfg = cfg,
+            appInForeground = false,
+            musicWanted = true,
+            mediaWanted = true,
+            focusState = MediaFocusState.GAINED,
+        )
+        assertTrue(bgGate.mutedForBackground)
+        assertFalse(bgGate.wantMediaFocus)
+        assertFalse(bgGate.playMusic)
+        assertFalse(bgGate.playMedia)
+        assertEquals(0f, bgGate.musicVolume, 0.0001f)
+        assertEquals(0f, bgGate.mediaVolume, 0.0001f)
+
+        // Foreground return while userPaused / FORCE_STOP keeps paused stream paused.
+        val resumedWithManualPause = ParcelAudioPlaybackControlLogic.resolveLocalPlaybackGate(
+            cfg = cfg,
+            appInForeground = true,
+            musicWanted = false,
+            mediaWanted = true,
+            focusState = MediaFocusState.GAINED,
+        )
+        assertFalse(resumedWithManualPause.mutedForBackground)
+        assertTrue(resumedWithManualPause.wantMediaFocus)
+        assertFalse(resumedWithManualPause.playMusic)
+        assertTrue(resumedWithManualPause.playMedia)
+        assertEquals(0.75f, resumedWithManualPause.mediaVolume, 0.0001f)
+    }
+
+    @Test
+    fun localPlaybackGateAllowsBackgroundPlaybackWhenMuteWhenMinimizedDisabled() {
+        val cfg = AudioSettings(
+            masterMuted = false,
+            masterVolume = 0.8f,
+            musicOn = true,
+            musicVolume = 0.5f,
+            mediaOn = true,
+            mediaVolume = 0.5f,
+            muteWhenMinimized = false,
+        )
+
+        val bgGate = ParcelAudioPlaybackControlLogic.resolveLocalPlaybackGate(
+            cfg = cfg,
+            appInForeground = false,
+            musicWanted = true,
+            mediaWanted = true,
+            focusState = MediaFocusState.GAINED,
+        )
+        assertFalse(bgGate.mutedForBackground)
+        assertTrue(bgGate.wantMediaFocus)
+        assertTrue(bgGate.playMusic)
+        assertTrue(bgGate.playMedia)
+        assertEquals(0.4f, bgGate.musicVolume, 0.0001f)
+        assertEquals(0.4f, bgGate.mediaVolume, 0.0001f)
+    }
 }

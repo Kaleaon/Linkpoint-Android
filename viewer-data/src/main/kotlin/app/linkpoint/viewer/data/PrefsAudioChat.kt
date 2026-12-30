@@ -11,6 +11,9 @@ import app.linkpoint.core.chat.DefaultAutoReplaceLists
 var Prefs.masterMuted: Boolean
     get() = sp.getBoolean("master_muted", false)
     set(v) = editPrefs { putBoolean("master_muted", v) }
+var Prefs.muteWhenMinimized: Boolean
+    get() = sp.getBoolean("mute_when_minimized", true)
+    set(v) = editPrefs { putBoolean("mute_when_minimized", v) }
 var Prefs.masterVolume: Float
     get() = sp.getFloat("master_volume", 1.0f).coerceIn(0f, 1f)
     set(v) = editPrefs { putFloat("master_volume", v.coerceIn(0f, 1f)) }

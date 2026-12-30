@@ -19,6 +19,7 @@ import app.linkpoint.viewer.data.mediaVolume
 import app.linkpoint.viewer.data.migrateLegacyImUiSoundSettingsOnce
 import app.linkpoint.viewer.data.musicOn
 import app.linkpoint.viewer.data.musicVolume
+import app.linkpoint.viewer.data.muteWhenMinimized
 import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
 import app.linkpoint.viewer.data.sleepTimerFadeSeconds
@@ -105,7 +106,11 @@ data class AudioSettings(
     val sleepTimerDefaultMinutes: Int = DEFAULT_SLEEP_TIMER_MINUTES,
     val sleepTimerFadeSeconds: Int = DEFAULT_SLEEP_TIMER_FADE_SECONDS,
     val sleepTimerPostFadeAction: SleepTimerPostFadeAction = SleepTimerPostFadeAction.PAUSE_STREAM,
+    val muteWhenMinimized: Boolean = true,
 ) {
+    /** True when world audio and local parcel streams should be muted because the app is backgrounded. */
+    fun isMutedForForegroundState(appInForeground: Boolean): Boolean = muteWhenMinimized && !appInForeground
+
     val effectiveSoundOn: Boolean get() = !masterMuted && soundOn
     val effectiveSoundVolume: Float get() = if (effectiveSoundOn) (masterVolume * soundVolume).coerceIn(0f, 1f) else 0f
 
@@ -340,6 +345,7 @@ data class AudioSettings(
                 sleepTimerDefaultMinutes = p.sleepTimerDefaultMinutes,
                 sleepTimerFadeSeconds = p.sleepTimerFadeSeconds,
                 sleepTimerPostFadeAction = p.sleepTimerPostFadeAction,
+                muteWhenMinimized = p.muteWhenMinimized,
             )
         }
     }

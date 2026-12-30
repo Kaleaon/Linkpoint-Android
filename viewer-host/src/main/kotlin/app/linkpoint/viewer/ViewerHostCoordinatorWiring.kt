@@ -103,6 +103,7 @@ internal fun createViewerHostSoundController(runtime: ViewerHostRuntime, domain:
             policyGate = systemAudioPolicyGate,
             audioFocusCoordinator = audioFocusCoordinator,
             isAppInForeground = { with(runtime.host) { appInForeground.value } },
+            appInForeground = appInForeground,
             isVoiceOrRingingActive = ::isVoiceOrRingingActive,
             weatherSettings = { with(runtime.host) { weatherSettings.value } },
             maxBinauralSources = prefs.deviceTierDefaults.maxBinauralAudioSources,

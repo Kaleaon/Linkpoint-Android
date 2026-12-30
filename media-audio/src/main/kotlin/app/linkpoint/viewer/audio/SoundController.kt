@@ -88,6 +88,7 @@ class SoundController(
     private val allowVoiceRadarNamesProvider: () -> Boolean = { true },
     private val allowVoiceRadarCaptionsProvider: () -> Boolean = { true },
     private val formatFallbackSpeakerLabel: (UUID) -> String = { "Avatar ${it.toString().take(8)}" },
+    private val appInForeground: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
@@ -280,6 +281,7 @@ class SoundController(
                 settings = settings,
                 focusState = worldAudioFocusState,
                 outputController = outputController,
+                appInForeground = appInForeground,
                 onSettingsApplied = { cfg ->
                     syncRadarTelemetryFlag(cfg)
                     scene.spatialAudioConfig = cfg.spatialAudioConfig
@@ -295,6 +297,7 @@ class SoundController(
                     powerProfile = powerProfile,
                     settings = settings,
                     audioFocusCoordinator = audioFocusCoordinator,
+                    appInForeground = appInForeground,
                 )
             }
         }
@@ -350,13 +353,14 @@ class SoundController(
                 },
                 onResume = {
                     val cfg = settings.value
+                    val foreground = appInForeground.value
                     val focus = if (audioFocusCoordinator != null) {
-                        val wanted = shouldWantWorldAudio(session.state.value, powerProfile.value, cfg)
+                        val wanted = shouldWantWorldAudio(session.state.value, powerProfile.value, cfg, foreground)
                         audioFocusCoordinator.setWorldAudioWanted(wanted)
                     } else {
                         worldAudioFocusState.value
                     }
-                    outputController.resumeFromBackground(cfg, focus)
+                    outputController.resumeFromBackground(cfg, focus, foreground)
                 },
                 onFullTick = {
                     try {
@@ -749,6 +753,7 @@ class SoundController(
         private val lock = Any()
         private var backgroundSuspended: Boolean = false
         private var focusPaused: Boolean = false
+        private var minimizedMuted: Boolean = false
         private var outputSuspended: Boolean = false
 
         val isOutputSuspended: Boolean
@@ -761,29 +766,42 @@ class SoundController(
         fun resumeFromBackground(
             cfg: AudioSettings,
             focusState: MediaFocusState,
+            appInForeground: Boolean = true,
         ) {
-            scene.enabled = cfg.effectiveSoundOn
-            scene.masterVolume = effectiveWorldMasterVolume(cfg, focusState)
-            update(background = false, focus = focusState == MediaFocusState.PAUSED)
+            val mutedForBackground = cfg.isMutedForForegroundState(appInForeground)
+            scene.enabled = cfg.effectiveSoundOn && !mutedForBackground
+            scene.masterVolume = if (mutedForBackground) 0f else effectiveWorldMasterVolume(cfg, focusState)
+            update(
+                background = false,
+                focus = focusState == MediaFocusState.PAUSED,
+                minimized = mutedForBackground,
+            )
         }
 
         fun applyFocusState(
             cfg: AudioSettings,
             focusState: MediaFocusState,
+            appInForeground: Boolean = true,
         ) {
-            scene.enabled = cfg.effectiveSoundOn
-            scene.masterVolume = effectiveWorldMasterVolume(cfg, focusState)
-            update(focus = focusState == MediaFocusState.PAUSED)
+            val mutedForBackground = cfg.isMutedForForegroundState(appInForeground)
+            scene.enabled = cfg.effectiveSoundOn && !mutedForBackground
+            scene.masterVolume = if (mutedForBackground) 0f else effectiveWorldMasterVolume(cfg, focusState)
+            update(
+                focus = focusState == MediaFocusState.PAUSED,
+                minimized = mutedForBackground,
+            )
         }
 
         private fun update(
             background: Boolean? = null,
             focus: Boolean? = null,
+            minimized: Boolean? = null,
         ) {
             val transition: Boolean? = synchronized(lock) {
                 if (background != null) backgroundSuspended = background
                 if (focus != null) focusPaused = focus
-                val shouldSuspend = backgroundSuspended || focusPaused
+                if (minimized != null) minimizedMuted = minimized
+                val shouldSuspend = backgroundSuspended || focusPaused || minimizedMuted
                 if (shouldSuspend == outputSuspended) {
                     null
                 } else {
@@ -819,8 +837,10 @@ class SoundController(
             connectionState: ConnectionState,
             powerProfile: BackgroundPowerProfile,
             settings: AudioSettings,
+            appInForeground: Boolean = true,
         ): Boolean = connectionState == ConnectionState.CONNECTED &&
             powerProfile.spatialAudioTickEnabled &&
+            !settings.isMutedForForegroundState(appInForeground) &&
             settings.effectiveSoundOn &&
             settings.effectiveSoundVolume > 0f
 
@@ -853,27 +873,36 @@ class SoundController(
             settings: StateFlow<AudioSettings>,
             focusState: StateFlow<MediaFocusState>,
             outputController: WorldAudioOutputController,
+            appInForeground: StateFlow<Boolean> = MutableStateFlow(true),
             onSettingsApplied: (AudioSettings) -> Unit = {},
         ) {
-            combine(settings, focusState) { cfg, focus ->
-                cfg to focus
-            }.collect { (cfg, focus) ->
-                outputController.applyFocusState(cfg, focus)
+            combine(settings, focusState, appInForeground) { cfg, focus, foreground ->
+                Triple(cfg, focus, foreground)
+            }.collect { (cfg, focus, foreground) ->
+                outputController.applyFocusState(cfg, focus, foreground)
                 onSettingsApplied(cfg)
             }
         }
+
+        private data class WorldAudioWantedInputs(
+            val connectionState: ConnectionState,
+            val powerProfile: BackgroundPowerProfile,
+            val settings: AudioSettings,
+            val appInForeground: Boolean,
+        )
 
         internal suspend fun bindWorldAudioWanted(
             connectionState: StateFlow<ConnectionState>,
             powerProfile: StateFlow<BackgroundPowerProfile>,
             settings: StateFlow<AudioSettings>,
             audioFocusCoordinator: AppAudioFocusCoordinator,
+            appInForeground: StateFlow<Boolean> = MutableStateFlow(true),
         ) {
             var previousSettings: AudioSettings? = null
-            combine(connectionState, powerProfile, settings) { conn, profile, cfg ->
-                Triple(conn, profile, cfg)
-            }.collect { (conn, profile, cfg) ->
-                val wanted = shouldWantWorldAudio(conn, profile, cfg)
+            combine(connectionState, powerProfile, settings, appInForeground) { conn, profile, cfg, foreground ->
+                WorldAudioWantedInputs(conn, profile, cfg, foreground)
+            }.collect { (conn, profile, cfg, foreground) ->
+                val wanted = shouldWantWorldAudio(conn, profile, cfg, foreground)
                 val shouldRecover = wanted && shouldRecoverWorldAudioFocus(previousSettings, cfg)
                 previousSettings = cfg
                 val _ = audioFocusCoordinator.setWorldAudioWanted(wanted)

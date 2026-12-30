@@ -239,6 +239,19 @@ fun UnifiedSoundSheetContent(
                 unit = SliderValueUnit.PERCENT,
                 sliderModifier = Modifier.testTag("sound_sheet_master_volume"),
             )
+            ThemedSwitchRow(
+                title = viewerStringResource(
+                    "settings_audio_voice_mute_when_minimized_title",
+                    "Mute audio when minimized",
+                ),
+                summary = viewerStringResource(
+                    "settings_audio_voice_mute_when_minimized_summary",
+                    "Mute 3D world audio, parcel music, and parcel media when switching apps",
+                ),
+                checked = audioSettings.muteWhenMinimized,
+                onCheckedChange = { muted -> host.setAudio { it.copy(muteWhenMinimized = muted) } },
+                modifier = Modifier.testTag("sound_sheet_mute_when_minimized_switch"),
+            )
         }
 
         // Section 2: Parcel Music

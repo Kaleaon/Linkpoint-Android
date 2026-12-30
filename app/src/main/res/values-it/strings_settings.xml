@@ -658,6 +658,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spaziale con tracciamento della testa attivo per cuffie compatibili</string>
     <string name="settings_audio_voice_master_note">Controlla audio del mondo, musica e media della parcella.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principale</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Disattiva audio 3D del mondo, musica e media della parcella quando cambi app</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Disattiva audio quando ridotto a icona</string>
     <string name="settings_audio_voice_open_mixer_button">Apri mixer audio dal vivo</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Apri suoni interfaccia e anteprime</string>
     <string name="settings_audio_voice_open_voice_button">Apri mixer vocale e routing</string>

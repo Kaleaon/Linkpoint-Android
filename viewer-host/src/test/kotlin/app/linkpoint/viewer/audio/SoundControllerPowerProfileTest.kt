@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import android.content.SharedPreferences
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundAssets
@@ -24,6 +25,9 @@ import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.AoSlotConfig
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.muteWhenMinimized
+import app.linkpoint.viewer.persistAudioSettingsToPrefs
 import app.linkpoint.viewer.runAoSlotCycleScheduler
 import app.linkpoint.viewer.runAoStandCycleScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +36,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -547,5 +552,141 @@ class SoundControllerPowerProfileTest {
         )
 
         job.cancel()
+    }
+
+    @Test
+    fun muteWhenMinimizedPreferenceDefaultsTrueAndRoundTripsThroughPersistAudioSettingsToPrefs() {
+        val backing = TestInMemorySharedPreferences()
+        val prefs = Prefs(backing)
+
+        assertTrue(prefs.muteWhenMinimized)
+        assertTrue(AudioSettings.load(prefs).muteWhenMinimized)
+
+        persistAudioSettingsToPrefs(prefs, AudioSettings(muteWhenMinimized = false))
+        assertFalse(prefs.muteWhenMinimized)
+        assertFalse(AudioSettings.load(Prefs(backing)).muteWhenMinimized)
+
+        persistAudioSettingsToPrefs(prefs, AudioSettings(muteWhenMinimized = true))
+        assertTrue(prefs.muteWhenMinimized)
+        assertTrue(AudioSettings.load(Prefs(backing)).muteWhenMinimized)
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun minimizedWorldAudioMuteSuspends3dOutputImmediatelyWhileKeepingSpatialVoiceActive(): Unit = runTest {
+        val events = CopyOnWriteArrayList<String>()
+        val fakeBackend = object : SoundBackend {
+            override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) = Unit
+            override fun setVolume(channel: Int, left: Float, right: Float) = Unit
+            override fun stop(channel: Int) = Unit
+            override fun suspend() {
+                events.add("backend.suspend")
+            }
+
+            override fun resume() {
+                events.add("backend.resume")
+            }
+        }
+        val fakeAssets = object : SoundAssets {
+            override fun request(soundId: UUID) = Unit
+            override fun isReady(soundId: UUID): Boolean = true
+        }
+        val scene = SoundScene(backend = fakeBackend, assets = fakeAssets)
+
+        val fgProfile = BackgroundPowerProfile.FOREGROUND
+        val bgProfile = BackgroundPowerProfile.BACKGROUND_PAUSED.copy(backgroundVoiceSpatialTickMs = 30L)
+        val powerProfile = MutableStateFlow(fgProfile)
+        val voiceState = MutableStateFlow(VoiceSessionState.CONNECTED)
+        val isSpatialChannel = MutableStateFlow(true)
+        val settings = AudioSettings(muteWhenMinimized = true)
+        val voiceSpatialTicks = AtomicInteger(0)
+
+        val tickJob = backgroundScope.launch {
+            SoundController.runTickLoop(
+                powerProfile = powerProfile,
+                voiceState = voiceState,
+                isSpatialChannel = isSpatialChannel,
+                foregroundTickMs = 25L,
+                onSuspend = {
+                    scene.pause()
+                    fakeBackend.suspend()
+                },
+                onResume = {
+                    fakeBackend.resume()
+                    scene.resume()
+                },
+                onFullTick = { voiceSpatialTicks.incrementAndGet() },
+                onVoiceSpatialTick = { voiceSpatialTicks.incrementAndGet() },
+            )
+        }
+        runCurrent()
+
+        // Minimize while voice call is active: isMutedForForegroundState triggers immediately even before powerProfile pauses.
+        assertTrue(settings.isMutedForForegroundState(appInForeground = false))
+        assertFalse(settings.isMutedForForegroundState(appInForeground = true))
+
+        // Power profile transitions to BACKGROUND_PAUSED: 3D backend suspends while spatial voice ticks keep running uninterrupted.
+        powerProfile.value = bgProfile
+        runCurrent()
+        assertEquals(listOf("backend.suspend"), events.toList())
+        val ticksBeforeBg = voiceSpatialTicks.get()
+        advanceTimeBy(120L)
+        runCurrent()
+        assertTrue(
+            "Spatial voice ticks must stay active while backgrounded with muteWhenMinimized enabled",
+            voiceSpatialTicks.get() >= ticksBeforeBg + 2,
+        )
+
+        // Return to foreground: 3D world audio resumes cleanly.
+        powerProfile.value = fgProfile
+        runCurrent()
+        assertEquals(listOf("backend.suspend", "backend.resume"), events.toList())
+
+        tickJob.cancel()
+    }
+
+    private class TestInMemorySharedPreferences : SharedPreferences {
+        private val map = LinkedHashMap<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(map)
+        override fun getString(key: String?, defValue: String?): String? = (map[key] as? String) ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? {
+            @Suppress("UNCHECKED_CAST")
+            return (map[key] as? Set<String>)?.toMutableSet() ?: defValues
+        }
+        override fun getInt(key: String?, defValue: Int): Int = (map[key] as? Int) ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = (map[key] as? Long) ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = (map[key] as? Float) ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = (map[key] as? Boolean) ?: defValue
+        override fun contains(key: String?): Boolean = map.containsKey(key)
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val pending = LinkedHashMap<String, Any?>()
+            private val removals = LinkedHashSet<String>()
+            private var clearAll = false
+
+            override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply {
+                if (key != null) pending[key] = values?.toSet()
+            }
+            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
+            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
+            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
+            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
+            override fun remove(key: String?) = apply { if (key != null) removals.add(key) }
+            override fun clear() = apply { clearAll = true }
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+            override fun apply() {
+                if (clearAll) map.clear()
+                for (k in removals) map.remove(k)
+                for ((k, v) in pending) {
+                    if (v == null) map.remove(k) else map[k] = v
+                }
+            }
+        }
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
     }
 }
