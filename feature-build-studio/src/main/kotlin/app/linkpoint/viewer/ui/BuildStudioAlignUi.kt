@@ -32,6 +32,7 @@ import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -44,7 +45,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */

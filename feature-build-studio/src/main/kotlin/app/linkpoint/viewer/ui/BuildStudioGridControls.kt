@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -49,9 +50,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 /**
  * Compact inline Grid & Frame bar placed at the top of [BuildStudioObjectTab]:

@@ -21,16 +21,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 fun wireframeOuterCornerRadius(
     chrome: NavChrome,

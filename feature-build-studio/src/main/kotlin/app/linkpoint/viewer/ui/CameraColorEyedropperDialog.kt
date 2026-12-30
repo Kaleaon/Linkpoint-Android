@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -54,13 +55,12 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Size as AndroidSize
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 interface CameraColorSessionHandle {
     val hasTorch: Boolean
@@ -280,7 +280,9 @@ fun CameraColorEyedropperDialog(
     }
 
     val hexLabel = activeColor.toHexString()
-    val rgbLabel = viewerStringResource("world_build_studio_rgb_channels", "R %1\$d G %2\$d B %3\$d",
+    val rgbLabel = viewerStringResource(
+        "world_build_studio_rgb_channels",
+        "R %1\$d G %2\$d B %3\$d",
         activeColor.red8,
         activeColor.green8,
         activeColor.blue8,
@@ -517,7 +519,9 @@ fun CameraColorEyedropperDialog(
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             dominantPalette.forEachIndexed { index, swatch ->
-                                val swatchDesc = viewerStringResource("world_build_studio_eyedropper_swatch_cd", "Apply color swatch %1\$s",
+                                val swatchDesc = viewerStringResource(
+                                    "world_build_studio_eyedropper_swatch_cd",
+                                    "Apply color swatch %1\$s",
                                     swatch.toHexString(),
                                 )
                                 Box(

@@ -54,9 +54,11 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -77,14 +79,12 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 class DiagnosticsSectionsState(
     val host: ViewerHost,
@@ -199,7 +199,10 @@ fun DiagnosticsSessionCard(state: DiagnosticsSectionsState) {
         ) {
             if (profileLabel != null) {
                 Text(
-                    text = viewerPluralStringResource("shell_bug_report_env_profile_matches", "Environment Profile: %1\$s · %2\$d matching report", "Environment Profile: %1\$s · %2\$d matching reports",
+                    text = viewerPluralStringResource(
+                        "shell_bug_report_env_profile_matches",
+                        "Environment Profile: %1\$s · %2\$d matching report",
+                        "Environment Profile: %1\$s · %2\$d matching reports",
                         profileReports.size,
                         profileLabel,
                         profileReports.size,
@@ -267,7 +270,10 @@ fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
     with(state) {
         ThemedToolPanel(
             title = viewerStringResource("shell_bug_report_auto_reporting_title", "Automatic Bug Reporting"),
-            subtitle = viewerPluralStringResource("shell_bug_report_auto_reporting_subtitle", "%1\$d captured · %2\$d pending · %3\$d sent · %4\$d failed", "%1\$d captured · %2\$d pending · %3\$d sent · %4\$d failed",
+            subtitle = viewerPluralStringResource(
+                "shell_bug_report_auto_reporting_subtitle",
+                "%1\$d captured · %2\$d pending · %3\$d sent · %4\$d failed",
+                "%1\$d captured · %2\$d pending · %3\$d sent · %4\$d failed",
                 profileReports.size,
                 profileReports.size,
                 pendingCount,
@@ -484,7 +490,9 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
             ThemedSwitchRow(
                 title = viewerStringResource("shell_bug_report_attach_snapshot_title", "Attach Viewport / Photo Snapshot"),
                 summary = if (activeSnapshot != null) {
-                    viewerStringResource("shell_bug_report_snapshot_attached_summary", "%1\$s (%2\$dx%3\$d JPEG)",
+                    viewerStringResource(
+                        "shell_bug_report_snapshot_attached_summary",
+                        "%1\$s (%2\$dx%3\$d JPEG)",
                         stringResource(activeSnapshot.source.labelRes()),
                         activeSnapshot.width,
                         activeSnapshot.height,

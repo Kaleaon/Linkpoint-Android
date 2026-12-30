@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -56,11 +57,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.flow.distinctUntilChanged
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 private val OUTLINER_MAX_LIST_HEIGHT = 220.dp
 
@@ -134,13 +134,19 @@ fun BuildStudioLinksetOutliner(
         ThemedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            accessibilityLabel = viewerPluralStringResource("world_build_studio_outliner_search_placeholder", "Filter %1\$d part by name or #", "Filter %1\$d parts by name or #",
+            accessibilityLabel = viewerPluralStringResource(
+                "world_build_studio_outliner_search_placeholder",
+                "Filter %1\$d part by name or #",
+                "Filter %1\$d parts by name or #",
                 parts.size,
                 parts.size,
             ),
             placeholder = {
                 Text(
-                    text = viewerPluralStringResource("world_build_studio_outliner_search_placeholder", "Filter %1\$d part by name or #", "Filter %1\$d parts by name or #",
+                    text = viewerPluralStringResource(
+                        "world_build_studio_outliner_search_placeholder",
+                        "Filter %1\$d part by name or #",
+                        "Filter %1\$d parts by name or #",
                         parts.size,
                         parts.size,
                     ),
@@ -534,7 +540,10 @@ fun OfflineBuildStudioLinksetOutlinerSection(
             "${activePart.name} · $roleText"
         }
 
-        else -> viewerPluralStringResource("world_build_studio_outliner_scene_summary", "%1\$s · %2\$d prim", "%1\$s · %2\$d prims",
+        else -> viewerPluralStringResource(
+            "world_build_studio_outliner_scene_summary",
+            "%1\$s · %2\$d prim",
+            "%1\$s · %2\$d prims",
             parts.size,
             activePart.name,
             parts.size,

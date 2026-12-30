@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -54,7 +55,6 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.adaptiveViewportMaxHeight
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 fun resolveTeleportHistoryTriggerBorder(
     look: ResolvedLook,
@@ -173,7 +173,10 @@ fun SearchableTeleportHistoryDropdown(
                     val triggerCd = if (isExpanded) {
                         viewerStringResource("world_teleport_history_collapse_cd", "Collapse recent teleport locations dropdown")
                     } else {
-                        viewerPluralStringResource("world_teleport_history_open_cd", "Open recent teleport locations dropdown (%1\$d saved)", "Open recent teleport locations dropdown (%1\$d saved)",
+                        viewerPluralStringResource(
+                            "world_teleport_history_open_cd",
+                            "Open recent teleport locations dropdown (%1\$d saved)",
+                            "Open recent teleport locations dropdown (%1\$d saved)",
                             entries.size,
                             entries.size,
                         )
@@ -212,7 +215,10 @@ fun SearchableTeleportHistoryDropdown(
                             text = if (entries.isEmpty()) {
                                 viewerStringResource("world_teleport_history_empty", "No locations visited yet")
                             } else {
-                                viewerPluralStringResource("world_teleport_history_recent_summary", "%1\$d recent · %2\$s", "%1\$d recent · %2\$s",
+                                viewerPluralStringResource(
+                                    "world_teleport_history_recent_summary",
+                                    "%1\$d recent · %2\$s",
+                                    "%1\$d recent · %2\$s",
                                     entries.size,
                                     entries.size,
                                     entries.first().displayLabel,

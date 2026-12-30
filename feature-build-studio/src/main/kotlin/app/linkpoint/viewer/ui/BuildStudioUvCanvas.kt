@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -75,6 +76,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
@@ -82,8 +84,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
  * TalkBack custom semantics actions and hardware keyboard / D-pad stepping helpers for
@@ -372,7 +372,9 @@ fun BuildStudioUvCanvasCard(
     val offUFormatted = formatSignedDecimal(uvTransform.offsetU)
     val offVFormatted = formatSignedDecimal(uvTransform.offsetV)
     val rotFormatted = LocaleFormatters.formatInteger(uvTransform.rotationDeg.roundToInt())
-    val canvasStateDescription = viewerStringResource("world_build_studio_uv_canvas_state", "Repeat %1\$s by %2\$s, offset %3\$s, %4\$s, rotation %5\$s degrees",
+    val canvasStateDescription = viewerStringResource(
+        "world_build_studio_uv_canvas_state",
+        "Repeat %1\$s by %2\$s, offset %3\$s, %4\$s, rotation %5\$s degrees",
         repUFormatted,
         repVFormatted,
         offUFormatted,
@@ -840,7 +842,9 @@ fun BuildStudioUvCanvasCard(
                 ) {
                     UvReadoutCell(
                         label = viewerStringResource("world_build_studio_uv_readout_repeat", "Repeat"),
-                        value = viewerStringResource("world_build_studio_uv_readout_repeat_value", "%1\$s × %2\$s",
+                        value = viewerStringResource(
+                            "world_build_studio_uv_readout_repeat_value",
+                            "%1\$s × %2\$s",
                             repUFormatted,
                             repVFormatted,
                         ),
@@ -851,7 +855,9 @@ fun BuildStudioUvCanvasCard(
                     )
                     UvReadoutCell(
                         label = viewerStringResource("world_build_studio_uv_readout_offset", "Offset"),
-                        value = viewerStringResource("world_build_studio_uv_readout_offset_value", "%1\$s, %2\$s",
+                        value = viewerStringResource(
+                            "world_build_studio_uv_readout_offset_value",
+                            "%1\$s, %2\$s",
                             offUFormatted,
                             offVFormatted,
                         ),
@@ -862,7 +868,9 @@ fun BuildStudioUvCanvasCard(
                     )
                     UvReadoutCell(
                         label = viewerStringResource("world_build_studio_uv_readout_rot", "Rot"),
-                        value = viewerStringResource("world_build_studio_uv_readout_rot_value", "%1\$s°",
+                        value = viewerStringResource(
+                            "world_build_studio_uv_readout_rot_value",
+                            "%1\$s°",
                             rotFormatted,
                         ),
                         valueColor = cs.primary,

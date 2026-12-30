@@ -38,6 +38,7 @@ import app.linkpoint.core.model.BulkScriptRecompileProgress
 import app.linkpoint.core.model.BulkScriptRecompileSkipReason
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -56,14 +57,13 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 fun recompileLogMaxHeight(windowHeight: Dp): Dp = if (windowHeight < 480.dp) 160.dp else 320.dp
 
@@ -181,7 +181,10 @@ fun BuildStudioBulkScriptRecompileSheet(
             onDismiss()
         },
         title = viewerStringResource("world_build_studio_scripts_recompile_title", "Recompile Scripts"),
-        subtitle = viewerPluralStringResource("world_build_studio_scripts_recompile_subtitle", "%1\$s · %2\$d script", "%1\$s · %2\$d scripts",
+        subtitle = viewerPluralStringResource(
+            "world_build_studio_scripts_recompile_subtitle",
+            "%1\$s · %2\$d script",
+            "%1\$s · %2\$d scripts",
             scriptItems.size,
             boxName,
             scriptItems.size,
@@ -242,13 +245,18 @@ fun BuildStudioBulkScriptRecompileSheet(
                 val fraction = (currentProgress.completedCount.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                 val percent = (fraction * 100f).roundToInt()
                 val progressHeading = when {
-                    currentProgress.cancelled -> viewerPluralStringResource("world_build_studio_scripts_recompile_cancelled_summary", "Cancelled · %1\$d of %2\$d script compiled", "Cancelled · %1\$d of %2\$d scripts compiled",
+                    currentProgress.cancelled -> viewerPluralStringResource(
+                        "world_build_studio_scripts_recompile_cancelled_summary",
+                        "Cancelled · %1\$d of %2\$d script compiled",
+                        "Cancelled · %1\$d of %2\$d scripts compiled",
                         currentProgress.totalCount,
                         currentProgress.compiledCount,
                         currentProgress.totalCount,
                     )
 
-                    currentProgress.isFinished -> viewerStringResource("world_build_studio_scripts_recompile_summary", "Compiled %1\$d · Skipped %2\$d · Failed %3\$d",
+                    currentProgress.isFinished -> viewerStringResource(
+                        "world_build_studio_scripts_recompile_summary",
+                        "Compiled %1\$d · Skipped %2\$d · Failed %3\$d",
                         currentProgress.compiledCount,
                         currentProgress.skippedCount,
                         currentProgress.failedCount,
@@ -257,7 +265,10 @@ fun BuildStudioBulkScriptRecompileSheet(
                     else -> {
                         val activeStep = (currentProgress.currentIndex ?: currentProgress.completedCount)
                             .coerceIn(0, total - 1) + 1
-                        viewerPluralStringResource("world_build_studio_scripts_recompile_progress", "Compiling %1\$d of %2\$d script…", "Compiling %1\$d of %2\$d scripts…",
+                        viewerPluralStringResource(
+                            "world_build_studio_scripts_recompile_progress",
+                            "Compiling %1\$d of %2\$d script…",
+                            "Compiling %1\$d of %2\$d scripts…",
                             currentProgress.totalCount,
                             activeStep,
                             currentProgress.totalCount,

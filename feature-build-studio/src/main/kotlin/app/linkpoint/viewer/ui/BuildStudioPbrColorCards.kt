@@ -47,9 +47,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun BuildStudioPbrColorCards(
@@ -168,7 +168,9 @@ fun PbrColorCard(
                         modifier = Modifier.size(26.dp),
                     ) {}
                     Text(
-                        text = viewerStringResource("world_build_studio_rgb_channels", "R %1\$d G %2\$d B %3\$d",
+                        text = viewerStringResource(
+                            "world_build_studio_rgb_channels",
+                            "R %1\$d G %2\$d B %3\$d",
                             BuildStudioTextureLogic.channelTo255(r),
                             BuildStudioTextureLogic.channelTo255(g),
                             BuildStudioTextureLogic.channelTo255(b),
@@ -275,7 +277,9 @@ private fun PbrColorEyedropperActionRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 colorSampler.recentSwatches.forEachIndexed { index, swatch ->
-                    val swatchDesc = viewerStringResource("world_build_studio_eyedropper_swatch_cd", "Apply color swatch %1\$s",
+                    val swatchDesc = viewerStringResource(
+                        "world_build_studio_eyedropper_swatch_cd",
+                        "Apply color swatch %1\$s",
                         swatch.toHexString(),
                     )
                     Box(

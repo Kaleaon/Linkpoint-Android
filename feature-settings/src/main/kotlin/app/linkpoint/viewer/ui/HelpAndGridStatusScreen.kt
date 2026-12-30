@@ -39,6 +39,7 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -53,10 +54,9 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import java.net.URI
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /** Sanitized, non-PII session & viewer summary suitable for support tickets and bug reports. */
 data class SystemInfoSnapshot(
@@ -421,7 +421,9 @@ fun HelpAndGridStatusScreen(
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Text(
-                                text = viewerStringResource("shell_bug_report_viewer", "Viewer: %1\$s %2\$s (%3\$s)",
+                                text = viewerStringResource(
+                                    "shell_bug_report_viewer",
+                                    "Viewer: %1\$s %2\$s (%3\$s)",
                                     ViewerIdentity.CHANNEL,
                                     appVersion.versionName,
                                     appVersion.versionCode,
@@ -433,14 +435,18 @@ fun HelpAndGridStatusScreen(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                text = viewerStringResource("shell_bug_report_region_handle", "Region: %1\$s (handle %2\$s)",
+                                text = viewerStringResource(
+                                    "shell_bug_report_region_handle",
+                                    "Region: %1\$s (handle %2\$s)",
                                     region?.name ?: "—",
                                     region?.handle?.toString() ?: "—",
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                text = viewerStringResource("shell_bug_report_circuit", "Circuit: %1\$s",
+                                text = viewerStringResource(
+                                    "shell_bug_report_circuit",
+                                    "Circuit: %1\$s",
                                     circuitRemote ?: "—",
                                 ),
                                 style = MaterialTheme.typography.bodySmall,

@@ -54,6 +54,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
@@ -81,6 +82,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,8 +90,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
 const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
@@ -267,7 +267,9 @@ fun ConnectionSettingsPanel(
             BatteryComplianceState.RESTRICTED -> ViewerResourceBridge.stringResByName("settings_connection_subtitle_battery_restricted", "Battery Restricted")
         },
     )
-    val baseSubtitle = viewerStringResource("settings_connection_panel_subtitle", "%1\$s · %2\$s",
+    val baseSubtitle = viewerStringResource(
+        "settings_connection_panel_subtitle",
+        "%1\$s · %2\$s",
         reconnectSubtitle,
         batterySubtitle,
     )
@@ -279,7 +281,9 @@ fun ConnectionSettingsPanel(
                 ViewerResourceBridge.stringResByName("settings_connection_subtitle_exact_alarm_restricted", "Alarms restricted")
             },
         )
-        viewerStringResource("settings_connection_panel_subtitle", "%1\$s · %2\$s",
+        viewerStringResource(
+            "settings_connection_panel_subtitle",
+            "%1\$s · %2\$s",
             baseSubtitle,
             exactAlarmSubtitle,
         )
@@ -762,7 +766,9 @@ fun ConnectionSettingsPanel(
             }
             if (budgetWarningActive && dataBudgetMb > 0) {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("settings_cellular_data_saver_budget_warning", "Session cellular usage (%1\$s MB) has reached your %2\$d MB warning limit.",
+                    message = viewerStringResource(
+                        "settings_cellular_data_saver_budget_warning",
+                        "Session cellular usage (%1\$s MB) has reached your %2\$d MB warning limit.",
                         sessionMbText,
                         dataBudgetMb,
                     ),

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.CategoryDefaultPermissions
 import app.linkpoint.core.model.CreationPermissionCategory
 import app.linkpoint.core.model.DefaultCreationPermissions
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -31,7 +32,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @StringRes

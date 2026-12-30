@@ -52,6 +52,7 @@ import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveUndoSnackbarTimeoutMs
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,8 +82,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
  * Local Texture picker sheet for Build Studio and Offline Studio (Firestorm Local Texture parity).
@@ -411,7 +411,9 @@ fun LocalTexturePickerSheet(
 
                 pendingRemoval?.let { removedEntry ->
                     ThemedInlineStatusBanner(
-                        message = viewerStringResource("world_build_studio_local_texture_removed_pending", "Removed \"%1\$s\"",
+                        message = viewerStringResource(
+                            "world_build_studio_local_texture_removed_pending",
+                            "Removed \"%1\$s\"",
                             removedEntry.displayName,
                         ),
                         tone = StatusBadgeTone.NEUTRAL,

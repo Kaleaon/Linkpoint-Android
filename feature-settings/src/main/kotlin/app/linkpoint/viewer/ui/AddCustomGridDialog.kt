@@ -43,6 +43,7 @@ import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.DiscoveredLanGrid
 import app.linkpoint.viewer.LanGridDiscoveryClient
 import app.linkpoint.viewer.NsdLanGridDiscoveryClient
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -60,14 +61,13 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun AddCustomGridDialog(
@@ -370,7 +370,9 @@ fun AddCustomGridDialog(
                         )
                     } else {
                         discoveredGrids.forEachIndexed { index, grid ->
-                            val itemCd = viewerStringResource("custom_grid_nearby_item_cd", "Select nearby grid %1\$s at %2\$s",
+                            val itemCd = viewerStringResource(
+                                "custom_grid_nearby_item_cd",
+                                "Select nearby grid %1\$s at %2\$s",
                                 grid.displayName,
                                 grid.loginUrl,
                             )

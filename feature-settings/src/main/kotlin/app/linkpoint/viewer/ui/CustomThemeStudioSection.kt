@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
@@ -73,13 +74,12 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 private data class QuickPickerSwatch(
     val hex: String,
@@ -106,7 +106,9 @@ fun ThemeValidationError.formatLocalized(): String = when (this) {
         viewerStringResource("theme_studio_error_file_too_large", "File size (%1\$d KB) exceeds the maximum limit of %2\$d KB.", sizeKb, maxKb)
 
     is ThemeValidationError.InvalidJsonSyntax ->
-        viewerStringResource("theme_studio_error_invalid_json", "Invalid JSON syntax: %1\$s",
+        viewerStringResource(
+            "theme_studio_error_invalid_json",
+            "Invalid JSON syntax: %1\$s",
             detail?.takeIf { it.isNotBlank() } ?: viewerStringResource("theme_studio_error_malformed_json", "malformed JSON"),
         )
 
@@ -120,7 +122,9 @@ fun ThemeValidationError.formatLocalized(): String = when (this) {
         viewerStringResource("theme_studio_error_missing_colors", "Theme payload is missing a valid 'colors' object.")
 
     is ThemeValidationError.MissingRequiredToken ->
-        viewerStringResource("theme_studio_error_missing_required_token", "Missing required color token \"%1\$s\" (%2\$s).",
+        viewerStringResource(
+            "theme_studio_error_missing_required_token",
+            "Missing required color token \"%1\$s\" (%2\$s).",
             tokenKey,
             stringResource(labelRes),
         )
@@ -857,7 +861,9 @@ fun TokenColorPickerDialog(
                         ) {
                             for (swatch in rowSwatches) {
                                 val presetColor = CustomThemeCodec.parseHexToColor(swatch.hex) ?: cs.surface
-                                val swatchDescription = viewerStringResource("theme_studio_swatch_cd", "Select %1\$s (%2\$s)",
+                                val swatchDescription = viewerStringResource(
+                                    "theme_studio_swatch_cd",
+                                    "Select %1\$s (%2\$s)",
                                     stringResource(swatch.nameRes),
                                     swatch.hex,
                                 )

@@ -57,9 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 private const val LOUPE_NUDGE_STEP = 0.03f
 private const val LOUPE_ZOOM_FACTOR = 4f
@@ -124,12 +124,16 @@ fun ViewportColorLoupeDialog(
 
     val surfaceDesc = viewerStringResource("world_build_studio_viewport_loupe_surface_desc", "Frozen 3D viewport color sampling canvas")
     val hexLabel = sampledColor.toHexString()
-    val rgbLabel = viewerStringResource("world_build_studio_rgb_channels", "R %1\$d G %2\$d B %3\$d",
+    val rgbLabel = viewerStringResource(
+        "world_build_studio_rgb_channels",
+        "R %1\$d G %2\$d B %3\$d",
         sampledColor.red8,
         sampledColor.green8,
         sampledColor.blue8,
     )
-    val stateDesc = viewerStringResource("world_build_studio_eyedropper_live_readout_desc", "Sampled color %1\$s, red %2\$d, green %3\$d, blue %4\$d",
+    val stateDesc = viewerStringResource(
+        "world_build_studio_eyedropper_live_readout_desc",
+        "Sampled color %1\$s, red %2\$d, green %3\$d, blue %4\$d",
         hexLabel,
         sampledColor.red8,
         sampledColor.green8,

@@ -35,12 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 @StringRes
 private fun PoseStandStance.labelRes(): Int = when (this) {
@@ -249,7 +249,9 @@ fun PoseStandControlCard(
 
             poseStand.localPreviewStance?.let { previewStance ->
                 Text(
-                    text = viewerStringResource("world_pose_stand_local_preview", "Local preview · %1\$s",
+                    text = viewerStringResource(
+                        "world_pose_stand_local_preview",
+                        "Local preview · %1\$s",
                         stringResource(previewStance.labelRes()),
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -273,7 +275,9 @@ fun PoseStandControlCard(
                         viewerStringResource("world_pose_stand_hud_ao_default_name", "HUD AO")
                 }
                 Text(
-                    text = viewerStringResource("world_pose_stand_hud_ao_hint", "Scripted HUD AO (%1\$s) may override Pose Stand until paused.",
+                    text = viewerStringResource(
+                        "world_pose_stand_hud_ao_hint",
+                        "Scripted HUD AO (%1\$s) may override Pose Stand until paused.",
                         aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: fallbackExternalName,
                     ),
                     style = MaterialTheme.typography.bodySmall,

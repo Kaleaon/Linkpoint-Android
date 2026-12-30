@@ -1739,5 +1739,3 @@ private fun iconForEntry(entry: CommandPaletteEntry): ImageVector = when (entry.
         CommandPaletteCategory.SETTINGS, CommandPaletteCategory.ALL -> LinkpointIcons.System.Sliders
     }
 }
-
-

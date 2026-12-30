@@ -14,13 +14,13 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendLabels(
@@ -145,15 +145,15 @@ fun pbrMaterialsSummaryText(
     summaryKey: PbrMaterialsSummaryKey,
     vulkanVersionLabel: String,
 ): String = when (summaryKey) {
-    PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> viewerStringResource("settings_graphics_pbr_materials_summary_vulkan_below_1_2", "Auto-disabled on %1\$s (requires Vulkan 1.2+) — using standard non-PBR materials and terrain",
+    PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> viewerStringResource(
+        "settings_graphics_pbr_materials_summary_vulkan_below_1_2",
+        "Auto-disabled on %1\$s (requires Vulkan 1.2+) — using standard non-PBR materials and terrain",
         vulkanVersionLabel,
     )
 
-    PbrMaterialsSummaryKey.ENABLED -> viewerStringResource("settings_graphics_pbr_materials_summary_on", "Active — renders glTF 2.0 PBR materials and PBR terrain layers",
-    )
+    PbrMaterialsSummaryKey.ENABLED -> viewerStringResource("settings_graphics_pbr_materials_summary_on", "Active — renders glTF 2.0 PBR materials and PBR terrain layers")
 
-    PbrMaterialsSummaryKey.DISABLED -> viewerStringResource("settings_graphics_pbr_materials_summary_off", "Off — uses standard legacy diffuse materials and terrain",
-    )
+    PbrMaterialsSummaryKey.DISABLED -> viewerStringResource("settings_graphics_pbr_materials_summary_off", "Off — uses standard legacy diffuse materials and terrain")
 }
 
 @Composable
@@ -168,7 +168,9 @@ fun dynamicResolutionSummaryText(
 
     DynamicResolutionSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_dynamic_res_summary_thermal", "Managed by thermal protection — 3D render scale reduced to keep device temperatures safe")
 
-    DynamicResolutionSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_dynamic_res_summary_constrained", "Locked on (%1\$d%%–%2\$d%% render scale) on budget and low-RAM devices to keep framerates smooth",
+    DynamicResolutionSummaryKey.CONSTRAINED_TIER -> viewerStringResource(
+        "settings_graphics_dynamic_res_summary_constrained",
+        "Locked on (%1\$d%%–%2\$d%% render scale) on budget and low-RAM devices to keep framerates smooth",
         controlCap.dynamicResolutionMinScalePercent,
         controlCap.dynamicResolutionMaxScalePercent,
     )

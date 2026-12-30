@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -22,12 +23,11 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun TelemetryVerbositySettingsCard(
@@ -129,11 +129,15 @@ fun TelemetryVerbositySettingsCard(
                         )
                         Text(
                             text = if (isSimple) {
-                                viewerStringResource("settings_graphics_telemetry_verbosity_preview_simple", "View distance %1\$d m · Smooth (34 fps)",
+                                viewerStringResource(
+                                    "settings_graphics_telemetry_verbosity_preview_simple",
+                                    "View distance %1\$d m · Smooth (34 fps)",
                                     roundedDistance,
                                 )
                             } else {
-                                viewerStringResource("settings_graphics_telemetry_verbosity_preview_advanced", "DD %1\$dm · 1,420 objs · 412 MB VRAM · 48 ms",
+                                viewerStringResource(
+                                    "settings_graphics_telemetry_verbosity_preview_advanced",
+                                    "DD %1\$dm · 1,420 objs · 412 MB VRAM · 48 ms",
                                     roundedDistance,
                                 )
                             },

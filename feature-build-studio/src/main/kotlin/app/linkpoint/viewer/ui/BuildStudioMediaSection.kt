@@ -41,6 +41,7 @@ import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -65,11 +66,10 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun BuildStudioMediaSection(
@@ -525,7 +525,9 @@ private fun BuildStudioMediaSummaryCard(
                 Column(modifier = Modifier.weight(1f)) {
                     val summaryTitle = if (inspectedEntry != null) {
                         if (inspectedEntry.widthPx > 0 && inspectedEntry.heightPx > 0) {
-                            viewerStringResource("world_build_studio_media_active_title", "Active Media · %1\$d × %2\$d px",
+                            viewerStringResource(
+                                "world_build_studio_media_active_title",
+                                "Active Media · %1\$d × %2\$d px",
                                 inspectedEntry.widthPx,
                                 inspectedEntry.heightPx,
                             )
@@ -829,7 +831,9 @@ private fun BuildStudioMediaPermissionsAccordion(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("world_build_studio_media_permissions_header", "Permissions & Controls · %1\$s, %2\$s",
+                    text = viewerStringResource(
+                        "world_build_studio_media_permissions_header",
+                        "Permissions & Controls · %1\$s, %2\$s",
                         controlsStyleLabel,
                         interactSummaryLabel,
                     ),
@@ -1031,8 +1035,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                                 )
                                 ThemedEntityIconButton(
                                     icon = LinkpointIcons.Action.Trash,
-                                    actionLabel = viewerStringResource("world_build_studio_media_whitelist_delete_cd", "Remove whitelist pattern",
-                                    ),
+                                    actionLabel = viewerStringResource("world_build_studio_media_whitelist_delete_cd", "Remove whitelist pattern"),
                                     entityName = pattern,
                                     onClick = { onRemovePattern(idx) },
                                     enabled = authoringEnabled,

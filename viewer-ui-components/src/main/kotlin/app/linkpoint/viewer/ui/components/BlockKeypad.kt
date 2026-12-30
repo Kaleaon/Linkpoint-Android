@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -56,7 +57,6 @@ import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.text.NumberFormat
 import java.util.Locale
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 enum class BlockKeypadAxis {
     X,
@@ -747,7 +747,9 @@ fun BlockKeypadDialog(
     }
 
     val boundsErrorText = if (outOfBounds) {
-        viewerStringResource("teleport_keypad_bounds_error", "Coordinate must be %1\$d–%2\$d",
+        viewerStringResource(
+            "teleport_keypad_bounds_error",
+            "Coordinate must be %1\$d–%2\$d",
             BlockKeypadLogic.MIN_COORD,
             BlockKeypadLogic.MAX_COORD,
         )

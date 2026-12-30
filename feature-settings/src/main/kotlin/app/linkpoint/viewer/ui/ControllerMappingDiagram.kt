@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.GamepadButtonSpec
@@ -89,10 +90,9 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /** Concise 1-2 word badge names shown inside physical controller button hotspots. */
 object ControllerMappingLabels {
@@ -350,7 +350,9 @@ fun VisualGameControllerPanel(
     val activePreset = remember(config) { config.matchingGamepadPreset() }
 
     val subtitleText = when {
-        connectedGamepads.isNotEmpty() -> viewerStringResource("settings_controller_mapping_subtitle_connected", "Connected: %1\$s · Tap any button to bind",
+        connectedGamepads.isNotEmpty() -> viewerStringResource(
+            "settings_controller_mapping_subtitle_connected",
+            "Connected: %1\$s · Tap any button to bind",
             connectedGamepads.joinToString(", "),
         )
 
@@ -582,7 +584,9 @@ fun VisualGameControllerPanel(
                             AnalogStickCard(
                                 stickTitle = viewerStringResource("settings_controller_right_stick", "Right Stick"),
                                 roleLabel = ControllerMappingLabels.rightStickInvertedAxes(config)?.let { axes ->
-                                    viewerStringResource("settings_controller_right_stick_camera_rotate_inverted", "Camera Rotate (Inv %1\$s)",
+                                    viewerStringResource(
+                                        "settings_controller_right_stick_camera_rotate_inverted",
+                                        "Camera Rotate (Inv %1\$s)",
                                         axes,
                                     )
                                 } ?: viewerStringResource("settings_controller_right_stick_camera_rotate", "Camera Rotate"),
@@ -631,18 +635,24 @@ fun VisualGameControllerPanel(
             val statusLine = if (activeNames.isNotEmpty()) {
                 val action = config.actionForGamepadButton(liveState.pressedButtons.first())
                 if (action != null) {
-                    viewerStringResource("settings_controller_mapping_pressed_action", "Pressed: %1\$s %2\$s %3\$s",
+                    viewerStringResource(
+                        "settings_controller_mapping_pressed_action",
+                        "Pressed: %1\$s %2\$s %3\$s",
                         activeNames.joinToString(" + "),
                         LocaleFormatters.directionalArrow(),
                         stringResource(action.labelRes),
                     )
                 } else {
-                    viewerStringResource("settings_controller_mapping_pressed_unbound", "Pressed: %1\$s (Unbound)",
+                    viewerStringResource(
+                        "settings_controller_mapping_pressed_unbound",
+                        "Pressed: %1\$s (Unbound)",
                         activeNames.joinToString(" + "),
                     )
                 }
             } else {
-                viewerStringResource("settings_controller_mapping_last_pressed", "Last button pressed: %1\$s",
+                viewerStringResource(
+                    "settings_controller_mapping_last_pressed",
+                    "Last button pressed: %1\$s",
                     KeyChord.gamepadButtonLabel(lastCode ?: 0),
                 )
             }
@@ -1235,7 +1245,9 @@ fun AssignGamepadButtonDialog(
 
     ThemedDialog(
         title = viewerStringResource("settings_controller_mapping_dia_bind", "Bind %1\$s", stringResource(buttonSpec.fullNameRes)),
-        subtitle = viewerStringResource("settings_controller_mapping_dia_sl_default_current", "SL Default: %1\$s · Current: %2\$s",
+        subtitle = viewerStringResource(
+            "settings_controller_mapping_dia_sl_default_current",
+            "SL Default: %1\$s · Current: %2\$s",
             stringResource(buttonSpec.secondLifeHintRes),
             currentAction?.let { stringResource(it.labelRes) }
                 ?: viewerStringResource("settings_controller_mapping_unbound", "Unbound"),
@@ -1323,16 +1335,22 @@ fun AssignGamepadButtonDialog(
                 val existingButton = config.gamepadBindings[action] ?: 0
                 val catLabel = stringResource(action.category.labelRes)
                 val existingNote = when {
-                    action == currentAction -> viewerStringResource("settings_controller_mapping_currently_bound", "Currently bound to %1\$s",
+                    action == currentAction -> viewerStringResource(
+                        "settings_controller_mapping_currently_bound",
+                        "Currently bound to %1\$s",
                         buttonSpec.shortGlyph,
                     )
 
-                    existingButton != 0 -> viewerStringResource("settings_controller_mapping_currently_on_reassign", "%1\$s · Currently on %2\$s (will reassign)",
+                    existingButton != 0 -> viewerStringResource(
+                        "settings_controller_mapping_currently_on_reassign",
+                        "%1\$s · Currently on %2\$s (will reassign)",
                         catLabel,
                         KeyChord.gamepadButtonLabel(existingButton),
                     )
 
-                    else -> viewerStringResource("settings_controller_mapping_category_unbound", "%1\$s · Unbound",
+                    else -> viewerStringResource(
+                        "settings_controller_mapping_category_unbound",
+                        "%1\$s · Unbound",
                         catLabel,
                     )
                 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -25,12 +26,11 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun RenderEngineStatusCard(
@@ -81,7 +81,9 @@ fun RenderEngineStatusCard(
                 stringResource(renderBackendStatus.requestedBackend.displayNameRes)
             }
             Text(
-                text = viewerStringResource("render_engine_status_gpu", "Detected GPU: %1\$s · Active: %2\$s",
+                text = viewerStringResource(
+                    "render_engine_status_gpu",
+                    "Detected GPU: %1\$s · Active: %2\$s",
                     renderBackendStatus.detectedGpuLabel,
                     activeBackendLabel,
                 ),
@@ -89,7 +91,9 @@ fun RenderEngineStatusCard(
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                text = viewerStringResource("render_engine_status_requested_active", "Requested: %1\$s · Active: %2\$s",
+                text = viewerStringResource(
+                    "render_engine_status_requested_active",
+                    "Requested: %1\$s · Active: %2\$s",
                     requestedBackendLabel,
                     activeBackendLabel,
                 ),

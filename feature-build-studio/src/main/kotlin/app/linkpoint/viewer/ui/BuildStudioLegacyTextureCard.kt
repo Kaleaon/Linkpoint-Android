@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -32,10 +33,9 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun BuildStudioLegacyTextureCard(
@@ -106,8 +106,7 @@ fun BuildStudioLegacyTextureCard(
                         text =
                         resolvedLegacyName
                             ?: if (texUuidStr.isBlank()) {
-                                viewerStringResource("world_build_studio_no_asset_selected", "None selected",
-                                )
+                                viewerStringResource("world_build_studio_no_asset_selected", "None selected")
                             } else {
                                 viewerStringResource("world_build_studio_custom_uuid", "Custom UUID")
                             },

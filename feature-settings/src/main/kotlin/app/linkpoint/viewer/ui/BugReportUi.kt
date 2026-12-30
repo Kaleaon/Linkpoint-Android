@@ -59,6 +59,7 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -85,14 +86,13 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 const val GITHUB_ISSUES_REPO_SLUG = "Kaleaon/Linkpoint-Android"
 
@@ -869,7 +869,8 @@ fun BugReportCard(
         }
         if (expanded) {
             Text(
-                text = viewerStringResource("shell_bug_report_device_summary", "Device: %1\$s · Android %2\$s · %3\$s\nRegion: %4\$s · Theme: %5\$s/%6\$s · Materials: %7\$d",
+                text = viewerStringResource(
+                    "shell_bug_report_device_summary", "Device: %1\$s · Android %2\$s · %3\$s\nRegion: %4\$s · Theme: %5\$s/%6\$s · Materials: %7\$d",
                     report.deviceModel,
                     report.androidVersion,
                     report.abi,
@@ -1189,18 +1190,24 @@ fun LiveSimulatorTelemetryPanel(
     val ageMs = simTelemetry.ageMs(nowMs)
     val ageLabel = localizedTelemetryAgeLabel(ageMs)
     val freshnessSubtitle = when (freshness) {
-        SimStatsFreshness.LIVE -> viewerStringResource("diagnostics_telemetry_subtitle_live", "Live · Updated %1\$s · %2\$s",
+        SimStatsFreshness.LIVE -> viewerStringResource(
+            "diagnostics_telemetry_subtitle_live",
+            "Live · Updated %1\$s · %2\$s",
             ageLabel,
             regionLabel,
         )
 
         SimStatsFreshness.STALE -> if (ageMs != null && simTelemetry.updatedAtMs > 0L) {
-            viewerStringResource("diagnostics_telemetry_subtitle_stale", "Stale (last known) · Updated %1\$s · %2\$s",
+            viewerStringResource(
+                "diagnostics_telemetry_subtitle_stale",
+                "Stale (last known) · Updated %1\$s · %2\$s",
                 LocaleFormatters.formatLocalizedTime(simTelemetry.updatedAtMs, locale = activeLocale),
                 regionLabel,
             )
         } else {
-            viewerStringResource("diagnostics_telemetry_subtitle_stale_unknown_age", "Stale (last known) · %1\$s · %2\$s",
+            viewerStringResource(
+                "diagnostics_telemetry_subtitle_stale_unknown_age",
+                "Stale (last known) · %1\$s · %2\$s",
                 ageLabel,
                 regionLabel,
             )
@@ -1219,7 +1226,9 @@ fun LiveSimulatorTelemetryPanel(
             LinkpointStateBlock(
                 kind = StateBlockKind.STALE,
                 title = viewerStringResource("diagnostics_telemetry_stale_title", "Telemetry paused"),
-                message = viewerStringResource("diagnostics_telemetry_stale_message", "Showing last known readings from %1\$s (%2\$s). Threshold colors pause until live updates resume.",
+                message = viewerStringResource(
+                    "diagnostics_telemetry_stale_message",
+                    "Showing last known readings from %1\$s (%2\$s). Threshold colors pause until live updates resume.",
                     regionLabel,
                     ageLabel,
                 ),
@@ -1258,7 +1267,9 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 35f,
                 meterCriticalThreshold = 20f,
                 meterNominalColor = extra.ok,
-                meterContentDescription = viewerStringResource("diagnostics_sim_fps_meter_cd", "Simulator FPS: %1\$s of %2\$s",
+                meterContentDescription = viewerStringResource(
+                    "diagnostics_sim_fps_meter_cd",
+                    "Simulator FPS: %1\$s of %2\$s",
                     fpsText,
                     fpsTargetValue,
                 ),
@@ -1283,7 +1294,9 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 0.85f,
                 meterCriticalThreshold = 0.50f,
                 meterNominalColor = extra.ok,
-                meterContentDescription = viewerStringResource("diagnostics_time_dilation_meter_cd", "Time dilation: %1\$s, target %2\$s",
+                meterContentDescription = viewerStringResource(
+                    "diagnostics_time_dilation_meter_cd",
+                    "Time dilation: %1\$s, target %2\$s",
                     dilationText,
                     dilationTargetValue,
                 ),
@@ -1313,7 +1326,9 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 250f,
                 meterCriticalThreshold = 400f,
                 meterNominalColor = cs.primary,
-                meterContentDescription = viewerStringResource("diagnostics_ping_rtt_meter_cd", "Ping RTT: %1\$s, target %2\$s ms or less",
+                meterContentDescription = viewerStringResource(
+                    "diagnostics_ping_rtt_meter_cd",
+                    "Ping RTT: %1\$s, target %2\$s ms or less",
                     pingText,
                     pingTargetValue,
                 ),
@@ -1337,7 +1352,9 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 2f,
                 meterCriticalThreshold = 5f,
                 meterNominalColor = extra.ok,
-                meterContentDescription = viewerStringResource("diagnostics_packet_loss_meter_cd", "Packet loss: %1\$s, target %2\$s%% or less",
+                meterContentDescription = viewerStringResource(
+                    "diagnostics_packet_loss_meter_cd",
+                    "Packet loss: %1\$s, target %2\$s%% or less",
                     lossText,
                     lossTargetValue,
                 ),
