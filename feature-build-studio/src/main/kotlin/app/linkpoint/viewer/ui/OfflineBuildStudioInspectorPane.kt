@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
@@ -115,6 +116,10 @@ fun OfflineBuildStudioInspectorPane(
     onCopiedShapeChange: (BuildShapeClipboard) -> Unit,
     activeTransformClipboard: BuildTransformClipboard,
     onTransformClipboardChange: (BuildTransformClipboard) -> Unit,
+    defaultCreationPermissions: DefaultCreationPermissions = state.defaultCreationPermissions,
+    onUpdateDefaultCreationPermissions: ((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit = { transform ->
+        state.updateDefaultCreationPermissions(transform(state.defaultCreationPermissions))
+    },
     onFocusCamera: (Vec3, Float) -> Unit,
     onShowLinearArray: () -> Unit,
     onShowColladaExportDialog: () -> Unit,
@@ -953,6 +958,12 @@ fun OfflineBuildStudioInspectorPane(
                 },
                 onOpenRezStudioPlan = openQueueOutboxDialog,
                 canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
+                gridSettings = state.gridSettings,
+                onUpdateGridSettings = { transform ->
+                    state.updateGridSettings(transform(state.gridSettings))
+                },
+                defaultCreationPermissions = defaultCreationPermissions,
+                onUpdateDefaultCreationPermissions = onUpdateDefaultCreationPermissions,
                 foliageSelection = foliageSelection,
                 selectionModes = BuildStudioSelectionModes(
                     boxSelectEnabled = state.boxSelectEnabled,
