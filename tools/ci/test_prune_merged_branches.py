@@ -2613,16 +2613,27 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn('--max-recoveries "${MAX_POST_MERGE_RECOVERIES:-25}"', hygiene_wf)
         self.assertIn("default: 250", hygiene_wf)
         self.assertIn("default: 2", hygiene_wf)
-        self.assertIn("default: 'archive/post-merge/'", hygiene_wf)
+        self.assertIn("default: 'refs/archives/post-merge/'", hygiene_wf)
+        self.assertIn("prune_archive_refs:", hygiene_wf)
+        self.assertIn("archive_ref_ttl_days:", hygiene_wf)
+        self.assertIn("archive_ref_max_deletions:", hygiene_wf)
         self.assertIn("orphan_severe_drift_commits:", hygiene_wf)
         self.assertIn("orphan_min_age_days:", hygiene_wf)
         self.assertIn("INPUT_ORPHAN_SEVERE_DRIFT_COMMITS: ${{ inputs.orphan_severe_drift_commits }}", hygiene_wf)
         self.assertIn("INPUT_ORPHAN_MIN_AGE_DAYS: ${{ inputs.orphan_min_age_days }}", hygiene_wf)
+        self.assertIn("INPUT_PRUNE_ARCHIVE_REFS: ${{ inputs.prune_archive_refs }}", hygiene_wf)
+        self.assertIn("INPUT_ARCHIVE_REF_TTL_DAYS: ${{ inputs.archive_ref_ttl_days }}", hygiene_wf)
+        self.assertIn("INPUT_ARCHIVE_REF_MAX_DELETIONS: ${{ inputs.archive_ref_max_deletions }}", hygiene_wf)
         self.assertIn('MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"', hygiene_wf)
         self.assertIn('CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"', hygiene_wf)
         self.assertIn('ORPHAN_SEVERE_DRIFT_COMMITS="${INPUT_ORPHAN_SEVERE_DRIFT_COMMITS:-1000}"', hygiene_wf)
         self.assertIn('ORPHAN_MIN_AGE_DAYS="${INPUT_ORPHAN_MIN_AGE_DAYS:-1}"', hygiene_wf)
-        self.assertIn('ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-archive/post-merge/}"', hygiene_wf)
+        self.assertIn('ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-refs/archives/post-merge/}"', hygiene_wf)
+        self.assertIn('ARCHIVE_REF_TTL_DAYS="${INPUT_ARCHIVE_REF_TTL_DAYS:-30}"', hygiene_wf)
+        self.assertIn('ARCHIVE_REF_MAX_DELETIONS="${INPUT_ARCHIVE_REF_MAX_DELETIONS:-50}"', hygiene_wf)
+        self.assertIn("--prune-archive-refs", hygiene_wf)
+        self.assertIn('--archive-ref-ttl-days "${ARCHIVE_REF_TTL_DAYS}"', hygiene_wf)
+        self.assertIn('--archive-ref-max-deletions "${ARCHIVE_REF_MAX_DELETIONS}"', hygiene_wf)
         self.assertEqual(hygiene_wf.count('--orphan-severe-drift-commits "${ORPHAN_SEVERE_DRIFT_COMMITS}"'), 2)
         self.assertEqual(hygiene_wf.count('--orphan-min-age-days "${ORPHAN_MIN_AGE_DAYS}"'), 2)
         self.assertIn("orphan_severe_drift_commits={orphan_severe_drift_commits}", hygiene_wf)
@@ -2887,7 +2898,7 @@ class PruneMergedBranchesTest(unittest.TestCase):
         dry_res = subprocess.run(dry_args, cwd=work, capture_output=True, text=True, check=False)
         self.assertEqual(dry_res.returncode, 0, msg=dry_res.stderr)
         self.assertIn("reason=delete_post_merge_conflict_expired", dry_res.stdout)
-        self.assertIn("archive_ref=refs/tags/archive/post-merge/stitch/pr2370", dry_res.stdout)
+        self.assertIn("archive_ref=refs/archives/post-merge/stitch/pr2370", dry_res.stdout)
         self.assertEqual(self._git(work, "ls-remote", "origin", "refs/heads/stitch/pr2370").split()[0], pr_conflict_sha)
 
         live_args = [
@@ -2896,11 +2907,11 @@ class PruneMergedBranchesTest(unittest.TestCase):
         ]
         live_res = subprocess.run(live_args, cwd=work, capture_output=True, text=True, check=False)
         self.assertEqual(live_res.returncode, 0, msg=live_res.stderr)
-        self.assertIn("Created archive ref 'refs/tags/archive/post-merge/stitch/pr2370'", live_res.stdout)
+        self.assertIn("Created archive ref 'refs/archives/post-merge/stitch/pr2370'", live_res.stdout)
         self.assertIn("Deleted origin/stitch/pr2370", live_res.stdout)
         self.assertEqual(self._git(work, "ls-remote", "origin", "refs/heads/stitch/pr2370"), "")
         self.assertEqual(
-            self._git(work, "ls-remote", "origin", "refs/tags/archive/post-merge/stitch/pr2370").split()[0],
+            self._git(work, "ls-remote", "origin", "refs/archives/post-merge/stitch/pr2370").split()[0],
             pr_conflict_sha,
         )
 
@@ -5488,13 +5499,30 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("extract_recovery_commands(automated_pr_text)", hygiene_wf)
 
     def test_archive_before_delete_ordering_and_fail_closed_verification_across_categories(self) -> None:
-        # Verify archive prefix resolution maps each category under refs/tags/archive/<category>/<branch>.
+        # Verify archive prefix resolution maps default empty prefix to refs/archives/<category>/<branch>,
+        # supports refs/archives and refs/archives/post-merge/, and preserves legacy archive/post-merge/.
         self.assertEqual(
             prune_merged_branches.normalize_archive_ref(
                 "stitch/pm-1",
                 prune_merged_branches.resolve_archive_prefix_for_reason("delete_post_merge_clean_expired", ""),
             ),
-            "refs/tags/archive/post-merge/stitch/pm-1",
+            "refs/archives/post-merge/stitch/pm-1",
+        )
+        self.assertEqual(
+            prune_merged_branches.normalize_archive_ref(
+                "stitch/closed-1",
+                prune_merged_branches.resolve_archive_prefix_for_reason(
+                    "delete_closed_unmerged_expired", "refs/archives/post-merge/"
+                ),
+            ),
+            "refs/archives/closed-unmerged/stitch/closed-1",
+        )
+        self.assertEqual(
+            prune_merged_branches.normalize_archive_ref(
+                "stitch/orphan-1",
+                prune_merged_branches.resolve_archive_prefix_for_reason("delete_stale_prless", "refs/archives"),
+            ),
+            "refs/archives/orphan-prless/stitch/orphan-1",
         )
         self.assertEqual(
             prune_merged_branches.normalize_archive_ref(
@@ -5980,6 +6008,223 @@ class PruneMergedBranchesTest(unittest.TestCase):
             self.assertEqual(stale_payload["eligible_by_reason"].get("delete_stale_prless"), 1)
             preserved_names = {item["branch"] for item in stale_payload["preserved_prless"]}
             self.assertIn("stitch/prless-fresh", preserved_names)
+        finally:
+            os.chdir(orig_cwd)
+
+    def test_is_prunable_archive_ref_strictly_protects_release_tags(self) -> None:
+        # Allowed archive namespaces
+        self.assertTrue(prune_merged_branches.is_prunable_archive_ref("refs/archives/post-merge/stitch/foo"))
+        self.assertTrue(prune_merged_branches.is_prunable_archive_ref("refs/archives/orphan-prless/codex/bar"))
+        self.assertTrue(prune_merged_branches.is_prunable_archive_ref("refs/tags/archive/post-merge/stitch/legacy"))
+        self.assertTrue(prune_merged_branches.is_prunable_archive_ref("refs/tags/archive/orphan-prless/dot/old"))
+
+        # Must NEVER allow release tags, bare prefixes, peeled tags, heads, or invalid refs
+        for forbidden in (
+            "",
+            "refs/archives/",
+            "refs/tags/archive/",
+            "refs/tags/archive",
+            "refs/tags/archive-other/foo",
+            "refs/tags/v2.0.0.100",
+            "refs/tags/v2.0.0.100^{}",
+            "refs/tags/archive/post-merge/stitch/legacy^{}",
+            "refs/heads/main",
+            "refs/heads/archive/foo",
+            "refs/archives/../tags/v2.0.0.1",
+            "refs/archives/foo bar",
+        ):
+            self.assertFalse(
+                prune_merged_branches.is_prunable_archive_ref(forbidden),
+                f"Expected is_prunable_archive_ref({forbidden!r}) to be False",
+            )
+
+    def test_prune_archive_refs_ttl_cap_dry_run_legacy_drain_and_no_tags_fetch(self) -> None:
+        remote, seed = self._setup_repo_with_remote()
+        base_sha = self._git(seed, "rev-parse", "origin/main")
+
+        # Fixed reference "now" so commit ages are deterministic.
+        now_ts = 1_750_000_000
+        day = 86_400
+
+        def _commit_with_age(branch: str, filename: str, age_days: float) -> str:
+            ts = int(now_ts - age_days * day)
+            env = dict(os.environ)
+            env["GIT_AUTHOR_DATE"] = f"{ts} +0000"
+            env["GIT_COMMITTER_DATE"] = f"{ts} +0000"
+            self._git(seed, "checkout", "-b", branch, base_sha)
+            (seed / filename).write_text(f"{filename}\n", encoding="utf-8")
+            self._git(seed, "add", filename)
+            subprocess.run(["git", "commit", "-m", f"commit {filename}"], cwd=seed, env=env, check=True, capture_output=True)
+            sha = self._git(seed, "rev-parse", "HEAD")
+            self._git(seed, "checkout", "main")
+            self._git(seed, "branch", "-D", branch)
+            return sha
+
+        # 1. Expired refs/archives/* (60d and 40d old)
+        sha_arch_60 = _commit_with_age("tmp-arch-60", "arch60.txt", 60)
+        sha_arch_40 = _commit_with_age("tmp-arch-40", "arch40.txt", 40)
+        # 2. Fresh refs/archives/* (5d old - within 30d TTL)
+        sha_arch_5 = _commit_with_age("tmp-arch-5", "arch5.txt", 5)
+        # 3. Expired legacy refs/tags/archive/* (90d and 35d old)
+        sha_leg_90 = _commit_with_age("tmp-leg-90", "leg90.txt", 90)
+        sha_leg_35 = _commit_with_age("tmp-leg-35", "leg35.txt", 35)
+        # 4. Fresh legacy refs/tags/archive/* (10d old - within 30d TTL)
+        sha_leg_10 = _commit_with_age("tmp-leg-10", "leg10.txt", 10)
+        # 5. Old release tag under refs/tags/v2.0.0.1 (120d old - MUST NEVER BE DELETED)
+        sha_rel_120 = _commit_with_age("tmp-rel-120", "rel120.txt", 120)
+
+        # Push archive refs using create_archive_ref + verify_archive_ref
+        ref_arch_60 = prune_merged_branches.create_archive_ref(
+            "origin", "stitch/arch-60", sha_arch_60, "refs/archives/post-merge/", cwd=seed
+        )
+        self.assertEqual(ref_arch_60, "refs/archives/post-merge/stitch/arch-60")
+        self.assertTrue(prune_merged_branches.verify_archive_ref("origin", ref_arch_60, sha_arch_60, cwd=seed))
+
+        ref_arch_40 = prune_merged_branches.create_archive_ref(
+            "origin",
+            "stitch/arch-40",
+            sha_arch_40,
+            prune_merged_branches.resolve_archive_prefix_for_reason("delete_stale_prless", "refs/archives/post-merge/"),
+            cwd=seed,
+        )
+        self.assertEqual(ref_arch_40, "refs/archives/orphan-prless/stitch/arch-40")
+        self.assertTrue(prune_merged_branches.verify_archive_ref("origin", ref_arch_40, sha_arch_40, cwd=seed))
+
+        ref_arch_5 = prune_merged_branches.create_archive_ref(
+            "origin", "stitch/arch-5", sha_arch_5, "refs/archives/post-merge/", cwd=seed
+        )
+        self.assertTrue(prune_merged_branches.verify_archive_ref("origin", ref_arch_5, sha_arch_5, cwd=seed))
+
+        # Push legacy archive tags and a release tag directly
+        ref_leg_90 = "refs/tags/archive/orphan-prless/stitch/leg-90"
+        ref_leg_35 = "refs/tags/archive/post-merge/stitch/leg-35"
+        ref_leg_10 = "refs/tags/archive/post-merge/stitch/leg-10"
+        ref_rel_120 = "refs/tags/v2.0.0.1"
+        self._git(seed, "push", "origin", f"{sha_leg_90}:{ref_leg_90}")
+        self._git(seed, "push", "origin", f"{sha_leg_35}:{ref_leg_35}")
+        self._git(seed, "push", "origin", f"{sha_leg_10}:{ref_leg_10}")
+        self._git(seed, "push", "origin", f"{sha_rel_120}:{ref_rel_120}")
+
+        # Clone into a fresh workdir with --no-tags so archive/tag commits are NOT present locally.
+        work = remote.parent / "work_archive_prune"
+        subprocess.run(
+            ["git", "clone", "--no-tags", str(remote), str(work)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(self._git(work, "tag", "-l"), "")
+
+        # Verify --fetch passes --no-tags and does NOT pull remote tags into local repo.
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text("[]", encoding="utf-8")
+        orig_cwd = Path.cwd()
+        try:
+            os.chdir(work)
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_fetch = prune_merged_branches.main(
+                    [
+                        "--fetch",
+                        "--prefix", "nonexistent-prefix/",
+                        "--open-pr-branches-file", str(open_prs_file),
+                        "--dry-run",
+                    ]
+                )
+            self.assertEqual(rc_fetch, 0)
+            self.assertEqual(self._git(work, "tag", "-l"), "")
+
+            # Dry-run with ttl=30 and max_deletions=2 reports 4 eligible (2 deferred) and deletes nothing.
+            dry_report = work / "archive_dry.json"
+            with contextlib.redirect_stdout(io.StringIO()) as out_dry:
+                rc_dry = prune_merged_branches.run_archive_ref_pruning(
+                    remote="origin",
+                    ttl_days=30,
+                    max_deletions=2,
+                    dry_run=True,
+                    report_json=dry_report,
+                    now=float(now_ts),
+                    cwd=work,
+                )
+            self.assertEqual(rc_dry, 0)
+            self.assertIn("Dry-run: 4 expired archive ref(s) eligible", out_dry.getvalue())
+            self.assertIn("deferred=2", out_dry.getvalue())
+            dry_payload = json.loads(dry_report.read_text(encoding="utf-8"))
+            self.assertEqual(dry_payload["scanned_total"], 6)
+            self.assertEqual(dry_payload["scanned_archives"], 3)
+            self.assertEqual(dry_payload["scanned_legacy_tags"], 3)
+            self.assertEqual(dry_payload["eligible_total"], 4)
+            self.assertEqual(dry_payload["kept_within_ttl"], 2)
+            self.assertEqual(dry_payload["deferred"], 2)
+            self.assertEqual(dry_payload["deleted"], 0)
+            # Local clone must still have zero local tags after fetching missing archive objects.
+            self.assertEqual(self._git(work, "tag", "-l"), "")
+
+            # All 7 remote refs (6 archive + 1 release tag) still exist after dry-run.
+            remote_after_dry = self._git(work, "ls-remote", "origin")
+            for ref in (ref_arch_60, ref_arch_40, ref_arch_5, ref_leg_90, ref_leg_35, ref_leg_10, ref_rel_120):
+                self.assertIn(ref, remote_after_dry)
+
+            # Live pass 1 with max_deletions=2: deletes oldest 2 (leg-90 and arch-60), defers 2.
+            live_report_1 = work / "archive_live_1.json"
+            with contextlib.redirect_stdout(io.StringIO()) as out_live_1:
+                rc_live_1 = prune_merged_branches.run_archive_ref_pruning(
+                    remote="origin",
+                    ttl_days=30,
+                    max_deletions=2,
+                    dry_run=False,
+                    report_json=live_report_1,
+                    now=float(now_ts),
+                    cwd=work,
+                )
+            self.assertEqual(rc_live_1, 0)
+            self.assertIn("Deleted 2/2 expired archive ref(s)", out_live_1.getvalue())
+            payload_1 = json.loads(live_report_1.read_text(encoding="utf-8"))
+            self.assertEqual(payload_1["deleted"], 2)
+            self.assertEqual(payload_1["deleted_archives"], 1)
+            self.assertEqual(payload_1["deleted_legacy_tags"], 1)
+            self.assertEqual(payload_1["deferred"], 2)
+            self.assertEqual([item["ref"] for item in payload_1["deleted_refs"]], [ref_leg_90, ref_arch_60])
+
+            # Live pass 2 with max_deletions=10: drains remaining 2 expired refs (arch-40 and leg-35).
+            live_report_2 = work / "archive_live_2.json"
+            with contextlib.redirect_stdout(io.StringIO()) as out_live_2:
+                rc_live_2 = prune_merged_branches.run_archive_ref_pruning(
+                    remote="origin",
+                    ttl_days=30,
+                    max_deletions=10,
+                    dry_run=False,
+                    report_json=live_report_2,
+                    now=float(now_ts),
+                    cwd=work,
+                )
+            self.assertEqual(rc_live_2, 0)
+            self.assertIn("Deleted 2/2 expired archive ref(s)", out_live_2.getvalue())
+            payload_2 = json.loads(live_report_2.read_text(encoding="utf-8"))
+            self.assertEqual(payload_2["deleted"], 2)
+            self.assertEqual(payload_2["deferred"], 0)
+            self.assertEqual([item["ref"] for item in payload_2["deleted_refs"]], [ref_arch_40, ref_leg_35])
+
+            # Verify remote state: expired refs gone; fresh archive refs and release tag intact!
+            remote_after_live = self._git(work, "ls-remote", "origin")
+            for deleted_ref in (ref_leg_90, ref_arch_60, ref_arch_40, ref_leg_35):
+                self.assertNotIn(deleted_ref, remote_after_live)
+            for preserved_ref in (ref_arch_5, ref_leg_10, ref_rel_120):
+                self.assertIn(preserved_ref, remote_after_live)
+
+            # Verify CLI entrypoint --prune-archive-refs validation and mutual exclusivity.
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    prune_merged_branches.main(["--prune-archive-refs", "--archive-ref-ttl-days", "-1"]),
+                    2,
+                )
+                self.assertEqual(
+                    prune_merged_branches.main(["--prune-archive-refs", "--archive-ref-max-deletions", "-5"]),
+                    2,
+                )
+                self.assertEqual(
+                    prune_merged_branches.main(["--prune-archive-refs", "--prune-stale-without-pr"]),
+                    2,
+                )
         finally:
             os.chdir(orig_cwd)
 
