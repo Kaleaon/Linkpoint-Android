@@ -83,6 +83,25 @@ fun resolveSkinSliderAlpha(
     ThemedControlStateTokens.DISABLED_ALPHA
 }
 
+fun resolveSkinSliderTrackStrokeWidth(
+    resolved: ResolvedLook,
+    trackStyle: SliderTrackStyle = resolved.sliderTrackStyle,
+): Dp = when (trackStyle) {
+    SliderTrackStyle.SHARP,
+    SliderTrackStyle.CHAMFERED,
+    -> resolveSkinControlBorderWidth(resolved)
+
+    SliderTrackStyle.SEGMENTED_BLOCKS -> resolveSegmentedBlockStrokeWidth(resolved)
+
+    SliderTrackStyle.ROUNDED -> resolveRoundedSliderTrackStrokeWidth(resolved)
+
+    SliderTrackStyle.HAIRLINE -> resolveSwissControlBorderWidth(resolved)
+
+    SliderTrackStyle.SEGMENTED_PILLS,
+    SliderTrackStyle.TACTILE_GROOVE,
+    -> resolved.controlBorderWidth
+}
+
 fun resolveChamferedSliderInactiveStrokeColor(
     controlBorder: Color,
     trackFill: Color,
@@ -235,7 +254,7 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
                                     .background(stargateThumbColors.fill)
-                                    .border(1.dp, stargateThumbColors.border, shape)
+                                    .border(resolveSkinControlBorderWidth(resolved), stargateThumbColors.border, shape)
                                     .testTag("skin_slider_thumb_stargate"),
                             )
                         }
@@ -291,7 +310,7 @@ fun SkinSlider(
                                         highlight = orbColors.orbGel.highlight,
                                         cornerRadius = orbColors.orbGel.cornerRadius,
                                     )
-                                    .border(1.dp, orbColors.border, CircleShape)
+                                    .border(resolveSkinControlBorderWidth(resolved), orbColors.border, CircleShape)
                                     .testTag("skin_slider_thumb_aqua"),
                             )
                         }
@@ -326,7 +345,7 @@ fun SkinSlider(
                                 Modifier
                                     .clip(resolved.controlThumbShape)
                                     .background(colors.thumbTint)
-                                    .border(1.5.dp, colors.thumbBorder, resolved.controlThumbShape)
+                                    .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.thumbBorder, resolved.controlThumbShape)
                             }
                             Box(
                                 modifier = Modifier
@@ -345,7 +364,7 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(colors.fill)
-                                    .border(resolveXmbControlBorderWidth(resolved), colors.border, resolved.controlThumbShape)
+                                    .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.border, resolved.controlThumbShape)
                                     .testTag("skin_slider_thumb_xmb"),
                             )
                         }
@@ -364,7 +383,7 @@ fun SkinSlider(
                                         .size(geometry.thumbSide)
                                         .rotate(45f)
                                         .background(resolved.controlTrackOn)
-                                        .border(1.5.dp, resolved.controlThumbOn),
+                                        .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), resolved.controlThumbOn),
                                 )
                             }
                         }
@@ -388,7 +407,7 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, cs.surface, resolved.controlThumbShape)
+                                    .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), cs.surface, resolved.controlThumbShape)
                                     .testTag("skin_slider_thumb_m3_expressive"),
                             )
                         }
@@ -481,6 +500,7 @@ fun SkinSlider(
                             val colors = resolveOrbitalSliderThumbColors(
                                 resolved = resolved,
                                 specularHighlight = lp.specularHighlight,
+                                activeTrack = cs.primary,
                             )
                             Box(
                                 modifier = Modifier
@@ -488,7 +508,7 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(colors.fill)
-                                    .border(1.5.dp, colors.border, resolved.controlThumbShape)
+                                    .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.border, resolved.controlThumbShape)
                                     .testTag("skin_slider_thumb_orbital"),
                             )
                         }
@@ -536,7 +556,6 @@ fun SkinSlider(
                         .height(14.dp),
                 ) {
                     val centerY = size.height / 2f
-                    val strokePx = 1.dp.toPx()
                     val isRtl = layoutDirection == LayoutDirection.Rtl
                     when (resolved.sliderTrackStyle) {
                         SliderTrackStyle.SEGMENTED_BLOCKS -> {
@@ -712,7 +731,8 @@ fun SkinSlider(
                             )
                             if (insetFill) {
                                 val top = centerY - h / 2f
-                                val clampedStroke = strokePx.coerceAtMost(minOf(size.width, h) / 2f)
+                                val bevelStrokePx = 1.dp.toPx()
+                                val clampedStroke = bevelStrokePx.coerceAtMost(minOf(size.width, h) / 2f)
                                 if (size.width > 0f && h > 0f && clampedStroke > 0f) {
                                     val bevelColors = resolveBevel3DColors(
                                         isLight = lp.isLight,
@@ -735,15 +755,16 @@ fun SkinSlider(
                                     }
                                 }
                             } else {
+                                val sharpStrokePx = resolveSkinSliderTrackStrokeWidth(resolved, SliderTrackStyle.SHARP).toPx()
                                 drawRect(
                                     color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
                                         resolved.controlBorder
                                     } else {
                                         lp.trackOutline
                                     },
-                                    topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                                    size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                                    style = Stroke(width = strokePx),
+                                    topLeft = Offset(sharpStrokePx / 2f, centerY - h / 2f + sharpStrokePx / 2f),
+                                    size = Size((size.width - sharpStrokePx).coerceAtLeast(1f), (h - sharpStrokePx).coerceAtLeast(1f)),
+                                    style = Stroke(width = sharpStrokePx),
                                 )
                             }
                         }
@@ -782,19 +803,20 @@ fun SkinSlider(
                             )
                             // Top-lit recessed groove: dark top inner shadow + subtle bottom catchlight
                             if (!highContrast && size.width > h) {
+                                val innerShadowStrokePx = 1.dp.toPx()
                                 val startX = h / 2f
                                 val endX = size.width - h / 2f
                                 drawLine(
                                     color = grooveLighting.topShadowColor,
-                                    start = Offset(startX, centerY - h / 2f + strokePx),
-                                    end = Offset(endX, centerY - h / 2f + strokePx),
-                                    strokeWidth = strokePx,
+                                    start = Offset(startX, centerY - h / 2f + innerShadowStrokePx),
+                                    end = Offset(endX, centerY - h / 2f + innerShadowStrokePx),
+                                    strokeWidth = innerShadowStrokePx,
                                 )
                                 drawLine(
                                     color = grooveLighting.bottomCatchlightColor,
-                                    start = Offset(startX, centerY + h / 2f - strokePx),
-                                    end = Offset(endX, centerY + h / 2f - strokePx),
-                                    strokeWidth = strokePx,
+                                    start = Offset(startX, centerY + h / 2f - innerShadowStrokePx),
+                                    end = Offset(endX, centerY + h / 2f - innerShadowStrokePx),
+                                    strokeWidth = innerShadowStrokePx,
                                 )
                             }
                             drawRoundRect(
@@ -815,6 +837,7 @@ fun SkinSlider(
                             val filled = (frac * segments).toInt().coerceIn(0, segments)
                             val top = centerY - segH / 2f
                             val bottom = top + segH
+                            val chamferStrokePx = resolveSkinSliderTrackStrokeWidth(resolved, SliderTrackStyle.CHAMFERED).toPx()
                             for (i in 0 until segments) {
                                 val left = resolveSliderSegmentStartX(
                                     trackWidthPx = size.width,
@@ -841,7 +864,7 @@ fun SkinSlider(
                                 drawPath(
                                     path = chamferPath,
                                     color = if (i < filled) cs.primary else stateTokens.sliderUnfilledSegmentBorderColor,
-                                    style = Stroke(width = strokePx),
+                                    style = Stroke(width = chamferStrokePx),
                                 )
                             }
                         }

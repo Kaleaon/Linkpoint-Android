@@ -103,6 +103,7 @@ interface ViewerHostSocialPresenceDomain {
     val pendingUnsupportedUriNotice: MutableStateFlow<String?>
     val mcpTokensMutex: Mutex
     val pendingGroupLandNavigation: MutableStateFlow<Pair<Long, UUID>?>
+    val pendingGroupNoticesNavigation: MutableStateFlow<Pair<Long, UUID>?>
     fun dismissDisconnectNotice()
     fun seedLoadedGroupNoticeDigestForTest(
         accountScope: String,
@@ -538,6 +539,8 @@ internal class ViewerHostSocialPresenceDomainImpl(
     override val mcpTokensMutex = Mutex()
 
     override val pendingGroupLandNavigation = MutableStateFlow<Pair<Long, UUID>?>(null)
+
+    override val pendingGroupNoticesNavigation = MutableStateFlow<Pair<Long, UUID>?>(null)
 
     override fun dismissDisconnectNotice() = with(host) {
         dismissDisconnectNoticeImpl()

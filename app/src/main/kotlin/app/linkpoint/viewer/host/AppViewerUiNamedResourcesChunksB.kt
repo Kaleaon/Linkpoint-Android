@@ -316,6 +316,8 @@ internal fun resolveStringResChunk8(name: String): Int = when (name) {
     "notif_channel_event_reminders_name" -> R.string.notif_channel_event_reminders_name
     "notif_channel_linden_sales_desc" -> R.string.notif_channel_linden_sales_desc
     "notif_channel_linden_sales_name" -> R.string.notif_channel_linden_sales_name
+    "notif_channel_scheduled_group_notices_desc" -> R.string.notif_channel_scheduled_group_notices_desc
+    "notif_channel_scheduled_group_notices_name" -> R.string.notif_channel_scheduled_group_notices_name
     "notif_channel_vip_friend_im_desc" -> R.string.notif_channel_vip_friend_im_desc
     "notif_channel_vip_friend_im_name" -> R.string.notif_channel_vip_friend_im_name
     "notif_vip_dnd_override_active" -> R.string.notif_vip_dnd_override_active

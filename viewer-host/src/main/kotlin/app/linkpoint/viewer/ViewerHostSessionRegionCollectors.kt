@@ -125,13 +125,22 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         }
     }
     val _ = scope.launch {
-        var initialized = false
-        audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged().collect { enabled ->
-            if (enabled) {
+        combine(
+            audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged(),
+            documentAudioReader.state.map { it.isPlaying }.distinctUntilChanged(),
+        ) { spokenReadoutEnabled, documentPlaying ->
+            spokenReadoutEnabled || documentPlaying
+        }.distinctUntilChanged().collect { shouldListen ->
+            if (shouldListen) {
                 registerSpokenReadoutOutputListeners()
             } else {
                 unregisterSpokenReadoutOutputListeners()
             }
+        }
+    }
+    val _ = scope.launch {
+        var initialized = false
+        audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged().collect { enabled ->
             if (initialized) {
                 syncSystemAudioPolicyObservation(spokenReadoutEnabled = enabled)
             } else {
@@ -144,6 +153,15 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         commuteBriefingController.state.map { it.isActive }.distinctUntilChanged().collect { active ->
             if (initialized || active) {
                 syncSystemAudioPolicyObservation(commuteBriefingActive = active)
+            }
+            initialized = true
+        }
+    }
+    val _ = scope.launch {
+        var initialized = false
+        documentAudioReader.state.map { it.isPlaying }.distinctUntilChanged().collect { playing ->
+            if (initialized || playing) {
+                syncSystemAudioPolicyObservation(documentAudioReaderPlaying = playing)
             }
             initialized = true
         }
@@ -550,6 +568,12 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
                 val _ = assetBlacklistStore.clearTemporary()
                 griefGuard.onSessionOrRegionReset()
+                if (progressiveDrawDistanceEnabled.value) {
+                    progressiveDrawDistanceController.start(
+                        targetDrawDistanceMeters = drawDistanceMeters.value,
+                        intervalSeconds = progressiveDrawDistanceIntervalSeconds.value,
+                    )
+                }
             }
             lastRegionHandle = handle
         }
@@ -876,6 +900,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     lindenLedger.bindAccount(accountKey)
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)
+                    regionTrackerController.bindAccount(accountKey)
                     hypergridPassportController.bindAccount(accountKey)
                     shoppingWishlistController.bindAccount(accountKey)
                     inventoryOrganizationController.bindAccount(accountKey)
@@ -904,6 +929,14 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     griefGuard.onSessionOrRegionReset()
                     griefPanicShieldController.reset()
                     safeArrivalOverrideController.reset()
+                    if (progressiveDrawDistanceEnabled.value) {
+                        progressiveDrawDistanceController.start(
+                            targetDrawDistanceMeters = drawDistanceMeters.value,
+                            intervalSeconds = progressiveDrawDistanceIntervalSeconds.value,
+                        )
+                    } else {
+                        progressiveDrawDistanceController.reset()
+                    }
                     crowdDietController.clear()
                     preTeleportReadinessCoordinator.cancel()
                     syncForegroundService()
@@ -911,6 +944,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val _ = flushOutboundChatQueueOnConnect()
                     loadPendingOutboxOnConnect(accountKey)
                     val _ = scope.launch(Dispatchers.IO) {
+                        ViewerHostBridge.registerScheduledGroupNoticeHost(this@wireSessionAndRegionCollectors)
                         ViewerHostBridge.processDueScheduledGroupNotices(app)
                     }
                     chatHydrationJob?.cancel()
@@ -934,6 +968,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     }
                     clearConnectedOutboxUiState()
                     safeArrivalOverrideController.reset()
+                    progressiveDrawDistanceController.reset()
                     crowdDietController.clear()
                     preTeleportReadinessCoordinator.cancel()
                     shortcutOutfitEquipCoordinator.cancelPending()

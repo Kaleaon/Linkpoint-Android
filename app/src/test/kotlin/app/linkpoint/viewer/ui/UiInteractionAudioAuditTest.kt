@@ -1288,8 +1288,8 @@ class UiInteractionAudioAuditTest {
             for (allowed in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
                 if (allowed == omittedPrimitive) continue
                 val primitiveFile = File(componentsViewer, "ui/$allowed")
-                val primitiveParent = requireNotNull(primitiveFile.parentFile)
-                assertTrue(primitiveParent.exists() || primitiveParent.mkdirs())
+                val parentDir = requireNotNull(primitiveFile.parentFile)
+                assertTrue(parentDir.exists() || parentDir.mkdirs())
                 primitiveFile.writeText("package app.linkpoint.viewer.ui.components\nfun Ok() {}\n")
             }
 
