@@ -491,6 +491,7 @@ internal fun OutgoingTranslationPreviewStrip(
             .fillMaxWidth()
             .testTag("chat_outgoing_translation_preview"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(Modifier.fillMaxWidth()) {
             if (surfaceRole != ThemedSurfaceRole.VIEWPORT_OVERLAY) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -511,7 +512,7 @@ internal fun OutgoingTranslationPreviewStrip(
                 Text(
                     text = previewLine,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (previewState.errorMessage != null) cs.error else cs.onSurfaceVariant,
+                    color = if (previewState.errorMessage != null) contentCs.error else contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -527,7 +528,7 @@ internal fun OutgoingTranslationPreviewStrip(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.social_chat_reply_translate_close_cd),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }

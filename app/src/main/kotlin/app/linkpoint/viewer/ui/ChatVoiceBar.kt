@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedAudioClickable
@@ -162,10 +163,10 @@ fun VoiceActivityMeter(
     modifier: Modifier = Modifier,
     reducedMotion: Boolean = false,
 ) {
-    val effectiveReducedMotion = reducedMotion || rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion(reducedMotionOverride = reducedMotion)
     val cs = MaterialTheme.colorScheme
     val maxBarHeight = 14.dp
-    val fractions: List<Float> = if (isSpeaking && !effectiveReducedMotion) {
+    val fractions: List<Float> = if (isSpeaking && !motion.isMotionCollapsed) {
         val transition = rememberInfiniteTransition(label = "chat_voice_activity_meter")
         List(5) { index ->
             val animated by transition.animateFloat(

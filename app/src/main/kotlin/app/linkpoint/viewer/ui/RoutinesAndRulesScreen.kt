@@ -538,6 +538,7 @@ fun RoutinesAndRulesContent(
                 if (selectedTab == TAB_AUTO_RULES) {
                     if (rules.isEmpty()) {
                         ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                            val contentCs = MaterialTheme.colorScheme
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                             ) {
@@ -549,7 +550,7 @@ fun RoutinesAndRulesContent(
                                 Text(
                                     text = stringResource(R.string.automation_rules_empty_body),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -938,7 +939,6 @@ private fun AutomationRuleEditorSheet(
     onDismiss: () -> Unit,
     onSave: (AutomationRule) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val defaults = resolveAutomationRuleEditorDefaults(initialRule, allRoutines)
     var name by remember(initialRule) { mutableStateOf(defaults.name) }
     var triggerType by remember(initialRule) { mutableStateOf(defaults.triggerType) }
@@ -1029,6 +1029,7 @@ private fun AutomationRuleEditorSheet(
         modifier = Modifier.testTag("rule_editor_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1161,7 +1162,7 @@ private fun AutomationRuleEditorSheet(
                             Text(
                                 text = formatGuardConditionDescription(condition, availableContactSets),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -1267,7 +1268,7 @@ private fun AutomationRuleEditorSheet(
                         Text(
                             text = stringResource(R.string.automation_guards_helper_caption),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -1511,7 +1512,7 @@ private fun AutomationRuleEditorSheet(
                 Text(
                     text = ruleSaveHint,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()

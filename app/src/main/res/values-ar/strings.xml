@@ -220,14 +220,14 @@
     <string name="contact_sheet_action_saving_frames">جارٍ حفظ الإطارات…</string>
     <string name="contact_sheet_action_saving_sheet">جارٍ الحفظ…</string>
     <string name="contact_sheet_action_upload_sl">رفع إلى SL</string>
-    <string name="contact_sheet_close_cd">إغلاق لوحة الاتصال</string>
+    <string name="contact_sheet_close_cd">إغلاق لوحة الصور المصغّرة</string>
     <string name="contact_sheet_empty_slot">فارغ</string>
     <string name="contact_sheet_grid_2x2">شبكة 2×2</string>
     <string name="contact_sheet_grid_3x2">عرض 3×2</string>
     <string name="contact_sheet_grid_4x2">دوران 360° (4×2)</string>
     <string name="contact_sheet_retake_angle">إعادة التقاط الزاوية</string>
     <string name="contact_sheet_retaking_angle">جارٍ إعادة الالتقاط…</string>
-    <string name="contact_sheet_status_save_failed">تعذّر حفظ لوحة الاتصال.</string>
+    <string name="contact_sheet_status_save_failed">تعذّر حفظ لوحة الصور المصغّرة.</string>
     <plurals name="contact_sheet_status_saved_frames">
         <item quantity="zero">تم حفظ %1$d إطار في Pictures/Linkpoint</item>
         <item quantity="one">تم حفظ إطار واحد (%1$d) في Pictures/Linkpoint</item>
@@ -236,9 +236,9 @@
         <item quantity="many">تم حفظ %1$d إطارًا في Pictures/Linkpoint</item>
         <item quantity="other">تم حفظ %1$d إطار في Pictures/Linkpoint</item>
     </plurals>
-    <string name="contact_sheet_status_saved_sheet">تم حفظ لوحة الاتصال: %1$s</string>
+    <string name="contact_sheet_status_saved_sheet">تم حفظ لوحة الصور المصغّرة: %1$s</string>
     <string name="contact_sheet_status_upload_unavailable">اتصل بشبكة تدعم الرفع لإرسال اللوحة إلى ألبوم صور SL.</string>
-    <string name="contact_sheet_status_uploaded_sl">تم رفع لوحة الاتصال إلى ألبوم صور SL.</string>
+    <string name="contact_sheet_status_uploaded_sl">تم رفع لوحة الصور المصغّرة إلى ألبوم صور SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">تبديل</string>
     <string name="contact_sheet_swap_pick_prompt">اضغط على إطار آخر للتبديل مع %1$s</string>
@@ -247,7 +247,7 @@
     <string name="contact_sheet_switch_postcard_footer">تذييل البطاقة</string>
     <string name="contact_sheet_switch_transparent_cutout">قص بخلفية شفافة</string>
     <string name="contact_sheet_switch_transparent_cutout_hint">يتطلب خلفية كروما خضراء</string>
-    <string name="contact_sheet_title">لوحة الاتصال</string>
+    <string name="contact_sheet_title">لوحة الصور المصغّرة</string>
     <string name="contacts_open_link_failed">لا يتوفر تطبيق لفتح هذا الرابط.</string>
     <string name="core_appearance_bake_in_progress">جارٍ معالجة المظهر…</string>
     <string name="core_appearance_bake_requesting">جارٍ طلب معالجة مظهر الشبكة…</string>
@@ -3059,15 +3059,15 @@
     <string name="phototools_turnaround_retake_step">جارٍ إعادة التقاط %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">تم حظر الدوران حول الشخصية بسبب قفل كاميرا RLVa (@camunlock=n أو وضع المنظور الأول الإجباري).</string>
     <string name="phototools_turnaround_status_cancelled">تم إلغاء الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>
-    <string name="phototools_turnaround_status_composing">جارٍ تركيب لوحة الاتصال…</string>
+    <string name="phototools_turnaround_status_composing">جارٍ تركيب لوحة الصور المصغّرة…</string>
     <string name="phototools_turnaround_status_failed">فشل الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>
     <plurals name="phototools_turnaround_status_ready">
-        <item quantity="zero">لوحة الاتصال جاهزة (%1$d زاوية)</item>
-        <item quantity="one">لوحة الاتصال جاهزة (زاوية واحدة %1$d)</item>
-        <item quantity="two">لوحة الاتصال جاهزة (زاويتان %1$d)</item>
-        <item quantity="few">لوحة الاتصال جاهزة (%1$d زوايا)</item>
-        <item quantity="many">لوحة الاتصال جاهزة (%1$d زاوية)</item>
-        <item quantity="other">لوحة الاتصال جاهزة (%1$d زاوية)</item>
+        <item quantity="zero">لوحة الصور المصغّرة جاهزة (%1$d زاوية)</item>
+        <item quantity="one">لوحة الصور المصغّرة جاهزة (زاوية واحدة %1$d)</item>
+        <item quantity="two">لوحة الصور المصغّرة جاهزة (زاويتان %1$d)</item>
+        <item quantity="few">لوحة الصور المصغّرة جاهزة (%1$d زوايا)</item>
+        <item quantity="many">لوحة الصور المصغّرة جاهزة (%1$d زاوية)</item>
+        <item quantity="other">لوحة الصور المصغّرة جاهزة (%1$d زاوية)</item>
     </plurals>
     <string name="phototools_turnaround_status_step">جارٍ التقاط %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">انتهت مهلة الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>

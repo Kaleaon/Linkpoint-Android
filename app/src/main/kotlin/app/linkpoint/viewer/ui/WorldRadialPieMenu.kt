@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -117,9 +115,9 @@ import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.macAquaGelColorStops
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
@@ -526,7 +524,7 @@ internal fun WorldRadialPieMenuContent(
     val safeTopPx = safeDrawingInsets.getTop(density).toFloat()
     val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion()
     val containerFocusRequester = remember { FocusRequester() }
     val moreActionsFocusRequester = remember { FocusRequester() }
     var moreActionsFocused by remember { mutableStateOf(false) }
@@ -560,7 +558,7 @@ internal fun WorldRadialPieMenuContent(
         slices.indexOfFirst { it.enabled }.coerceAtLeast(0)
     }
     var focusedIndex by remember(slices) { mutableIntStateOf(initialFocused) }
-    var appeared by remember { mutableStateOf(reducedMotion) }
+    var appeared by remember { mutableStateOf(motion.isMotionCollapsed) }
 
     LaunchedEffect(Unit) {
         appeared = true
@@ -568,20 +566,17 @@ internal fun WorldRadialPieMenuContent(
     }
 
     val scaleAnim by animateFloatAsState(
-        targetValue = if (appeared) 1f else 0.88f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        targetValue = if (appeared || motion.isMotionCollapsed) 1f else 0.88f,
+        animationSpec = motion.settleSpec(),
         label = "radial_pie_scale",
     )
     val alphaAnim by animateFloatAsState(
-        targetValue = if (appeared) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        targetValue = if (appeared || motion.isMotionCollapsed) 1f else 0f,
+        animationSpec = motion.fadeInSpec(),
         label = "radial_pie_alpha",
     )
-    val effectiveScale = if (reducedMotion) 1f else scaleAnim
-    val effectiveAlpha = if (reducedMotion) 1f else alphaAnim
+    val effectiveScale = if (motion.isMotionCollapsed) 1f else scaleAnim
+    val effectiveAlpha = if (motion.isMotionCollapsed) 1f else alphaAnim
 
     val dismissScrimCd = stringResource(R.string.world_radial_pie_dismiss_scrim_cd)
     val menuCd = stringResource(R.string.world_radial_pie_menu_cd, targetName)

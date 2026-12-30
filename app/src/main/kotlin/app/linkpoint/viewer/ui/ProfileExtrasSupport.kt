@@ -173,6 +173,7 @@ internal fun ProfileTexturePreview(
         containerColor = cs.surfaceContainerHighest,
         modifier = modifier,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val bmp = imageBitmap
         if (bmp != null) {
             Image(
@@ -185,13 +186,13 @@ internal fun ProfileTexturePreview(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(cs.surfaceContainerHighest),
+                    .background(contentCs.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (isAvatarPortrait) LinkpointIcons.Avatar.Profile else LinkpointIcons.Inventory.Texture,
                     contentDescription = contentDescription,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(28.dp),
                 )
             }

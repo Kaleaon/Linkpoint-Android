@@ -474,7 +474,6 @@ private fun TouchCockpitSeatedStandBanner(
     inputEnabled: Boolean,
     onStandUp: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
     val standLockedState = stringResource(R.string.world_rlva_locked_state)
@@ -488,6 +487,7 @@ private fun TouchCockpitSeatedStandBanner(
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -511,13 +511,13 @@ private fun TouchCockpitSeatedStandBanner(
                     }
                 },
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = cs.tertiaryContainer,
-                    contentColor = cs.onTertiaryContainer,
+                    containerColor = contentCs.tertiaryContainer,
+                    contentColor = contentCs.onTertiaryContainer,
                 ),
                 border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
                     null
                 } else {
-                    look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary))
+                    look.borderStroke(color = contentCs.hudOverlayBorderColor(look, contentCs.tertiary))
                 },
                 shape = look.chipShape,
                 variant = ThemedButtonVariant.TONAL,
@@ -742,6 +742,7 @@ private fun TouchCockpitHeader(
                 },
             ),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -751,7 +752,7 @@ private fun TouchCockpitHeader(
             if (isStargate) {
                 StargateChevronTelemetryAccent(
                     activeIndex = activeTab.ordinal % 7,
-                    accentColor = cs.primary,
+                    accentColor = contentCs.primary,
                     surfaceBackground = look.viewportOverlaySurface,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -761,7 +762,7 @@ private fun TouchCockpitHeader(
             } else if (isPipBoy) {
                 PipBoyHeaderTelemetryRule(
                     activeIndex = activeTab.ordinal,
-                    accentColor = cs.primary,
+                    accentColor = contentCs.primary,
                     surfaceBackground = look.viewportOverlaySurface,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -771,7 +772,7 @@ private fun TouchCockpitHeader(
             } else if (isCyberpunk) {
                 CyberpunkTelemetryHeaderRule(
                     activeIndex = activeTab.ordinal,
-                    accentColor = cs.primary,
+                    accentColor = contentCs.primary,
                     surfaceBackground = look.viewportOverlaySurface,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -787,7 +788,7 @@ private fun TouchCockpitHeader(
                 Icon(
                     imageVector = LinkpointIcons.Media.ParcelStream,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(20.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -795,7 +796,7 @@ private fun TouchCockpitHeader(
                         text = stringResource(R.string.world_touch_cockpit_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() },
@@ -803,7 +804,7 @@ private fun TouchCockpitHeader(
                     Text(
                         text = displaySubtitle,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("world_touch_cockpit_display_info"),
@@ -838,7 +839,7 @@ private fun TouchCockpitHeader(
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
-                containerColor = cs.surfaceContainerHigh,
+                containerColor = contentCs.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -874,7 +875,7 @@ private fun TouchCockpitHeader(
                         Text(
                             text = stringResource(R.string.world_touch_cockpit_show_hud),
                             style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                         Text(
                             text = stringResource(
@@ -885,7 +886,7 @@ private fun TouchCockpitHeader(
                                 },
                             ),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                     ThemedSwitch(
@@ -1238,6 +1239,7 @@ private fun CameraTrackpadPane(
                     }
                     .testTag("world_touch_cockpit_trackpad_surface"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1251,21 +1253,21 @@ private fun CameraTrackpadPane(
                         Icon(
                             imageVector = LinkpointIcons.Action.TouchInteract,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(28.dp),
                         )
                         Text(
                             text = stringResource(R.string.world_touch_cockpit_trackpad_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = stringResource(R.string.world_touch_cockpit_trackpad_hint),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1279,7 +1281,7 @@ private fun CameraTrackpadPane(
                                 },
                             ),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1855,11 +1857,12 @@ private fun TouchCockpitPostureRow(
                         .align(Alignment.TopEnd)
                         .size(16.dp),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = LinkpointIcons.System.Locked,
                             contentDescription = null,
-                            tint = cs.tertiary,
+                            tint = contentCs.tertiary,
                             modifier = Modifier.size(10.dp),
                         )
                     }

@@ -340,7 +340,6 @@ private fun GestureAssetStepEditorDialog(
     onDismiss: () -> Unit,
     headerContent: (@Composable () -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
@@ -412,6 +411,7 @@ private fun GestureAssetStepEditorDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -424,7 +424,7 @@ private fun GestureAssetStepEditorDialog(
                         selectedName.ifBlank { selectedAssetId.toString() },
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("gesture_step_selected_asset"),
@@ -565,6 +565,7 @@ private fun InventoryAssetPickerList(
                                 .semantics { role = Role.Button }
                                 .testTag("gesture_step_picker_item_${item.id}"),
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -573,7 +574,7 @@ private fun InventoryAssetPickerList(
                                 Text(
                                     text = item.name.ifBlank { stringResource(R.string.world_gesture_editor_step_unnamed_asset) },
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+                                    color = if (selected) contentCs.onPrimaryContainer else contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -581,7 +582,7 @@ private fun InventoryAssetPickerList(
                                     Text(
                                         text = item.description,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        color = if (selected) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

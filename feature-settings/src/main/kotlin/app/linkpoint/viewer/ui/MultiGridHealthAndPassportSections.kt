@@ -115,7 +115,6 @@ fun MultiGridHealthPanel(
     onRefreshAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val itemSpacing = LocalLinkpointDensity.current.itemSpacing
 
@@ -168,6 +167,7 @@ fun MultiGridHealthPanel(
                             .fillMaxWidth()
                             .testTag("help_multi_grid_health_row_${grid.key}"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -190,7 +190,7 @@ fun MultiGridHealthPanel(
                                     Text(
                                         text = detailText,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -205,7 +205,7 @@ fun MultiGridHealthPanel(
                                         latencyMs,
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.testTag("help_multi_grid_health_latency_${grid.key}"),
                                 )
                             }
@@ -235,7 +235,6 @@ fun HypergridPassportPanel(
     copiedNotice: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val itemSpacing = LocalLinkpointDensity.current.itemSpacing
     var showResetConfirm by remember { mutableStateOf(false) }
@@ -297,6 +296,7 @@ fun HypergridPassportPanel(
                             .fillMaxWidth()
                             .testTag("help_hypergrid_passport_entry_${entry.id}"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -322,7 +322,7 @@ fun HypergridPassportPanel(
                                     Text(
                                         text = entry.gridHost,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -348,7 +348,7 @@ fun HypergridPassportPanel(
                                                 targetSummary,
                                             )
                                         },
-                                        tint = if (entry.pinned) cs.primary else cs.onSurfaceVariant,
+                                        tint = if (entry.pinned) contentCs.primary else contentCs.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -365,7 +365,7 @@ fun HypergridPassportPanel(
                                             "Remove %1\$s",
                                             targetSummary,
                                         ),
-                                        tint = cs.onSurfaceVariant,
+                                        tint = contentCs.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -382,7 +382,7 @@ fun HypergridPassportPanel(
                                         entry.visitCount,
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                                 if (entry.pinned) {
                                     ThemedStatusBadge(
