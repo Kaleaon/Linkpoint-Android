@@ -213,7 +213,9 @@ fun UnifiedSoundSheetContent(
             subtitle = if (audioSettings.masterMuted) {
                 viewerStringResource("world_sound_world_audio_muted", "WORLD AUDIO MUTED")
             } else {
-                viewerStringResource("world_sound_world_master_percent", "World master %1\$d%%",
+                viewerStringResource(
+                    "world_sound_world_master_percent",
+                    "World master %1\$d%%",
                     (audioSettings.masterVolume * 100f).roundToInt(),
                 )
             },
