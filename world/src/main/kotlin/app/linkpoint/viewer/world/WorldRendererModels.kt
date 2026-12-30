@@ -174,11 +174,23 @@ internal class Drawn(
     /** Companion blended entity for mixed-face world objects (`0` when unsplit). */
     var blendEntity: Int = 0
 
+    /** Companion classic avatar head/eyes entity (`0` when unsplit). */
+    var headEntity: Int = 0
+
     /** Face indices currently attached to [entity]. */
     var primaryFaceIndices: IntArray = IntArray(faces.size) { it }
 
     /** Face indices currently attached to [blendEntity] (empty when unsplit). */
     var blendFaceIndices: IntArray = IntArray(0)
+
+    /** Face indices currently attached to [headEntity] (empty when unsplit). */
+    var headFaceIndices: IntArray = IntArray(0)
+
+    /** True when this renderable is hidden from main/refraction/shadow views on [app.linkpoint.core.scene.WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER]. */
+    var mouselookSelfHidden: Boolean = false
+
+    /** True when [headEntity] is hidden from main/refraction/shadow views on [app.linkpoint.core.scene.WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER]. */
+    var classicHeadMouselookHidden: Boolean = false
 
     /** Most recently resolved Filament [MaterialInstance] per face index. */
     val faceMaterials: Array<MaterialInstance?> = arrayOfNulls(faces.size)

@@ -290,10 +290,11 @@ fun ThemedLabeledSlider(
                                 border = pillBorder,
                                 enabled = enabled,
                             ) {
+                                val contentCs = MaterialTheme.colorScheme
                                 Text(
                                     text = formattedValue,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (enabled) cs.primary else LocalContentColor.current,
+                                    color = if (enabled) contentCs.primary else LocalContentColor.current,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -679,6 +680,7 @@ private fun SteppedSkinSlider(
                 shadowElevation = 0.dp,
                 enabled = canDecrease,
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 ThemedIconButton(
                     onClick = {
                         onUserAdjustStart?.invoke()
@@ -697,7 +699,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = decCd,
-                        tint = if (canDecrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
+                        tint = if (canDecrease) contentCs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -726,6 +728,7 @@ private fun SteppedSkinSlider(
                 shadowElevation = 0.dp,
                 enabled = canIncrease,
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 ThemedIconButton(
                     onClick = {
                         onUserAdjustStart?.invoke()
@@ -744,7 +747,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Add,
                         contentDescription = incCd,
-                        tint = if (canIncrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
+                        tint = if (canIncrease) frostedCs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -862,6 +865,7 @@ private fun SliderNumericValueChip(
                 )
                 .linkpointFocusRingIndicator(chipInteractionSource, shape = chipShape),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = modifier
@@ -910,7 +914,7 @@ private fun SliderNumericValueChip(
                 Text(
                     text = chipDisplayText,
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    color = if (enabled) contentCs.onSurface else contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -939,6 +943,7 @@ private fun SliderNumericValueChip(
                 }
                 .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -946,7 +951,7 @@ private fun SliderNumericValueChip(
                 Text(
                     text = chipDisplayText,
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    color = if (enabled) frostedCs.onSurface else frostedCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

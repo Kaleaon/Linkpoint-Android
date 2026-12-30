@@ -157,7 +157,9 @@ fun VoiceShortcutsSettingsContent(
     val subtitle = when {
         !syncEnabled -> viewerStringResource("settings_voice_shortcuts_subtitle_paused", "Google Assistant · Dynamic sync paused")
 
-        summary.lastSyncedAtMs != null -> viewerStringResource("settings_voice_shortcuts_subtitle_synced", "Google Assistant · %1\$d dynamic synced",
+        summary.lastSyncedAtMs != null -> viewerStringResource(
+            "settings_voice_shortcuts_subtitle_synced",
+            "Google Assistant · %1\$d dynamic synced",
             summary.dynamicCount,
         )
 
@@ -166,7 +168,9 @@ fun VoiceShortcutsSettingsContent(
 
     val lastSyncedAtMs = summary.lastSyncedAtMs
     val statusCaption = when {
-        !syncEnabled -> viewerStringResource("settings_voice_shortcuts_status_paused", "Dynamic shortcut sync is paused · %1\$d static commands active",
+        !syncEnabled -> viewerStringResource(
+            "settings_voice_shortcuts_status_paused",
+            "Dynamic shortcut sync is paused · %1\$d static commands active",
             summary.staticCount,
         )
 
@@ -182,14 +186,18 @@ fun VoiceShortcutsSettingsContent(
                     DateUtils.FORMAT_ABBREV_RELATIVE,
                 ).toString()
             }
-            viewerStringResource("settings_voice_shortcuts_status_synced", "Last synced %1\$s · %2\$d static, %3\$d dynamic",
+            viewerStringResource(
+                "settings_voice_shortcuts_status_synced",
+                "Last synced %1\$s · %2\$d static, %3\$d dynamic",
                 relativeTime,
                 summary.staticCount,
                 summary.dynamicCount,
             )
         }
 
-        else -> viewerStringResource("settings_voice_shortcuts_status_never", "Not synced yet · %1\$d static commands ready",
+        else -> viewerStringResource(
+            "settings_voice_shortcuts_status_never",
+            "Not synced yet · %1\$d static commands ready",
             summary.staticCount,
         )
     }
@@ -209,6 +217,7 @@ fun VoiceShortcutsSettingsContent(
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     verticalArrangement = densityTokens.listArrangement,
                     modifier = Modifier.fillMaxWidth(),
@@ -220,8 +229,8 @@ fun VoiceShortcutsSettingsContent(
                     ) {
                         VoiceShortcutIconBadge(
                             icon = LinkpointIcons.Media.VoiceMic,
-                            containerColor = cs.primaryContainer,
-                            contentColor = cs.onPrimaryContainer,
+                            containerColor = contentCs.primaryContainer,
+                            contentColor = contentCs.onPrimaryContainer,
                             size = 44.dp,
                             iconSize = 22.dp,
                         )
@@ -233,12 +242,12 @@ fun VoiceShortcutsSettingsContent(
                                 text = viewerStringResource("settings_voice_shortcuts_panel_title", "Voice Shortcuts"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             Text(
                                 text = viewerStringResource("settings_voice_shortcuts_description", "Invoke Linkpoint hands-free with Google Assistant and Gemini on Android 10–15."),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                     }
@@ -280,7 +289,7 @@ fun VoiceShortcutsSettingsContent(
                     Text(
                         text = statusCaption,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -291,6 +300,7 @@ fun VoiceShortcutsSettingsContent(
             }
 
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                val frostedCs = MaterialTheme.colorScheme
                 Column(
                     verticalArrangement = densityTokens.listArrangement,
                     modifier = Modifier.fillMaxWidth(),
@@ -299,33 +309,33 @@ fun VoiceShortcutsSettingsContent(
                         text = viewerStringResource("settings_voice_shortcuts_section_core", "Core Voice Commands"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
+                        color = frostedCs.primary,
                     )
                     VoiceCommandPhraseRow(
                         icon = LinkpointIcons.Nav.Home,
-                        iconContainerColor = cs.surfaceContainerHighest,
-                        iconTint = cs.onSurfaceVariant,
+                        iconContainerColor = frostedCs.surfaceContainerHighest,
+                        iconTint = frostedCs.onSurfaceVariant,
                         title = viewerStringResource("shortcut_teleport_home_short", "Teleport Home"),
                         phrase = viewerStringResource("settings_voice_shortcuts_phrase_teleport_home", "Hey Google, teleport home in Linkpoint"),
                     )
                     VoiceCommandPhraseRow(
                         icon = LinkpointIcons.Media.VoiceMicOff,
-                        iconContainerColor = cs.surfaceContainerHighest,
-                        iconTint = cs.onSurfaceVariant,
+                        iconContainerColor = frostedCs.surfaceContainerHighest,
+                        iconTint = frostedCs.onSurfaceVariant,
                         title = viewerStringResource("shortcut_mute_voice_short", "Mute Voice"),
                         phrase = viewerStringResource("settings_voice_shortcuts_phrase_mute_voice", "Hey Google, mute voice in Linkpoint"),
                     )
                     VoiceCommandPhraseRow(
                         icon = LinkpointIcons.Nav.FriendsGroups,
-                        iconContainerColor = cs.surfaceContainerHighest,
-                        iconTint = cs.onSurfaceVariant,
+                        iconContainerColor = frostedCs.surfaceContainerHighest,
+                        iconTint = frostedCs.onSurfaceVariant,
                         title = viewerStringResource("shortcut_online_friends_short", "Online Friends"),
                         phrase = viewerStringResource("settings_voice_shortcuts_phrase_online_friends", "Hey Google, open online friends in Linkpoint"),
                     )
                     VoiceCommandPhraseRow(
                         icon = LinkpointIcons.Action.Upload,
-                        iconContainerColor = cs.surfaceContainerHighest,
-                        iconTint = cs.onSurfaceVariant,
+                        iconContainerColor = frostedCs.surfaceContainerHighest,
+                        iconTint = frostedCs.onSurfaceVariant,
                         title = viewerStringResource("shortcut_upload_texture_short", "Upload Texture"),
                         phrase = viewerStringResource("settings_voice_shortcuts_phrase_upload_texture", "Hey Google, upload texture in Linkpoint"),
                     )
@@ -333,6 +343,7 @@ fun VoiceShortcutsSettingsContent(
             }
 
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                val innerCs = MaterialTheme.colorScheme
                 Column(
                     verticalArrangement = densityTokens.listArrangement,
                     modifier = Modifier.fillMaxWidth(),
@@ -341,14 +352,14 @@ fun VoiceShortcutsSettingsContent(
                         text = viewerStringResource("settings_voice_shortcuts_section_synced", "Synced Routines & Landmarks"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
+                        color = innerCs.primary,
                     )
                     when {
                         !syncEnabled -> {
                             Text(
                                 text = viewerStringResource("settings_voice_shortcuts_paused_synced", "Turn on Sync dynamic shortcuts to expose favorite landmarks and Quick Routines to Google Assistant."),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = innerCs.onSurfaceVariant,
                                 modifier = Modifier.testTag("settings_voice_shortcuts_paused_message"),
                             )
                         }
@@ -357,7 +368,7 @@ fun VoiceShortcutsSettingsContent(
                             Text(
                                 text = viewerStringResource("settings_voice_shortcuts_empty_synced", "No favorite landmarks or eligible Quick Routines are synced yet. Star a landmark or add a Quick Routine, then tap Sync Shortcuts Now."),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = innerCs.onSurfaceVariant,
                                 modifier = Modifier.testTag("settings_voice_shortcuts_empty_message"),
                             )
                         }
@@ -366,10 +377,12 @@ fun VoiceShortcutsSettingsContent(
                             syncedRoutines.forEach { item ->
                                 VoiceCommandPhraseRow(
                                     icon = LinkpointIcons.World.TeleportZap,
-                                    iconContainerColor = cs.secondaryContainer,
-                                    iconTint = cs.onSecondaryContainer,
+                                    iconContainerColor = innerCs.secondaryContainer,
+                                    iconTint = innerCs.onSecondaryContainer,
                                     title = item.title,
-                                    phrase = viewerStringResource("settings_voice_shortcuts_phrase_routine", "Hey Google, run %1\$s in Linkpoint",
+                                    phrase = viewerStringResource(
+                                        "settings_voice_shortcuts_phrase_routine",
+                                        "Hey Google, run %1\$s in Linkpoint",
                                         item.title,
                                     ),
                                     badgeLabel = if (confirmRoutines) {
@@ -377,22 +390,24 @@ fun VoiceShortcutsSettingsContent(
                                     } else {
                                         null
                                     },
-                                    badgeContainerColor = cs.primaryContainer,
-                                    badgeContentColor = cs.onPrimaryContainer,
+                                    badgeContainerColor = innerCs.primaryContainer,
+                                    badgeContentColor = innerCs.onPrimaryContainer,
                                 )
                             }
                             syncedLandmarks.forEach { item ->
                                 VoiceCommandPhraseRow(
                                     icon = LinkpointIcons.World.LandmarkPin,
-                                    iconContainerColor = cs.tertiaryContainer,
-                                    iconTint = cs.onTertiaryContainer,
+                                    iconContainerColor = innerCs.tertiaryContainer,
+                                    iconTint = innerCs.onTertiaryContainer,
                                     title = item.title,
-                                    phrase = viewerStringResource("settings_voice_shortcuts_phrase_landmark", "Hey Google, go to %1\$s in Linkpoint",
+                                    phrase = viewerStringResource(
+                                        "settings_voice_shortcuts_phrase_landmark",
+                                        "Hey Google, go to %1\$s in Linkpoint",
                                         item.title,
                                     ),
                                     badgeLabel = viewerStringResource("settings_voice_shortcuts_badge_landmark", "Landmark"),
-                                    badgeContainerColor = cs.surfaceContainerHighest,
-                                    badgeContentColor = cs.onSurfaceVariant,
+                                    badgeContainerColor = innerCs.surfaceContainerHighest,
+                                    badgeContentColor = innerCs.onSurfaceVariant,
                                 )
                             }
                         }

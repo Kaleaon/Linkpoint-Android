@@ -69,7 +69,9 @@ import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1135,5 +1137,104 @@ class MotionAndDensityComposeRobolectricTest {
             "HelpAndGridStatusScreen vertical list spacing must scale monotonically: $compactGap < $standardGap < $comfortableGap",
             compactGap < standardGap && standardGap < comfortableGap,
         )
+    }
+
+    @Test
+    fun rememberEffectiveLinkpointMotionCombinesLocalMotionReducedMotionAndPowerSuspension() {
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+        var reduceMotion by mutableStateOf(false)
+        var overrideReduced by mutableStateOf(false)
+        var effectsState by mutableStateOf<UiEffectsState?>(null)
+        var observed: ResolvedMotionTokens? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides reduceMotion) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activePack,
+                    uiEffectsState = effectsState,
+                ) {
+                    observed = rememberEffectiveLinkpointMotion(reducedMotionOverride = overrideReduced)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(MotionProfile.EXPRESSIVE, observed?.effectiveProfile)
+        assertFalse(observed?.isMotionCollapsed ?: true)
+
+        activePack = LayoutPacks.POLISHED
+        composeRule.waitForIdle()
+        assertEquals(MotionProfile.STANDARD, observed?.effectiveProfile)
+        assertFalse(observed?.isMotionCollapsed ?: true)
+
+        overrideReduced = true
+        composeRule.waitForIdle()
+        assertTrue(observed?.isMotionCollapsed ?: false)
+        assertEquals(0, observed?.toggleSlideDurationMs)
+
+        overrideReduced = false
+        reduceMotion = true
+        composeRule.waitForIdle()
+        assertTrue(observed?.isMotionCollapsed ?: false)
+
+        reduceMotion = false
+        effectsState = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            appBatterySaver = true,
+            motionProfile = MotionProfile.EXPRESSIVE,
+        )
+        composeRule.waitForIdle()
+        assertTrue(observed?.isMotionCollapsed ?: false)
+    }
+
+    @Test
+    fun allTwentySwitchControlStylesRenderAndToggleAcrossExpressiveStandardAndCollapsedMotion() {
+        var checked by mutableStateOf(false)
+        var activeStyle by mutableStateOf(SwitchControlStyle.entries.first())
+        var activeMotionProfile by mutableStateOf(MotionProfile.EXPRESSIVE)
+        var reduceMotion by mutableStateOf(false)
+
+        composeRule.setContent {
+            val baseLook = LocalLinkpointLook.current
+            val motion = MotionResolver.resolve(
+                motionProfile = activeMotionProfile,
+                reducedMotion = reduceMotion,
+                powerOrThermalSuspended = false,
+            )
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides reduceMotion,
+                LocalLinkpointMotion provides motion,
+                LocalLinkpointLook provides baseLook.copy(
+                    controlProfile = baseLook.controlProfile.copy(switchStyle = activeStyle),
+                ),
+            ) {
+                ThemedSwitch(
+                    checked = checked,
+                    onCheckedChange = { checked = it },
+                    modifier = Modifier.testTag("skin_switch_motion_probe"),
+                )
+            }
+        }
+
+        for (style in SwitchControlStyle.entries) {
+            activeStyle = style
+            for ((profile, reduced) in listOf(
+                MotionProfile.EXPRESSIVE to false,
+                MotionProfile.STANDARD to false,
+                MotionProfile.EXPRESSIVE to true,
+            )) {
+                activeMotionProfile = profile
+                reduceMotion = reduced
+                checked = false
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("skin_switch_motion_probe").assertIsDisplayed()
+
+                checked = true
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("skin_switch_motion_probe").assertIsDisplayed()
+            }
+        }
     }
 }

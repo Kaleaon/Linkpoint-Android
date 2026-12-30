@@ -180,10 +180,11 @@ internal fun OutfitTagBadgesRow(
                 contentColor = cs.onSurfaceVariant,
                 useDefaultBorder = false,
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = "+$overflow",
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -204,7 +205,6 @@ internal fun OutfitTagEditorDialog(
     onSave: (List<OutfitTag>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     var selectedFacet by remember { mutableStateOf(OutfitTagFacet.BODY) }
     var draftValue by remember { mutableStateOf("") }
@@ -248,6 +248,7 @@ internal fun OutfitTagEditorDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
@@ -313,13 +314,13 @@ internal fun OutfitTagEditorDialog(
                     OutfitTag.MAX_TAGS_PER_OUTFIT,
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             if (workingTags.isEmpty()) {
                 Text(
                     text = stringResource(R.string.outfits_tag_editor_empty),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 FlowRow(

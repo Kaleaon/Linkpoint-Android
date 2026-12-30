@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +54,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -501,10 +500,11 @@ internal fun DofTapFocusReticleOverlay(
         }
 
         // Top frosted instruction pill while Tap Focus picking mode is active.
+        val motion = rememberEffectiveLinkpointMotion()
         AnimatedVisibility(
             visible = tapFocusPickMode,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = motion.bannerEnterTransition(),
+            exit = motion.bannerExitTransition(),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             val promptPillColors = resolveHudOverlayBadgeColors(

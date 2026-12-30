@@ -105,6 +105,7 @@ internal fun WorldMapTileStatusPill(
             .linkpointPoliteStatus()
             .testTag("map_tile_status_pill"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.padding(
                 horizontal = LocalLinkpointDensity.current.listSpacing,
@@ -117,7 +118,7 @@ internal fun WorldMapTileStatusPill(
                 Icon(
                     imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
-                    tint = cs.secondary,
+                    tint = contentCs.secondary,
                     modifier = Modifier.size(14.dp),
                 )
             } else {
@@ -125,7 +126,7 @@ internal fun WorldMapTileStatusPill(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(look.hudStatusIndicatorShape)
-                        .background(cs.primary),
+                        .background(contentCs.primary),
                 )
             }
             Text(

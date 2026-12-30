@@ -243,6 +243,7 @@ internal fun ContactSheetGridPreview(
                     .fillMaxWidth()
                     .testTag("contact_sheet_grid"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 val gridGap = densityTokens.microSpacing / 2
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -268,7 +269,7 @@ internal fun ContactSheetGridPreview(
                                         if (isSelected || isSwapSource) {
                                             Modifier.themedBorder(
                                                 width = look.emphasisBorderWidth(2.dp),
-                                                color = if (isSwapSource) cs.tertiary else cs.primary,
+                                                color = if (isSwapSource) contentCs.tertiary else contentCs.primary,
                                                 shape = look.tileShape,
                                                 containerColor = backdropColor,
                                             )
@@ -330,9 +331,9 @@ internal fun ContactSheetGridPreview(
                                             role = ThemedSurfaceRole.BADGE,
                                             shape = look.tileShape,
                                             containerColor = if (isSelected) {
-                                                cs.primaryContainer
+                                                contentCs.primaryContainer
                                             } else {
-                                                cs.hudOverlaySurface(look)
+                                                contentCs.hudOverlaySurface(look)
                                             },
                                             useDefaultBorder = false,
                                             modifier = Modifier
@@ -343,7 +344,7 @@ internal fun ContactSheetGridPreview(
                                             Text(
                                                 text = tile.label,
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+                                                color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.padding(
@@ -357,8 +358,8 @@ internal fun ContactSheetGridPreview(
                                     if (isSwapSource && !isRetakingThis) {
                                         ThemedSurface(
                                             role = ThemedSurfaceRole.BADGE,
-                                            containerColor = cs.tertiaryContainer,
-                                            borderColor = cs.tertiary,
+                                            containerColor = contentCs.tertiaryContainer,
+                                            borderColor = contentCs.tertiary,
                                             modifier = Modifier
                                                 .align(Alignment.BottomEnd)
                                                 .padding(densityTokens.microSpacing)
@@ -367,7 +368,7 @@ internal fun ContactSheetGridPreview(
                                             Icon(
                                                 imageVector = LinkpointIcons.Action.MoveObject,
                                                 contentDescription = null,
-                                                tint = cs.onTertiaryContainer,
+                                                tint = contentCs.onTertiaryContainer,
                                                 modifier = Modifier
                                                     .padding(densityTokens.microSpacing)
                                                     .size(14.dp),
@@ -379,7 +380,7 @@ internal fun ContactSheetGridPreview(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .background(cs.hudOverlaySurface(look)),
+                                                .background(contentCs.hudOverlaySurface(look)),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             LinkpointLoadingState(
@@ -513,6 +514,7 @@ internal fun ContactSheetGridSelectorRow(
                     }
                     .testTag("contact_sheet_grid_${preset.name.lowercase()}"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Box(
                     modifier = Modifier.padding(
                         horizontal = densityTokens.cardPadding,
@@ -525,7 +527,7 @@ internal fun ContactSheetGridSelectorRow(
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         ),
-                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                     )
                 }
             }

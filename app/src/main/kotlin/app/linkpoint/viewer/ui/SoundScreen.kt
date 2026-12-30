@@ -789,19 +789,19 @@ fun SoundScreen(host: ViewerHost) {
                                 )
                                 ThemedInlineStatusBanner(
                                     message =
-                                        stringResource(
-                                            R.string.world_sound_region_command,
-                                            when (playback.state) {
-                                                MediaState.PLAYING -> stringResource(R.string.world_sound_state_playing)
-                                                MediaState.PAUSED -> stringResource(R.string.world_sound_state_paused)
-                                                MediaState.STOPPED -> stringResource(R.string.world_sound_state_stopped)
-                                            },
-                                        ) +
-                                            if (playback.timeSeconds > 0f) {
-                                                stringResource(R.string.world_sound_region_command_at_seconds, playback.timeSeconds)
-                                            } else {
-                                                ""
-                                            },
+                                    stringResource(
+                                        R.string.world_sound_region_command,
+                                        when (playback.state) {
+                                            MediaState.PLAYING -> stringResource(R.string.world_sound_state_playing)
+                                            MediaState.PAUSED -> stringResource(R.string.world_sound_state_paused)
+                                            MediaState.STOPPED -> stringResource(R.string.world_sound_state_stopped)
+                                        },
+                                    ) +
+                                        if (playback.timeSeconds > 0f) {
+                                            stringResource(R.string.world_sound_region_command_at_seconds, playback.timeSeconds)
+                                        } else {
+                                            ""
+                                        },
                                     tone = StatusBadgeTone.NEUTRAL,
                                     textStyle = MaterialTheme.typography.labelSmall,
                                     liveRegionMode = LiveRegionMode.Polite,

@@ -3,16 +3,19 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
+import app.linkpoint.core.UiSourceRootManifest
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedTextFieldSourceScanner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 
 /**
- * Regression guard for WCAG 2.2 SC 3.3.2 & SC 4.1.2 Compose accessibility semantics across
- * `app/src/main/kotlin/app/linkpoint/viewer/ui/`.
+ * Regression guard for WCAG 2.2 SC 3.3.2 & SC 4.1.2 Compose accessibility semantics across all
+ * manifest `ui_kotlin_source_roots` declared in `tools/ci/ui_token_exemption_manifest.json`
+ * (resolved via [UiSourceRootManifest]).
  *
  * Ensures `compose-controls-missing-semantics` remains at 0 across all 7 categories:
  * 1. Switches without toggleable row delegation or explicit semantics
@@ -29,10 +32,179 @@ import java.io.File
  *    `ThemedDropdownSelector`
  */
 class ComposeSemanticsAuditTest {
-    private fun resolveUiRoot(): File {
-        val direct = File("src/main/kotlin/app/linkpoint/viewer/ui")
-        if (direct.exists()) return direct
-        return File("app/src/main/kotlin/app/linkpoint/viewer/ui")
+    private data class ScannedUiFile(
+        val repoRelPath: String,
+        val uiRelPath: String,
+        val file: File,
+    )
+
+    private fun collectUiFiles(
+        repoRoot: File,
+        uiRoots: List<File>,
+    ): List<ScannedUiFile> {
+        val canonicalRepoRoot = repoRoot.canonicalFile
+        val seen = HashSet<String>()
+        val result = mutableListOf<ScannedUiFile>()
+        for (uiRoot in uiRoots) {
+            if (!uiRoot.isDirectory) continue
+            val canonicalUiRoot = uiRoot.canonicalFile
+            canonicalUiRoot
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.relativeTo(canonicalRepoRoot).invariantSeparatorsPath }
+                .forEach { file ->
+                    val canonicalFile = file.canonicalFile
+                    if (seen.add(canonicalFile.path)) {
+                        result += ScannedUiFile(
+                            repoRelPath = canonicalFile.relativeTo(canonicalRepoRoot).invariantSeparatorsPath,
+                            uiRelPath = canonicalFile.relativeTo(canonicalUiRoot).invariantSeparatorsPath,
+                            file = canonicalFile,
+                        )
+                    }
+                }
+        }
+        return result
+    }
+
+    private fun scanUiRoots(
+        repoRoot: File,
+        uiRoots: List<File>,
+        trackedSeparateStatefulButtonFiles: Set<String> = TRACKED_SEPARATE_STATEFUL_BUTTON_FILES,
+    ): List<String> {
+        val scannedFiles = collectUiFiles(repoRoot = repoRoot, uiRoots = uiRoots)
+        val violations = mutableListOf<String>()
+        val switchRegex = Regex("""\b(ThemedSwitch|SkinSwitch|Switch)\s*\(""")
+        val sliderRegex = Regex("""(?<!\.)(?<!class )\b(ThemedSlider|SkinSlider|Slider)\s*\(""")
+        val clickableRegex = Regex("""\.clickable\s*[\(\{]""")
+        val interactiveGestureRegex = Regex("""detect(Transform|Tap|Drag|HorizontalDrag|VerticalDrag)Gestures""")
+        val statefulIconButtonRegex = Regex("""\bThemedIconButton\s*\(""")
+        val statefulButtonRegex = Regex("""\bThemedButton\s*\(""")
+        val statefulDropdownItemRegex = Regex("""\bThemedDropdownMenuItem\s*\(""")
+        val decorativeCheckIconRegex = Regex("""Icons\.Filled\.Check\b""")
+
+        val scannedRepoRelPaths = HashSet<String>(scannedFiles.size)
+
+        for (entry in scannedFiles) {
+            val repoRelPath = entry.repoRelPath
+            scannedRepoRelPaths += repoRelPath
+            val isComponentHelper = entry.uiRelPath.startsWith("components/")
+            val lines = entry.file.readLines()
+
+            for (idx in lines.indices) {
+                val lineNum = idx + 1
+                val line = lines[idx]
+
+                if (!isComponentHelper && switchRegex.containsMatchIn(line)) {
+                    val window = lines.subList(maxOf(0, idx - 15), minOf(lines.size, idx + 12)).joinToString("\n")
+                    val hasSemantics = "onCheckedChange = null" in window ||
+                        "toggleable(" in window ||
+                        "semantics" in window ||
+                        "contentDescription" in window
+                    if (!hasSemantics) {
+                        violations += "[Switch] $repoRelPath:$lineNum: ${line.trim()}"
+                    }
+                }
+
+                if (!isComponentHelper && sliderRegex.containsMatchIn(line)) {
+                    val window = lines.subList(maxOf(0, idx - 5), minOf(lines.size, idx + 30)).joinToString("\n")
+                    val hasSemantics = "semantics" in window || "contentDescription" in window
+                    if (!hasSemantics) {
+                        violations += "[Slider] $repoRelPath:$lineNum: ${line.trim()}"
+                    }
+                }
+
+                if (!isComponentHelper && ".pointerInput(" in line) {
+                    val gestureWindow = lines.subList(idx, minOf(lines.size, idx + 8)).joinToString("\n")
+                    if (interactiveGestureRegex.containsMatchIn(gestureWindow)) {
+                        // Backward window spans a full modifier chain: a canvas
+                        // .semantics(properties = ...) block plus a tap
+                        // .pointerInput block can sit ~75 lines above a second
+                        // drag .pointerInput on the same element (minimap).
+                        // Forward window matches the backward span: a drag modifier defined
+                        // as a val can carry its .semantics/customActions ~85 lines below
+                        // on the handle element that consumes it (HUD layout controls).
+                        val semWindow = lines.subList(maxOf(0, idx - 90), minOf(lines.size, idx + 90)).joinToString("\n")
+                        val hasSemantics = "semantics" in semWindow ||
+                            "customActions" in semWindow ||
+                            "buildRadarCanvasSemantics" in semWindow ||
+                            "buildWorldMapCanvasSemantics" in semWindow
+                        if (!hasSemantics) {
+                            violations += "[PointerInput] $repoRelPath:$lineNum: ${line.trim()}"
+                        }
+                    }
+                }
+
+                if (!isComponentHelper && clickableRegex.containsMatchIn(line)) {
+                    val block = lines.subList(idx, minOf(lines.size, idx + 10)).joinToString("\n")
+                    val hasRole = "role =" in block || "role=" in block
+                    if (!hasRole) {
+                        violations += "[ClickableRole] $repoRelPath:$lineNum: ${line.trim()}"
+                    }
+                }
+
+                if (!isComponentHelper && repoRelPath !in trackedSeparateStatefulButtonFiles) {
+                    if (statefulIconButtonRegex.find(line) != null) {
+                        val block = collectSourceCallBlock(lines, idx)
+                        val conveysStateByTint = "tint = if (" in block && ".primary" in block
+                        val hasStaticLabel = "contentDescription = stringResource(R.string." in block ||
+                            "contentDescription = \"" in block
+                        val isEnabledGatedAction = "enabled =" in block
+                        val hasStateSemantics = "checked =" in block ||
+                            "stateDescription =" in block ||
+                            "toggleableState" in block ||
+                            ".semantics" in block
+                        if (conveysStateByTint && hasStaticLabel && !isEnabledGatedAction && !hasStateSemantics) {
+                            violations += "[StatefulButton] $repoRelPath:$lineNum: ${line.trim()}"
+                        }
+                    }
+
+                    if (statefulButtonRegex.find(line) != null) {
+                        val block = collectSourceCallBlock(lines, idx)
+                        val conveysStateByVariant = "variant = if (" in block
+                        val hasDynamicLabel = "Text(\n" in block && "if (" in block && "R.string.event_action_reminder_set" in block
+                        val hasStateSemantics = "checked =" in block ||
+                            "selected =" in block ||
+                            "stateDescription =" in block ||
+                            "toggleableState" in block ||
+                            ".semantics" in block
+                        if (conveysStateByVariant && !hasDynamicLabel && !hasStateSemantics) {
+                            violations += "[StatefulButton] $repoRelPath:$lineNum: ${line.trim()}"
+                        }
+                    }
+
+                    if (statefulDropdownItemRegex.find(line) != null) {
+                        val block = collectSourceCallBlock(lines, idx)
+                        val hasDecorativeCheckIcon = decorativeCheckIconRegex.find(block) != null &&
+                            "contentDescription = null" in block
+                        val hasStateSemantics = "selected =" in block ||
+                            "stateDescription =" in block ||
+                            "toggleableState" in block ||
+                            ".semantics" in block
+                        if (hasDecorativeCheckIcon && !hasStateSemantics) {
+                            violations += "[StatefulDropdownItem] $repoRelPath:$lineNum: ${line.trim()}"
+                        }
+                    }
+                }
+            }
+
+            val (_, textFieldLabelViolations) =
+                ThemedTextFieldSourceScanner.scanLabelViolations(repoRelPath, lines.joinToString("\n"))
+            textFieldLabelViolations.forEach { detail ->
+                violations += "[TextFieldLabel] $detail"
+            }
+
+            if (!isComponentHelper) {
+                violations += scanExpandableControlViolations(repoRelPath, lines, ::collectSourceCallBlock)
+            }
+        }
+
+        for (trackedFile in trackedSeparateStatefulButtonFiles.sorted()) {
+            if (trackedFile !in scannedRepoRelPaths) {
+                violations += "[StaleAllowlist] $trackedFile: trackedSeparateStatefulButtonFiles entry not found in scanned UI roots"
+            }
+        }
+
+        return violations
     }
 
     @Test
@@ -93,183 +265,90 @@ class ComposeSemanticsAuditTest {
 
     @Test
     fun zeroComposeControlsMissingSemanticsAcrossAllFourCategories() {
-        val uiRoot = resolveUiRoot()
-        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiRoots = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        assertTrue("Manifest ui_kotlin_source_roots must not be empty", uiRoots.isNotEmpty())
 
-        val ktFiles = uiRoot
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(uiRoot).path }
-            .toList()
-
-        val violations = mutableListOf<String>()
-        val switchRegex = Regex("""\b(ThemedSwitch|SkinSwitch|Switch)\s*\(""")
-        val sliderRegex = Regex("""(?<!\.)(?<!class )\b(ThemedSlider|SkinSlider|Slider)\s*\(""")
-        val clickableRegex = Regex("""\.clickable\s*[\(\{]""")
-        val interactiveGestureRegex = Regex("""detect(Transform|Tap|Drag|HorizontalDrag|VerticalDrag)Gestures""")
-        val statefulIconButtonRegex = Regex("""\bThemedIconButton\s*\(""")
-        val statefulButtonRegex = Regex("""\bThemedButton\s*\(""")
-        val statefulDropdownItemRegex = Regex("""\bThemedDropdownMenuItem\s*\(""")
-        val decorativeCheckIconRegex = Regex("""Icons\.Filled\.Check\b""")
-        val trackedSeparateStatefulButtonFiles = setOf("EventReminderDialog.kt")
-
-        fun collectCallBlock(lines: List<String>, startIdx: Int): String {
-            var parenDepth = 0
-            var braceDepth = 0
-            var sawParen = false
-            var sawTrailingBrace = false
-            val end = minOf(lines.size, startIdx + 60)
-            val collected = mutableListOf<String>()
-            for (j in startIdx until end) {
-                val current = lines[j]
-                collected += current
-                for (ch in current) {
-                    when (ch) {
-                        '(' -> {
-                            parenDepth++
-                            sawParen = true
-                        }
-
-                        ')' -> parenDepth--
-
-                        '{' -> {
-                            braceDepth++
-                            if (sawParen && parenDepth <= 0) {
-                                sawTrailingBrace = true
-                            }
-                        }
-
-                        '}' -> braceDepth--
-                    }
-                }
-                if (sawParen && parenDepth <= 0 && braceDepth <= 0) {
-                    val nextLine = lines.getOrNull(j + 1)?.trim().orEmpty()
-                    if (sawTrailingBrace || !nextLine.startsWith("{")) {
-                        break
-                    }
-                }
-            }
-            return collected.joinToString("\n")
-        }
-
-        for (file in ktFiles) {
-            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
-            val isComponentHelper = relPath.startsWith("components/")
-            val lines = file.readLines()
-
-            for (idx in lines.indices) {
-                val lineNum = idx + 1
-                val line = lines[idx]
-
-                if (!isComponentHelper && switchRegex.containsMatchIn(line)) {
-                    val window = lines.subList(maxOf(0, idx - 15), minOf(lines.size, idx + 12)).joinToString("\n")
-                    val hasSemantics = "onCheckedChange = null" in window ||
-                        "toggleable(" in window ||
-                        "semantics" in window ||
-                        "contentDescription" in window
-                    if (!hasSemantics) {
-                        violations += "[Switch] $relPath:$lineNum: ${line.trim()}"
-                    }
-                }
-
-                if (!isComponentHelper && sliderRegex.containsMatchIn(line)) {
-                    val window = lines.subList(maxOf(0, idx - 5), minOf(lines.size, idx + 30)).joinToString("\n")
-                    val hasSemantics = "semantics" in window || "contentDescription" in window
-                    if (!hasSemantics) {
-                        violations += "[Slider] $relPath:$lineNum: ${line.trim()}"
-                    }
-                }
-
-                if (!isComponentHelper && ".pointerInput(" in line) {
-                    val gestureWindow = lines.subList(idx, minOf(lines.size, idx + 8)).joinToString("\n")
-                    if (interactiveGestureRegex.containsMatchIn(gestureWindow)) {
-                        // Backward window spans a full modifier chain: a canvas
-                        // .semantics(properties = ...) block plus a tap
-                        // .pointerInput block can sit ~75 lines above a second
-                        // drag .pointerInput on the same element (minimap).
-                        // Forward window matches the backward span: a drag modifier defined
-                        // as a val can carry its .semantics/customActions ~85 lines below
-                        // on the handle element that consumes it (HUD layout controls).
-                        val semWindow = lines.subList(maxOf(0, idx - 90), minOf(lines.size, idx + 90)).joinToString("\n")
-                        val hasSemantics = "semantics" in semWindow ||
-                            "customActions" in semWindow ||
-                            "buildRadarCanvasSemantics" in semWindow ||
-                            "buildWorldMapCanvasSemantics" in semWindow
-                        if (!hasSemantics) {
-                            violations += "[PointerInput] $relPath:$lineNum: ${line.trim()}"
-                        }
-                    }
-                }
-
-                if (!isComponentHelper && clickableRegex.containsMatchIn(line)) {
-                    val block = lines.subList(idx, minOf(lines.size, idx + 10)).joinToString("\n")
-                    val hasRole = "role =" in block || "role=" in block
-                    if (!hasRole) {
-                        violations += "[ClickableRole] $relPath:$lineNum: ${line.trim()}"
-                    }
-                }
-
-                if (!isComponentHelper && relPath !in trackedSeparateStatefulButtonFiles) {
-                    if (statefulIconButtonRegex.find(line) != null) {
-                        val block = collectCallBlock(lines, idx)
-                        val conveysStateByTint = "tint = if (" in block && ".primary" in block
-                        val hasStaticLabel = "contentDescription = stringResource(R.string." in block ||
-                            "contentDescription = \"" in block
-                        val isEnabledGatedAction = "enabled =" in block
-                        val hasStateSemantics = "checked =" in block ||
-                            "stateDescription =" in block ||
-                            "toggleableState" in block ||
-                            ".semantics" in block
-                        if (conveysStateByTint && hasStaticLabel && !isEnabledGatedAction && !hasStateSemantics) {
-                            violations += "[StatefulButton] $relPath:$lineNum: ${line.trim()}"
-                        }
-                    }
-
-                    if (statefulButtonRegex.find(line) != null) {
-                        val block = collectCallBlock(lines, idx)
-                        val conveysStateByVariant = "variant = if (" in block
-                        val hasDynamicLabel = "Text(\n" in block && "if (" in block && "R.string.event_action_reminder_set" in block
-                        val hasStateSemantics = "checked =" in block ||
-                            "selected =" in block ||
-                            "stateDescription =" in block ||
-                            "toggleableState" in block ||
-                            ".semantics" in block
-                        if (conveysStateByVariant && !hasDynamicLabel && !hasStateSemantics) {
-                            violations += "[StatefulButton] $relPath:$lineNum: ${line.trim()}"
-                        }
-                    }
-
-                    if (statefulDropdownItemRegex.find(line) != null) {
-                        val block = collectCallBlock(lines, idx)
-                        val hasDecorativeCheckIcon = decorativeCheckIconRegex.find(block) != null &&
-                            "contentDescription = null" in block
-                        val hasStateSemantics = "selected =" in block ||
-                            "stateDescription =" in block ||
-                            "toggleableState" in block ||
-                            ".semantics" in block
-                        if (hasDecorativeCheckIcon && !hasStateSemantics) {
-                            violations += "[StatefulDropdownItem] $relPath:$lineNum: ${line.trim()}"
-                        }
-                    }
-                }
-            }
-
-            val (_, textFieldLabelViolations) =
-                ThemedTextFieldSourceScanner.scanLabelViolations(relPath, lines.joinToString("\n"))
-            textFieldLabelViolations.forEach { detail ->
-                violations += "[TextFieldLabel] $detail"
-            }
-
-            if (!isComponentHelper) {
-                violations += scanExpandableControlViolations(relPath, lines, ::collectCallBlock)
-            }
-        }
+        val violations = scanUiRoots(repoRoot = repoRoot, uiRoots = uiRoots)
 
         assertEquals(
             "Expected 0 Compose controls missing accessibility semantics, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
+    }
+
+    @Test
+    fun multiModuleScannerFlagsExtractedModuleViolationsAndStaleAllowlistEntries() {
+        val tempRepo = Files.createTempDirectory("compose-semantics-audit-test").toFile()
+        try {
+            val appUiRoot = File(tempRepo, "app/src/main/kotlin/app/linkpoint/viewer/ui")
+            val featureUiRoot = File(tempRepo, "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui")
+            val componentsDir = File(tempRepo, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components")
+            val componentsUiRoot = componentsDir.parentFile
+            check(appUiRoot.mkdirs())
+            check(featureUiRoot.mkdirs())
+            check(componentsDir.mkdirs())
+
+            File(appUiRoot, "CompliantScreen.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                fun CompliantScreen() {
+                    Box(modifier = Modifier.clickable(role = Role.Button) {})
+                }
+                """.trimIndent(),
+            )
+            File(featureUiRoot, "ExtractedCanvas.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                fun ExtractedCanvas() {
+                    Box(modifier = Modifier.clickable {})
+                }
+                """.trimIndent(),
+            )
+            File(componentsDir, "SharedPrimitive.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui.components
+
+                @Composable
+                fun SharedPrimitive() {
+                    Box(modifier = Modifier.clickable {})
+                }
+                """.trimIndent(),
+            )
+
+            val violations = scanUiRoots(
+                repoRoot = tempRepo,
+                uiRoots = listOf(appUiRoot, featureUiRoot, componentsUiRoot),
+                trackedSeparateStatefulButtonFiles = setOf(
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/MissingAllowlistedScreen.kt",
+                ),
+            )
+
+            assertEquals(
+                "Expected 1 extracted-module clickable violation and 1 stale allowlist violation, got:\n${violations.joinToString("\n")}",
+                2,
+                violations.size,
+            )
+            assertTrue(
+                "Expected violation to include extracted module repo-relative path: $violations",
+                violations.any {
+                    it.startsWith("[ClickableRole] feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ExtractedCanvas.kt:")
+                },
+            )
+            assertTrue(
+                "Expected stale allowlist violation for missing file: $violations",
+                violations.any {
+                    it.startsWith("[StaleAllowlist] app/src/main/kotlin/app/linkpoint/viewer/ui/MissingAllowlistedScreen.kt:")
+                },
+            )
+        } finally {
+            check(tempRepo.deleteRecursively())
+        }
     }
 
     @Test
@@ -457,5 +536,11 @@ class ComposeSemanticsAuditTest {
             }
         }
         return violations
+    }
+
+    private companion object {
+        val TRACKED_SEPARATE_STATEFUL_BUTTON_FILES = setOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/EventReminderDialog.kt",
+        )
     }
 }

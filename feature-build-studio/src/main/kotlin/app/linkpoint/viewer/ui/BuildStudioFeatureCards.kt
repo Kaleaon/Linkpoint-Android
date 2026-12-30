@@ -49,7 +49,6 @@ fun BuildStudioPathfindingLinksetCard(
     currentType: PathfindingLinksetUseType,
     onSelectType: (PathfindingLinksetUseType) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val currentLabel = pathfindingUseTypeLabel(currentType)
 
@@ -58,6 +57,7 @@ fun BuildStudioPathfindingLinksetCard(
             .fillMaxWidth()
             .testTag("features_pathfinding_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -67,28 +67,28 @@ fun BuildStudioPathfindingLinksetCard(
                 Text(
                     text = viewerStringResource("world_build_studio_features_pathfinding_unavailable", "Pathfinding is unavailable on this region."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("features_pathfinding_unavailable_note"),
                 )
             } else {
                 Text(
                     text = viewerStringResource("world_build_studio_features_pathfinding_current", "Current type: %1\$s", currentLabel),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("features_pathfinding_current_type"),
                 )
                 if (!isRootObject) {
                     Text(
                         text = viewerStringResource("world_build_studio_features_pathfinding_child_disabled", "Select the linkset root prim to change Pathfinding type."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("features_pathfinding_readonly_note"),
                     )
                 } else if (!isConnected || !canModifyObject || !canModifyNavMesh) {
                     Text(
                         text = viewerStringResource("world_build_studio_features_pathfinding_readonly", "Read-only: modify permission and navmesh access are required."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("features_pathfinding_readonly_note"),
                     )
                 }
@@ -220,13 +220,13 @@ fun BuildStudioReflectionProbeCard(
     onNearClipChange: (String) -> Unit,
     onApplyNearClip: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("features_reflection_probe_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -243,7 +243,7 @@ fun BuildStudioReflectionProbeCard(
                 Text(
                     text = viewerStringResource("world_build_studio_features_probe_mesh_disabled", "Reflection probes are not supported on mesh objects."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("features_reflection_probe_mesh_note"),
                 )
             }
@@ -251,7 +251,7 @@ fun BuildStudioReflectionProbeCard(
                 Text(
                     text = viewerStringResource("world_build_studio_features_probe_volume_type", "Volume Type"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -282,7 +282,7 @@ fun BuildStudioReflectionProbeCard(
                 Text(
                     text = viewerStringResource("world_build_studio_features_probe_update_type", "Update Type"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

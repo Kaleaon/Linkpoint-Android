@@ -405,13 +405,12 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 allowLitRefraction = isLitRefractionAllowed(),
                 thicknessFactor = pbr?.thicknessFactor ?: 0f,
             )
-            val bomSkinSssEligible = isSubsurfaceShaderFace(
+            val bomSkinSssEligible = isNonPbrBomSkinFace(
                 isBom = isBom,
                 bomSlot = resolvedBase.bomSlot,
                 pbr = pbr,
                 hud = hud,
                 fullbright = app?.fullbright == true,
-                allowExtendedPbrPasses = allowExtendedPbrPasses,
             )
             val bomSkinSssTierChanged = shouldRebindForBomSkinSssTierChange(
                 bomSkinSssEligible = bomSkinSssEligible,
