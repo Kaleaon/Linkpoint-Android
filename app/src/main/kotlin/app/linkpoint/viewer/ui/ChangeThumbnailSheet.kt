@@ -1111,9 +1111,7 @@ private fun ChangeThumbnailPreviewHeader(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ThemedSurface(
-            shape = MaterialTheme.shapes.large,
             containerColor = cs.surfaceContainer,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .widthIn(max = 176.dp)
                 .fillMaxWidth()
@@ -1238,7 +1236,7 @@ private fun ChangeThumbnailFeeConfirmDialog(
                         .widthIn(max = 160.dp)
                         .fillMaxWidth()
                         .aspectRatio(4f / 3f)
-                        .clip(MaterialTheme.shapes.medium),
+                        .clip(LocalLinkpointLook.current.cardShape),
                 )
             }
             Text(
@@ -1311,7 +1309,7 @@ internal fun ChangeThumbnailActionRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .themedEnabledState(enabled)
             .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = density.rowVerticalPadding),

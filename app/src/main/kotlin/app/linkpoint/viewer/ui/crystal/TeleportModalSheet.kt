@@ -381,7 +381,7 @@ fun TeleportModalSheetContent(
                 .semantics { paneTitle = if (isFailed) failedPaneTitle else progressPaneTitle }
                 .testTag("teleport_status_banner"),
             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-            shape = MaterialTheme.shapes.medium,
+            shape = LocalLinkpointLook.current.cardShape,
             containerColor = bannerContainerColor,
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
             border = look.borderStroke(
@@ -419,7 +419,7 @@ fun TeleportModalSheetContent(
                         }
                         ThemedSurface(
                             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = heroBadgeContainerColor,
                             border = look.borderStroke(
                                 color = cs.hudOverlayBorderColor(

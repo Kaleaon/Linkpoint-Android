@@ -46,7 +46,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -69,9 +68,11 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.stepPrecisionSliderValue
-import kotlin.math.roundToInt
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.roundToInt
 
 /** Maps normalized brush strength (`0.05..1.0`) to simulator `ModifyLand` `seconds` (`0.05..2.0`). */
 fun terrainStrengthToSeconds(strengthFraction: Float): Float {
@@ -119,7 +120,9 @@ fun TerrainSculptTopStatusPill(
     val densitySpacing = LocalLinkpointDensity.current
     val effectiveElevation = lockedHeightMeters ?: elevationMeters
     val elevationLabel = if (effectiveElevation != null && effectiveElevation.isFinite()) {
-        viewerStringResource("world_terrain_sculpt_elevation_z", "Z %1\$s m",
+        viewerStringResource(
+            "world_terrain_sculpt_elevation_z",
+            "Z %1\$s m",
             LocaleFormatters.formatDecimal(effectiveElevation, decimals = 1),
         )
     } else {
@@ -249,6 +252,7 @@ fun TerrainSculptTopStatusPill(
         }
         val actionControls: @Composable () -> Unit = {
             val innerCs = MaterialTheme.colorScheme
+            val stateTokens = rememberThemedControlStateTokens()
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densitySpacing.microSpacing),
@@ -257,13 +261,17 @@ fun TerrainSculptTopStatusPill(
                 val undoBg = if (undoEnabled) {
                     innerCs.hudOverlaySurface(look, innerCs.surfaceContainerHigh)
                 } else {
-                    innerCs.hudDisabledOverlaySurface(look)
+                    stateTokens.hudDisabledContainerColor
                 }
-                val undoBorder = innerCs.hudOverlayBorderColor(
-                    look = look,
-                    baseColor = innerCs.outlineVariant,
-                    surfaceBackground = undoBg,
-                )
+                val undoBorder = if (undoEnabled) {
+                    innerCs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = innerCs.outlineVariant,
+                        surfaceBackground = undoBg,
+                    )
+                } else {
+                    stateTokens.hudDisabledBorderColor
+                }
                 val undoInteractionSource = remember { MutableInteractionSource() }
                 ThemedSurface(
                     onClick = onUndo,
@@ -297,14 +305,14 @@ fun TerrainSculptTopStatusPill(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Undo,
                                 contentDescription = null,
-                                tint = if (undoEnabled) innerCs.primary else innerCs.onSurfaceVariant,
+                                tint = if (undoEnabled) innerCs.primary else stateTokens.hudDisabledContentColor,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = viewerStringResource("world_terrain_sculpt_undo", "Undo"),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (undoEnabled) innerCs.onSurface else innerCs.onSurfaceVariant,
+                                color = if (undoEnabled) innerCs.onSurface else stateTokens.hudDisabledContentColor,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -322,6 +330,11 @@ fun TerrainSculptTopStatusPill(
                         .linkpointFocusRingIndicator(
                             interactionSource = closeInteractionSource,
                             shape = look.buttonShape,
+                        )
+                        .themedInteractiveState(
+                            interactionSource = closeInteractionSource,
+                            shape = look.buttonShape,
+                            stateTokens = stateTokens,
                         )
                         .audioClickable(
                             interactionSource = closeInteractionSource,
@@ -558,7 +571,9 @@ fun TerrainSculptDockedPanel(
         ) {
             TerrainCompactSliderCard(
                 label = viewerStringResource("world_terrain_sculpt_radius_label", "Radius"),
-                valueText = viewerStringResource("world_terrain_sculpt_radius_value", "%1\$s m",
+                valueText = viewerStringResource(
+                    "world_terrain_sculpt_radius_value",
+                    "%1\$s m",
                     LocaleFormatters.formatDecimal(radiusMeters, decimals = 1),
                 ),
                 value = radiusMeters,
@@ -570,7 +585,9 @@ fun TerrainSculptDockedPanel(
             )
             TerrainCompactSliderCard(
                 label = viewerStringResource("world_terrain_sculpt_strength_label", "Strength"),
-                valueText = viewerStringResource("world_terrain_sculpt_strength_value", "%1\$d%%",
+                valueText = viewerStringResource(
+                    "world_terrain_sculpt_strength_value",
+                    "%1\$d%%",
                     (strengthFraction * 100f).roundToInt().coerceIn(5, 100),
                 ),
                 value = strengthFraction,
@@ -653,7 +670,9 @@ fun TerrainSculptDockedPanel(
             val sampleLabel = when {
                 sampleMode -> viewerStringResource("world_terrain_sculpt_sample_z_picking", "Tap ground…")
 
-                lockedHeightMeters != null -> viewerStringResource("world_terrain_sculpt_sample_z_locked", "Z %1\$s m ×",
+                lockedHeightMeters != null -> viewerStringResource(
+                    "world_terrain_sculpt_sample_z_locked",
+                    "Z %1\$s m ×",
                     LocaleFormatters.formatDecimal(lockedHeightMeters, decimals = 1),
                 )
 

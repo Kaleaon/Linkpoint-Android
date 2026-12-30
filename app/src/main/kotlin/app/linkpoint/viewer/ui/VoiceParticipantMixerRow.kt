@@ -79,8 +79,8 @@ internal fun ParticipantMixerRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.small,
-        borderColor = if (participant.speaking) cs.primary else cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
+        borderColor = if (participant.speaking) cs.primary else null,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
