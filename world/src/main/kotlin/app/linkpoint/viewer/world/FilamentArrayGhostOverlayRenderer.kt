@@ -45,6 +45,14 @@ internal class FilamentArrayGhostOverlayRenderer {
     internal val activeEntityCount: Int
         get() = activeEntities.size
 
+    @Volatile
+    internal var activeDrawCalls: Int = 0
+        private set
+
+    @Volatile
+    internal var activeTriangleCount: Int = 0
+        private set
+
     fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
         collectActiveMaterialHandles(
             out = out,
@@ -133,6 +141,10 @@ internal class FilamentArrayGhostOverlayRenderer {
             val wib = face.ensureWireframeIndexBuffer(engine)
             if (wib != null && face.wireframeIndexCount > 0) face to wib else null
         }
+        var perInstanceFillTriangles = 0
+        for (i in faces.indices) {
+            perInstanceFillTriangles += faces[i].indexCount / 3
+        }
 
         for (instance in preview.instances) {
             Geometry.transform(
@@ -168,6 +180,8 @@ internal class FilamentArrayGhostOverlayRenderer {
             tm.setTransform(tm.getInstance(fillEnt), scratchTx)
             scene.addEntity(fillEnt)
             val _ = activeEntities.add(fillEnt)
+            activeDrawCalls += faces.size
+            activeTriangleCount += perInstanceFillTriangles
 
             // Pass 2: crisp cyan wireframe outline (LINES)
             if (wireFaces.isNotEmpty()) {
@@ -189,6 +203,7 @@ internal class FilamentArrayGhostOverlayRenderer {
                 tm.setTransform(tm.getInstance(wireEnt), scratchTx)
                 scene.addEntity(wireEnt)
                 val _ = activeEntities.add(wireEnt)
+                activeDrawCalls += wireFaces.size
             }
         }
     }
@@ -240,6 +255,8 @@ internal class FilamentArrayGhostOverlayRenderer {
         }
         activeEntities.clear()
         activeMaterials.clear()
+        activeDrawCalls = 0
+        activeTriangleCount = 0
     }
 
     private fun destroyCachedFaces(engine: Engine) {
@@ -259,6 +276,8 @@ internal class FilamentArrayGhostOverlayRenderer {
     fun abandonCpuOnly() {
         activeEntities.clear()
         activeMaterials.clear()
+        activeDrawCalls = 0
+        activeTriangleCount = 0
         cachedFaces = emptyList()
         cachedParams = null
         lastSignature = 0L
