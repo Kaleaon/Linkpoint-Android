@@ -101,6 +101,7 @@ class TabletRailNonOverflowContractRobolectricTest {
         isCompactHeight: Boolean = false,
         viewportWidthDp: Dp = 1024.dp,
         selected: NavDestination = NavDestination.WORLD,
+        wideItems: List<NavDestination> = NavDestination.ALL_ITEMS,
         onSelect: (NavDestination) -> Unit = {},
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
@@ -119,8 +120,8 @@ class TabletRailNonOverflowContractRobolectricTest {
         selectedDestination = selected,
         onSelectDestination = onSelect,
         // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
-        // geometry suites exercise the full 12-destination rail, so pin it explicitly.
-        navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
+        // geometry suites exercise the full 12-destination rail by default, or an explicit pinned slice.
+        navLayout = NavigationLayoutProjection(wideItems = wideItems),
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         packGeometry = LpLayoutModel.geometryFor(pack.key),
@@ -262,6 +263,74 @@ class TabletRailNonOverflowContractRobolectricTest {
         assertTrue(shouldRelocatePipBoyRailTelemetry(748.dp, 4.dp, 1.dp, 1.5f))
         assertTrue(!shouldRelocatePipBoyRailTelemetry(400.dp, 4.dp, 1.dp, 1f))
         assertTrue(!shouldRelocatePipBoyRailTelemetry(1000.dp, 4.dp, 1.dp, 1f))
+        assertTrue(!shouldRelocatePipBoyRailTelemetry(700.dp, 4.dp, 1.dp, 1.3f))
+        assertTrue(!shouldRelocatePipBoyRailTelemetry(700.dp, 4.dp, 1.dp, 1.5f))
+        assertTrue(shouldRelocatePipBoyRailTelemetry(900.dp, 4.dp, 1.dp, 1.3f))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pipBoyRail_sixToTenPinnedItemsOn720To800dpTabletsFitWithoutOverflow() {
+        val pack = packFor(NavChrome.PIP_BOY)
+        val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+        var viewportHeight by mutableStateOf(720.dp)
+        var pinnedItems by mutableStateOf(NavDestination.ALL_ITEMS.take(8))
+        var scale by mutableStateOf(1f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, scale)) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    Box(Modifier.size(width = 1280.dp, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = makeState(
+                                pack = pack,
+                                viewportWidthDp = 1280.dp,
+                                wideItems = pinnedItems,
+                            ),
+                        ) { Box(Modifier.fillMaxSize()) }
+                    }
+                }
+            }
+        }
+
+        val scenarios = listOf(
+            Triple(720.dp, 8, 1.0f),
+            Triple(800.dp, 8, 1.0f),
+            Triple(800.dp, 10, 1.0f),
+            Triple(800.dp, 6, 1.3f),
+        )
+        for ((heightDp, count, fontScale) in scenarios) {
+            val expectedItems = NavDestination.ALL_ITEMS.take(count)
+            composeRule.runOnUiThread {
+                viewportHeight = heightDp
+                pinnedItems = expectedItems
+                scale = fontScale
+            }
+            composeRule.waitForIdle()
+
+            val rail = composeRule.onNodeWithTag("shell_pipboy_rail").getUnclippedBoundsInRoot()
+            val scrollRanges = collectVerticalScrollMaxValues()
+            val strictOverflowTolerancePx = 4f
+            assertTrue(
+                "Pip-Boy rail ($heightDp, $count items, ${fontScale}x) must not overflow beyond ${strictOverflowTolerancePx}px: $scrollRanges",
+                scrollRanges.isNotEmpty() && scrollRanges.all { it <= strictOverflowTolerancePx },
+            )
+            composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+            for (dest in expectedItems) {
+                val tab = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertIsDisplayed()
+                val bounds = tab.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Pip-Boy ${dest.name} ($heightDp, $count items, ${fontScale}x) must retain 48dp target",
+                    bounds.height >= 48.dp && bounds.width >= 48.dp,
+                )
+                assertTrue(
+                    "Pip-Boy ${dest.name} ($heightDp, $count items, ${fontScale}x) must stay within rail bounds",
+                    bounds.top >= rail.top && bounds.bottom <= rail.bottom,
+                )
+            }
+        }
     }
 
     @Test

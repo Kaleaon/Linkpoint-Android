@@ -625,6 +625,7 @@ private fun LinkAltPickerDialog(
         title = stringResource(R.string.social_identity_link_alt_dialog_title, targetDisplayName),
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 140.dp,
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,

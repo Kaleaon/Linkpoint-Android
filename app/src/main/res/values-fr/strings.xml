@@ -3223,7 +3223,7 @@
     <string name="snapshot_preview_profile_posting">Publication sur le fil du profil…</string>
     <string name="snapshot_preview_profile_unavailable_disconnected">Connectez-vous à une région Second Life pour publier sur votre fil du profil.</string>
     <string name="snapshot_preview_profile_unavailable_grid">La publication sur le fil du profil n\'est pas disponible sur cette grille.</string>
-    <string name="snapshot_preview_quoting">Citation…</string>
+    <string name="snapshot_preview_quoting">Estimation…</string>
     <string name="snapshot_preview_retake">Reprise</string>
     <string name="snapshot_preview_save_device">Enregistrer dans le périphérique</string>
     <string name="snapshot_preview_share">Partager</string>

@@ -3,21 +3,29 @@ package app.linkpoint.core.scene
 import java.util.Locale
 
 internal fun computeWorldTransforms(nodes: List<PrimToColladaExporter.PrimExportNode>): List<Pair<Vec3, Quat>> {
-    val byLocalId = HashMap<Long, PrimToColladaExporter.PrimExportNode>(nodes.size)
-    for (n in nodes) {
-        if (n.localId != 0L) byLocalId[n.localId] = n
+    val indexByLocalId = HashMap<Long, Int>(nodes.size)
+    for ((idx, n) in nodes.withIndex()) {
+        if (n.localId != 0L) {
+            indexByLocalId[n.localId] = idx
+        }
     }
-    return nodes.map { node ->
+    return nodes.mapIndexed { nodeIdx, node ->
         var pos = node.position
         var rot = node.rotation.normalized()
-        var cur = node
+        var curIdx = nodeIdx
         var depth = 0
-        while (cur.parentId != 0L && depth < 8) {
-            val parent = byLocalId[cur.parentId] ?: break
+        val visited = HashSet<Int>()
+        val _ = visited.add(nodeIdx)
+        while (depth < 8) {
+            val parentId = nodes[curIdx].parentId
+            if (parentId == 0L) break
+            val parentIdx = indexByLocalId[parentId] ?: break
+            if (!visited.add(parentIdx)) break
+            val parent = nodes[parentIdx]
             val pRot = parent.rotation.normalized()
             pos = parent.position + pRot.rotate(pos)
             rot = (pRot * rot).normalized()
-            cur = parent
+            curIdx = parentIdx
             depth++
         }
         pos to rot
@@ -34,11 +42,31 @@ internal fun resolveRootNodeIndices(nodes: List<PrimToColladaExporter.PrimExport
     return IntArray(nodes.size) { nodeIdx ->
         var curIdx = nodeIdx
         var depth = 0
+        val path = IntArray(9)
+        path[0] = nodeIdx
+        var pathSize = 1
         while (depth < 8) {
             val parentId = nodes[curIdx].parentId
             if (parentId == 0L) break
             val parentIdx = indexByLocalId[parentId] ?: break
-            if (parentIdx == curIdx) break
+            var cycleStart = -1
+            for (i in 0 until pathSize) {
+                if (path[i] == parentIdx) {
+                    cycleStart = i
+                    break
+                }
+            }
+            if (cycleStart >= 0) {
+                var minCycleIdx = path[cycleStart]
+                for (i in cycleStart + 1 until pathSize) {
+                    if (path[i] < minCycleIdx) {
+                        minCycleIdx = path[i]
+                    }
+                }
+                curIdx = minCycleIdx
+                break
+            }
+            path[pathSize++] = parentIdx
             curIdx = parentIdx
             depth++
         }

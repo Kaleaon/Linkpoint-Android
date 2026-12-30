@@ -59,6 +59,32 @@ class DeviceBaselineRatchetTest(unittest.TestCase):
         )
         self.assertEqual(device_baseline_ratchet.RENDERER_TRACE_METRIC_TOKENS, expected_tokens)
 
+    def test_full_catalog_core_and_subsystem_tokens_activate_ratchet(self):
+        import perfetto_trace_catalog
+
+        core = perfetto_trace_catalog.CORE_VIEWPORT_RENDERER_TRACE_METRICS
+        subsystem = perfetto_trace_catalog.SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS
+        all_metrics = perfetto_trace_catalog.ALL_VIEWPORT_RENDERER_TRACE_METRICS
+        self.assertGreaterEqual(len(core), 3)
+        self.assertGreaterEqual(len(subsystem), 15)
+        self.assertEqual(len(all_metrics), len(core) + len(subsystem))
+        self.assertGreaterEqual(len(all_metrics), 18)
+        self.assertEqual(
+            set(device_baseline_ratchet.RENDERER_TRACE_METRIC_TOKENS),
+            {*(f".{m}." for m in core), *(f".{m}." for m in subsystem)},
+        )
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "ratchet.json"
+            cfg.write_text(json.dumps({k: False for k in KEYS}))
+            baseline = Path(d) / "baseline.json"
+            for metric in all_metrics:
+                with self.subTest(metric=metric):
+                    baseline.write_text(
+                        json.dumps({"benchmarks": {f"ViewportBenchmark::viewportDense.{metric}.P50": {}}})
+                    )
+                    for key in KEYS:
+                        self.assertTrue(device_baseline_ratchet.fail_on_new(cfg, baseline, key))
+
     def test_per_lane_ratchet_independence(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = Path(d) / "ratchet.json"

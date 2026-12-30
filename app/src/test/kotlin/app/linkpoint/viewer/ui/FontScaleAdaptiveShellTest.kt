@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.R
@@ -994,6 +995,92 @@ class FontScaleAdaptiveShellTest {
                 fontScale = 1.5f,
             ),
         )
+        // Unspecified or non-finite heights preserve the docked fallback.
+        assertTrue(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = Dp.Unspecified,
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.5f,
+            ),
+        )
+        assertTrue(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = Float.POSITIVE_INFINITY.dp,
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.5f,
+            ),
+        )
+    }
+
+    @Test
+    fun pipBoyRail_entersPass1CompressionForSixToTenPinnedItemsOn720To800dpRails() {
+        val baseGap = 4.dp
+        val dividerThickness = 1.5.dp
+        // 720dp landscape (656dp available) with 8 pinned items at 1.0x and
+        // 800dp landscape (736dp available) with 8-10 pinned items at 1.0x or 6 items at 1.3x.
+        val tightCases = listOf(
+            Triple(656.dp, 8, 1.0f),
+            Triple(736.dp, 8, 1.0f),
+            Triple(736.dp, 10, 1.0f),
+            Triple(736.dp, 6, 1.3f),
+        )
+        for ((availableHeight, itemCount, fontScale) in tightCases) {
+            val dockTelemetry = shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = availableHeight,
+                baseGap = baseGap,
+                mergeHeaderIntoRail = false,
+                dividerThickness = dividerThickness,
+                fontScale = fontScale,
+                itemCount = itemCount,
+            )
+            val budget = resolvePipBoyRailChromeBudget(
+                baseGap = baseGap,
+                mergeHeaderIntoRail = false,
+                dockTelemetryInRail = dockTelemetry,
+                dividerThickness = dividerThickness,
+                fontScale = fontScale,
+            )
+            val metrics = computeFitRailMetrics(
+                availableHeight = availableHeight,
+                itemCount = itemCount,
+                baseItemHeight = PIPBOY_RAIL_BASE_ITEM_HEIGHT,
+                baseHeaderHeight = budget.baseHeaderHeight,
+                baseGap = baseGap,
+                minHeaderHeight = budget.minHeaderHeight,
+                extraFixedHeight = budget.extraFixedHeight,
+                fontScale = fontScale,
+            )
+            assertFalse(
+                "Pip-Boy rail ($availableHeight, $itemCount items, ${fontScale}x) must fit without scroll",
+                metrics.requiresScroll,
+            )
+            assertTrue(
+                "Pip-Boy rail ($availableHeight, $itemCount items, ${fontScale}x) must enter pass-1 compression so tabs clamp instead of overflowing",
+                metrics.compressionPass > 0,
+            )
+            assertTrue(
+                "Pip-Boy compressed item height must preserve the 48dp minimum touch target floor",
+                metrics.itemHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            )
+        }
+    }
+
+    @Test
+    fun shouldRelocatePipBoyRailTelemetry_respectsFontScaleAt700dpAnd900dp() {
+        // At 700dp with 1.3x-1.5x font scale, 12 scaled items alone overflow the rail,
+        // so relocating telemetry would not eliminate rail scrolling (no false positives).
+        assertFalse(shouldRelocatePipBoyRailTelemetry(700.dp, 4.dp, 1.dp, 1.3f))
+        assertFalse(shouldRelocatePipBoyRailTelemetry(700.dp, 4.dp, 1.dp, 1.5f))
+        // At 900dp with 1.3x font scale, 12 scaled items fit alone (701.4dp) but overflow
+        // with docked telemetry (928.8dp), so telemetry must relocate (no false negatives).
+        assertTrue(shouldRelocatePipBoyRailTelemetry(900.dp, 4.dp, 1.dp, 1.3f))
     }
 
     @Test

@@ -41,6 +41,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
@@ -384,8 +385,12 @@ internal fun LslScriptEditorStatusBanner(
     scrollToOffset: (Int, Int) -> Unit,
     cancelActiveDictation: () -> Unit,
     applyEditorEdit: (TextFieldValue, Boolean) -> Unit,
+    sidePane: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val density = LocalLinkpointDensity.current
 
     val formattedCompileErrors = if (compilePreprocessorDiagnostics.isNotEmpty()) {
         compilePreprocessorDiagnostics.map { formatLslPreprocessorDiagnostic(context, it) }
@@ -398,21 +403,29 @@ internal fun LslScriptEditorStatusBanner(
         emptyList()
     }
     val displayedErrors = if (formattedCompileErrors.isNotEmpty()) formattedCompileErrors else previewDiagnostics
-    val showingLocalLint = showLocalLintBanner && lintDiagnostics.isNotEmpty() && displayedErrors.isEmpty()
+    val showingLocalLint = (showLocalLintBanner || sidePane) && lintDiagnostics.isNotEmpty() && displayedErrors.isEmpty()
     val effectiveStatusText = statusText ?: if (!rlvaAllowsViewScript) {
         stringResource(R.string.core_notice_rlva_viewscript_restricted)
     } else {
         null
     }
-    if (displayedErrors.isNotEmpty() || !effectiveStatusText.isNullOrBlank() || showingLocalLint) {
+    val hasActiveContent = displayedErrors.isNotEmpty() || !effectiveStatusText.isNullOrBlank() || showingLocalLint
+    if (sidePane || hasActiveContent) {
         val hasLocalLintError = showingLocalLint && lintDiagnostics.any { it.severity == ScriptLintSeverity.ERROR }
         val hasErrorStatus = statusIsError || !rlvaAllowsViewScript || displayedErrors.isNotEmpty() || hasLocalLintError
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Column(
-            modifier = Modifier
+        if (!sidePane) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        }
+        val sizingModifier = if (sidePane) {
+            modifier
+        } else {
+            modifier
                 .fillMaxWidth()
                 // guardrail-allow-fixed-dialog-height: compact LSL compile error and lint status banner above code editor
                 .heightIn(max = 220.dp)
+        }
+        Column(
+            modifier = sizingModifier
                 .verticalScroll(rememberScrollState())
                 .background(
                     when {
@@ -421,59 +434,83 @@ internal fun LslScriptEditorStatusBanner(
                         else -> cs.surfaceContainerLow
                     },
                 )
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
+                .padding(
+                    horizontal = density.screenPadding,
+                    vertical = if (sidePane) density.listSpacing else 6.dp,
+                )
                 .then(
-                    if (hasErrorStatus) {
-                        Modifier.linkpointAssertiveAlert()
-                    } else {
-                        Modifier.linkpointPoliteStatus()
+                    when {
+                        hasErrorStatus -> Modifier.linkpointAssertiveAlert()
+                        hasActiveContent -> Modifier.linkpointPoliteStatus()
+                        else -> Modifier
                     },
                 )
                 .testTag("lsl_status_banner"),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
-            effectiveStatusText?.let { status ->
+            if (!hasActiveContent) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("lsl_status_idle_state"),
                 ) {
-                    if (hasErrorStatus) {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.ErrorOutline,
-                            contentDescription = null,
-                            tint = cs.error,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = lp.ok,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Text(
-                        text = status,
+                        text = stringResource(R.string.world_lsl_script_editor_lint_badge_clean),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (hasErrorStatus) cs.error else cs.primary,
+                        color = cs.onSurfaceVariant,
                     )
                 }
+            } else {
+                effectiveStatusText?.let { status ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (hasErrorStatus) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.ErrorOutline,
+                                contentDescription = null,
+                                tint = cs.error,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (hasErrorStatus) cs.error else cs.primary,
+                        )
+                    }
+                }
+                LslScriptDiagnosticsList(
+                    showingLocalLint = showingLocalLint,
+                    lintDiagnostics = lintDiagnostics,
+                    displayedErrors = displayedErrors,
+                    pendingUploadConfirm = pendingUploadConfirm,
+                    readOnly = readOnly,
+                    isConnected = isConnected,
+                    canSave = canSave,
+                    source = source,
+                    onPerformSimulatorSave = onPerformSimulatorSave,
+                    onJumpToOffset = { offset ->
+                        onSelectSourceTab()
+                        scrollToOffset(offset, offset)
+                    },
+                    onApplyQuickFix = { diag ->
+                        val quickFix = diag.quickFix ?: return@LslScriptDiagnosticsList
+                        val patched = LslScriptEditorLogic.applyQuickFix(editorValue, quickFix)
+                            ?: return@LslScriptDiagnosticsList
+                        onSelectSourceTab()
+                        cancelActiveDictation()
+                        applyEditorEdit(patched, false)
+                    },
+                )
             }
-            LslScriptDiagnosticsList(
-                showingLocalLint = showingLocalLint,
-                lintDiagnostics = lintDiagnostics,
-                displayedErrors = displayedErrors,
-                pendingUploadConfirm = pendingUploadConfirm,
-                readOnly = readOnly,
-                isConnected = isConnected,
-                canSave = canSave,
-                source = source,
-                onPerformSimulatorSave = onPerformSimulatorSave,
-                onJumpToOffset = { offset ->
-                    onSelectSourceTab()
-                    scrollToOffset(offset, offset)
-                },
-                onApplyQuickFix = { diag ->
-                    val quickFix = diag.quickFix ?: return@LslScriptDiagnosticsList
-                    val patched = LslScriptEditorLogic.applyQuickFix(editorValue, quickFix)
-                        ?: return@LslScriptDiagnosticsList
-                    onSelectSourceTab()
-                    cancelActiveDictation()
-                    applyEditorEdit(patched, false)
-                },
-            )
         }
     }
 }
