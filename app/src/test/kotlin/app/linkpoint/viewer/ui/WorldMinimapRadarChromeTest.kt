@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.theme.ColorContrast
@@ -41,6 +42,8 @@ import android.graphics.Canvas as AndroidCanvas
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WorldMinimapRadarChromeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

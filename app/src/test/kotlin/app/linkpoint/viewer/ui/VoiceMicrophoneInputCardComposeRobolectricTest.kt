@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.voice.IceServerConfig
 import app.linkpoint.core.voice.LocalMicMeterState
 import app.linkpoint.core.voice.VoiceEngine
@@ -46,6 +47,8 @@ import org.robolectric.Shadows
 
 @RunWith(RobolectricTestRunner::class)
 class VoiceMicrophoneInputCardComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

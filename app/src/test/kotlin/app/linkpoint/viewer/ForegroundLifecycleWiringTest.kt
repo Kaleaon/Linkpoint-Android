@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -16,6 +17,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +29,9 @@ import java.util.UUID
  * that [ViewerHost] injects [SystemClock.elapsedRealtime] as [ViewerSession]'s monotonic clock.
  */
 class ForegroundLifecycleWiringTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val stubHttp = object : Http {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
@@ -63,6 +68,8 @@ class ForegroundLifecycleWiringTest {
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostForegroundLifecycleTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Suppress("UNCHECKED_CAST")
     private fun readSessionMonotonicClock(session: ViewerSession): () -> Long {

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
@@ -54,6 +55,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class HudOverlayBoundsComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

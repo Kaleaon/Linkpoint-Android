@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.util.LocaleCollation
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -154,8 +155,14 @@ private data class WireItemTagSnapshot(
  */
 open class InventoryItemTagStore(
     private val storageDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val lock = Any()
 
@@ -184,11 +191,19 @@ open class InventoryItemTagStore(
                 return
             }
             val encoded = encode(sanitized).toByteArray(Charsets.UTF_8)
-            val _ = AccountGridStorageHelper.writeAtomically(
+            val wrote = AccountGridStorageHelper.writeAtomically(
                 target = target,
                 bytes = encoded,
                 fallbackToDirectWrite = true,
             )
+            if (wrote) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = storageDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = target.parentFile,
+                    allowProtectedEviction = false,
+                )
+            }
         }
     }
 
@@ -316,6 +331,26 @@ open class InventoryItemTagStore(
         perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
     }
 
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account item-tag files first and protecting [activeAccountScope] until inactive
+     * scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = storageDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let { fileForAccount(it)?.parentFile },
+                allowProtectedFallback = true,
+            )
+        }
+    }
+
     internal fun fileForAccount(accountScope: String): File? = AccountGridStorageHelper.resolveAccountKey(storageDir, accountScope)?.let {
         File(it.dir, TAGS_FILENAME)
     }
@@ -330,6 +365,7 @@ open class InventoryItemTagStore(
     companion object {
         const val DIRECTORY_NAME = "inventory_item_tags"
         const val TAGS_FILENAME = "item_tags.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
 
         private val json = Json {
             ignoreUnknownKeys = true

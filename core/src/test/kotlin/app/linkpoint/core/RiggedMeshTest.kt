@@ -10,10 +10,14 @@ import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshSkinner
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 
 /** Skinned ("rigged") meshes: the joints, bind matrices and per-vertex weights that make mesh avatars and clothing move. */
 class RiggedMeshTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val joints = listOf("mShoulderLeft", "mElbowLeft", "mWristLeft", "mHandThumb1Left")
 
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
