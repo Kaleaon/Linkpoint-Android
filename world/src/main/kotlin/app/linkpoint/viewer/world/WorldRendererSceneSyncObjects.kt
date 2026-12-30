@@ -9,6 +9,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.OCCLUSION_BUFFER_RETENTION_FRAMES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.RETIRED_RECLAIM_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.RETIRED_RECLAIM_THRESHOLD
+import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
@@ -154,6 +155,14 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 secondaryVisibility = secondaryPassVisibility,
                 maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                 isolatedLocalId = filter.isolatedLocalId,
+                avatarVisibilityFilter = AvatarVisibilityFilter(
+                    renderFriendsOnly = filter.renderFriendsOnly,
+                    friendAvatarIds = friendAvatarIds,
+                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                    isolatedLocalId = filter.isolatedLocalId,
+                    selfLocalId = ownLocalId,
+                    ownAvatarId = me,
+                ),
             )
         }
         val keep = HashSet<Long>()
