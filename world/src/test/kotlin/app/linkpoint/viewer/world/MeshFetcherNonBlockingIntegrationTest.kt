@@ -2,6 +2,7 @@
 
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureFetcher
@@ -33,6 +34,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -44,6 +46,9 @@ import java.util.zip.Deflater
  * use non-blocking or cache-only [MeshFetcher] probes with normalized LOD keys.
  */
 class MeshFetcherNonBlockingIntegrationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private class LlsdWriter {
         private val out = ByteArrayOutputStream()
         fun raw(vararg b: Int) = apply { b.forEach { out.write(it) } }

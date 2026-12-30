@@ -24,11 +24,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
@@ -59,10 +61,12 @@ import kotlin.math.PI
 /**
  * Behavioral Robolectric Compose UI and WCAG 2.1 AA contrast tests for shared Pip-Boy tactical
  * reticle, tactical framing, and phosphor map scrim primitives across [SoundRadarOverlay],
- * [WorldTouchCockpit], and [MapScreen] (main World Map and [MiniMapView]).
+ * [WorldTouchCockpit], and [MapScreen] (World Map and Mini-Map sub-views).
  */
 @RunWith(RobolectricTestRunner::class)
 class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -313,49 +317,49 @@ class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
         composeRule.onNodeWithTag("world_map_pipboy_scrim").assertDoesNotExist()
     }
 
+    @Suppress("UNCHECKED_CAST")
     @Test
-    fun miniMapViewAppliesPipBoyPhosphorScrimOnlyInPipBoyAndPreservesTouchTargets() {
-        var layout by mutableStateOf(LayoutPacks.PIP_BOY)
-        var recenterClicks = 0
-        val region = RegionInfo(
+    fun miniMapSubViewAppliesPipBoyPhosphorScrimOnlyInPipBoyAndPreservesTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setRlvaEnabled(false)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "mini")
+        val regionField = host.session.javaClass.getDeclaredField("_region")
+        regionField.isAccessible = true
+        (regionField.get(host.session) as MutableStateFlow<RegionInfo?>).value = RegionInfo(
             name = "Vault 101",
             access = 13,
             handle = MapTiles.regionHandle(1000, 1000),
             waterHeight = 20f,
         )
-        val agentPositionFlow = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f))
-        val nearbyFlow = MutableStateFlow(emptyList<NearbyAvatar>())
+        var layout by mutableStateOf(LayoutPacks.PIP_BOY)
+        composeRule.mainClock.autoAdvance = false
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
-                val snack = remember { SnackbarHostState() }
-                MiniMapView(
-                    availW = 360.dp,
-                    region = region,
-                    mapServerUrl = null,
-                    localTerrainTile = null,
-                    agentPositionFlow = agentPositionFlow,
-                    nearbyFlow = nearbyFlow,
-                    snack = snack,
-                    onRecenter = { recenterClicks++ },
-                    onTeleportHome = {},
-                    onBookmark = {},
-                )
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    MapScreen(host = host)
+                }
             }
         }
+        repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
 
-        val _ = composeRule.onNodeWithTag("map_mini_canvas").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("map_mini_pipboy_scrim").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("map_mini_recenter_button")
+        val _ = composeRule.onNodeWithTag("map_mini_view").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_map_canvas").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_canvas").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_map_pipboy_scrim").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_recenter")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        assertEquals(1, recenterClicks)
 
         composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
-        composeRule.waitForIdle()
+        repeat(3) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
 
-        val _ = composeRule.onNodeWithTag("map_mini_canvas").assertIsDisplayed()
-        composeRule.onNodeWithTag("map_mini_pipboy_scrim").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_map_canvas").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_map_pipboy_scrim").assertDoesNotExist()
     }
 }

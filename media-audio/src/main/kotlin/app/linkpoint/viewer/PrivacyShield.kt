@@ -2,6 +2,8 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import androidx.core.app.NotificationCompat
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -155,6 +157,10 @@ object PrivacyShieldPolicy {
     const val DEFAULT_REDACTED_CHAT_BODY = "Message hidden while Privacy Shield is active"
     const val DEFAULT_REDACTED_RESIDENT_NAME = "Resident"
     const val DEFAULT_REDACTED_CONFERENCE_TITLE = "Conference"
+    const val DEFAULT_HIDDEN_LOCATION = "Location Hidden"
+    const val DEFAULT_REDACTED_LURE_BODY = "Offered a teleport"
+    const val DEFAULT_REDACTED_TELEPORT_REQUEST_BODY = "Requested a teleport"
+    const val DEFAULT_WORLD_ALERT_FALLBACK = "World alert"
 
     private val RESIDENT_OFFER_PREFIX_PATTERNS = listOf(
         Regex("""^(.+?)(\s+(?:offered you an item|invited you to join group|offered you a teleport|requested a teleport|accepted your friendship offer|declined your friendship offer|sent a friendship offer)\b.*)$"""),
@@ -166,6 +172,9 @@ object PrivacyShieldPolicy {
 
     private val CONFERENCE_CLOSED_SYSTEM_PATTERN =
         Regex("""^Conference\s+"(.+?)"\s+closed(.*)$""")
+
+    private val SLURL_IN_TEXT_PATTERN =
+        Regex("""(?:secondlife://[^\s<>"]+|https?://maps\.secondlife\.com/secondlife/[^\s<>"]+)""", RegexOption.IGNORE_CASE)
 
     /**
      * Resolves the effective notification privacy policy from Privacy Shield and RLVa
@@ -221,6 +230,209 @@ object PrivacyShieldPolicy {
         val cleanFallback = fallback?.trim()?.takeIf { it.isNotEmpty() }
         if (hideLocation) return cleanFallback
         return rawLocation?.trim()?.takeIf { it.isNotEmpty() } ?: cleanFallback
+    }
+
+    /**
+     * Redacts a region or parcel display label when [hideLocation] is `true`, returning
+     * [hiddenFallback] instead of [rawLabel], or [emptyFallback] when unrestricted and blank.
+     */
+    fun redactRegionOrParcelLabel(
+        rawLabel: String?,
+        hideLocation: Boolean,
+        hiddenFallback: String = DEFAULT_HIDDEN_LOCATION,
+        emptyFallback: String = "—",
+    ): String {
+        if (hideLocation) return hiddenFallback.trim().ifEmpty { DEFAULT_HIDDEN_LOCATION }
+        return rawLabel?.trim()?.takeIf { it.isNotEmpty() } ?: emptyFallback
+    }
+
+    /**
+     * Redacts a teleport lure or teleport request destination body when [hideLocation] is `true`,
+     * returning [fallback] so raw region/parcel/SLURL text never leaks into UI cards or OS notifications.
+     */
+    fun redactLureBody(
+        rawBody: String?,
+        hideLocation: Boolean,
+        fallback: String = DEFAULT_REDACTED_LURE_BODY,
+    ): String {
+        if (hideLocation) return fallback
+        return rawBody?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
+    }
+
+    /**
+     * Redacts resident names in a [NotificationRecord.subtitle] when [hideNames] is `true`,
+     * preserving object senders, group invitations, conference invitations, and blank subtitles.
+     */
+    fun redactNotificationSubtitle(
+        item: NotificationRecord,
+        hideNames: Boolean,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+    ): String {
+        if (item.subtitle.isBlank()) return ""
+        if (!hideNames || item.senderIsObject) return item.subtitle
+        val cleanResident = anonymousResidentLabel.trim().ifEmpty { DEFAULT_REDACTED_RESIDENT_NAME }
+        return when (item.kind) {
+            NotificationKind.OFFER -> when (item.offerSubtype) {
+                NotificationOfferSubtype.INVENTORY,
+                NotificationOfferSubtype.LURE,
+                NotificationOfferSubtype.TELEPORT_REQUEST,
+                NotificationOfferSubtype.FRIEND,
+                -> cleanResident
+
+                NotificationOfferSubtype.GROUP_INVITATION,
+                NotificationOfferSubtype.CONFERENCE_INVITATION,
+                null,
+                -> item.subtitle
+            }
+
+            NotificationKind.FRIEND_PRESENCE -> cleanResident
+
+            NotificationKind.MISSED_VOICE_CALL -> {
+                if (!item.voiceIsGroupCall) {
+                    cleanResident
+                } else {
+                    replaceResidentSenderInText(item.subtitle, item.senderName, cleanResident)
+                }
+            }
+
+            NotificationKind.GROUP_NOTICE,
+            NotificationKind.SIMULATOR_ALERT,
+            NotificationKind.WEB_LINK,
+            NotificationKind.SCRIPT_DIALOG,
+            NotificationKind.SCRIPT_PERMISSION,
+            NotificationKind.EXPERIENCE_PERMISSION,
+            -> {
+                val withSenderReplaced = replaceResidentSenderInText(item.subtitle, item.senderName, cleanResident)
+                redactSystemChatText(
+                    rawText = withSenderReplaced,
+                    hideNames = true,
+                    residentFallback = cleanResident,
+                )
+            }
+        }
+    }
+
+    /**
+     * Redacts resident names and resident-derived system text in a [NotificationRecord.title]
+     * when [hideNames] is `true`, preserving object senders.
+     */
+    fun redactNotificationTitle(
+        item: NotificationRecord,
+        hideNames: Boolean,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+        conferenceFallback: String = DEFAULT_REDACTED_CONFERENCE_TITLE,
+    ): String {
+        if (!hideNames || item.title.isBlank()) return item.title
+        val cleanResident = anonymousResidentLabel.trim().ifEmpty { DEFAULT_REDACTED_RESIDENT_NAME }
+        var redacted = redactSystemChatText(
+            rawText = item.title,
+            hideNames = true,
+            residentFallback = cleanResident,
+            conferenceFallback = conferenceFallback,
+        )
+        if (!item.senderIsObject) {
+            redacted = replaceResidentSenderInText(redacted, item.senderName, cleanResident)
+        }
+        return redacted
+    }
+
+    /**
+     * Redacts a [NotificationRecord.body] according to [hideNames] and [hideLocation]:
+     * - Replaces teleport lure and teleport request bodies with safe fallbacks when [hideLocation] is `true`.
+     * - Replaces embedded `secondlife://` / maps SLURLs with [hiddenLocationLabel] when [hideLocation] is `true`.
+     * - Redacts resident-derived system text and non-object resident sender names when [hideNames] is `true`.
+     */
+    fun redactNotificationBody(
+        item: NotificationRecord,
+        hideNames: Boolean,
+        hideLocation: Boolean,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+        lureFallback: String = DEFAULT_REDACTED_LURE_BODY,
+        teleportRequestFallback: String = DEFAULT_REDACTED_TELEPORT_REQUEST_BODY,
+        hiddenLocationLabel: String = DEFAULT_HIDDEN_LOCATION,
+    ): String {
+        if (item.kind == NotificationKind.OFFER && hideLocation) {
+            when (item.offerSubtype) {
+                NotificationOfferSubtype.LURE -> return lureFallback
+
+                NotificationOfferSubtype.TELEPORT_REQUEST -> return teleportRequestFallback
+
+                NotificationOfferSubtype.FRIEND,
+                NotificationOfferSubtype.INVENTORY,
+                NotificationOfferSubtype.GROUP_INVITATION,
+                NotificationOfferSubtype.CONFERENCE_INVITATION,
+                null,
+                -> Unit
+            }
+        }
+        if (item.body.isBlank()) return ""
+        val cleanResident = anonymousResidentLabel.trim().ifEmpty { DEFAULT_REDACTED_RESIDENT_NAME }
+        val cleanLocation = hiddenLocationLabel.trim().ifEmpty { DEFAULT_HIDDEN_LOCATION }
+        var result = item.body
+        if (hideNames) {
+            result = redactSystemChatText(
+                rawText = result,
+                hideNames = true,
+                residentFallback = cleanResident,
+            )
+            if (!item.senderIsObject) {
+                result = replaceResidentSenderInText(result, item.senderName, cleanResident)
+            }
+        }
+        if (hideLocation) {
+            result = SLURL_IN_TEXT_PATTERN.replace(result, cleanLocation)
+        }
+        return result
+    }
+
+    /**
+     * Shared pure-Kotlin formatter for a single-line [NotificationRecord] summary used by
+     * background Android notifications, respecting both [hideNames] and [hideLocation].
+     */
+    fun formatNotificationRecordLine(
+        record: NotificationRecord,
+        hideNames: Boolean = false,
+        hideLocation: Boolean = false,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+        worldAlertFallback: String = DEFAULT_WORLD_ALERT_FALLBACK,
+        lureFallback: String = DEFAULT_REDACTED_LURE_BODY,
+        teleportRequestFallback: String = DEFAULT_REDACTED_TELEPORT_REQUEST_BODY,
+        hiddenLocationLabel: String = DEFAULT_HIDDEN_LOCATION,
+    ): String {
+        val title = redactNotificationTitle(
+            item = record,
+            hideNames = hideNames,
+            anonymousResidentLabel = anonymousResidentLabel,
+        ).trim()
+        val body = redactNotificationBody(
+            item = record,
+            hideNames = hideNames,
+            hideLocation = hideLocation,
+            anonymousResidentLabel = anonymousResidentLabel,
+            lureFallback = lureFallback,
+            teleportRequestFallback = teleportRequestFallback,
+            hiddenLocationLabel = hiddenLocationLabel,
+        ).trim().replace('\n', ' ')
+        return when {
+            title.isNotEmpty() && body.isNotEmpty() -> "$title: $body"
+            title.isNotEmpty() -> title
+            body.isNotEmpty() -> body
+            else -> worldAlertFallback
+        }
+    }
+
+    private fun replaceResidentSenderInText(
+        rawText: String,
+        senderName: String?,
+        replacement: String,
+    ): String {
+        val cleanSender = senderName?.trim().orEmpty()
+        if (cleanSender.isEmpty()) return rawText
+        return if (rawText.contains(cleanSender, ignoreCase = true)) {
+            rawText.replace(cleanSender, replacement, ignoreCase = true)
+        } else {
+            rawText
+        }
     }
 
     /**
