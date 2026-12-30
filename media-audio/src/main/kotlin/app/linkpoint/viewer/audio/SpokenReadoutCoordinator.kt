@@ -1347,11 +1347,21 @@ class SpokenReadoutCoordinator(
 
     private fun onEngineUnbound() {
         if (released.get()) return
-        synchronized(lock) {
-            if (activeUtterance == null && queue.isEmpty() && engineStatus != SpokenReadoutEngineStatus.UNINITIALIZED) {
+        val shouldReinitialize = synchronized(lock) {
+            if (engineStatus == SpokenReadoutEngineStatus.INITIALIZING) {
                 engineStatus = SpokenReadoutEngineStatus.UNINITIALIZED
                 publishStateLocked()
+                queue.isNotEmpty() && activeUtterance == null && !sessionMuted && !dictationListening
+            } else if (activeUtterance == null && queue.isEmpty() && engineStatus != SpokenReadoutEngineStatus.UNINITIALIZED) {
+                engineStatus = SpokenReadoutEngineStatus.UNINITIALIZED
+                publishStateLocked()
+                false
+            } else {
+                false
             }
+        }
+        if (shouldReinitialize) {
+            ensureEngineInitialized()
         }
     }
 
