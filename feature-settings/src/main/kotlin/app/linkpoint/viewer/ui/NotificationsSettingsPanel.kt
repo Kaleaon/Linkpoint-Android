@@ -63,6 +63,7 @@ import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
 import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.radarAlertToast
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -77,12 +78,11 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Compact Notification Alerts summary card in Settings showing how many of the five unified
@@ -259,7 +259,10 @@ fun NotificationsSettingsPanel(
     ThemedToolPanel(
         title = viewerStringResource("settings_notifications_panel_title", "Notification Alerts"),
         subtitle = if (osNotificationsEnabled) {
-            viewerPluralStringResource("settings_notifications_panel_subtitle", "%1\$d of %2\$d channel active", "%1\$d of %2\$d channels active",
+            viewerPluralStringResource(
+                "settings_notifications_panel_subtitle",
+                "%1\$d of %2\$d channel active",
+                "%1\$d of %2\$d channels active",
                 totalNotificationChannels,
                 activeLabels.size,
                 totalNotificationChannels,
@@ -277,7 +280,7 @@ fun NotificationsSettingsPanel(
         if (!osNotificationsEnabled) {
             val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
             ThemedSurface(
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = errorColors.container,
                 border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier
@@ -393,7 +396,9 @@ fun NotificationsSettingsPanel(
                 )
                 Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                 Text(
-                    viewerStringResource("settings_notification_channel_shortcut", "Android channel settings (%1\$s)",
+                    viewerStringResource(
+                        "settings_notification_channel_shortcut",
+                        "Android channel settings (%1\$s)",
                         viewerStringResource("voice_incoming_channel", "Incoming Voice Calls"),
                     ),
                 )

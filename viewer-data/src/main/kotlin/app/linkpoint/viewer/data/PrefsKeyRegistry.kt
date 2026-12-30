@@ -239,6 +239,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CHAT_FONT_SIZE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_IMS_IN_LOCAL_CHAT, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_GROUP_CHAT_IN_LOCAL_CHAT, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         for (source in ChatColorSource.entries) {
             add(ExactPrefKeySpec(source.prefKey, SettingsCategory.APPEARANCE_UI, PrefValueType.LONG))
         }
@@ -274,6 +276,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_LOOKAT_SHOW_NAMES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LOOKAT_HIDE_OWN, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LOOKAT_SHOW_LINES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_POINTAT_PRIVATE_TARGET, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_SHOW_SELECTION_BEAM, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_AUTO_BACKUP_SETTINGS_ENABLED, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hud_global_scale", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))

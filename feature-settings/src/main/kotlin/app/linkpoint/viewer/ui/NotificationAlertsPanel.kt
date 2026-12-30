@@ -73,6 +73,7 @@ import app.linkpoint.viewer.data.notifyPrivateIm
 import app.linkpoint.viewer.data.notifyRadarAlerts
 import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.setNotifyLindenSales
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -95,6 +96,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -103,8 +105,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 private data class NotificationCategoryRowSpec(
     val channel: BackgroundNotificationChannel,
@@ -384,7 +384,6 @@ fun NotificationUnreadableToneNotice(
     ThemedSurface(
         containerColor = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        shape = MaterialTheme.shapes.medium,
         modifier = modifier
             .fillMaxWidth()
             .linkpointAssertiveAlert()
@@ -1042,7 +1041,6 @@ fun NotificationAlertsAndTonesPanel(
             ThemedSurface(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointAssertiveAlert()
@@ -1384,7 +1382,9 @@ private fun NotificationToneChannelRow(
     ) {
         ThemedSwitchRow(
             title = title,
-            summary = viewerStringResource("sound_notif_channel_summary_with_tone", "%1\$s · Tone: %2\$s",
+            summary = viewerStringResource(
+                "sound_notif_channel_summary_with_tone",
+                "%1\$s · Tone: %2\$s",
                 description,
                 resolvedToneTitle,
             ),

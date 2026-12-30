@@ -184,6 +184,7 @@ fun resolveThemedInlineStatusBannerForegroundColors(
     linkpointColors: LinkpointColors,
     inFrostedHost: Boolean = false,
     containerColor: Color = Color.Unspecified,
+    hostBackdropColor: Color? = null,
 ): ThemedInlineStatusBannerForegroundColors {
     val rawContentColor = when (tone) {
         StatusBadgeTone.ERROR -> colorScheme.error
@@ -193,10 +194,29 @@ fun resolveThemedInlineStatusBannerForegroundColors(
         StatusBadgeTone.NEUTRAL -> colorScheme.onSurfaceVariant
     }
     val hasFrostedEnvelope = inFrostedHost && look.frostedCardEnvelope.isNotEmpty()
+    val isRuleOrQuietCard = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
+    val shouldCalibrateAgainstHost = !hasFrostedEnvelope && (isRuleOrQuietCard || hostBackdropColor != null)
     val isTonalOpaqueTone = look.look.card == CardStyle.TONAL &&
         !hasFrostedEnvelope &&
         containerColor != Color.Unspecified &&
         (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE || tone == StatusBadgeTone.NEUTRAL)
+    val effectiveBannerBackground = if (shouldCalibrateAgainstHost) {
+        val normalizedContainer = containerColor.takeIf { it != Color.Unspecified }?.let { raw ->
+            resolveThemedSurfaceContainerColor(
+                look = look,
+                colorScheme = colorScheme,
+                role = if (isRuleOrQuietCard) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
+                containerColor = raw,
+            )
+        }
+        resolveEffectiveHostBackdropColor(
+            containerColor = normalizedContainer,
+            parentBackdropColor = hostBackdropColor,
+            fallbackSurface = colorScheme.surface,
+        )
+    } else {
+        null
+    }
     val effectiveEnvelope = if (
         hasFrostedEnvelope &&
         containerColor != Color.Unspecified &&
@@ -216,6 +236,14 @@ fun resolveThemedInlineStatusBannerForegroundColors(
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawContentColor,
                 backgrounds = effectiveEnvelope,
+                minRatio = look.textFloor,
+            )
+        }
+
+        effectiveBannerBackground != null -> {
+            ColorContrast.ensureMinContrast(
+                fg = rawContentColor,
+                bg = effectiveBannerBackground,
                 minRatio = look.textFloor,
             )
         }
@@ -241,6 +269,14 @@ fun resolveThemedInlineStatusBannerForegroundColors(
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawIconTint,
                 backgrounds = effectiveEnvelope,
+                minRatio = look.chromeFloor,
+            )
+        }
+
+        effectiveBannerBackground != null -> {
+            ColorContrast.ensureMinContrast(
+                fg = rawIconTint,
+                bg = effectiveBannerBackground,
                 minRatio = look.chromeFloor,
             )
         }
@@ -285,6 +321,7 @@ fun resolveThemedInlineStatusBannerStyle(
     colorScheme: ColorScheme,
     linkpointColors: LinkpointColors,
     inFrostedHost: Boolean = false,
+    hostBackdropColor: Color? = null,
 ): ThemedInlineStatusBannerStyle {
     val surface = resolveThemedInlineStatusBannerSurfaceStyle(
         tone = tone,
@@ -299,6 +336,7 @@ fun resolveThemedInlineStatusBannerStyle(
         linkpointColors = linkpointColors,
         inFrostedHost = inFrostedHost,
         containerColor = surface.containerColor,
+        hostBackdropColor = hostBackdropColor,
     )
     return ThemedInlineStatusBannerStyle(
         role = surface.role,
@@ -338,6 +376,7 @@ fun ThemedInlineStatusBanner(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val hostBackdropColor = LocalThemedSurfaceBackdropColor.current
     val surfaceStyle = resolveThemedInlineStatusBannerSurfaceStyle(
         tone = tone,
         look = look,
@@ -378,6 +417,7 @@ fun ThemedInlineStatusBanner(
             linkpointColors = innerLp,
             inFrostedHost = LocalFrostedBackdropHost.current,
             containerColor = surfaceStyle.containerColor,
+            hostBackdropColor = hostBackdropColor,
         )
         val horizontalPad = resolveThemedInlineStatusBannerHorizontalPadding(
             look = innerLook,

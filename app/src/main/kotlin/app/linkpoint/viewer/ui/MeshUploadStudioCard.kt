@@ -103,9 +103,8 @@ internal fun MeshUploadStudioCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLowest,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("upload_mesh_lod_breakdown"),
@@ -417,9 +416,7 @@ private fun MeshLodSourceDropdown(
         ThemedClickableSurface(
             onClick = { onMenuExpandedChange(true) },
             role = ThemedSurfaceRole.TILE,
-            shape = MaterialTheme.shapes.small,
             color = cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -517,7 +514,6 @@ private fun MeshLodTrailingControl(
             ThemedClickableSurface(
                 onClick = onPickFile,
                 role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
                 color = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                 borderColor = cs.primary,
                 modifier = Modifier
@@ -549,9 +545,7 @@ private fun MeshLodTrailingControl(
             val step = max(1, (maxTriangles / 10).coerceAtLeast(1))
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -881,9 +875,7 @@ private fun MeshPhysicsSourceDropdown(
         ThemedClickableSurface(
             onClick = { onSourceExpandedChange(true) },
             role = ThemedSurfaceRole.TILE,
-            shape = MaterialTheme.shapes.small,
             color = cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -1166,9 +1158,7 @@ private fun MeshStudioSummaryStrip(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .linkpointPoliteStatus(mergeDescendants = true)
@@ -1226,9 +1216,7 @@ private fun MeshScaleStepperControl(
     val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

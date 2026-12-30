@@ -302,19 +302,16 @@ fun AltMonitorSheetContent(
                     } else {
                         ThemedSurface(
                             onClick = { onSelectAlt(alt.accountScope) },
-                            shape = MaterialTheme.shapes.medium,
                             containerColor = if (isSelected) {
                                 cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                             } else {
                                 cs.surfaceContainer
                             },
-                            border = look.borderStroke(
-                                color = if (isSelected) cs.primary else cs.outlineVariant,
-                            ),
+                            borderColor = if (isSelected) cs.primary else null,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clip(MaterialTheme.shapes.medium)
+                                .clip(LocalLinkpointLook.current.cardShape)
                                 .semantics {
                                     role = Role.Tab
                                     selected = isSelected
@@ -459,9 +456,7 @@ fun AltMonitorSheetContent(
                         item(key = "alt_monitor_action_bar") {
                             // Compact Action Bar for Selected Alt
                             ThemedSurface(
-                                shape = MaterialTheme.shapes.medium,
                                 containerColor = cs.surfaceContainer,
-                                border = look.borderStroke(color = cs.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("alt_monitor_action_bar"),
@@ -817,7 +812,6 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.large,
         containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
         border = look.borderStroke(color = cs.secondary),
         modifier = Modifier
@@ -889,9 +883,7 @@ private fun InventoryOfferInboxCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.large,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(color = cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alt_monitor_offer_${offer.id}"),
@@ -973,9 +965,7 @@ private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.large,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(color = cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alt_monitor_notice_${notice.id}"),
@@ -1059,18 +1049,15 @@ private fun InstantMessageInboxCard(
         onClick = onSelectReply,
         enabled = !item.isOutgoing,
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.large,
         containerColor = when {
             item.isOutgoing -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
             isSelectedReplyTarget -> cs.surfaceContainerHigh
             else -> cs.surfaceContainer
         },
-        border = look.borderStroke(
-            color = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else cs.outlineVariant,
-        ),
+        borderColor = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else null,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .clip(LocalLinkpointLook.current.cardShape)
             .semantics { role = Role.Button }
             .testTag("alt_monitor_im_${item.id}"),
     ) {

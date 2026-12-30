@@ -58,6 +58,7 @@ import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -94,8 +96,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 import android.graphics.Color as AndroidColor
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 private const val SKETCHPAD_MIN_SCALE = 0.75f
 private const val SKETCHPAD_MAX_SCALE = 6f
@@ -654,7 +654,9 @@ fun LocalTextureSketchpadDialog(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = targetSubtitle ?: viewerStringResource("sketchpad_resolution_status", "Canvas: %1\$d×%2\$d px (tier cap %3\$d px) · L\$0 live reload",
+                text = targetSubtitle ?: viewerStringResource(
+                    "sketchpad_resolution_status",
+                    "Canvas: %1\$d×%2\$d px (tier cap %3\$d px) · L\$0 live reload",
                     canvasDim,
                     canvasDim,
                     maxTierDim,
@@ -854,15 +856,16 @@ fun LocalTextureSketchpadDialog(
             val activeToolLabel = stringResource(
                 if (isEraser) ViewerResourceBridge.stringResByName("sketchpad_tool_eraser", "Eraser") else ViewerResourceBridge.stringResByName("sketchpad_tool_brush", "Brush"),
             )
-            val canvasState = viewerStringResource("sketchpad_canvas_state", "Zoom %1\$d%%, %2\$s",
+            val canvasState = viewerStringResource(
+                "sketchpad_canvas_state",
+                "Zoom %1\$d%%, %2\$s",
                 (viewScale * 100f).roundToInt(),
                 activeToolLabel,
             )
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = Color.Transparent,
-                border = look.borderStroke(cs.outlineVariant, 1.dp),
                 applySurfaceTreatment = false,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -875,7 +878,7 @@ fun LocalTextureSketchpadDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .semantics {
                             contentDescription = canvasCd
                             stateDescription = canvasState

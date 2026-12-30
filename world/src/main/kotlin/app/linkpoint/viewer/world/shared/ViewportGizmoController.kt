@@ -73,14 +73,6 @@ data class ViewportGizmoConfig(
     }
 }
 
-/** Single object transform update emitted during or at the end of a Build Studio gizmo drag. */
-data class GizmoBuildTransformUpdate(
-    val localId: Long,
-    val position: Vec3? = null,
-    val rotation: Quat? = null,
-    val scale: Vec3? = null,
-)
-
 /** Callbacks wired from `WorldScreen` to bridge gizmo edits to `ViewerSession`, `PoserDrawer`, and `WorldHapticEngine`. */
 data class ViewportGizmoCallbacks(
     val onBuildTransformApply: (

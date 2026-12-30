@@ -882,6 +882,7 @@
     <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Gesture Soundboard</string>
+    <string name="settings_cache_shared_group_notice_composer_label">Group Notice Drafts &amp; Scheduled</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid Passport</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
@@ -993,6 +994,9 @@
     <string name="settings_chat_behavior_subtitle_default">Typing &amp; bubbles off</string>
     <string name="settings_chat_behavior_subtitle_dictation">Auto-send dictation</string>
     <string name="settings_chat_behavior_subtitle_font_size">%1$s text</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Group mirroring</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IM mirroring</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IM &amp; group mirroring</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Timestamps</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Timestamps (seconds)</string>
     <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
@@ -1722,6 +1726,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">Avatar PBR Materials</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controls glTF 2.0 PBR materials on avatar attachments independently of world prims and terrain. Base Color skips normal, ORM, and emissive maps.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Auto-disabled on Vulkan drivers below 1.2 — avatar attachments use legacy Blinn-Phong materials.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar Physics</string>
     <string name="settings_graphics_avatar_physics_summary">Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disabled (0%) — static collision volumes.</string>
@@ -1734,9 +1739,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">Simple Silhouette</string>
     <string name="settings_graphics_avatar_silhouette_title">Avatar Loading Silhouette</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires the Filament PBR engine</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, and post-FX require ES 3.0+; Sky IBL and anti-aliasing require Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · Sky IBL and anti-aliasing require Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, and post-FX require ES 3.0+; anti-aliasing requires Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · Anti-aliasing requires Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Directional CSM + contact shadows + spot projectors</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Single-map PCF directional + spot projector shadows on OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Detected GPU: %1$s · Active: %2$s · %3$s</string>
@@ -3033,8 +3038,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Show seconds in timestamps</string>
     <string name="settings_show_chat_timestamps_summary">Display message times in nearby, IM, group, and conference chat</string>
     <string name="settings_show_chat_timestamps_title">Show chat timestamps</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Mirror active group chat into Local Chat</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Show Group Chat in Local Chat</string>
     <string name="settings_show_huds_in_mouselook_summary">Keep worn HUD attachments visible and interactive during first-person Mouselook unless blocked by RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Show HUDs in mouselook</string>
+    <string name="settings_show_ims_in_local_chat_summary">Mirror incoming 1:1 and conference IMs into Local Chat</string>
+    <string name="settings_show_ims_in_local_chat_title">Show IMs in Local Chat</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>
     <string name="settings_sound_music_stream_summary">Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Music stream</string>

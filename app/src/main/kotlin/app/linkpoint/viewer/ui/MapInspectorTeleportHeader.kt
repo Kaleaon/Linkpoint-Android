@@ -147,7 +147,7 @@ internal fun MapInspectorTeleportHeader(
             val isUnavailable = friendLoc.status == TrackedFriendLocation.Status.UNAVAILABLE
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = if (isUnavailable) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                 borderColor = if (isUnavailable) cs.error else cs.tertiary,
                 modifier = Modifier
