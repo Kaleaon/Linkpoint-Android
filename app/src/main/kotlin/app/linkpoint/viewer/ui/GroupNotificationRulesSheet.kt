@@ -47,6 +47,7 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -95,6 +96,7 @@ internal fun GroupNotificationRulesSheet(
         sheetState = sheetState,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 260.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("group_notif_rules_sheet"),
     ) {
