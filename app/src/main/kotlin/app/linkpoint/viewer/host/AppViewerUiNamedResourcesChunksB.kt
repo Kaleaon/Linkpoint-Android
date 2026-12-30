@@ -437,6 +437,8 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "offline_grid_pfs_working_status" -> R.string.offline_grid_pfs_working_status
     "offline_outbox_action_cancel" -> R.string.offline_outbox_action_cancel
     "offline_outbox_build_upload_assets_label" -> R.string.offline_outbox_build_upload_assets_label
+    "offline_outbox_empty_content" -> R.string.offline_outbox_empty_content
+    "offline_outbox_encryption_unavailable" -> R.string.offline_outbox_encryption_unavailable
     "offline_outbox_item_build_any_region" -> R.string.offline_outbox_item_build_any_region
     "offline_outbox_notecard_too_large" -> R.string.offline_outbox_notecard_too_large
     "outfits_color_manual_swatch_fallback" -> R.string.outfits_color_manual_swatch_fallback
@@ -1156,6 +1158,7 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_developer_badge_3d_hud_on" -> R.string.settings_developer_badge_3d_hud_on
     "settings_developer_badge_file_log_export_off" -> R.string.settings_developer_badge_file_log_export_off
     "settings_developer_badge_file_log_export_on" -> R.string.settings_developer_badge_file_log_export_on
+    "settings_developer_badge_keypad_forced_off" -> R.string.settings_developer_badge_keypad_forced_off
     "settings_developer_badge_keypad_hardware_on" -> R.string.settings_developer_badge_keypad_hardware_on
     "settings_developer_badge_keypad_preview_off" -> R.string.settings_developer_badge_keypad_preview_off
     "settings_developer_badge_keypad_preview_on" -> R.string.settings_developer_badge_keypad_preview_on

@@ -1128,7 +1128,7 @@ internal fun Main(
                                 surfaceTreatment = backdropLook.surfaceTreatment,
                                 glassEffectsEnabled = backdropGlassEnabled,
                                 backdropBlurAllowed = backdropBlurAllowed,
-                                blurRadiusDp = if (backdropLook.paletteBlurEnabled) backdropLook.paletteBlurRadius else 0f,
+                                blurRadiusDp = backdropLook.backdropBlurRadiusDp,
                             ),
                     ) {
                         val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail

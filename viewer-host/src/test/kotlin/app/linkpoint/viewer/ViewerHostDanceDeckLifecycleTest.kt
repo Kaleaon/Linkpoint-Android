@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -32,10 +33,8 @@ import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
 import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
 import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -475,7 +474,7 @@ class ViewerHostDanceDeckLifecycleTest {
     @Test
     fun transientDisconnectAndSameSessionReconnect_stopsPlaybackWithoutClearingQueue() = runBlocking {
         val host = createHost("transient_disconnect_preserves_queue")
-        val circuitScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val circuitScope = liveIoTestScope()
         val dance1 = makeDanceItem("Same Session Dance 1")
         val dance2 = makeDanceItem("Same Session Dance 2")
 
@@ -517,7 +516,7 @@ class ViewerHostDanceDeckLifecycleTest {
     @Test
     fun gridSwitch_clearsQueueAndEmitsZeroPreviousGridAgentAnimationsOnNewGrid() = runBlocking {
         val host = createHost("grid_switch_no_stale_animations")
-        val circuitScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val circuitScope = liveIoTestScope()
         val gridADanceAssetId = UUID.randomUUID()
         val gridADance = makeDanceItem(name = "Grid A Salsa", assetId = gridADanceAssetId)
 

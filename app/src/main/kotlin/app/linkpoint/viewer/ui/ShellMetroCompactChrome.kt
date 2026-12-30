@@ -155,7 +155,7 @@ internal fun resolveMetroOverflowDestinations(
 @Composable
 internal fun metroOverflowMenuActions(
     state: ShellChromeState,
-    includeHeaderActions: Boolean,
+    includeHeaderActions: Boolean = false,
     pivotItems: List<NavDestination> = state.navLayout.pivotItems,
 ): List<OverflowMenuAction> {
     val secondaryDestinations = if (pivotItems == state.navLayout.pivotItems) {
@@ -264,6 +264,7 @@ internal fun MetroCompactAppBarRow(
     actions: List<OverflowMenuAction>,
     overflowStateDescription: String? = null,
     moreBadgeCount: Int = 0,
+    trailingActions: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -283,24 +284,29 @@ internal fun MetroCompactAppBarRow(
                 .weight(1f)
                 .testTag("metro_appbar_status_text"),
         )
-        ThemedOverflowActionMenu(
-            actions = actions,
-            contentDescription = stringResource(R.string.tab_more),
-            triggerTestTag = "metro_appbar_more_button",
-            stateDescription = overflowStateDescription,
-            triggerBadge = if (moreBadgeCount > 0) {
-                {
-                    ShellTabBadge(
-                        count = moreBadgeCount,
-                        destination = NavDestination.MORE,
-                        modifier = Modifier.clearAndSetSemantics {
-                            testTag = "nav_tab_badge_${NavDestination.MORE.testTagKey}"
-                        },
-                    )
-                }
-            } else {
-                null
-            },
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            trailingActions?.invoke()
+            ThemedOverflowActionMenu(
+                actions = actions,
+                contentDescription = stringResource(R.string.tab_more),
+                triggerTestTag = "metro_appbar_more_button",
+                stateDescription = overflowStateDescription,
+                triggerBadge = if (moreBadgeCount > 0) {
+                    {
+                        ShellTabBadge(
+                            count = moreBadgeCount,
+                            destination = NavDestination.MORE,
+                            modifier = Modifier.clearAndSetSemantics {
+                                testTag = "nav_tab_badge_${NavDestination.MORE.testTagKey}"
+                            },
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
+        }
     }
 }
