@@ -119,7 +119,7 @@ fun AutoPilotFloatingChip(
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .widthIn(max = 420.dp)
             .testTag("autopilot_status_banner"),
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = LocalLinkpointLook.current.chipShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,

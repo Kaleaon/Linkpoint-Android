@@ -109,6 +109,7 @@ fun SleepTimerChip(
                 contentDescription = cdText
                 role = Role.Button
             },
+        role = ThemedSurfaceRole.BADGE,
         shape = chipShape,
         containerColor = containerColor,
         contentColor = contentColor,
@@ -116,6 +117,8 @@ fun SleepTimerChip(
         useDefaultBorder = resolvedBorder != null,
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
+        allowRuleBorderRouting = false,
+        allowNeutralCardFillNormalization = false,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Row(
