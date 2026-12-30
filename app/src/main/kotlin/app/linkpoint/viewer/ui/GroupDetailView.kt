@@ -217,15 +217,6 @@ internal fun GroupDetailView(
     val scheduledNotices = remember(accountScope, current.id, composerRevision) {
         composerStore.loadScheduledNotices(accountScope, current.id)
     }
-    LaunchedEffect(host) {
-        ScheduledGroupNoticeCoordinator.registerActiveHost(host)
-    }
-    LaunchedEffect(isConnected, current.id, activeGridCacheKey, accountScope) {
-        if (isConnected) {
-            ScheduledGroupNoticeCoordinator.registerActiveHost(host)
-            val _ = ScheduledGroupNoticeCoordinator.processDueNotices(ctx)
-        }
-    }
     LaunchedEffect(activeTab) {
         if (activeTab != GroupDetailTab.MEMBERS) {
             selectionMode = false

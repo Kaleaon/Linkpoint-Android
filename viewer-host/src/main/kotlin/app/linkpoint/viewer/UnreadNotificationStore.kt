@@ -342,7 +342,9 @@ class UnreadNotificationStore(
                 BackgroundNotificationChannel.VIP_FRIEND_IM,
                 -> NotificationDestination.PRIVATE_IM
 
-                BackgroundNotificationChannel.GROUP_CHAT -> NotificationDestination.GROUP_CHAT
+                BackgroundNotificationChannel.GROUP_CHAT,
+                BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES,
+                -> NotificationDestination.GROUP_CHAT
 
                 BackgroundNotificationChannel.LOCAL_CHAT,
                 BackgroundNotificationChannel.RADAR_ALERTS,
@@ -424,6 +426,7 @@ class UnreadNotificationStore(
     private fun channelPriority(channel: BackgroundNotificationChannel): Int = when (channel) {
         BackgroundNotificationChannel.MCP_APPROVALS -> 9
         BackgroundNotificationChannel.EVENT_REMINDERS -> 8
+        BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES -> 8
         BackgroundNotificationChannel.KEYWORD_ALERTS -> 7
         BackgroundNotificationChannel.VIP_FRIEND_IM -> 6
         BackgroundNotificationChannel.WORLD_ALERTS -> 5
