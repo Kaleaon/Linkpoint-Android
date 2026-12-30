@@ -56,6 +56,7 @@ import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.host.AppViewerUiNamedResources
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadPreset
 import app.linkpoint.viewer.input.LeftStickMode
@@ -7252,5 +7253,157 @@ class UiLocalizationCoverageTest {
         assertTrue(validateParcelPassInput(sellPasses = true, priceText = "10", hoursText = "1,5", locale = Locale.GERMANY).isValid)
         assertEquals(1.5f, parseOptionalDistanceMeters("1,5", Locale.GERMANY)!!, 0.001f)
         assertEquals("1,5", sanitizeDistanceInput("1,5", Locale.GERMANY))
+    }
+
+    @Test
+    fun allStaticNamedViewerResourceKeysResolveInAppTableAndBaseXml() {
+        val resDir = resolveAppFile("src/main/res").canonicalFile
+        val repoRoot = checkNotNull(resDir.parentFile?.parentFile?.parentFile?.parentFile) {
+            "Expected repository root ancestor for ${resDir.path}"
+        }
+        assertTrue(
+            "Expected repository root with settings.gradle.kts at ${repoRoot.path}",
+            File(repoRoot, "settings.gradle.kts").isFile,
+        )
+
+        val baseValuesDir = File(resDir, "values")
+        val baseXmlFiles = baseValuesDir
+            .listFiles { file -> file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("Expected base strings*.xml catalogs in ${baseValuesDir.path}", baseXmlFiles.isNotEmpty())
+
+        val factory = DocumentBuilderFactory.newInstance()
+        val baseXmlStrings = mutableSetOf<String>()
+        val baseXmlPlurals = mutableSetOf<String>()
+        for (xmlFile in baseXmlFiles) {
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                when (node.tagName) {
+                    "string" -> baseXmlStrings += node.getAttribute("name")
+                    "plurals" -> baseXmlPlurals += node.getAttribute("name")
+                }
+            }
+        }
+
+        val stringCallRegex = Regex(
+            """\b(?:viewerStringResource|stringResByName)\s*\(\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\bgetStringByName\s*\(\s*(?:context\s*=\s*)?[^,()]+,\s*(?:name\s*=\s*)?"([a-z0-9_]+)"""",
+            setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL),
+        )
+        val pluralCallRegex = Regex(
+            """\b(?:viewerPluralStringResource|pluralResByName)\s*\(\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\bgetQuantityStringByName\s*\(\s*(?:context\s*=\s*)?[^,()]+,\s*(?:name\s*=\s*)?"([a-z0-9_]+)"""",
+            setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL),
+        )
+
+        val mainKotlinRoots = repoRoot
+            .listFiles()
+            ?.filter { it.isDirectory }
+            ?.map { File(it, "src/main/kotlin") }
+            ?.filter { it.isDirectory }
+            ?.sortedBy { it.path }
+            .orEmpty()
+        assertTrue("Expected module src/main/kotlin roots under ${repoRoot.path}", mainKotlinRoots.isNotEmpty())
+
+        val referencedStrings = linkedMapOf<String, MutableList<String>>()
+        val referencedPlurals = linkedMapOf<String, MutableList<String>>()
+        for (kotlinRoot in mainKotlinRoots) {
+            kotlinRoot
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .forEach { ktFile ->
+                    val relPath = ktFile.relativeTo(repoRoot).invariantSeparatorsPath
+                    val content = readUtf8(ktFile)
+                    for (match in stringCallRegex.findAll(content)) {
+                        val key = match.groupValues[1].ifEmpty { match.groupValues[2] }
+                        referencedStrings.getOrPut(key) { mutableListOf() } += relPath
+                    }
+                    for (match in pluralCallRegex.findAll(content)) {
+                        val key = match.groupValues[1].ifEmpty { match.groupValues[2] }
+                        referencedPlurals.getOrPut(key) { mutableListOf() } += relPath
+                    }
+                }
+        }
+
+        assertTrue(
+            "Expected > 1000 static named string resource keys across UI modules, found ${referencedStrings.size}",
+            referencedStrings.size > 1000,
+        )
+        assertTrue(
+            "Expected > 10 static named plural resource keys across UI modules, found ${referencedPlurals.size}",
+            referencedPlurals.size > 10,
+        )
+
+        val missingStringsInTable = mutableListOf<String>()
+        val missingStringsInXml = mutableListOf<String>()
+        for ((key, files) in referencedStrings) {
+            if (AppViewerUiNamedResources.resolveStringRes(key) == 0) {
+                missingStringsInTable += "$key (referenced by ${files.distinct().joinToString(", ")})"
+            }
+            if (key !in baseXmlStrings) {
+                missingStringsInXml += "$key (referenced by ${files.distinct().joinToString(", ")})"
+            }
+        }
+
+        val missingPluralsInTable = mutableListOf<String>()
+        val missingPluralsInXml = mutableListOf<String>()
+        for ((key, files) in referencedPlurals) {
+            if (AppViewerUiNamedResources.resolvePluralRes(key) == 0) {
+                missingPluralsInTable += "$key (referenced by ${files.distinct().joinToString(", ")})"
+            }
+            if (key !in baseXmlPlurals) {
+                missingPluralsInXml += "$key (referenced by ${files.distinct().joinToString(", ")})"
+            }
+        }
+
+        assertEquals(
+            "Every static named string key must be registered in AppViewerUiNamedResources",
+            emptyList<String>(),
+            missingStringsInTable,
+        )
+        assertEquals(
+            "Every static named string key must exist in app/src/main/res/values/strings*.xml",
+            emptyList<String>(),
+            missingStringsInXml,
+        )
+        assertEquals(
+            "Every static named plural key must be registered in AppViewerUiNamedResources",
+            emptyList<String>(),
+            missingPluralsInTable,
+        )
+        assertEquals(
+            "Every static named plural key must exist in app/src/main/res/values/strings*.xml",
+            emptyList<String>(),
+            missingPluralsInXml,
+        )
+
+        assertEquals(0, AppViewerUiNamedResources.resolveStringRes("__nonexistent_named_string_key__"))
+        assertEquals(0, AppViewerUiNamedResources.resolvePluralRes("__nonexistent_named_plural_key__"))
+
+        val restoredStringKeys = listOf(
+            "settings_developer_badge_keypad_forced_off",
+            "shell_dev_keypad_mode_forced_off_subtitle",
+            "shell_dev_keypad_mode_forced_off_summary",
+            "shell_dev_keypad_mode_option_auto",
+            "shell_dev_keypad_mode_option_force_on",
+            "shell_dev_keypad_mode_option_force_off",
+            "sound_ui_source_parent_muted",
+            "sound_ui_source_silent_notification_tone",
+            "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2",
+            "offline_outbox_encryption_unavailable",
+            "offline_outbox_empty_content",
+        )
+        for (key in restoredStringKeys) {
+            assertTrue(
+                "Expected restored string key '$key' to resolve to a non-zero R.string ID",
+                AppViewerUiNamedResources.resolveStringRes(key) != 0,
+            )
+        }
+        assertTrue(
+            "Expected restored plural key 'offline_outbox_queue_full' to resolve to a non-zero R.plurals ID",
+            AppViewerUiNamedResources.resolvePluralRes("offline_outbox_queue_full") != 0,
+        )
     }
 }
