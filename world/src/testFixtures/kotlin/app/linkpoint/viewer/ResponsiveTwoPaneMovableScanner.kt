@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.UiSourceRootManifest
 import java.io.File
 
 /**
@@ -523,21 +524,17 @@ object ResponsiveTwoPaneMovableScanner {
     }
 
     fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
-        val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
-        require(uiDir.isDirectory) { "Missing UI source directory: ${uiDir.absolutePath}" }
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val violations = mutableListOf<String>()
 
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.name }
-            .forEach { file ->
-                val source = file.readText()
-                violations += scanUiSource(file.name, source)
-                violations += scanFoldableSearchHeaderSource(file.name, source)
-                if (file.name == "Root.kt" || file.name == "RootDestinationRouting.kt") {
-                    violations += scanRootLoginSplit(source)
-                }
+        for ((_, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+            val source = file.readText()
+            violations += scanUiSource(file.name, source)
+            violations += scanFoldableSearchHeaderSource(file.name, source)
+            if (file.name == "Root.kt" || file.name == "RootDestinationRouting.kt") {
+                violations += scanRootLoginSplit(source)
             }
+        }
 
         return ScanReport(violations = violations)
     }

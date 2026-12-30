@@ -739,8 +739,7 @@ internal fun ViewerSession.planWearOutfitItems(
         val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
             itemId = item.id,
             targetId = targetId,
-            attachmentPt = 0,
-            add = true,
+            intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
         )
         if (attachDecision.isAllowed) {
             validatedAttachmentItems += item
@@ -1106,6 +1105,41 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
         }
     }
 
+    val attachmentBudget = BatchAttachmentBudgeter.budget(
+        candidates = effectiveAttachmentItems,
+        occupancy = attachmentOccupancySnapshot(),
+        canonicalIdOf = { activeInv.linkTargetId(it) },
+        allIdsOf = { item -> setOf(item.id, activeInv.linkTargetId(item)) },
+    )
+    val budgetedAttachmentItems = attachmentBudget.admitted
+    val attachmentLimitMsg = if (attachmentBudget.limitExceeded) {
+        emitBatchAttachmentLimitNotice(attachmentBudget)
+    } else {
+        null
+    }
+    if (attachmentLimitMsg != null &&
+        effectiveWearableItems.isEmpty() &&
+        budgetedAttachmentItems.isEmpty() &&
+        effectiveGestureItems.isEmpty() &&
+        removedWearableIds.isEmpty() &&
+        detachedAttachmentTargetIds.isEmpty()
+    ) {
+        return OutfitActionResult.AttachmentLimitReached(
+            currentCount = attachmentBudget.projectedWornCount,
+            maxCount = attachmentBudget.maxAttachments,
+            detail = attachmentLimitMsg,
+        ).withNoticeAlreadyEmitted()
+    }
+    val keptTargetIds = if (attachmentBudget.limitExceeded) {
+        (
+            effectiveWearableItems.map { activeInv.linkTargetId(it) } +
+                budgetedAttachmentItems.map { activeInv.linkTargetId(it) } +
+                effectiveGestureItems.map { activeInv.linkTargetId(it) }
+            ).toSet()
+    } else {
+        incomingTargetIds
+    }
+
     val initialLayerPlan = WearableLayerOrderPlanner.plan(updatedWearables)
     var stackableOrderDescriptions = initialLayerPlan.descriptionsByTargetId
     var committedStackableOrder = initialLayerPlan.orderedTargetIdsBySlot
@@ -1166,10 +1200,10 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                     committedStackableOrder = committedPlan.orderedTargetIdsBySlot
                 }
 
-                if (effectiveAttachmentItems.isNotEmpty()) {
-                    appliedAttachmentItems += effectiveAttachmentItems
+                if (budgetedAttachmentItems.isNotEmpty()) {
+                    appliedAttachmentItems += budgetedAttachmentItems
                     optimisticCofAddIds += transmitBatchAttachments(
-                        effectiveAttachmentItems,
+                        budgetedAttachmentItems,
                         activeInv,
                         recordOptimisticCofAdds = true,
                     )
@@ -1212,7 +1246,7 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                                     cofIsBodyPart -> Unit
 
                                     // Keep active link IDs intact when carried over.
-                                    cofTargetId in incomingTargetIds -> Unit
+                                    cofTargetId in keptTargetIds -> Unit
 
                                     // Protect unresolved zero-flag wearable links unless server wearables
                                     // are synced and live worn state confirms the entry is not a body part,
@@ -1295,6 +1329,13 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
         }
         return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
     }
+    if (totalApplied == 0 && attachmentLimitMsg != null) {
+        return OutfitActionResult.AttachmentLimitReached(
+            currentCount = attachmentBudget.projectedWornCount,
+            maxCount = attachmentBudget.maxAttachments,
+            detail = attachmentLimitMsg,
+        ).withNoticeAlreadyEmitted()
+    }
     return if (isLibrarySourceFolder) {
         val verb = if (replace) "wore" else "added"
         val detail = "Copied \"$folderName\" to My Inventory and $verb $totalApplied item${if (totalApplied == 1) "" else "s"}."
@@ -1375,6 +1416,17 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
         resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
     )
     val linkRequests = plan.linkRequests
+
+    if (parentId !in _inventory.value.loaded && !_capabilities.value["InventoryAPIv3"].isNullOrBlank()) {
+        try {
+            fetchInventoryFolder(parentId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Best-effort pre-load: if fetch fails, parentId remains unloaded so AISv3
+            // fault reconciliation fails closed rather than diffing an incomplete snapshot.
+        }
+    }
 
     val newFolderId = try {
         createInventoryFolderAsync(parentId, cleanName, folderType = 47)

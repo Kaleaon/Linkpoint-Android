@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -46,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoHandleId
@@ -55,7 +57,9 @@ import app.linkpoint.viewer.world.shared.ProjectedAvatarSilhouette
 import app.linkpoint.viewer.world.shared.ProjectedAxisHandle
 import app.linkpoint.viewer.world.shared.ProjectedClearanceSpan
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.ProjectedHiddenSelectionOutline
 import app.linkpoint.viewer.world.shared.ProjectedJointPin
+import app.linkpoint.viewer.world.shared.ProjectedLightRadiusSphere
 import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
 import app.linkpoint.viewer.world.shared.ProjectedMeasureRuler
 import app.linkpoint.viewer.world.shared.ProjectedTerrainBrushRing
@@ -65,8 +69,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
  * Resolved semantic color set for [ViewportGizmoOverlay] axes, avatar clearance silhouettes,
@@ -212,6 +214,10 @@ fun ViewportGizmoOverlay(
     val selectedPinRadiusPx = with(density) { 9.5.dp.toPx() }
     val dashLenPx = with(density) { 8.dp.toPx() }
     val dashGapPx = with(density) { 5.dp.toPx() }
+    val hiddenDashLenPx = with(density) { 5.dp.toPx() }
+    val hiddenDashGapPx = with(density) { 3.5.dp.toPx() }
+    val lightRingStrokePx = with(density) { 1.5.dp.toPx() }
+    val hiddenOutlineStrokePx = with(density) { 1.75.dp.toPx() }
     val clearanceTickHalfPx = with(density) { 6.dp.toPx() }
     val rulerColor = cs.primary
     val avatarOkColor = gizmoColors.avatarOkColor
@@ -237,6 +243,33 @@ fun ViewportGizmoOverlay(
             val activeAxis = (state.activeHandle as? GizmoHandleId.Axis)?.axis
             val hoveredAxis = (state.hoveredHandle as? GizmoHandleId.Axis)?.axis
             val alphaMultiplier = if (state.locked) 0.4f else 1f
+
+            if (state.hiddenSelectionOutlines.isNotEmpty()) {
+                val hiddenDashEffect = PathEffect.dashPathEffect(floatArrayOf(hiddenDashLenPx, hiddenDashGapPx), 0f)
+                for (outline in state.hiddenSelectionOutlines) {
+                    drawProjectedHiddenSelectionOutline(
+                        outline = outline,
+                        outlineColor = highlightColor.copy(alpha = 0.85f),
+                        haloColor = haloColor.copy(alpha = 0.72f),
+                        strokePx = hiddenOutlineStrokePx,
+                        haloPadPx = haloPadPx * 0.8f,
+                        dashEffect = hiddenDashEffect,
+                    )
+                }
+            }
+
+            if (state.lightRadiusSpheres.isNotEmpty()) {
+                for (sphere in state.lightRadiusSpheres) {
+                    val sphereColor = resolveLightSphereTintColor(sphere, fallbackColor = highlightColor)
+                    drawProjectedLightRadiusSphere(
+                        sphere = sphere,
+                        ringColor = sphereColor.copy(alpha = 0.88f),
+                        haloColor = haloColor.copy(alpha = 0.55f),
+                        strokePx = lightRingStrokePx,
+                        haloPadPx = haloPadPx * 0.7f,
+                    )
+                }
+            }
 
             val terrainBrush = state.terrainBrush
             if (terrainBrush != null) {
@@ -369,6 +402,42 @@ fun ViewportGizmoOverlay(
             }
         }
 
+        for (sphere in state.lightRadiusSpheres) {
+            val labelX = sphere.labelScreenX ?: continue
+            val labelY = sphere.labelScreenY ?: continue
+            val radiusLabel = "${LocaleFormatters.formatDecimal(sphere.radiusMeters, decimals = 1)} m"
+            val badgeTint = resolveLightSphereTintColor(sphere, fallbackColor = highlightColor)
+            ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                modifier = Modifier
+                    .clampedFloatingBadgeLayout(
+                        targetX = labelX,
+                        targetY = labelY,
+                        safeLeftPx = safeLeftPx,
+                        safeTopPx = safeTopPx,
+                        safeRightPx = safeRightPx,
+                        safeBottomPx = safeBottomPx,
+                        marginPx = marginPx,
+                        maxWidthPx = maxWidthPx,
+                        maxHeightPx = maxHeightPx,
+                    )
+                    .testTag("viewport_gizmo_light_radius_badge_${sphere.localId}"),
+            ) {
+                Text(
+                    text = radiusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeTint,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(
+                        horizontal = densitySpacing.compactSpacing,
+                        vertical = densitySpacing.compactSpacing / 2,
+                    ),
+                )
+            }
+        }
+
         val deltaText = state.deltaLabel?.takeIf { it.isNotBlank() }
         if (deltaText != null) {
             val targetX = state.pivotScreenX
@@ -408,7 +477,9 @@ fun ViewportGizmoOverlay(
                 val deltaXLabel = LocaleFormatters.formatSignedMeters(ruler.deltaX)
                 val deltaYLabel = LocaleFormatters.formatSignedMeters(ruler.deltaY)
                 val deltaZLabel = LocaleFormatters.formatSignedMeters(ruler.deltaZ)
-                val deltasLine = viewerStringResource("world_build_studio_measure_deltas", "ΔX %1\$s · ΔY %2\$s · ΔZ %3\$s",
+                val deltasLine = viewerStringResource(
+                    "world_build_studio_measure_deltas",
+                    "ΔX %1\$s · ΔY %2\$s · ΔZ %3\$s",
                     deltaXLabel,
                     deltaYLabel,
                     deltaZLabel,
@@ -489,7 +560,9 @@ fun ViewportGizmoOverlay(
                         GizmoAxis.Z -> "Z"
                     }
                     val gapFormatted = "${LocaleFormatters.formatDecimal(span.gapMeters, decimals = 2)} m"
-                    val badgeText = viewerStringResource("world_build_studio_measure_clearance_badge", "%1\$s %2\$s",
+                    val badgeText = viewerStringResource(
+                        "world_build_studio_measure_clearance_badge",
+                        "%1\$s %2\$s",
                         axisLetter,
                         gapFormatted,
                     )
@@ -527,7 +600,9 @@ fun ViewportGizmoOverlay(
                     val targetHeightFormatted = LocaleFormatters.formatMeters(silhouette.heightMeters)
                     val avatarBadgeText = if (silhouette.clearanceInsufficient && silhouette.measuredVerticalClearanceMeters != null) {
                         val measuredFormatted = "${LocaleFormatters.formatDecimal(silhouette.measuredVerticalClearanceMeters!!, decimals = 2)} m"
-                        viewerStringResource("world_build_studio_measure_avatar_low_clearance", "Low clearance: %1\$s < %2\$s",
+                        viewerStringResource(
+                            "world_build_studio_measure_avatar_low_clearance",
+                            "Low clearance: %1\$s < %2\$s",
                             measuredFormatted,
                             targetHeightFormatted,
                         )
@@ -572,17 +647,23 @@ fun ViewportGizmoOverlay(
             val badgeText = when {
                 terrainBrush.isBlocked -> viewerStringResource("world_terrain_sculpt_ring_blocked", "Terraforming blocked")
 
-                terrainBrush.isSampleMode -> viewerStringResource("world_terrain_sculpt_ring_sample_badge", "Sample Z · %1\$s m",
+                terrainBrush.isSampleMode -> viewerStringResource(
+                    "world_terrain_sculpt_ring_sample_badge",
+                    "Sample Z · %1\$s m",
                     LocaleFormatters.formatDecimal(terrainBrush.centerWorld.z, decimals = 1),
                 )
 
-                terrainBrush.lockedHeightMeters != null -> viewerStringResource("world_terrain_sculpt_ring_locked_badge", "%1\$s · %2\$s m · Z %3\$s m",
+                terrainBrush.lockedHeightMeters != null -> viewerStringResource(
+                    "world_terrain_sculpt_ring_locked_badge",
+                    "%1\$s · %2\$s m · Z %3\$s m",
                     terrainBrush.actionLabel,
                     radiusFormatted,
                     LocaleFormatters.formatDecimal(terrainBrush.lockedHeightMeters!!, decimals = 1),
                 )
 
-                else -> viewerStringResource("world_terrain_sculpt_ring_badge", "%1\$s · %2\$s m",
+                else -> viewerStringResource(
+                    "world_terrain_sculpt_ring_badge",
+                    "%1\$s · %2\$s m",
                     terrainBrush.actionLabel,
                     radiusFormatted,
                 )
@@ -1150,7 +1231,25 @@ private fun DrawScope.drawProjectedJointPin(
     )
 }
 
-private fun buildTerrainBrushRingPath(
+private fun resolveLightSphereTintColor(
+    sphere: ProjectedLightRadiusSphere,
+    fallbackColor: Color,
+): Color {
+    val r = sphere.colorR.coerceIn(0f, 1f)
+    val g = sphere.colorG.coerceIn(0f, 1f)
+    val b = sphere.colorB.coerceIn(0f, 1f)
+    val maxChannel = maxOf(r, g, b)
+    if (maxChannel < 0.15f) return fallbackColor
+    val boost = if (maxChannel < 0.65f) 0.65f / maxChannel else 1f
+    return Color(
+        red = (r * boost).coerceIn(0f, 1f),
+        green = (g * boost).coerceIn(0f, 1f),
+        blue = (b * boost).coerceIn(0f, 1f),
+        alpha = 1f,
+    )
+}
+
+private fun buildSegmentedRingPath(
     points: List<Pair<Float, Float>>,
     segmentStarts: List<Int>,
     closed: Boolean,
@@ -1164,6 +1263,65 @@ private fun buildTerrainBrushRingPath(
     }
     if (closed) close()
 }
+
+private fun DrawScope.drawProjectedLightRadiusSphere(
+    sphere: ProjectedLightRadiusSphere,
+    ringColor: Color,
+    haloColor: Color,
+    strokePx: Float,
+    haloPadPx: Float,
+) {
+    for (ring in sphere.rings) {
+        if (ring.points.size < 2) continue
+        val path = buildSegmentedRingPath(ring.points, ring.segmentStarts, ring.closed)
+        drawPath(
+            path = path,
+            color = haloColor,
+            style = Stroke(width = strokePx + haloPadPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+            path = path,
+            color = ringColor,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+private fun DrawScope.drawProjectedHiddenSelectionOutline(
+    outline: ProjectedHiddenSelectionOutline,
+    outlineColor: Color,
+    haloColor: Color,
+    strokePx: Float,
+    haloPadPx: Float,
+    dashEffect: PathEffect,
+) {
+    for (edge in outline.edges) {
+        val start = Offset(edge.startX, edge.startY)
+        val end = Offset(edge.endX, edge.endY)
+        drawLine(
+            color = haloColor,
+            start = start,
+            end = end,
+            strokeWidth = strokePx + haloPadPx,
+            cap = StrokeCap.Round,
+            pathEffect = dashEffect,
+        )
+        drawLine(
+            color = outlineColor,
+            start = start,
+            end = end,
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+            pathEffect = dashEffect,
+        )
+    }
+}
+
+private fun buildTerrainBrushRingPath(
+    points: List<Pair<Float, Float>>,
+    segmentStarts: List<Int>,
+    closed: Boolean,
+): Path = buildSegmentedRingPath(points, segmentStarts, closed)
 
 private fun DrawScope.drawProjectedTerrainBrushRing(
     brush: ProjectedTerrainBrushRing,

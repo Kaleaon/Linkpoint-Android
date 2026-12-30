@@ -377,6 +377,8 @@ fun BuildStudioGridOptionsDialog(
     var selectOwnedOnly by remember(settings) { mutableStateOf(settings.selectOwnedOnly) }
     var selectMovableOnly by remember(settings) { mutableStateOf(settings.selectMovableOnly) }
     var limitSelectDistance by remember(settings) { mutableStateOf(settings.limitSelectDistance) }
+    var showLightRadius by remember(settings) { mutableStateOf(settings.showLightRadius) }
+    var showHiddenSelection by remember(settings) { mutableStateOf(settings.showHiddenSelection) }
     var maxSelectDistanceText by remember(settings) {
         mutableStateOf(
             LocaleFormatters.formatTrimmedDecimal(
@@ -448,6 +450,8 @@ fun BuildStudioGridOptionsDialog(
                                 selectMovableOnly = selectMovableOnly,
                                 limitSelectDistance = limitSelectDistance,
                                 maxSelectDistanceMeters = nextMaxDist,
+                                showLightRadius = showLightRadius,
+                                showHiddenSelection = showHiddenSelection,
                             ).sanitized(),
                         )
                     }
@@ -619,6 +623,32 @@ fun BuildStudioGridOptionsDialog(
                     .fillMaxWidth()
                     .then(modifier)
                     .testTag("build_grid_opt_max_select_distance"),
+            )
+
+            ThemedHorizontalDivider()
+
+            ThemedSectionTitle(viewerStringResource("world_build_studio_display_overlays_section_title", "Display Overlays"))
+
+            ThemedSwitchRow(
+                title = viewerStringResource("world_build_studio_show_light_radius_label", "Show Light Radius for Selection"),
+                summary = viewerStringResource(
+                    "world_build_studio_show_light_radius_summary",
+                    "Preview 3D point-light reach around selected lights",
+                ),
+                checked = showLightRadius,
+                onCheckedChange = { showLightRadius = it },
+                modifier = Modifier.testTag("build_grid_opt_show_light_radius"),
+            )
+
+            ThemedSwitchRow(
+                title = viewerStringResource("world_build_studio_show_hidden_selection_label", "Show Hidden Selection"),
+                summary = viewerStringResource(
+                    "world_build_studio_show_hidden_selection_summary",
+                    "Draw selected object outlines through walls and geometry",
+                ),
+                checked = showHiddenSelection,
+                onCheckedChange = { showHiddenSelection = it },
+                modifier = Modifier.testTag("build_grid_opt_show_hidden_selection"),
             )
         }
     }
