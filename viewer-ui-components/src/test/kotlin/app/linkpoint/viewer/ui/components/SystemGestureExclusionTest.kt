@@ -2,10 +2,14 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 
 class SystemGestureExclusionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun returnsZeroRectForNonPositiveCanvasDimensionsOrInvalidMaxHeight() {

@@ -462,7 +462,7 @@ fun ThemedInlineStatusBanner(
                     if (title != null) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(innerLook.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = title,
