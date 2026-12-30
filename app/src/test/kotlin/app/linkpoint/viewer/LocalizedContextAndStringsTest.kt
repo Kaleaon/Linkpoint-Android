@@ -1119,6 +1119,7 @@ class LocalizedContextAndStringsTest {
             "ui/GroupMemberCard.kt",
             "ui/GroupChatSilencePreferenceRow.kt",
             "ui/PostGroupNoticeDialog.kt",
+            "ui/PostGroupNoticeDialogContent.kt",
             "ui/InventoryActionBottomSheet.kt",
             "ui/ProfileExtrasDialog.kt",
             "ui/MapScreen.kt",
