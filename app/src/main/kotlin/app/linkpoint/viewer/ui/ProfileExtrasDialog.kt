@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -469,9 +470,12 @@ internal fun ProfileExtrasDialog(
         }
 
         val hasUnsavedChanges = state.hasUnsavedChanges()
-        val profileBodyHeaderReserve = 136.dp +
-            (if (!isConnected) 56.dp else 0.dp) +
-            (if (statusText != null) 64.dp else 0.dp)
+        val fontScaleFactor = currentEffectiveFontScale().coerceAtLeast(1f)
+        val profileBodyHeaderReserve = (
+            136.dp +
+                (if (!isConnected) 56.dp else 0.dp) +
+                (if (statusText != null) 64.dp else 0.dp)
+            ) * fontScaleFactor
 
         ThemedDialog(
             title = resolvedTitle,
@@ -537,6 +541,7 @@ internal fun ProfileExtrasDialog(
 
             val imeVisible = rememberImeVisible()
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val foldQuickActionsIntoBody = imeVisible || currentEffectiveFontScale() >= 1.5f
             val quickActionsBarContent: @Composable () -> Unit = {
                 QuickActionsBar(
                     host = host,
@@ -626,12 +631,12 @@ internal fun ProfileExtrasDialog(
                         )
                     }
                 }
-                if (imeVisible) {
+                if (foldQuickActionsIntoBody) {
                     movableQuickActionsBar()
                 }
             }
 
-            if (!imeVisible) {
+            if (!foldQuickActionsIntoBody) {
                 movableQuickActionsBar()
             }
         }
