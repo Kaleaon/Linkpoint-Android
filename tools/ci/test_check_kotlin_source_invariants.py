@@ -51,6 +51,7 @@ from check_kotlin_source_invariants import (
     find_scaffold_insets_violations,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
+    find_unguarded_compose_focus_requester_violations,
     find_width_in_before_fractional_fill_max_width,
     find_world_hud_drawer_scope_violations,
     is_package_level_wildcard,
@@ -67,10 +68,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
         wrapper = prefix + "components/ThemedControls.kt"
         sources = {
-            wrapper: (
-                "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator\n"
-                "MaterialCircularProgressIndicator()\nMaterialCircularProgressIndicator()"
-            ),
+            wrapper: "DispatchThemedCircularProgressIndicator()",
             prefix + "InfoScreens.kt": "LinkpointLoadingState(",
             prefix + "InventoryScreen.kt": "R.string.loading_folder_contents",
             prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
@@ -90,7 +88,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             (prefix + "Unexpected.kt", "CircularProgressIndicator()"),
             (prefix + "Unexpected.kt", "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"),
             (prefix + "Unexpected.kt", "MaterialCircularProgressIndicator()"),
-            (wrapper, sources[wrapper].replace("MaterialCircularProgressIndicator()", "", 1)),
+            (wrapper, "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"),
             (prefix + "ProfileScreen.kt", "R.string.loading_profile"),
             (prefix + "ErrorRecoveryComponents.kt", "LinkpointLoadingState("),
         ]
@@ -5628,6 +5626,162 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertTrue(any("UnlistedNew.kt:10:" in v for v in violations), msg=f"Missing unlisted failure: {violations}")
         # StaleClean.kt has 0 hits, must fail with stale entry message.
         self.assertTrue(any("StaleClean.kt:1: stale test_allowlist entry" in v for v in violations), msg=f"Missing stale failure: {violations}")
+
+    def test_skin_control_hardcoded_border_width_scanner(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_skin_control_hardcoded_border_width_violations,
+        )
+
+        clean_src = "\n".join(
+            [
+                "Box(Modifier.border(resolveSkinControlBorderWidth(resolved), cs.primary, shape))",
+                "Box(Modifier.border(resolveSkinControlBorderWidth(resolved, 1.5.dp), cs.primary, shape))",
+                "Box(Modifier.border(width = resolveSkinControlBorderWidth(resolved, 2.dp), color = cs.primary, shape = shape))",
+                "Box(Modifier.border(resolved.controlBorderWidth.coerceAtLeast(1.25.dp), cs.primary, shape))",
+                "Box(Modifier.border(width = resolveEditorialRadioBorderWidth(resolved, selected = selected), color = cs.primary, shape = shape))",
+                "val sharpStrokePx = resolveSkinSliderTrackStrokeWidth(resolved, SliderTrackStyle.SHARP).toPx()",
+                "drawRect(color = cs.primary, style = Stroke(width = sharpStrokePx))",
+                "if (!highContrast) {",
+                "    val innerShadowStrokePx = 1.dp.toPx()",
+                "    drawLine(color = cs.scrim, start = Offset.Zero, end = Offset.Zero, strokeWidth = innerShadowStrokePx)",
+                "}",
+                "// Modifier.border(1.dp, cs.primary, shape)",
+                "// drawRect(style = Stroke(width = 1.dp.toPx()))",
+            ]
+        )
+        for rel_ui in (
+            "components/SkinCheckboxControl.kt",
+            "components/SkinRadioControl.kt",
+            "components/SkinSliderControl.kt",
+            "components/SkinSwitchControl.kt",
+        ):
+            self.assertEqual(
+                find_skin_control_hardcoded_border_width_violations(clean_src, rel_ui, rel_ui=rel_ui),
+                [],
+            )
+
+        bad_border_src = "\n".join(
+            [
+                "Box(Modifier.border(1.dp, cs.primary, shape))",
+                "Box(Modifier.border(width = 1.5.dp, color = cs.primary, shape = shape))",
+                "Box(Modifier.border(if (checked) 1.5.dp else resolved.controlBorderWidth, cs.primary, shape))",
+                "val strokePx = 1.dp.toPx()",
+                "drawRect(color = cs.primary, style = Stroke(width = strokePx))",
+                "drawPath(path = chamferPath, color = cs.primary, style = Stroke(width = 1.dp.toPx()))",
+            ]
+        )
+        hits = find_skin_control_hardcoded_border_width_violations(
+            bad_border_src,
+            "components/SkinSliderControl.kt",
+            rel_ui="components/SkinSliderControl.kt",
+        )
+        self.assertEqual(len(hits), 5, msg=f"Unexpected hits: {hits}")
+        self.assertIn("components/SkinSliderControl.kt:1:", hits[0])
+        self.assertIn("components/SkinSliderControl.kt:2:", hits[1])
+        self.assertIn("components/SkinSliderControl.kt:3:", hits[2])
+        self.assertIn("components/SkinSliderControl.kt:5:", hits[3])
+        self.assertIn("components/SkinSliderControl.kt:6:", hits[4])
+
+        # Non-Skin*Control files are skipped by this targeted scanner.
+        self.assertEqual(
+            find_skin_control_hardcoded_border_width_violations(
+                bad_border_src,
+                "components/ThemedControls.kt",
+                rel_ui="components/ThemedControls.kt",
+            ),
+            [],
+        )
+
+    # --- Invariant 24: Unguarded Compose FocusRequester calls ---
+
+    def test_unguarded_compose_focus_requester_rejects_raw_calls(self) -> None:
+        source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import androidx.compose.ui.focus.FocusRequester",
+                "fun Sample(focusRequester: FocusRequester, map: Map<String, FocusRequester>) {",
+                "    focusRequester.requestFocus()",
+                "    map[\"a\"]?.requestFocus()",
+                "    focusRequester.restoreFocusedChild()",
+                "    focusRequester.saveFocusedChild()",
+                "}",
+            ]
+        )
+        violations = find_unguarded_compose_focus_requester_violations(
+            source, "app/src/main/kotlin/app/linkpoint/viewer/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 4, msg=f"Unexpected violations: {violations}")
+        self.assertIn("Sample.kt:4:", violations[0])
+        self.assertIn("requestFocusSafely()", violations[0])
+        self.assertIn("Sample.kt:5:", violations[1])
+        self.assertIn("Sample.kt:6:", violations[2])
+        self.assertIn("restoreFocusedChildSafely()", violations[2])
+        self.assertIn("Sample.kt:7:", violations[3])
+        self.assertIn("saveFocusedChildSafely()", violations[3])
+
+    def test_unguarded_compose_focus_requester_allows_safe_helpers_guards_views_and_audio(self) -> None:
+        safe_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import android.media.AudioManager",
+                "import android.view.SurfaceView",
+                "import androidx.compose.ui.focus.FocusRequester",
+                "fun Safe(focusRequester: FocusRequester, sv: SurfaceView, hostView: SurfaceView, audioManager: AudioManager) {",
+                "    val _ = focusRequester.requestFocusSafely()",
+                "    val _ = focusRequester.restoreFocusedChildSafely()",
+                "    val _ = focusRequester.saveFocusedChildSafely()",
+                "    val _ = runCatching { focusRequester.requestFocus() }",
+                "    val _ = runCatching {",
+                "        focusRequester.restoreFocusedChild()",
+                "    }",
+                "    try {",
+                "        focusRequester.requestFocus()",
+                "    } catch (_: IllegalStateException) {",
+                "    }",
+                "    sv.requestFocus()",
+                "    hostView.requestFocus()",
+                "    audioManager.requestAudioFocus(null)",
+                "    // focusRequester.requestFocus()",
+                '    val note = "focusRequester.restoreFocusedChild()"',
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_unguarded_compose_focus_requester_violations(
+                safe_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/Safe.kt"
+            ),
+            [],
+        )
+
+        # Files without FocusRequester references (pure Android View code) are exempt.
+        view_only_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import android.view.View",
+                "fun focusTarget(target: View) { target.requestFocus() }",
+            ]
+        )
+        self.assertEqual(
+            find_unguarded_compose_focus_requester_violations(
+                view_only_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/ViewOnly.kt"
+            ),
+            [],
+        )
+
+        # AccessibleFocusAndTextField.kt is the canonical home of the safe wrappers.
+        wrapper_source = "\n".join(
+            [
+                "import androidx.compose.ui.focus.FocusRequester",
+                "fun FocusRequester.helper() { requestFocus() }",
+            ]
+        )
+        self.assertEqual(
+            find_unguarded_compose_focus_requester_violations(
+                wrapper_source,
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleFocusAndTextField.kt",
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":

@@ -536,41 +536,74 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
 
     val clearedAttachmentPoints = HashSet<Int>()
     data class ResolvedAttachmentCandidate(
+        val folderPath: String,
         val item: InventoryItem,
         val targetId: UUID,
         val itemIds: Set<UUID>,
         val resolvedKnownPt: Int?,
     )
-    val resolvedAttachments = ArrayList<ResolvedAttachmentCandidate>()
+    val knownPointCandidates = ArrayList<ResolvedAttachmentCandidate>()
+    val unknownPointCandidates = ArrayList<ResolvedAttachmentCandidate>()
     val batchIdsByPoint = HashMap<Int, MutableSet<UUID>>()
     for ((folderPath, rawItem) in attachmentCandidates) {
         val item = resolveLinkedItem(rawItem, inv)
         val targetId = inv.linkTargetId(item)
         val itemIds = setOf(targetId, rawItem.id, item.id)
         val folderPointId = RlvaEngine.parseAttachPointFromFolderPath(folderPath)
-        if (!attachmentRlvaGate.canAttachSharedItem(
-                folderPath = folderPath,
-                itemIds = itemIds,
-                replaceExisting = eff.replaceExisting,
-                explicitAttachmentPt = folderPointId,
-                origin = RlvaMutationOrigin.SCRIPT,
-            ).isAllowed
-        ) {
-            continue
-        }
         val resolvedKnownPt = folderPointId ?: attachmentStateReconciler.resolveKnownPointId(itemIds, scene, selfId)
         if (resolvedKnownPt != null) {
+            if (!attachmentRlvaGate.canAttachSharedItem(
+                    folderPath = folderPath,
+                    itemIds = itemIds,
+                    replaceExisting = eff.replaceExisting,
+                    explicitAttachmentPt = folderPointId,
+                    origin = RlvaMutationOrigin.SCRIPT,
+                ).isAllowed
+            ) {
+                continue
+            }
             batchIdsByPoint.getOrPut(resolvedKnownPt) { LinkedHashSet() } += itemIds
+            knownPointCandidates += ResolvedAttachmentCandidate(
+                folderPath = folderPath,
+                item = item,
+                targetId = targetId,
+                itemIds = itemIds,
+                resolvedKnownPt = resolvedKnownPt,
+            )
+        } else {
+            if (!attachmentRlvaGate.canAttachSharedItem(
+                    folderPath = folderPath,
+                    itemIds = itemIds,
+                    replaceExisting = false,
+                    explicitAttachmentPt = null,
+                    origin = RlvaMutationOrigin.SCRIPT,
+                ).isAllowed
+            ) {
+                continue
+            }
+            unknownPointCandidates += ResolvedAttachmentCandidate(
+                folderPath = folderPath,
+                item = item,
+                targetId = targetId,
+                itemIds = itemIds,
+                resolvedKnownPt = null,
+            )
         }
-        resolvedAttachments += ResolvedAttachmentCandidate(
-            item = item,
-            targetId = targetId,
-            itemIds = itemIds,
-            resolvedKnownPt = resolvedKnownPt,
-        )
     }
-    val orderedAttachments = resolvedAttachments.filter { it.resolvedKnownPt != null } +
-        resolvedAttachments.filter { it.resolvedKnownPt == null }
+    if (eff.replaceExisting && unknownPointCandidates.size == 1) {
+        val single = unknownPointCandidates.first()
+        val allowedSingle = attachmentRlvaGate.canAttachSharedItem(
+            folderPath = single.folderPath,
+            itemIds = single.itemIds,
+            replaceExisting = true,
+            explicitAttachmentPt = null,
+            origin = RlvaMutationOrigin.SCRIPT,
+        ).isAllowed
+        if (!allowedSingle) {
+            unknownPointCandidates.clear()
+        }
+    }
+    val orderedAttachments = knownPointCandidates + unknownPointCandidates
     val attachmentBudget = BatchAttachmentBudgeter.budget(
         candidates = orderedAttachments,
         occupancy = attachmentOccupancySnapshot(),
@@ -583,7 +616,16 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
         val _ = emitBatchAttachmentLimitNotice(attachmentBudget)
     }
     val budgetedKnownAttachments = attachmentBudget.admitted.filter { it.resolvedKnownPt != null }
-    val unknownPointAttachments = attachmentBudget.admitted.filter { it.resolvedKnownPt == null }
+    val budgetedUnknownAttachments = attachmentBudget.admitted.filter { it.resolvedKnownPt == null }
+    val preBatchSnapshot = if (eff.replaceExisting && budgetedUnknownAttachments.size > 1) {
+        attachmentStateReconciler.snapshotPreBatchWornAttachments(
+            scene = scene,
+            selfId = selfId,
+            expandIds = ::expandAttachmentItemIds,
+        )
+    } else {
+        null
+    }
     val optimisticCofAddIds = LinkedHashSet<UUID>()
     try {
         for (candidate in budgetedKnownAttachments) {
@@ -626,33 +668,45 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             val _ = replacedItemIds.removeAll(candidate.itemIds)
             itemsToLink += candidate.item
         }
-        if (unknownPointAttachments.size == 1) {
-            val single = unknownPointAttachments.first()
-            val wireAttachmentPt = if (eff.replaceExisting) 0 else Messages.ATTACHMENT_ADD_FLAG
-            c.send(
-                buildSingleAttachmentRezPacket(
-                    itemId = single.targetId,
-                    resolved = single.item,
-                    attachmentPt = wireAttachmentPt,
-                ),
-            )
-            attachmentStateReconciler.recordAttach(
+        if (budgetedUnknownAttachments.size == 1) {
+            val single = budgetedUnknownAttachments.first()
+            val allowedSingle = !eff.replaceExisting || attachmentRlvaGate.canAttachSharedItem(
+                folderPath = single.folderPath,
                 itemIds = single.itemIds,
-                attachmentPt = wireAttachmentPt,
-                replacedIds = emptySet(),
-                optimisticCofAddItemId = single.targetId,
-                recordReplacedOptimisticCofRemoval = true,
-            )
-            if (single.targetId != Messages.NULL_UUID) {
-                optimisticCofAddIds += single.targetId
+                replaceExisting = true,
+                explicitAttachmentPt = null,
+                origin = RlvaMutationOrigin.SCRIPT,
+            ).isAllowed
+            if (allowedSingle) {
+                val wireAttachmentPt = if (eff.replaceExisting) 0 else Messages.ATTACHMENT_ADD_FLAG
+                c.send(
+                    buildSingleAttachmentRezPacket(
+                        itemId = single.targetId,
+                        resolved = single.item,
+                        attachmentPt = wireAttachmentPt,
+                    ),
+                )
+                attachmentStateReconciler.recordAttach(
+                    itemIds = single.itemIds,
+                    attachmentPt = wireAttachmentPt,
+                    replacedIds = emptySet(),
+                    optimisticCofAddItemId = single.targetId,
+                    recordReplacedOptimisticCofRemoval = true,
+                )
+                if (single.targetId != Messages.NULL_UUID) {
+                    optimisticCofAddIds += single.targetId
+                }
+                val _ = replacedItemIds.removeAll(single.itemIds)
+                itemsToLink += single.item
             }
-            val _ = replacedItemIds.removeAll(single.itemIds)
-            itemsToLink += single.item
-        } else if (unknownPointAttachments.size > 1) {
-            val wireAttachmentPt = if (eff.replaceExisting) 0 else Messages.ATTACHMENT_ADD_FLAG
+        } else if (budgetedUnknownAttachments.size > 1) {
+            // Send multi-item unknown-point batches additively so items sharing a saved default
+            // point do not displace each other on the simulator; when replaceExisting is true,
+            // pre-existing unlocked attachments on each discovered point are detached on confirm.
+            val wireAttachmentPt = Messages.ATTACHMENT_ADD_FLAG
             val batchPendingIds = LinkedHashSet<UUID>()
             val batchOptimisticCofAddIds = LinkedHashSet<UUID>()
-            val rezItems = unknownPointAttachments.map { pending ->
+            val rezItems = budgetedUnknownAttachments.map { pending ->
                 batchPendingIds += pending.itemIds
                 if (pending.targetId != Messages.NULL_UUID) {
                     batchOptimisticCofAddIds += pending.targetId
@@ -672,6 +726,19 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
                 )
             }
             optimisticCofAddIds += batchOptimisticCofAddIds
+            if (eff.replaceExisting && preBatchSnapshot != null && !preBatchSnapshot.isEmpty) {
+                val allBatchItemIds = LinkedHashSet<UUID>()
+                for (known in budgetedKnownAttachments) {
+                    allBatchItemIds += known.itemIds
+                }
+                allBatchItemIds += batchPendingIds
+                attachmentStateReconciler.registerPendingUnknownPointReplaceBatch(
+                    unknownPointItemIds = expandAttachmentItemIds(batchPendingIds),
+                    allBatchItemIds = expandAttachmentItemIds(allBatchItemIds),
+                    clearedAttachmentPoints = clearedAttachmentPoints,
+                    preBatchSnapshot = preBatchSnapshot,
+                )
+            }
             attachmentStateReconciler.recordBatchPendingAttach(
                 itemIds = batchPendingIds,
                 scene = scene,
@@ -719,9 +786,20 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
                 }
             },
             cofMutation = {
+                val earlyDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(optimisticCofAddIds)
+                val effectiveItemsToLink = if (earlyDetachedIds.isEmpty()) {
+                    itemsToLink
+                } else {
+                    itemsToLink.filterNot { inv.linkTargetId(it) in earlyDetachedIds }
+                }
+                val effectiveReplacedIds = if (earlyDetachedIds.isEmpty()) {
+                    replacedItemIds
+                } else {
+                    replacedItemIds + earlyDetachedIds
+                }
                 cofCoordinator.syncAddItems(
-                    itemsToLink = itemsToLink,
-                    replacedItemIds = replacedItemIds,
+                    itemsToLink = effectiveItemsToLink,
+                    replacedItemIds = effectiveReplacedIds,
                     wearableOrderDescriptions = stackableOrderDescriptions,
                 )
             },
@@ -729,6 +807,17 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
         )
     } finally {
         attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
+        val lateDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(optimisticCofAddIds)
+        if (lateDetachedIds.isNotEmpty()) {
+            val cofId = currentOutfitFolderId()
+            if (cofId != null) {
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                    val _ = cofCoordinator.removeLinksMatching(cofId, lateDetachedIds)
+                }
+            } else {
+                attachmentStateReconciler.enqueueDeferredCofRemovals(lateDetachedIds)
+            }
+        }
     }
 }
 

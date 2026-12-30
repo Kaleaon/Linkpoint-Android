@@ -266,8 +266,8 @@ private const val SHELL_STACKED_WORDMARK_LINE_BOTTOM = "POINT"
 /**
  * Shared stacked two-line rail monogram ("LINK" / "POINT") used by architectural rail shells.
  * Renders in [ShellChromeState.layout]'s `displayFontFamily` at `0.2.em` letter spacing, merges
- * descendants under [R.string.shell_logo_content_description], and enforces WCAG AA contrast
- * against [surfaceColor].
+ * descendants under [R.string.shell_logo_content_description], and enforces
+ * [ShellChromeState.look]'s text contrast floor against [surfaceColor].
  */
 @Composable
 internal fun ShellStackedRailWordmark(
@@ -279,7 +279,7 @@ internal fun ShellStackedRailWordmark(
     val wordmarkColor = ColorContrast.ensureMinContrast(
         fg = foregroundColor,
         bg = surfaceColor,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = state.look.textFloor,
     )
     val wordmarkContentDescription = stringResource(R.string.shell_logo_content_description)
     val wordmarkStyle = MaterialTheme.typography.labelSmall.copy(

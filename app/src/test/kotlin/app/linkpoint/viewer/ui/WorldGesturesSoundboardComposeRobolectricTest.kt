@@ -596,6 +596,101 @@ class WorldGesturesSoundboardComposeRobolectricTest {
         )
     }
 
+    @Test
+    fun customizeDialogPackDeleteRequiresConfirmationAndCancelKeepsPack() {
+        val (active, inv) = sampleGestures()
+        val waveId = active[0].itemId
+        val danceId = active[1].itemId
+        val clubPack = GestureSoundboardPack("club", "Club", listOf(danceId))
+        var packs by mutableStateOf(listOf(clubPack))
+        val deletedPackIds = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldGesturesSheetContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    initialMode = WorldGesturesViewMode.SOUNDBOARD,
+                    soundboardState = GestureSoundboardState(
+                        favoriteIds = listOf(waveId),
+                        packs = packs,
+                    ),
+                    onDeletePack = { packId ->
+                        val _ = deletedPackIds.add(packId)
+                        packs = packs.filterNot { it.id == packId }
+                    },
+                    embeddedInSheet = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_gesture_soundboard_customize_$waveId").performClick()
+        composeRule.waitForIdle()
+
+        // Tapping the pack close button opens the destructive confirmation dialog without deleting yet.
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_delete_pack_club").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Pack must not be deleted before confirmation", deletedPackIds.isEmpty())
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_delete_pack_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_delete_pack_cancel").assertIsDisplayed()
+
+        // Canceling dismisses the dialog and keeps the pack.
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_delete_pack_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_gesture_customize_delete_pack_confirm").assertDoesNotExist()
+        assertTrue("Canceling confirmation must keep the pack", deletedPackIds.isEmpty())
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_pack_club").assertIsDisplayed()
+
+        // Re-opening and confirming deletes the pack.
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_delete_pack_club").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_delete_pack_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_gesture_customize_delete_pack_confirm").assertDoesNotExist()
+        assertEquals(listOf("club"), deletedPackIds)
+        composeRule.onNodeWithTag("world_gesture_customize_pack_club").assertDoesNotExist()
+    }
+
+    @Test
+    fun customizeDialogPackDeleteConfirmationClearsWhenPackRemovedExternally() {
+        val (active, inv) = sampleGestures()
+        val waveId = active[0].itemId
+        val danceId = active[1].itemId
+        val clubPack = GestureSoundboardPack("club", "Club", listOf(danceId))
+        var packs by mutableStateOf(listOf(clubPack))
+        val deletedPackIds = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldGesturesSheetContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    initialMode = WorldGesturesViewMode.SOUNDBOARD,
+                    soundboardState = GestureSoundboardState(
+                        favoriteIds = listOf(waveId),
+                        packs = packs,
+                    ),
+                    onDeletePack = { packId -> val _ = deletedPackIds.add(packId) },
+                    embeddedInSheet = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_gesture_soundboard_customize_$waveId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_delete_pack_club").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_delete_pack_confirm").assertIsDisplayed()
+
+        // If packs updates and removes the pending pack while the confirmation dialog is open, dismiss automatically.
+        composeRule.runOnUiThread { packs = emptyList() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_gesture_customize_delete_pack_confirm").assertDoesNotExist()
+        assertTrue("External removal must not invoke onDeletePack", deletedPackIds.isEmpty())
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun seedActiveGestures(session: ViewerSession, gestures: List<ActiveGesture>) {
         val field = ViewerSession::class.java.getDeclaredField("_activeGestures")

@@ -532,10 +532,16 @@ class DisconnectAndAutoReconnectReliabilityTest {
             "session.clearVoiceContinuity()" in onExhaustedBlock,
         )
 
+        // setAutoReconnect now lives in ViewerHostAccountGridDomain while
+        // setKeepWifiOn moved to ViewerHostGraphicsCameraDomain; bounding by
+        // setKeepWifiOn spanned every alphabetically intervening domain file
+        // in the concatenated package source, so the disconnected-branch
+        // split landed on a later file's else/cancel. Bound by the next
+        // override in the same domain file instead.
         val setAutoReconnectFn = hostSrc
             .split("fun setAutoReconnect(on: Boolean) {")
             .last()
-            .split("fun setKeepWifiOn(")
+            .split("override fun resetMeteredSessionTraffic()")
             .first()
         val abortReconnectBranch = setAutoReconnectFn
             .split("if (wasAutoReconnectActive && session.state.value != ConnectionState.CONNECTED) {")
