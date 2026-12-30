@@ -1155,7 +1155,7 @@ fun OfflineBuildStudioScreen(
 
     val inspectorPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, ownVerticalScroll ->
         OfflineBuildStudioInspectorPane(
-            paneModifier = paneModifier,
+            modifier = paneModifier,
             ownVerticalScroll = ownVerticalScroll,
             inspectorScrollState = inspectorScrollState,
             state = state,
