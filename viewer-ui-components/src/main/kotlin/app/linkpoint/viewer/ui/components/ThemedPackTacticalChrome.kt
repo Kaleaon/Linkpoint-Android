@@ -1629,7 +1629,7 @@ fun ArtDecoRuleHeaderDivider(
     fallbackAccent: Color = MaterialTheme.colorScheme.primary,
     showSteppedTicks: Boolean = true,
     isFocused: Boolean = true,
-    surfaceBackground: Color = MaterialTheme.colorScheme.surface,
+    surfaceBackground: Color = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surface,
 ) {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
