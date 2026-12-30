@@ -1153,6 +1153,8 @@ fun InventoryScreen(
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                         showOutfitNotice = ::showOutfitNotice,
                         showOutfitError = ::showOutfitError,
+                        onToggleSmartCollection = ::toggleSmartCollection,
+                        onManageSmartCollection = { preset -> managingSmartCollection = preset },
                     )
                 } else {
                     ClassicInventoryBody(

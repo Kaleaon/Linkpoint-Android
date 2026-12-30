@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -358,6 +360,7 @@ internal fun PipBoyFolderRow(
     modifier: Modifier = Modifier,
     isUserProtected: Boolean = false,
     showSuitcaseBadge: Boolean = false,
+    tagEntry: InventoryItemTagEntry? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -428,14 +431,24 @@ internal fun PipBoyFolderRow(
                 }
             }
         },
-        supportingContent = if (parentPath != null) {
+        supportingContent = if (parentPath != null || (tagEntry != null && !tagEntry.isEmpty)) {
             {
-                Text(
-                    text = parentPath,
-                    color = secondaryColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                    if (parentPath != null) {
+                        Text(
+                            text = parentPath,
+                            color = secondaryColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (tagEntry != null && !tagEntry.isEmpty) {
+                        InventoryItemTagBadgesRow(
+                            entry = tagEntry,
+                            invertedOnPrimary = isPipBoyInverted,
+                        )
+                    }
+                }
             }
         } else {
             null
@@ -527,6 +540,7 @@ internal fun PipBoyItemRow(
     busy: Boolean,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
+    tagEntry: InventoryItemTagEntry? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -553,12 +567,27 @@ internal fun PipBoyItemRow(
             )
         },
         supportingContent = {
-            Text(
-                text = subtitle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = secondaryColor,
-            )
+            if (tagEntry != null && !tagEntry.isEmpty) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                    Text(
+                        text = subtitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = secondaryColor,
+                    )
+                    InventoryItemTagBadgesRow(
+                        entry = tagEntry,
+                        invertedOnPrimary = isPipBoyInverted,
+                    )
+                }
+            } else {
+                Text(
+                    text = subtitle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = secondaryColor,
+                )
+            }
         },
         leadingContent = {
             Row(
