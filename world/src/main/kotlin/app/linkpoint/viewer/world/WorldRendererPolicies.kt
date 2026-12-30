@@ -1179,6 +1179,102 @@ internal data class ExtendedPbrPlan(
         get() = clearcoatId != null || clearcoatNormalId != null || sheenId != null || anisotropyId != null
 }
 
+internal inline fun resolveExtendedPbrPlan(
+    pbr: ResolvedPbr?,
+    allowExtendedPbr: Boolean,
+    resolveSlotId: (ResolvedPbr, TextureSlot) -> UUID?,
+): ExtendedPbrPlan {
+    if (pbr == null || !allowExtendedPbr || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
+        return ExtendedPbrPlan()
+    }
+    val ccId = resolveSlotId(pbr, TextureSlot.CLEARCOAT)
+    val ccRoughId = resolveSlotId(pbr, TextureSlot.CLEARCOAT_ROUGHNESS)
+    val ccKhr = pbr.transforms[TextureSlot.CLEARCOAT] ?: TextureTransform()
+    val ccRoughKhr = pbr.transforms[TextureSlot.CLEARCOAT_ROUGHNESS] ?: TextureTransform()
+    val clearcoatId: UUID?
+    val clearcoatKhr: TextureTransform?
+    val clearcoatChannelMask: Float
+    when {
+        ccId != null && ccId == ccRoughId && ccKhr == ccRoughKhr -> {
+            clearcoatId = ccId
+            clearcoatKhr = ccKhr
+            clearcoatChannelMask = 3f
+        }
+
+        ccId != null -> {
+            clearcoatId = ccId
+            clearcoatKhr = ccKhr
+            clearcoatChannelMask = 1f
+        }
+
+        ccRoughId != null -> {
+            clearcoatId = ccRoughId
+            clearcoatKhr = ccRoughKhr
+            clearcoatChannelMask = 2f
+        }
+
+        else -> {
+            clearcoatId = null
+            clearcoatKhr = null
+            clearcoatChannelMask = 0f
+        }
+    }
+    val ccNormalId = resolveSlotId(pbr, TextureSlot.CLEARCOAT_NORMAL)
+    val ccNormalKhr = if (ccNormalId != null) pbr.transforms[TextureSlot.CLEARCOAT_NORMAL] else null
+    val shColorId = resolveSlotId(pbr, TextureSlot.SHEEN_COLOR)
+    val shRoughId = resolveSlotId(pbr, TextureSlot.SHEEN_ROUGHNESS)
+    val shColorKhr = pbr.transforms[TextureSlot.SHEEN_COLOR] ?: TextureTransform()
+    val shRoughKhr = pbr.transforms[TextureSlot.SHEEN_ROUGHNESS] ?: TextureTransform()
+    val sheenId: UUID?
+    val sheenKhr: TextureTransform?
+    val sheenChannelMask: Float
+    val sheenUsesSrgb: Boolean
+    when {
+        shColorId != null && shColorId == shRoughId && shColorKhr == shRoughKhr -> {
+            sheenId = shColorId
+            sheenKhr = shColorKhr
+            sheenChannelMask = 3f
+            sheenUsesSrgb = true
+        }
+
+        shColorId != null -> {
+            sheenId = shColorId
+            sheenKhr = shColorKhr
+            sheenChannelMask = 1f
+            sheenUsesSrgb = true
+        }
+
+        shRoughId != null -> {
+            sheenId = shRoughId
+            sheenKhr = shRoughKhr
+            sheenChannelMask = 2f
+            sheenUsesSrgb = false
+        }
+
+        else -> {
+            sheenId = null
+            sheenKhr = null
+            sheenChannelMask = 0f
+            sheenUsesSrgb = false
+        }
+    }
+    val anisoId = resolveSlotId(pbr, TextureSlot.ANISOTROPY)
+    val anisoKhr = if (anisoId != null) pbr.transforms[TextureSlot.ANISOTROPY] else null
+    return ExtendedPbrPlan(
+        clearcoatId = clearcoatId,
+        clearcoatKhr = clearcoatKhr,
+        clearcoatChannelMask = clearcoatChannelMask,
+        clearcoatNormalId = ccNormalId,
+        clearcoatNormalKhr = ccNormalKhr,
+        sheenId = sheenId,
+        sheenKhr = sheenKhr,
+        sheenChannelMask = sheenChannelMask,
+        sheenUsesSrgb = sheenUsesSrgb,
+        anisotropyId = anisoId,
+        anisotropyKhr = anisoKhr,
+    )
+}
+
 internal data class ResolvedExtendedPbrTextures(
     val clearcoatTex: GpuTexture? = null,
     val clearcoatKhr: TextureTransform? = null,
