@@ -46,11 +46,9 @@ import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.RegionTrackerUiState
 import app.linkpoint.viewer.data.RegionTrackerReducer
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -64,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import java.util.Locale
 
@@ -152,7 +151,7 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(density.tightSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             Box {
                 ThemedButton(
@@ -167,9 +166,9 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(density.tightSpacing))
+                    Spacer(Modifier.width(density.microSpacing))
                     Icon(
-                        imageVector = LinkpointIcons.Navigation.ArrowDropDown,
+                        imageVector = LinkpointIcons.Nav.ArrowDropDown,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -216,7 +215,7 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
         Spacer(Modifier.width(density.itemSpacing))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             val stateTokens = rememberThemedControlStateTokens()
             ThemedIconButton(
@@ -245,7 +244,7 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(density.tightSpacing))
+                Spacer(Modifier.width(density.microSpacing))
                 Text(
                     text = stringResource(R.string.region_tracker_add_action),
                     maxLines = 1,
@@ -264,7 +263,7 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
                 .testTag("region_tracker_empty_state"),
         ) {
             val contentCs = MaterialTheme.colorScheme
-            Column(verticalArrangement = Arrangement.spacedBy(density.tightSpacing)) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
                 Text(
                     text = stringResource(R.string.region_tracker_empty_title),
                     style = MaterialTheme.typography.titleSmall,
@@ -423,11 +422,11 @@ private fun TrackedRegionCard(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                         ) {
                             Text(
                                 text = item.entry.displayTitle,
@@ -468,7 +467,7 @@ private fun TrackedRegionCard(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                         modifier = Modifier.testTag("region_tracker_status_$regionTagSuffix"),
                     ) {
                         Box(
@@ -513,7 +512,7 @@ private fun TrackedRegionCard(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                     ) {
                         ThemedIconButton(
                             onClick = onOpenOnMap,
@@ -522,7 +521,7 @@ private fun TrackedRegionCard(
                                 .testTag("region_tracker_map_$regionTagSuffix"),
                         ) {
                             Icon(
-                                imageVector = LinkpointIcons.Navigation.WorldMap,
+                                imageVector = LinkpointIcons.Nav.WorldMap,
                                 contentDescription = stringResource(R.string.region_tracker_open_on_map),
                                 tint = contentCs.onSurfaceVariant,
                             )
@@ -562,7 +561,7 @@ private fun TrackedRegionCard(
                                     text = { Text(stringResource(R.string.region_tracker_remove_action)) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = LinkpointIcons.Action.Delete,
+                                            imageVector = LinkpointIcons.Action.DeleteOutline,
                                             contentDescription = null,
                                         )
                                     },
@@ -607,22 +606,15 @@ private fun TrackerMaturityBadge(
         RegionRatingKind.ADULT -> "A" to cs.error
         else -> return
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CHIP,
+    ThemedTintedBadge(
+        text = code,
+        tintColor = tint,
         shape = badgeShape,
-        containerColor = themedSubtleContainerTint(tint, ContainerTone.SUBTLE),
-        borderColor = tint,
-    ) {
-        Text(
-            text = code,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = tint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = density.tightSpacing, vertical = 2.dp),
-        )
-    }
+        showBorder = true,
+        fontWeight = FontWeight.Bold,
+        horizontalPadding = density.microSpacing,
+        verticalPadding = 2.dp,
+    )
 }
 
 @Composable
