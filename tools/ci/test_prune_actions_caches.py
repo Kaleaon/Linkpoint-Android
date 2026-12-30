@@ -1656,6 +1656,10 @@ class PruneActionsCachesTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         self.assertIn("cron: '15 * * * *'", content)
         self.assertIn(
+            "STRICT_LEGACY_DRIFT_CHECK: ${{ vars.STRICT_LEGACY_DRIFT_CHECK == 'true' && 'true' || 'false' }}",
+            content,
+        )
+        self.assertIn(
             'python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --dry-run --check-legacy-auto-submission',
             content,
         )
@@ -1663,6 +1667,77 @@ class PruneActionsCachesTest(unittest.TestCase):
             'python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --check-legacy-auto-submission --fail-on-legacy-auto-submission',
             content,
         )
+        self.assertIn('elif [ "${STRICT_LEGACY_DRIFT_CHECK}" = "true" ]; then', content)
+        self.assertIn(
+            '\n            python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --check-legacy-auto-submission\n',
+            content,
+        )
+
+        # Verify default (non-strict) mode prunes caches and exits 0 with drift warning in GITHUB_STEP_SUMMARY.
+        mib = BYTES_PER_MIB
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            state_file = tmpdir / "state.json"
+            summary_file = tmpdir / "summary.md"
+            state = {
+                "pages": [
+                    {
+                        "actions_caches": [
+                            _cache(
+                                31,
+                                "Linux-jdk21-temurin-gradle-branch-nonstrict",
+                                ref="refs/pull/777/merge",
+                                created_at="2026-12-20T00:00:00Z",
+                                size_in_bytes=120 * mib,
+                            )
+                        ]
+                    }
+                ],
+                "workflow_pages": [
+                    {
+                        "workflows": [
+                            {
+                                "id": 469393159,
+                                "name": "Automatic Dependency Submission",
+                                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                                "state": "active",
+                            }
+                        ]
+                    }
+                ],
+            }
+            state_file.write_text(json.dumps(state), encoding="utf-8")
+
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}:{env['PATH']}"
+            env["FAKE_GH_STATE"] = str(state_file)
+            env["GITHUB_STEP_SUMMARY"] = str(summary_file)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "prune_actions_caches.py"),
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--check-legacy-auto-submission",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            after = json.loads(state_file.read_text(encoding="utf-8"))
+            self.assertEqual(after.get("deleted_ids"), [31])
+            summary = summary_file.read_text(encoding="utf-8")
+            self.assertIn(LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH, summary)
+            self.assertIn("WARNING", summary)
 
 
     def test_dual_dynamic_workflow_drift_and_queue_saturation_telemetry(self) -> None:
