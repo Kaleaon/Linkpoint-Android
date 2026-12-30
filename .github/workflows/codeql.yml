@@ -14,13 +14,15 @@ name: CodeQL
 #   Filament headers and are verified separately by host C++17 unit tests in
 #   `ci.yml`.
 # - A repository administrator must disable CodeQL Default Setup (switch to
-#   Advanced Setup) in GitHub Settings after merging; see
-#   `docs/CI-DEFAULT-SETUP-CUTOVER.md`.
+#   Advanced Setup) in GitHub Settings and set repository variable
+#   `CODEQL_ADVANCED_ENABLED=true` to enable automatic PR/merge_group/schedule
+#   scans; see `docs/CI-DEFAULT-SETUP-CUTOVER.md`. Manual `workflow_dispatch`
+#   runs remain available at any time.
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - '**/*.kt'
       - '**/*.kts'
@@ -53,7 +55,9 @@ concurrency:
 jobs:
   check-default-setup:
     name: Check CodeQL Default Setup
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: >-
+      (github.event_name == 'workflow_dispatch' || vars.CODEQL_ADVANCED_ENABLED == 'true') &&
+      (github.event_name != 'pull_request' || (github.event.action != 'closed' && !github.event.pull_request.draft))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -155,7 +159,9 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: check-default-setup
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: >-
+      (github.event_name == 'workflow_dispatch' || vars.CODEQL_ADVANCED_ENABLED == 'true') &&
+      (github.event_name != 'pull_request' || (github.event.action != 'closed' && !github.event.pull_request.draft))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
