@@ -1715,6 +1715,20 @@
         <item quantity="one">Captured control</item>
         <item quantity="other">Captured controls</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Saves to My Outfits before resetting</string>
+    <string name="world_avatar_health_character_test_backup_title">Save backup of current outfit first</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Restore Crowd Diet before running Character Test.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Finish or revert Try-On before running Character Test.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Cancel</string>
+    <string name="world_avatar_health_character_test_confirm_button">Reset Avatar</string>
+    <string name="world_avatar_health_character_test_description">Replace your Current Outfit with a clean Library starter avatar to fix cloud states.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">This replaces your Current Outfit Folder and worn attachments with the clean Library female starter avatar.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">This replaces your Current Outfit Folder and worn attachments with the clean Library male starter avatar.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Reset to Default Female Avatar?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Reset to Default Male Avatar?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Female</string>
+    <string name="world_avatar_health_character_test_male_button">Test Male</string>
+    <string name="world_avatar_health_character_test_title">Character Test (Default Avatar)</string>
     <string name="world_avatar_health_close_cd">Close Avatar Health</string>
     <string name="world_avatar_health_complexity_detach">Detach</string>
     <string name="world_avatar_health_complexity_empty">No worn body attachments detected.</string>

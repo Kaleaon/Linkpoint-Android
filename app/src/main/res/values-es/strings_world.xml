@@ -1764,6 +1764,20 @@
         <item quantity="many">Controles capturados</item>
         <item quantity="other">Controles capturados</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Guarda en Mis atuendos antes de restablecer</string>
+    <string name="world_avatar_health_character_test_backup_title">Guardar copia del atuendo actual primero</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Restaura Dieta de multitudes antes de ejecutar la prueba de personaje.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Finaliza o revierte la prueba antes de ejecutar la prueba de personaje.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Cancelar</string>
+    <string name="world_avatar_health_character_test_confirm_button">Restablecer avatar</string>
+    <string name="world_avatar_health_character_test_description">Reemplaza tu atuendo actual con un avatar inicial limpio de la Biblioteca para corregir estados de nube.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Esto reemplaza tu carpeta de atuendo actual y los adjuntos puestos con el avatar inicial femenino limpio de la Biblioteca.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Esto reemplaza tu carpeta de atuendo actual y los adjuntos puestos con el avatar inicial masculino limpio de la Biblioteca.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">¿Restablecer al avatar femenino predeterminado?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">¿Restablecer al avatar masculino predeterminado?</string>
+    <string name="world_avatar_health_character_test_female_button">Prueba femenino</string>
+    <string name="world_avatar_health_character_test_male_button">Prueba masculino</string>
+    <string name="world_avatar_health_character_test_title">Prueba de personaje (Avatar predeterminado)</string>
     <string name="world_avatar_health_close_cd">Cerrar Salud del avatar</string>
     <string name="world_avatar_health_complexity_detach">Desacoplar</string>
     <string name="world_avatar_health_complexity_empty">No se detectaron adjuntos corporales puestos.</string>

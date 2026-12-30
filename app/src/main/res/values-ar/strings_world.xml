@@ -1935,6 +1935,20 @@
         <item quantity="many">عنصر تحكم محتجز</item>
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">يحفظ في أزيائي قبل إعادة التعيين</string>
+    <string name="world_avatar_health_character_test_backup_title">حفظ نسخة احتياطية للزي الحالي أولاً</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">استعد وضع تخفيف الزحام قبل تشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">أنهِ أو تراجع عن التجربة قبل تشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_cancel_button">إلغاء</string>
+    <string name="world_avatar_health_character_test_confirm_button">إعادة تعيين الأفاتار</string>
+    <string name="world_avatar_health_character_test_description">استبدل زيك الحالي بأفاتار مبدئي نظيف من المكتبة لإصلاح حالات السحابة.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بالأفاتار الأنثوي المبدئي النظيف من المكتبة.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بالأفاتار الذكوري المبدئي النظيف من المكتبة.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">إعادة التعيين إلى الأفاتار الأنثوي الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">إعادة التعيين إلى الأفاتار الذكوري الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_female_button">اختبار أنثى</string>
+    <string name="world_avatar_health_character_test_male_button">اختبار ذكر</string>
+    <string name="world_avatar_health_character_test_title">اختبار الشخصية (الأفاتار الافتراضي)</string>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
     <string name="world_avatar_health_complexity_detach">فصل</string>
     <string name="world_avatar_health_complexity_empty">لم يتم اكتشاف مرفقات جسم مرتداة.</string>

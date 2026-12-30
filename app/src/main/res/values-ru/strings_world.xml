@@ -1821,6 +1821,20 @@
         <item quantity="many">Перехваченных элементов управления</item>
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Сохраняет в «Мои наряды» перед сбросом</string>
+    <string name="world_avatar_health_character_test_backup_title">Сначала сохранить копию текущего наряда</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Восстановите облегчённый режим перед запуском теста персонажа.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Завершите или отмените примерку перед запуском теста персонажа.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Отмена</string>
+    <string name="world_avatar_health_character_test_confirm_button">Сбросить аватар</string>
+    <string name="world_avatar_health_character_test_description">Замените текущий наряд на чистый стартовый аватар из Библиотеки, чтобы исправить состояние облака.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Это заменит папку текущего наряда и надетые вложения на чистый женский стартовый аватар из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Это заменит папку текущего наряда и надетые вложения на чистый мужской стартовый аватар из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Сбросить на женский аватар по умолчанию?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Сбросить на мужской аватар по умолчанию?</string>
+    <string name="world_avatar_health_character_test_female_button">Тест жен.</string>
+    <string name="world_avatar_health_character_test_male_button">Тест муж.</string>
+    <string name="world_avatar_health_character_test_title">Тест персонажа (Стандартный аватар)</string>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
     <string name="world_avatar_health_complexity_detach">Снять</string>
     <string name="world_avatar_health_complexity_empty">Надетые вложения на теле не обнаружены.</string>

@@ -1764,6 +1764,20 @@
         <item quantity="many">Controlli catturati</item>
         <item quantity="other">Controlli catturati</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Salva in I miei outfit prima del ripristino</string>
+    <string name="world_avatar_health_character_test_backup_title">Salva prima un backup dell\'outfit attuale</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Ripristina Crowd Diet prima di eseguire il test personaggio.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Termina o annulla la prova prima di eseguire il test personaggio.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Annulla</string>
+    <string name="world_avatar_health_character_test_confirm_button">Ripristina avatar</string>
+    <string name="world_avatar_health_character_test_description">Sostituisci il tuo outfit attuale con un avatar iniziale pulito dalla Libreria per risolvere gli stati nuvola.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Questo sostituisce la cartella Outfit attuale e gli allegati indossati con l\'avatar iniziale femminile pulito della Libreria.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Questo sostituisce la cartella Outfit attuale e gli allegati indossati con l\'avatar iniziale maschile pulito della Libreria.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Ripristinare l\'avatar femminile predefinito?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Ripristinare l\'avatar maschile predefinito?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Donna</string>
+    <string name="world_avatar_health_character_test_male_button">Test Uomo</string>
+    <string name="world_avatar_health_character_test_title">Test personaggio (Avatar predefinito)</string>
     <string name="world_avatar_health_close_cd">Chiudi Salute avatar</string>
     <string name="world_avatar_health_complexity_detach">Stacca</string>
     <string name="world_avatar_health_complexity_empty">Nessun oggetto indossato sul corpo rilevato.</string>
