@@ -692,7 +692,7 @@ internal object OverlayRegistryEmbeddedEntries {
         ConcreteOverlayEntry(
             surfaceId = "post_group_notice_dialog",
             displayName = "Post Group Notice Dialog",
-            relativeFilePath = "GroupsScreen.kt",
+            relativeFilePath = "PostGroupNoticeDialog.kt",
             composableSymbol = "PostGroupNoticeDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "post_group_notice_dialog",
