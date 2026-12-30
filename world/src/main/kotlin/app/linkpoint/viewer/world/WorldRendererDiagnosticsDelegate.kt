@@ -89,9 +89,22 @@ internal class WorldRendererDiagnosticsDelegate(
             val tier = pendingTrim.consumeTier() ?: return
             val aggressive = tier.isAggressive
             destroyCategoryBeaconResources()
+            destroyObjectUpdateBlipResources()
             physicsOverlayRenderer.clearGpuResources(engine, scene)
             arrayGhostOverlayRenderer.clearGpuResources(engine, scene)
             renderMetadataOverlayRenderer.clearGpuResources(engine, scene)
+            val parcelOverlayActive = isParcelOverlayActive(
+                showPropertyLines = showPropertyLines,
+                showLandOwners = showLandOwners,
+                banLineMode = banLineMode,
+                filter = renderDebugFilter,
+            )
+            val _ = trimParcelOverlayResources(
+                tier = tier,
+                fromStoppedHandler = fromStoppedHandler,
+                parcelOverlayActive = parcelOverlayActive,
+                clearOverlay = { clearParcelOverlayRenderables(resetSyncState = true) },
+            )
             if (!renderDebugFilter.showWireframe) {
                 evictWireframeIndexBuffers()
             }

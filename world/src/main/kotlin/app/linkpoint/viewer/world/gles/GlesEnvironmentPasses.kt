@@ -895,6 +895,8 @@ class GlesEnvironmentPasses(
         cameraFar: Float = 512f,
         sceneDepthTexId: Int = 0,
         softFadeDistance: Float = app.linkpoint.viewer.world.ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS,
+        objectUpdateBlips: List<app.linkpoint.core.scene.ObjectUpdateBlip> = emptyList(),
+        nowNanos: Long = 0L,
     ) = drawParticlesAndBeaconImpl(
         program = program,
         viewProj = viewProj,
@@ -922,6 +924,8 @@ class GlesEnvironmentPasses(
         cameraFar = cameraFar,
         sceneDepthTexId = sceneDepthTexId,
         softFadeDistance = softFadeDistance,
+        objectUpdateBlips = objectUpdateBlips,
+        nowNanos = nowNanos,
     )
 
     fun drawWeatherPrecip(

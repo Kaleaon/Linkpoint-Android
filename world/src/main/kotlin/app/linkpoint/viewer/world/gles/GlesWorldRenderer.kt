@@ -50,6 +50,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.scene.MeshSkinner
+import app.linkpoint.core.scene.ObjectUpdateBlip
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictiveTexturePreloader
@@ -204,6 +205,7 @@ class GlesWorldRenderer(
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = GlesArrayGhostOverlayRenderer()
     internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
+    internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
 
     @Volatile
     internal var pendingWireframeBufferEvict: Boolean = false
@@ -381,6 +383,14 @@ class GlesWorldRenderer(
 
     @Volatile override var pbrMaterialsEnabled: Boolean = true
 
+    @Volatile override var pbrAutoDisabledForVulkan: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
     @Volatile override var avatarLodFactor: Float = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
         set(value) {
             val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarLodFactor(value)
@@ -431,6 +441,7 @@ class GlesWorldRenderer(
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
         batterySaverEnabled = effectiveBatterySaver,
         thermalProtectionActive = appliedThermalTier == app.linkpoint.viewer.world.ThermalHeadroomTier.THROTTLED,
+        pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan,
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
@@ -726,6 +737,8 @@ class GlesWorldRenderer(
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     internal val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
     internal val isThermalThrottling: Boolean get() = appliedThermalTier != ThermalHeadroomTier.NORMAL
+    internal val effectiveThermalThrottling: Boolean
+        get() = isThermalThrottling || displayPowerMonitor.telemetry.value.powerState.thermalThrottling
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
 
     internal fun isEffectiveStereoPreviewActive(width: Int = viewportWidth): Boolean = shouldAllowStereoPreviewForRenderer(
@@ -816,6 +829,7 @@ class GlesWorldRenderer(
     internal var lastSecondaryMapsAllowed = true
     internal var lastPbrMaterialsEnabled = true
     internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
+    internal var lastPbrAutoDisabledForVulkan: Boolean = false
     internal var sunShadowSceneMotionDirty = false
     internal var projectorShadowSceneMotionDirty = false
     internal val markSunShadowSceneMotionDirty: () -> Unit = {
@@ -845,12 +859,14 @@ class GlesWorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
-    internal fun resolveAvatarSkinDistances(): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+    internal fun resolveAvatarSkinDistances(
+        maxAvatarDistanceMeters: Float? = null,
+    ): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
         batterySaverEnabled = effectiveBatterySaver,
         drawDistanceMeters = effectiveDrawDistanceMeters(),
-    )
+    ).clampedToMaxDistance(maxAvatarDistanceMeters)
 
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects = maxDrawnObjects,
@@ -1427,6 +1443,8 @@ class GlesWorldRenderer(
             cpuSkinScratch: MeshSkinner.CpuSkinScratch? = null,
             posedBoundsScratch: FloatArray? = null,
             updateRiggedVertices: ((GlesMeshBuffer, MeshFace, Int) -> Unit)? = null,
+            maxAvatarDistanceMeters: Float? = null,
+            isolatedLocalId: Long? = null,
         ): Boolean = GlesAvatarSyncCoordinator.stepDynamicGeometry(
             drawn = drawn,
             animatedDrawnIds = animatedDrawnIds,
@@ -1456,6 +1474,8 @@ class GlesWorldRenderer(
             cpuSkinScratch = cpuSkinScratch,
             posedBoundsScratch = posedBoundsScratch,
             updateRiggedVertices = updateRiggedVertices,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
         )
     }
 

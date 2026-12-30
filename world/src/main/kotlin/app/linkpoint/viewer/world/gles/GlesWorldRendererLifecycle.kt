@@ -23,12 +23,16 @@ import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.dispatchGuardedHudGrabDown
+import app.linkpoint.viewer.world.isHudEditAllowedForTouch
+import app.linkpoint.viewer.world.isParcelOverlayActive
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
+import app.linkpoint.viewer.world.trimParcelOverlayResources
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -1000,6 +1004,18 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             if (aggressive || !renderDebugFilter.hasActiveRenderMetadataGeometry) {
                 renderMetadataOverlayRenderer.clearGpuResources()
             }
+            val parcelOverlayActive = isParcelOverlayActive(
+                showPropertyLines = showPropertyLines,
+                showLandOwners = showLandOwners,
+                banLineMode = banLineMode,
+                filter = renderDebugFilter,
+            )
+            val _ = trimParcelOverlayResources(
+                tier = trimTier,
+                fromStoppedHandler = fromStoppedHandler,
+                parcelOverlayActive = parcelOverlayActive,
+                clearOverlay = { parcelOverlayRenderer.clearGpuResources() },
+            )
         },
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
@@ -1450,10 +1466,12 @@ internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController 
         tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
         doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong().coerceAtLeast(150L),
         doubleTapSlopPx = doubleTapSlop,
-        isHudEditActive = { !gizmoController.isMeasureMode && hudControls.isHudEditActive() },
+        isHudEditActive = { isHudEditAllowedForTouch(gizmoController.isMeasureMode, hudControls::isHudEditActive) },
         onHudPinch = hudControls::onHudPinch,
         onHudPan = hudControls::onHudPan,
-        onHudGrabDown = { view, x, y -> !gizmoController.isMeasureMode && hudControls.onHudGrabDown(view, x, y) },
+        onHudGrabDown = { view, x, y ->
+            dispatchGuardedHudGrabDown(gizmoController.isMeasureMode, view, x, y, hudControls::onHudGrabDown)
+        },
         onHudGrabMove = hudControls::onHudGrabMove,
         onHudGrabUp = hudControls::onHudGrabUp,
         onHudGrabCancel = hudControls::onHudGrabCancel,

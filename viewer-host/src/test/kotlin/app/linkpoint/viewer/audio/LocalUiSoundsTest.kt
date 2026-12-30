@@ -1,14 +1,19 @@
 package app.linkpoint.viewer.audio
 
+import android.app.Application
 import android.app.NotificationManager
+import android.content.Context
 import android.media.AudioManager
 import android.os.Build
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.toNotificationChannel
@@ -29,6 +34,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -990,14 +997,6 @@ class LocalUiSoundsTest {
             "ViewerHost must release uiSounds on scope completion",
             viewerHostSrc.contains("uiSounds.release()"),
         )
-        assertTrue(
-            "ViewerHost must wire notificationToneProvider into LocalUiSounds",
-            viewerHostSrc.contains("notificationToneProvider = { channel -> with(host) { notificationToneUris.value[channel] } }"),
-        )
-        assertTrue(
-            "ViewerHost must forward AlertBackgroundChannel to playUiSound for custom/silent per-channel tones",
-            viewerHostSrc.contains("channel = channel?.toNotificationChannel()"),
-        )
         val groupChatClassification = AlertEventClassifier.classifyGroupChat(
             GroupChatEntry(
                 id = 1L,
@@ -1136,7 +1135,7 @@ class LocalUiSoundsTest {
     }
 
     @Test
-    fun `LINDEN_SALES custom tone and Silent muting apply to MONEY_INCREASE while preserving SL UUID priority and isolating MONEY_DECREASE`() = withTempDir { dir ->
+    fun `LINDEN_SALES custom tone applies to MONEY_INCREASE, explicit SL UUID overrides Silent, and MONEY_DECREASE is isolated`() = withTempDir { dir ->
         val dispatcher = StandardTestDispatcher()
         val testScope = TestScope(dispatcher)
         val slSoundUuid = UUID.fromString("33333333-4444-4555-8666-777777777777")
@@ -1205,12 +1204,14 @@ class LocalUiSoundsTest {
         assertEquals(listOf(slSoundUuid), slPlayedUuids)
         assertEquals(1, createdPlayers.size)
 
-        // 3. Silent tone on LINDEN_SALES suppresses MONEY_INCREASE even when a custom SL UUID is set.
+        // 3. Explicit SL sound UUID overrides a Silent LINDEN_SALES tone
+        // (UiSoundRowEffectiveState precedence): the SL asset plays again
+        // and no Android tone player is created.
         clock.advance(500L)
         tones[BackgroundNotificationChannel.LINDEN_SALES] = Prefs.NOTIFICATION_TONE_SILENT
-        assertFalse(sounds.play(UiSoundEffect.MONEY_INCREASE))
+        assertTrue(sounds.play(UiSoundEffect.MONEY_INCREASE))
         testScope.runCurrent()
-        assertEquals(1, slPlayedUuids.size)
+        assertEquals(listOf(slSoundUuid, slSoundUuid), slPlayedUuids)
         assertEquals(1, createdPlayers.size)
 
         // 4. MONEY_DECREASE remains unaffected by LINDEN_SALES Silent and INVENTORY_OFFERS custom tone.
@@ -1756,7 +1757,8 @@ class LocalUiSoundsTest {
             UiSoundEffect.TELEPORT to UiSoundCooldownBucket.WORLD_EVENTS,
             UiSoundEffect.SNAPSHOT_SHUTTER to UiSoundCooldownBucket.CAMERA_AND_UI,
             UiSoundEffect.FRIEND_ONLINE to UiSoundCooldownBucket.MCP_APPROVAL,
-            UiSoundEffect.FRIEND_OFFLINE to UiSoundCooldownBucket.RADAR_ALERT,
+            UiSoundEffect.FRIEND_OFFLINE to UiSoundCooldownBucket.WORLD_EVENTS,
+            UiSoundEffect.RADAR_ALERT to UiSoundCooldownBucket.RADAR_ALERT,
             UiSoundEffect.ALERT to UiSoundCooldownBucket.ALERT,
             UiSoundEffect.KEYWORD_ALERT to UiSoundCooldownBucket.KEYWORD_ALERT,
             UiSoundEffect.HEALTH_REDUCTION to UiSoundCooldownBucket.COMBAT_DAMAGE,
@@ -3903,5 +3905,42 @@ class LocalUiSoundsTest {
         assertEquals(allActiveStreamIds.sorted(), pool.stoppedStreams.sorted())
         sounds.release()
         testScope.runCurrent()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class LocalUiSoundsViewerHostWiringTest {
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readNotificationToneProvider(sounds: LocalUiSounds): (BackgroundNotificationChannel) -> String? {
+        val field = sounds.javaClass.getDeclaredField("notificationToneProvider").apply { isAccessible = true }
+        return checkNotNull(field.get(sounds)) as (BackgroundNotificationChannel) -> String?
+    }
+
+    @Test
+    fun `ViewerHost wires notificationToneProvider into LocalUiSounds and reads live per-channel URIs`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("local_ui_sounds_wiring_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+        try {
+            val provider = readNotificationToneProvider(host.uiSounds)
+            val customUri = "content://settings/system/notification_sound/custom_im"
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, customUri)
+            assertEquals(
+                "LocalUiSounds notificationToneProvider must read live URI from ViewerHost.notificationToneUris",
+                customUri,
+                provider(BackgroundNotificationChannel.PRIVATE_IM),
+            )
+
+            host.setNotificationTone(BackgroundNotificationChannel.GROUP_CHAT, Prefs.NOTIFICATION_TONE_SILENT)
+            assertEquals(
+                "LocalUiSounds notificationToneProvider must reflect silent channel overrides",
+                Prefs.NOTIFICATION_TONE_SILENT,
+                provider(BackgroundNotificationChannel.GROUP_CHAT),
+            )
+        } finally {
+            host.close()
+        }
     }
 }

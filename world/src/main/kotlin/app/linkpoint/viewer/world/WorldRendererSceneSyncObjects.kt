@@ -151,6 +151,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 animeshCullRadiusLookup = refreshAnimeshCullRadii(),
                 deviceTier = deviceTier,
                 secondaryVisibility = secondaryPassVisibility,
+                maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                isolatedLocalId = filter.isolatedLocalId,
             )
         }
         val keep = HashSet<Long>()

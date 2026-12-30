@@ -10,9 +10,11 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
+import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.HypergridPassportStore
+import app.linkpoint.viewer.data.InventorySmartCollectionStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PerformanceDeckStore
@@ -52,31 +54,91 @@ internal suspend fun ViewerHost.probeAllSavedOnlineGridsImpl(
     cache: GridHealthProbeCache,
     snapshotsFlow: MutableStateFlow<Map<String, GridHealthProbeResult>>,
     refreshingFlow: MutableStateFlow<Boolean>,
+    stateLock: Any,
+    invalidationEpochs: Map<String, Long>,
 ): Map<String, GridHealthProbeResult> {
     val onlineGrids = buildList {
         addAll(Grid.ONLINE_PRESETS)
         addAll(customGrids.value.filter { it.kind == DestinationKind.LINDEN_GRID })
     }
+    val startEpochs = synchronized(stateLock) {
+        onlineGrids.associate { grid ->
+            val normKey = grid.key.trim().lowercase(Locale.US)
+            normKey to (invalidationEpochs[normKey] ?: 0L)
+        }
+    }
     refreshingFlow.value = true
     return try {
-        val results = gridHealthProberOverride?.let { override ->
+        val override = gridHealthProberOverride
+        val uncachedOverrideGrids = mutableListOf<Grid>()
+        val results = if (override != null) {
             if (forceRefresh) cache.invalidateAll()
-            override(onlineGrids).also { cache.putAll(onlineGrids, it) }
-        } ?: withContext(Dispatchers.IO) {
-            GridInfoClient.probeBatch(
-                grids = onlineGrids,
-                httpForGrid = { targetGrid ->
-                    OkHttpViewerHttp(
-                        endpointPolicy = endpointPolicyForGrid(targetGrid),
-                        proxyConfigProvider = { _proxyConfig.value },
-                    )
-                },
-                cache = cache,
-                forceRefresh = forceRefresh,
-            )
+            val cachedResults = LinkedHashMap<String, GridHealthProbeResult>()
+            for (grid in onlineGrids) {
+                val cached = if (!forceRefresh) cache.getFresh(grid) else null
+                if (cached != null) {
+                    cachedResults[grid.key] = cached
+                } else {
+                    val _ = uncachedOverrideGrids.add(grid)
+                }
+            }
+            val probedResults = if (uncachedOverrideGrids.isEmpty()) emptyMap() else override(uncachedOverrideGrids)
+            LinkedHashMap<String, GridHealthProbeResult>(cachedResults.size + probedResults.size).apply {
+                putAll(cachedResults)
+                putAll(probedResults)
+            }
+        } else {
+            withContext(Dispatchers.IO) {
+                GridInfoClient.probeBatch(
+                    grids = onlineGrids,
+                    httpForGrid = { targetGrid ->
+                        OkHttpViewerHttp(
+                            endpointPolicy = endpointPolicyForGrid(targetGrid),
+                            proxyConfigProvider = { _proxyConfig.value },
+                        )
+                    },
+                    cache = cache,
+                    forceRefresh = forceRefresh,
+                )
+            }
         }
-        snapshotsFlow.value = results
-        results
+        synchronized(stateLock) {
+            val currentOnlineKeys = buildSet {
+                for (grid in Grid.ONLINE_PRESETS) {
+                    val _ = add(grid.key.trim().lowercase(Locale.US))
+                }
+                for (grid in customGrids.value) {
+                    if (grid.kind == DestinationKind.LINDEN_GRID) {
+                        val _ = add(grid.key.trim().lowercase(Locale.US))
+                    }
+                }
+            }
+            val staleKeys = LinkedHashSet<String>()
+            for (grid in onlineGrids) {
+                val normKey = grid.key.trim().lowercase(Locale.US)
+                val currentEpoch = invalidationEpochs[normKey] ?: 0L
+                val startEpoch = startEpochs[normKey] ?: 0L
+                if (normKey !in currentOnlineKeys || currentEpoch != startEpoch) {
+                    val _ = staleKeys.add(normKey)
+                }
+            }
+            for (staleKey in staleKeys) {
+                cache.invalidate(staleKey)
+            }
+            val filteredResults = results.filterKeys { key ->
+                val normKey = key.trim().lowercase(Locale.US)
+                normKey in currentOnlineKeys && normKey !in staleKeys
+            }
+            if (override != null && uncachedOverrideGrids.isNotEmpty()) {
+                val survivingUncached = uncachedOverrideGrids.filter { grid ->
+                    val normKey = grid.key.trim().lowercase(Locale.US)
+                    normKey in currentOnlineKeys && normKey !in staleKeys
+                }
+                cache.putAll(survivingUncached, filteredResults)
+            }
+            snapshotsFlow.value = filteredResults
+            filteredResults
+        }
     } finally {
         refreshingFlow.value = false
     }
@@ -386,11 +448,19 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             shoppingWishlistController.clearAccountAndAwait(accountScope)
         }
     }
+    inventoryOrganizationController.clearGridAndAwait(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!InventorySmartCollectionStore.matchesGrid(accountScope, gridCacheKey)) {
+            inventoryOrganizationController.clearAccountAndAwait(accountScope)
+        }
+    }
     cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
     offlineInventorySnapshotStore.clearGrid(gridCacheKey)
     cancelPendingGroupNoticeDigestWritesForGrid(gridCacheKey)
     val _ = groupNoticeDigestCacheStore.clearGrid(gridCacheKey)
     clearInMemoryGroupNoticeDigestIfGridMatches(gridCacheKey)
+    cancelScheduledGroupNoticesForGrid(gridCacheKey)
+    val _ = groupNoticeComposerStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, gridCacheKey)) {
             cancelPendingInventorySnapshotWritesForAccount(accountScope)
@@ -400,6 +470,10 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             cancelPendingGroupNoticeDigestWritesForAccount(accountScope)
             val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
             clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope)
+        }
+        if (!GroupNoticeComposerStore.matchesGrid(accountScope, gridCacheKey)) {
+            cancelScheduledGroupNoticesForAccount(accountScope)
+            val _ = groupNoticeComposerStore.clearAccount(accountScope)
         }
     }
     val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
@@ -477,6 +551,12 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         }
         cancelGridRemindersForDeletion(removedCacheKeyInUse, removedCacheKey, cleanKey)
         customGrids.value = updated
+        invalidateGridHealthState(cleanKey)
+        if (!removedCacheKeyInUse) {
+            if (prefs.stripUnifiedPresetSkyAssetsForGridScopes(setOf(removedCacheKey))) {
+                unifiedVisualPresets.value = prefs.loadUnifiedVisualPresets()
+            }
+        }
         savedAccounts.value = remainingSavedAccounts
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
@@ -516,12 +596,15 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 hopItineraryController.clearAccountAndAwait(accountScope)
                                 hypergridPassportController.clearAccountAndAwait(accountScope)
                                 shoppingWishlistController.clearAccountAndAwait(accountScope)
+                                inventoryOrganizationController.clearAccountAndAwait(accountScope)
                                 studioBuildSyncManifestStore.clearAccount(accountScope)
                                 cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                 offlineInventorySnapshotStore.clearAccount(accountScope)
                                 cancelPendingGroupNoticeDigestWritesForAccount(accountScope)
                                 val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
                                 clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope)
+                                cancelScheduledGroupNoticesForAccount(accountScope)
+                                val _ = groupNoticeComposerStore.clearAccount(accountScope)
                             }
                             refreshOutfitLookbookState()
                         } else {

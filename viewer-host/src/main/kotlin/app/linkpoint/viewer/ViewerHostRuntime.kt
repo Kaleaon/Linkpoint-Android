@@ -434,6 +434,9 @@ internal class ViewerHostRuntime(
     internal var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
     @Volatile
+    internal var groupNoticeComposerStoreRef: GroupNoticeComposerStore? = null
+
+    @Volatile
     internal var groupNoticeDigestCacheStoreRef: GroupNoticeDigestCacheStore? = null
 
     @Volatile
@@ -453,6 +456,20 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var shoppingWishlistStoreRef: ShoppingWishlistStore? = null
+
+    @Volatile
+    internal var hypergridPassportStoreRef: HypergridPassportStore? = null
+
+    internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
+
+    internal val inventoryItemTagStore: InventoryItemTagStore = InventoryItemTagStore(app)
+
+    internal val inventoryOrganizationController: InventoryOrganizationController = InventoryOrganizationController(
+        smartCollectionStore = inventorySmartCollectionStore,
+        itemTagStore = inventoryItemTagStore,
+        scope = scope,
+        ioDispatcher = persistenceIoDispatcher,
+    )
 
     internal fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
@@ -1046,6 +1063,7 @@ internal class ViewerHostRuntime(
                     dontSendAnyLookAt = dontSendAnyLookAt.value,
                 ),
             )
+            session.setPrivatePointAtTarget(privatePointAtTarget.value)
         }
     }
 

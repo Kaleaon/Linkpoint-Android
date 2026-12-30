@@ -102,20 +102,33 @@ class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
             Palettes.ALL.any { it.light } && Palettes.ALL.any { !it.light },
         )
         for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val csMode = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val lpMode = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, scheme = csMode, highContrast = highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                val radarColors = resolveSoundRadarContrastColors(csMode, lpMode, highContrast = highContrast)
+                for ((backdropName, backdrop) in listOf("BLACK" to ColorContrast.BLACK, "WHITE" to ColorContrast.WHITE)) {
+                    val compositedHalo = ColorContrast.compositeOver(radarColors.pipBoyTickHalo, backdrop)
+                    val cardinalComposited = ColorContrast.compositeOver(radarColors.pipBoyCardinalTick, compositedHalo)
+                    val minorComposited = ColorContrast.compositeOver(radarColors.pipBoyMinorTick, compositedHalo)
+                    val cardinalRatio = ColorContrast.contrastRatio(cardinalComposited, compositedHalo)
+                    val minorRatio = ColorContrast.contrastRatio(minorComposited, compositedHalo)
+                    assertTrue(
+                        "SoundRadar Pip-Boy cardinal tick contrast ${"%.2f".format(cardinalRatio)}:1 < $chromeFloor:1 " +
+                            "for palette=${palette.key} highContrast=$highContrast backdrop=$backdropName",
+                        cardinalRatio >= chromeFloor,
+                    )
+                    assertTrue(
+                        "SoundRadar Pip-Boy minor tick contrast ${"%.2f".format(minorRatio)}:1 < $chromeFloor:1 " +
+                            "for palette=${palette.key} highContrast=$highContrast backdrop=$backdropName",
+                        minorRatio >= chromeFloor,
+                    )
+                }
+            }
+
             val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
             val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
             val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp)
-
-            val radarColors = resolveSoundRadarContrastColors(cs, lp)
-            val haloOpaque = radarColors.pipBoyTickHalo.copy(alpha = 1f)
-            assertTrue(
-                "SoundRadar Pip-Boy cardinal tick contrast < 3.0:1 for palette=${palette.key}",
-                ColorContrast.contrastRatio(radarColors.pipBoyCardinalTick, haloOpaque) >= ColorContrast.WCAG_AA_CHROME,
-            )
-            assertTrue(
-                "SoundRadar Pip-Boy minor tick contrast < 3.0:1 for palette=${palette.key}",
-                ColorContrast.contrastRatio(radarColors.pipBoyMinorTick, haloOpaque) >= ColorContrast.WCAG_AA_CHROME,
-            )
 
             for (bg in listOf(cs.background, cs.surfaceContainerLow, look.viewportOverlaySurface)) {
                 val opaqueBg = bg.copy(alpha = 1f)

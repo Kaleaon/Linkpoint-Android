@@ -132,7 +132,6 @@ internal fun ColladaToGltfPipelineCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("collada_gltf_pipeline_card"),
-        shape = MaterialTheme.shapes.medium,
         borderColor = MaterialTheme.colorScheme.themedBorderTint(accent, alpha = 0.55f),
     ) {
         Column(
@@ -396,8 +395,7 @@ internal fun ColladaToGltfPipelineCard(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = cs.surfaceContainerLowest,
-                            borderColor = cs.outlineVariant,
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 // guardrail-allow-fixed-panel-height: bounded glTF JSON inspection preview box inside upload pipeline card
@@ -436,7 +434,6 @@ private fun PipelineStageBadge(stage: MeshConversionStage) {
     }
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        shape = MaterialTheme.shapes.extraSmall,
         containerColor = lp.hudScrim,
         borderColor = tint,
     ) {
@@ -519,7 +516,7 @@ private fun PipelineStepPill(
                 description = stringResource(R.string.world_slider_milestone_cd, label),
             ),
         ),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = bg,
         border = LocalLinkpointLook.current.borderStroke(
             color = border,
@@ -569,8 +566,6 @@ internal fun NonMeshAssetInspectionCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("asset_inspection_card"),
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
     ) {
         Column(
             modifier = Modifier
@@ -589,7 +584,7 @@ internal fun NonMeshAssetInspectionCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 160.dp, max = 200.dp)
-                                .clip(MaterialTheme.shapes.small)
+                                .clip(LocalLinkpointLook.current.tileShape)
                                 .background(cs.surfaceContainerLowest)
                                 .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small),
                         )
@@ -820,8 +815,7 @@ internal fun NonMeshAssetInspectionCard(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = cs.surfaceContainerLowest,
-                            borderColor = cs.outlineVariant,
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -1078,12 +1072,11 @@ internal fun ServerFeeQuoteTray(
             .fillMaxWidth()
             .testTag("server_fee_quote_tray"),
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
         borderColor = when {
             shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error
             quote != null -> lp.ok
-            else -> cs.outlineVariant
+            else -> null
         },
     ) {
         Column(

@@ -134,7 +134,6 @@ internal fun OfferSheetContent(
         },
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         sheetTestTag = "pending_offers_banner",
-        isUrgent = offer is PendingOffer.Lure || offer is PendingOffer.TeleportRequest,
         transitionAudioKey = "offer:${offer.id}",
     ) {
         if (!isConnected) {
@@ -165,7 +164,7 @@ internal fun OfferSheetContent(
                             .linkpointHeading(),
                     )
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.extraSmall,
+                        shape = LocalLinkpointLook.current.badgeShape,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
@@ -175,14 +174,12 @@ internal fun OfferSheetContent(
                         )
                     }
                 }
-                Text(
+                SystemDialogMetadataBox(
                     text = if (offer.isTaskOffer) {
                         stringResource(R.string.system_dialog_offer_from_task, displaySender)
                     } else {
                         stringResource(R.string.system_dialog_offer_from, displaySender)
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -193,14 +190,12 @@ internal fun OfferSheetContent(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.linkpointHeading(),
                 )
-                Text(
+                SystemDialogMetadataBox(
                     text = stringResource(R.string.system_dialog_group_invited_by, displaySender),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val paid = offer.membershipFee > 0
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = if (paid) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.testTag("group_invite_fee_badge"),
@@ -241,10 +236,8 @@ internal fun OfferSheetContent(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                Text(
+                SystemDialogMetadataBox(
                     text = stringResource(R.string.system_dialog_group_invited_by, displaySender),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (offer.text.isNotBlank()) {
                     Text(
@@ -418,10 +411,8 @@ internal fun ScriptPermissionSheetContent(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.linkpointHeading(),
         )
-        Text(
+        SystemDialogMetadataBox(
             text = stringResource(R.string.system_dialog_script_owner, ownerLabel),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = stringResource(R.string.social_social_and_rlva_requests, permsLabel),
@@ -579,25 +570,16 @@ internal fun ExperiencePermissionSheetContent(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.linkpointHeading(),
         )
-        Text(
-            text = stringResource(R.string.system_dialog_script_owner, ownerLabel),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (objectLabel.isNotBlank() && objectLabel != titleLabel) {
-            Text(
-                text = stringResource(R.string.system_dialog_experience_object_label, objectLabel),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        val metadataLines = buildList {
+            add(stringResource(R.string.system_dialog_script_owner, ownerLabel))
+            if (objectLabel.isNotBlank() && objectLabel != titleLabel) {
+                add(stringResource(R.string.system_dialog_experience_object_label, objectLabel))
+            }
+            if (prompt.summary == null) {
+                add(stringResource(R.string.system_dialog_experience_id_label, prompt.experienceId.toString()))
+            }
         }
-        if (prompt.summary == null) {
-            Text(
-                text = stringResource(R.string.system_dialog_experience_id_label, prompt.experienceId.toString()),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        SystemDialogMetadataBox(text = metadataLines.joinToString("\n"))
         if (summaryText.isNotBlank()) {
             Text(
                 text = summaryText,

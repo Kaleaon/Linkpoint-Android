@@ -37,6 +37,7 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -58,15 +59,14 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 private enum class AvatarRenderFilter {
     ALL,
@@ -277,7 +277,10 @@ fun AvatarRenderSettingsScreen(
                                 },
                             ) {
                                 Text(
-                                    text = viewerPluralStringResource("avatar_render_settings_footer_count", "%1\$d of %2\$d override used", "%1\$d of %2\$d overrides used",
+                                    text = viewerPluralStringResource(
+                                        "avatar_render_settings_footer_count",
+                                        "%1\$d of %2\$d override used",
+                                        "%1\$d of %2\$d overrides used",
                                         allRows.size,
                                         allRows.size,
                                         AvatarOverrideCodec.MAX_AVATAR_OVERRIDES,
@@ -370,6 +373,8 @@ fun AvatarRenderSettingsScreen(
                                     onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
                                     safetyCeilingActive = safetyCeilingActive,
                                     testTagPrefix = "avatar_render",
+                                    pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
+                                    pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
                                 )
 
                                 ThemedCard(
@@ -437,7 +442,9 @@ fun AvatarRenderSettingsScreen(
                                     onClick = { activeFilter = AvatarRenderFilter.ALWAYS_RENDER },
                                     label = {
                                         Text(
-                                            viewerStringResource("avatar_render_settings_filter_always_render", "Always Render (%1\$d)",
+                                            viewerStringResource(
+                                                "avatar_render_settings_filter_always_render",
+                                                "Always Render (%1\$d)",
                                                 alwaysRenderCount,
                                             ),
                                         )
@@ -451,7 +458,9 @@ fun AvatarRenderSettingsScreen(
                                     onClick = { activeFilter = AvatarRenderFilter.JELLYDOLL },
                                     label = {
                                         Text(
-                                            viewerStringResource("avatar_render_settings_filter_jellydoll", "JellyDoll (%1\$d)",
+                                            viewerStringResource(
+                                                "avatar_render_settings_filter_jellydoll",
+                                                "JellyDoll (%1\$d)",
                                                 jellyDollCount,
                                             ),
                                         )
@@ -593,7 +602,10 @@ fun AvatarRenderSettingsScreen(
             },
         ) {
             Text(
-                viewerPluralStringResource("avatar_render_settings_clear_all_message", "Remove %1\$d saved per-resident render override for this grid?", "Remove all %1\$d saved per-resident render overrides for this grid?",
+                viewerPluralStringResource(
+                    "avatar_render_settings_clear_all_message",
+                    "Remove %1\$d saved per-resident render override for this grid?",
+                    "Remove all %1\$d saved per-resident render overrides for this grid?",
                     allRows.size,
                     allRows.size,
                 ),

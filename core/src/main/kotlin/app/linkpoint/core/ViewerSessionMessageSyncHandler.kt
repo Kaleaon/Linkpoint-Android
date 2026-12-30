@@ -1328,6 +1328,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         }
                     }
                 }
+                val _ = groupTitlesWaits.remove(m.groupId)?.complete(m.titles)
             }
         }
 

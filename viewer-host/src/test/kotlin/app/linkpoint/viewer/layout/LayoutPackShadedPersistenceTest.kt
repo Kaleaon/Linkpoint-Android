@@ -286,4 +286,127 @@ class LayoutPackShadedPersistenceTest {
             loadedUnshaded.panels.getValue("inventory").floatRectDp,
         )
     }
+
+    @Test
+    fun shadingDefaultOpenDockedPanelsPromotesToFloatingWithoutSyntheticRectAndPersists() {
+        var stored = emptyMap<String, String>()
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { stored },
+            saveOverrides = { stored = it },
+            initialViewport = desktop,
+        )
+        val geometry = LpLayoutModel.geometryFor("polished")
+        val expectedW = geometry.floatingDefaultWidthDp.coerceAtLeast(LayoutPackStateController.MIN_FLOATER_WIDTH_DP)
+        val expectedH = geometry.floatingDefaultHeightDp.coerceAtLeast(LayoutPackStateController.MIN_FLOATER_HEIGHT_DP)
+
+        // Default-open panels start in docked slots with null floatRectDp.
+        assertEquals(LpDockSlot.BOTTOM, controller.layoutState.value.panels["chat"]?.slot)
+        assertEquals(LpDockSlot.LEFT, controller.layoutState.value.panels["friends"]?.slot)
+        assertEquals(LpDockSlot.RIGHT, controller.layoutState.value.panels["radar"]?.slot)
+
+        // First togglePanelShaded / setPanelShaded(true) promotes to FLOATING and keeps floatRectDp == null.
+        assertTrue(controller.togglePanelShaded("chat"))
+        assertTrue(controller.setPanelShaded("friends", true))
+        assertTrue(controller.togglePanelShaded("radar"))
+        assertEquals(setOf("chat", "friends", "radar"), controller.shadedPanels.value)
+
+        for (panelId in listOf("chat", "friends", "radar")) {
+            val panel = requireNotNull(controller.layoutState.value.panels[panelId])
+            assertTrue("$panelId should remain open", panel.open)
+            assertEquals("$panelId should promote to FLOATING", LpDockSlot.FLOATING, panel.slot)
+            assertTrue("$panelId should be shaded", panel.shaded)
+            assertNull("$panelId must keep floatRectDp == null when unmoved", panel.floatRectDp)
+            assertNull("$panelId must clear prevSlot", panel.prevSlot)
+            assertNull("$panelId must clear prevFloatRectDp", panel.prevFloatRectDp)
+            assertEquals("$panelId widthDp should use pack floating default", expectedW, panel.widthDp)
+            assertEquals("$panelId heightDp should use pack floating default", expectedH, panel.heightDp)
+            assertEquals("FLOATING", stored["layout.pack.polished.panel.$panelId.slot"])
+            assertEquals("true", stored["layout.pack.polished.panel.$panelId.shaded"])
+            assertNull(stored["layout.pack.polished.panel.$panelId.floatXdp"])
+        }
+
+        // Restart and reloadFromStore restore shaded == true, FLOATING slot, and floatRectDp == null.
+        val restarted = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { stored },
+            saveOverrides = { stored = it },
+            initialViewport = desktop,
+        )
+        assertEquals(setOf("chat", "friends", "radar"), restarted.shadedPanels.value)
+        for (panelId in listOf("chat", "friends", "radar")) {
+            val panel = requireNotNull(restarted.layoutState.value.panels[panelId])
+            assertTrue(panel.shaded)
+            assertEquals(LpDockSlot.FLOATING, panel.slot)
+            assertNull(panel.floatRectDp)
+        }
+
+        val _ = restarted.reloadFromStore(packKey = "polished", paletteKey = "ink")
+        assertEquals(setOf("chat", "friends", "radar"), restarted.shadedPanels.value)
+        for (panelId in listOf("chat", "friends", "radar")) {
+            val panel = requireNotNull(restarted.layoutState.value.panels[panelId])
+            assertTrue(panel.shaded)
+            assertEquals(LpDockSlot.FLOATING, panel.slot)
+            assertNull(panel.floatRectDp)
+        }
+
+        // Second togglePanelShaded unshades, removes from shadedPanels, and preserves floatRectDp == null.
+        assertFalse(restarted.togglePanelShaded("chat"))
+        assertEquals(setOf("friends", "radar"), restarted.shadedPanels.value)
+        val unshadedChat = requireNotNull(restarted.layoutState.value.panels["chat"])
+        assertFalse(unshadedChat.shaded)
+        assertEquals(LpDockSlot.FLOATING, unshadedChat.slot)
+        assertNull(unshadedChat.floatRectDp)
+
+        // dockPanel on a previously shaded default panel moves it to the dock slot and clears shaded.
+        val _ = restarted.dockPanel("radar", LpDockSlot.RIGHT)
+        val dockedRadar = requireNotNull(restarted.layoutState.value.panels["radar"])
+        assertEquals(LpDockSlot.RIGHT, dockedRadar.slot)
+        assertFalse(dockedRadar.shaded)
+        assertFalse(restarted.isPanelShaded("radar"))
+    }
+
+    @Test
+    fun shadingRejectsWorld3dClosedPanelsAndUnshadingNonFloatingPanelsWithoutMutatingSlot() {
+        var stored = emptyMap<String, String>()
+        var writes = 0
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { stored },
+            saveOverrides = {
+                stored = it
+                writes++
+            },
+            initialViewport = desktop,
+        )
+
+        // world_3d and closed panels cannot be shaded and do not mutate state.
+        assertFalse(controller.setPanelShaded("world_3d", true))
+        assertFalse(controller.togglePanelShaded("world_3d"))
+        assertEquals(LpDockSlot.BASE, controller.layoutState.value.panels["world_3d"]?.slot)
+
+        assertFalse(controller.setPanelShaded("inventory", true))
+        assertFalse(controller.togglePanelShaded("map"))
+        assertFalse(controller.layoutState.value.panels["inventory"]?.open == true)
+        assertFalse(controller.layoutState.value.panels["map"]?.open == true)
+
+        // Unshading a non-floating default-open panel returns false without changing its docked slot.
+        assertFalse(controller.setPanelShaded("friends", false))
+        assertEquals(LpDockSlot.LEFT, controller.layoutState.value.panels["friends"]?.slot)
+        assertFalse(controller.isPanelShaded("friends"))
+        assertEquals(0, writes)
+
+        // Opening a docked panel in another mode and then shading promotes it to FLOATING without a synthetic rect.
+        val _ = controller.setPanelVisible("inventory", true)
+        assertEquals(LpDockSlot.RIGHT, controller.layoutState.value.panels["inventory"]?.slot)
+        assertTrue(controller.togglePanelShaded("inventory"))
+        val shadedInventory = requireNotNull(controller.layoutState.value.panels["inventory"])
+        assertEquals(LpDockSlot.FLOATING, shadedInventory.slot)
+        assertTrue(shadedInventory.shaded)
+        assertNull(shadedInventory.floatRectDp)
+        assertTrue(controller.isPanelShaded("inventory"))
+    }
 }

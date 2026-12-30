@@ -83,7 +83,6 @@ internal fun LocalUiSounds.resetSoundPoolAndMemoryCaches(onlyWhenIdle: Boolean):
     val activePool: UiSoundPoolHandle?
     val streamsToStop: List<Int>
     val focusReleasesToCancel: List<LocalUiSounds.FocusReleaseEntry>
-    val customToneToStop: LocalUiSounds.ActiveCustomTone?
     val customLoadToCancel: Job?
     synchronized(lock) {
         if (released) return false
@@ -111,8 +110,8 @@ internal fun LocalUiSounds.resetSoundPoolAndMemoryCaches(onlyWhenIdle: Boolean):
         pendingInteractionStops.clear()
         focusReleasesToCancel = focusReleaseJobs.toList()
         focusReleaseJobs.clear()
-        customToneToStop = activeCustomTone
-        activeCustomTone = null
+        // An active custom MediaPlayer tone is not a WAV-cache resource:
+        // reclaiming cached WAVs must not stop it or drop its focus lease.
         customLoadToCancel = customToneLoad?.job
         customToneLoad = null
         sampleIds.clear()
@@ -130,9 +129,8 @@ internal fun LocalUiSounds.resetSoundPoolAndMemoryCaches(onlyWhenIdle: Boolean):
     }
     customLoadToCancel?.cancel()
     focusReleasesToCancel.forEach { it.job.cancel() }
-    if (activePool != null || focusReleasesToCancel.isNotEmpty() || customToneToStop != null) {
+    if (activePool != null || focusReleasesToCancel.isNotEmpty()) {
         audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
-            customToneToStop?.let { releaseCustomToneUnlocked(it) }
             if (activePool != null) {
                 for (streamId in streamsToStop) {
                     val _ = runCatching { activePool.stop(streamId) }
