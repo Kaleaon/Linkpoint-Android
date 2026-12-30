@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -18,12 +19,60 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ResolvedLook
 
 val DESKTOP_DOCK_OVERFLOW_EDGE_FADE_WIDTH: Dp = 16.dp
+private const val TERMINAL_OVERFLOW_DIVIDER_PRIMARY_BLEND = 0.65f
 
 /**
  * Returns `true` when navigation and dock overflow boundaries should render flat opaque fills
  * with hard 1dp edge dividers instead of soft alpha gradients or `BlendMode.DstIn` fade masks.
  */
 fun ResolvedLook.usesFlatWireframeOverflowChrome(): Boolean = usesWireframeHudChrome || chromeProfile == ChromeProfile.BRUTALIST
+
+/**
+ * Resolves the contrast-clamped edge divider color for flat wireframe overflow chrome
+ * (`adaptiveNavBarOverflowGutterDecoration`, `adaptiveRailOverflowButtonDecoration`, and
+ * `desktopDockFlatOverflowEdgeDividers`) against [containerColor].
+ *
+ * - For [ChromeProfile.TERMINAL_CRT], blends [ColorScheme.primary] against the opaque
+ *   [containerColor] (matching `resolveTerminalShellChromeTokens`) and clamps contrast to
+ *   [ResolvedLook.chromeFloor] (`3.0:1` standard, `4.5:1` High Contrast).
+ * - For non-Terminal flat wireframe packs (such as [ChromeProfile.BRUTALIST]), clamps
+ *   [ColorScheme.outline] against [containerColor] via [ResolvedLook.resolveInteractiveBorderColor]
+ *   so High Contrast enforces `4.5:1`.
+ */
+fun resolveFlatWireframeOverflowDividerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+): Color {
+    val opaqueContainer = when {
+        containerColor == Color.Transparent || containerColor == Color.Unspecified -> {
+            colorScheme.surface.copy(alpha = 1f)
+        }
+
+        containerColor.alpha < 1f -> {
+            ColorContrast.compositeOver(containerColor, colorScheme.surface)
+        }
+
+        else -> {
+            containerColor.copy(alpha = 1f)
+        }
+    }
+    if (look.chromeProfile == ChromeProfile.TERMINAL_CRT) {
+        return ColorContrast.ensureMinContrast(
+            fg = ColorContrast.blend(
+                opaqueContainer,
+                colorScheme.primary,
+                TERMINAL_OVERFLOW_DIVIDER_PRIMARY_BLEND,
+            ),
+            bg = opaqueContainer,
+            minRatio = look.chromeFloor,
+        )
+    }
+    return look.resolveInteractiveBorderColor(
+        color = colorScheme.outline,
+        containerColor = opaqueContainer,
+    )
+}
 
 /**
  * Applies the overflow gutter background and optional 1dp inner edge divider for

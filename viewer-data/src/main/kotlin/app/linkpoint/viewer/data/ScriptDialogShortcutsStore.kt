@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.ScriptDialogMacroEngine
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptDialogMacroStep
 import app.linkpoint.core.model.ScriptDialogMacroStepKind
@@ -238,12 +239,18 @@ class ScriptDialogShortcutsStore(
     private val rootDir: File,
     maxPinsPerAccount: Int = DEFAULT_MAX_PINS_PER_ACCOUNT,
     maxMacrosPerAccount: Int = DEFAULT_MAX_MACROS_PER_ACCOUNT,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     private val lock = Any()
     private val _revision = MutableStateFlow(0L)
 
     /** Monotonically incremented whenever shortcuts change on disk. */
     val revision: StateFlow<Long> = _revision.asStateFlow()
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val effectiveMaxPins = maxPinsPerAccount.coerceAtLeast(1)
     private val effectiveMaxMacros = maxMacrosPerAccount.coerceAtLeast(1)
@@ -448,6 +455,35 @@ class ScriptDialogShortcutsStore(
         AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = INDEX_FILE_NAME)
     }
 
+    /** Total bytes currently occupied by all persisted shortcut files. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        AccountGridStorageHelper.collectAccountDirs(rootDir).sumOf { it.bytes }
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account shortcut files first and protecting [activeAccountScope] until inactive
+     * scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val result = synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDirectory),
+                allowProtectedFallback = true,
+            )
+        }
+        if (result.filesRemoved > 0) {
+            _revision.value += 1L
+        }
+        return result
+    }
+
     private fun readSnapshotLocked(accountDir: File): ScriptDialogShortcutsCodec.Snapshot {
         val file = File(accountDir, INDEX_FILE_NAME)
         if (!file.isFile) return ScriptDialogShortcutsCodec.Snapshot()
@@ -465,7 +501,14 @@ class ScriptDialogShortcutsStore(
             val _ = accountDir.mkdirs()
             val target = File(accountDir, INDEX_FILE_NAME)
             val encoded = ScriptDialogShortcutsCodec.encode(snapshot).toByteArray(Charsets.UTF_8)
-            val _ = AccountGridStorageHelper.writeAtomically(target, encoded, fallbackToDirectWrite = true)
+            if (AccountGridStorageHelper.writeAtomically(target, encoded, fallbackToDirectWrite = true)) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = rootDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = accountDir,
+                    allowProtectedEviction = false,
+                )
+            }
         }
     }
 
@@ -473,6 +516,7 @@ class ScriptDialogShortcutsStore(
         const val INDEX_FILE_NAME = "script_dialog_shortcuts.tsv"
         const val DEFAULT_MAX_PINS_PER_ACCOUNT = 500
         const val DEFAULT_MAX_MACROS_PER_ACCOUNT = 200
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope.ifBlank { "default" })
     }

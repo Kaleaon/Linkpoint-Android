@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.InventoryItem
@@ -46,6 +47,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryTexturePreviewExportRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

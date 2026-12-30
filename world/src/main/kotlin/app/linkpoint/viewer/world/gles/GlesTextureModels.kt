@@ -57,6 +57,18 @@ internal data class GlesPreparedUploadPlan(
     val maxLevelToSet: Int?,
 )
 
+/** Pure-JVM upload plan for a raw uncompressed GLES 2D texture (RGBA8 or RGB565). */
+internal data class GlesRawUploadPlan(
+    val uploadWidth: Int,
+    val uploadHeight: Int,
+    val useRgb565: Boolean,
+    val useHardwareSrgb: Boolean,
+    val needsCpuSrgbMipChain: Boolean,
+    val generateGpuMipmaps: Boolean,
+    val wrapMode: Int,
+    val useMipmapFilter: Boolean,
+)
+
 /** Uncompressed RGBA8 level-0 slice peeked from the shared texture pool for ES 3.0 terrain resampling. */
 internal class GlesPooledRgba8Level0(
     val rgba: ByteArray,

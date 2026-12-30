@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.parseOverridePayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
@@ -21,6 +22,9 @@ import java.util.UUID
  * object update blip capture (Show Object Updates diagnostic overlay).
  */
 class ObjectUpdateBlipsCoreTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun cachedPacket(
         localId: Long,

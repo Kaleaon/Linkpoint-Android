@@ -343,6 +343,34 @@ internal fun InventoryActionLogic.matchesFiltersImpl(
     return matchesPermissionFilters(resolved, filter.permissionFilters)
 }
 
+internal fun InventoryActionLogic.resolveEffectiveTagEntryImpl(
+    state: InventoryState,
+    item: InventoryItem,
+    itemTags: Map<UUID, InventoryItemTagEntry>,
+): InventoryItemTagEntry? {
+    if (itemTags.isEmpty()) return null
+    val resolved = state.resolveItem(item)
+    return resolveEffectiveTagEntryImpl(item.id, resolved.id, itemTags)
+}
+
+internal fun InventoryActionLogic.resolveEffectiveTagEntryImpl(
+    itemId: UUID,
+    resolvedId: UUID,
+    itemTags: Map<UUID, InventoryItemTagEntry>,
+): InventoryItemTagEntry? {
+    if (itemTags.isEmpty()) return null
+    val direct = itemTags[itemId]?.takeUnless { it.isEmpty }
+    val target = if (resolvedId != itemId) itemTags[resolvedId]?.takeUnless { it.isEmpty } else null
+    if (direct == null) return target?.normalized()?.takeUnless { it.isEmpty }
+    if (target == null) return direct.normalized().takeUnless { it.isEmpty }
+    val mergedTags = InventoryItemTagEntry.normalizeTagList(direct.tags + target.tags)
+    val effectiveColor = direct.colorLabel ?: target.colorLabel
+    return InventoryItemTagEntry(
+        tags = mergedTags,
+        colorLabel = effectiveColor,
+    ).takeUnless { it.isEmpty }
+}
+
 internal fun InventoryActionLogic.matchesTagAndColorFilters(
     itemId: UUID,
     resolvedId: UUID,
@@ -352,17 +380,9 @@ internal fun InventoryActionLogic.matchesTagAndColorFilters(
     val wantedTag = filter.normalizedTagFilter
     val wantedColor = filter.colorLabelFilter
     if (wantedTag == null && wantedColor == null) return true
-    val direct = itemTags[itemId]
-    val resolvedEntry = if (resolvedId != itemId) itemTags[resolvedId] else null
-    if (wantedTag != null) {
-        val hasTag = (direct != null && wantedTag in direct.tags) ||
-            (resolvedEntry != null && wantedTag in resolvedEntry.tags)
-        if (!hasTag) return false
-    }
-    if (wantedColor != null) {
-        val hasColor = direct?.colorLabel == wantedColor || resolvedEntry?.colorLabel == wantedColor
-        if (!hasColor) return false
-    }
+    val effective = resolveEffectiveTagEntryImpl(itemId, resolvedId, itemTags) ?: return false
+    if (wantedTag != null && !effective.hasTag(wantedTag)) return false
+    if (wantedColor != null && effective.colorLabel != wantedColor) return false
     return true
 }
 
@@ -375,7 +395,7 @@ internal fun InventoryActionLogic.matchesFolderTagAndColorFilters(
     val wantedColor = filter.colorLabelFilter
     if (wantedTag == null && wantedColor == null) return false
     val entry = itemTags[folderId] ?: return false
-    if (wantedTag != null && wantedTag !in entry.tags) return false
+    if (wantedTag != null && !entry.hasTag(wantedTag)) return false
     if (wantedColor != null && entry.colorLabel != wantedColor) return false
     return true
 }

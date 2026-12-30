@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.resolveHighContrastShellRuleWidth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -135,5 +137,70 @@ class PressHighContrastRulesTest {
             "HC segmented text hairline width must be >= 2.dp",
             resolveSegmentedTextHairlineWidth(hcLook) >= 2.dp,
         )
+    }
+
+    @Test
+    fun resolveHighContrastShellRuleWidthAndSingleDividerScaleInHighContrastForPressAndMetro() {
+        val palettes = listOf(
+            Palettes.byKey("material_design_light"),
+            Palettes.byKey("material_design_dark"),
+        )
+        for (pack in listOf(LayoutPacks.PRESS, LayoutPacks.METRO)) {
+            for (palette in palettes) {
+                val stdCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val stdExtra = buildLinkpointExtraColors(palette, pack, stdCs, highContrast = false)
+                val stdLook = LookResolver.resolve(pack, stdCs, stdExtra, highContrast = false)
+
+                assertEquals(
+                    "${pack.key} standard shell rule width must stay 1.dp",
+                    1.dp,
+                    resolveHighContrastShellRuleWidth(pack.borderWidth, stdLook.controlBorderWidth),
+                )
+                val stdSingle = resolveThemedDividerStyle(
+                    look = stdLook,
+                    style = ThemedDividerStyle.SINGLE,
+                    surfaceColor = stdCs.surface,
+                )
+                assertEquals(
+                    "${pack.key} standard SINGLE divider thickness must stay 1.dp",
+                    1.dp,
+                    stdSingle.thickness,
+                )
+
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+
+                val hcRuleWidth = resolveHighContrastShellRuleWidth(pack.borderWidth, hcLook.controlBorderWidth)
+                assertTrue(
+                    "${pack.key} High Contrast shell rule width ($hcRuleWidth) must be >= 2.dp",
+                    hcRuleWidth >= 2.dp,
+                )
+                assertEquals(
+                    "${pack.key} High Contrast shell rule width must match controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    hcRuleWidth,
+                )
+
+                val hcSingle = resolveThemedDividerStyle(
+                    look = hcLook,
+                    style = ThemedDividerStyle.SINGLE,
+                    surfaceColor = hcCs.surface,
+                )
+                assertTrue(
+                    "${pack.key} High Contrast SINGLE divider thickness (${hcSingle.thickness}) must be >= 2.dp",
+                    hcSingle.thickness >= 2.dp,
+                )
+                assertTrue(
+                    "${pack.key} High Contrast SINGLE divider color must meet 4.5:1 contrast",
+                    ColorContrast.contrastRatio(hcSingle.color, hcCs.surface) >= 4.5 - 0.01,
+                )
+
+                if (pack == LayoutPacks.PRESS) {
+                    assertEquals("Standard Press cardShape must be RectangleShape", RectangleShape, stdLook.cardShape)
+                    assertEquals("High Contrast Press cardShape must be RectangleShape", RectangleShape, hcLook.cardShape)
+                }
+            }
+        }
     }
 }

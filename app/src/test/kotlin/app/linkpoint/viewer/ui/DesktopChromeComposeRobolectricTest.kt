@@ -104,6 +104,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -141,6 +142,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
@@ -150,6 +152,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
+import app.linkpoint.viewer.ui.components.ThemedLiquidGlassElement
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
@@ -187,6 +190,8 @@ import kotlin.math.roundToInt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class DesktopChromeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -5308,6 +5313,83 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
     }
 
+    @Test
+    fun win95DesktopModeWithRetroOsPaintsMenuBarAndTaskbarWithPrimarySurface() {
+        var resolvedSurface = Color.Unspecified
+        var resolvedSurfaceContainer = Color.Unspecified
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("retro_os"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                resolvedSurface = MaterialTheme.colorScheme.surface
+                resolvedSurfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+                rootView = LocalView.current
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Text("Retro OS Win95 Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertNotEquals(
+            "retro_os must distinguish primary surface (#C3C7CB) from surfaceContainer (#D6D3CE)",
+            resolvedSurface,
+            resolvedSurfaceContainer,
+        )
+
+        val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val menuButtonsBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row").getUnclippedBoundsInRoot()
+        val telemetryBounds = composeRule.onNodeWithTag("desktop_menu_status_strip").getUnclippedBoundsInRoot()
+        val menuBarBounds = menuBarNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected unoccupied gap between menu buttons (${menuButtonsBounds.right}) and telemetry strip (${telemetryBounds.left})",
+            telemetryBounds.left - menuButtonsBounds.right >= 16.dp,
+        )
+
+        val menuBarBitmap = captureNodeBitmap(rootView, "desktop_menu_bar")
+        val gapFraction = ((menuButtonsBounds.right + telemetryBounds.left) / 2f - menuBarBounds.left) / menuBarBounds.width
+        val sampleX = (menuBarBitmap.width * gapFraction).roundToInt().coerceIn(4, menuBarBitmap.width - 5)
+        val sampleY = (menuBarBitmap.height / 2).coerceIn(4, menuBarBitmap.height - 5)
+        val menuBarBackdropColor = Color(menuBarBitmap.getPixel(sampleX, sampleY))
+        assertEquals(
+            "Retro OS Win95 DesktopMenuBar backdrop must paint cs.surface (#C3C7CB) instead of cs.surfaceContainer (#D6D3CE)",
+            resolvedSurface.toArgb(),
+            menuBarBackdropColor.toArgb(),
+        )
+        assertNotEquals(
+            "Retro OS Win95 DesktopMenuBar backdrop must not fall back to cs.surfaceContainer",
+            resolvedSurfaceContainer.toArgb(),
+            menuBarBackdropColor.toArgb(),
+        )
+
+        val taskbarBitmap = captureNodeBitmap(rootView, "desktop_taskbar")
+        val taskbarBounds = taskbarNode.getUnclippedBoundsInRoot()
+        assertTrue("Expected taskbar bitmap width > 0 (bounds=$taskbarBounds)", taskbarBitmap.width > 16)
+        val taskbarSampleX = (taskbarBitmap.width / 2).coerceIn(4, taskbarBitmap.width - 5)
+        val taskbarSampleY = (taskbarBitmap.height - 6).coerceIn(4, taskbarBitmap.height - 5)
+        val taskbarBackdropColor = Color(taskbarBitmap.getPixel(taskbarSampleX, taskbarSampleY))
+        assertEquals(
+            "Retro OS Win95 DesktopTaskbar backdrop must paint cs.surface (#C3C7CB)",
+            resolvedSurface.toArgb(),
+            taskbarBackdropColor.toArgb(),
+        )
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     @GraphicsMode(GraphicsMode.Mode.LEGACY)
@@ -5675,7 +5757,7 @@ class DesktopChromeComposeRobolectricTest {
             resolveDesktopDropdownMenuItemShape(stargateLook),
         )
         assertEquals(
-            CutCornerShape(cyberpunkLook.desktopAdaptation.menuBar.dropdownRadius),
+            cyberpunkChamferShape(cyberpunkLook.desktopAdaptation.menuBar.dropdownRadius),
             resolveDesktopDropdownMenuItemShape(cyberpunkLook),
         )
 
@@ -5858,17 +5940,18 @@ class DesktopChromeComposeRobolectricTest {
         val win95Look = resolveLookFor(LayoutPacks.WIN95)
         val polishedLook = resolveLookFor(LayoutPacks.POLISHED)
 
-        // Dropdown menu item shape resolves CutCornerShape for chamfer packs, RectangleShape for sharp bevel, RoundedCornerShape for rounded
+        // Dropdown menu item shape resolves two-corner cyberpunkChamferShape for Cyberpunk, four-corner CutCornerShape for Stargate, RectangleShape for sharp bevel, RoundedCornerShape for rounded
         assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(stargateLook))
-        assertEquals(CutCornerShape(10.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+        assertEquals(cyberpunkChamferShape(10.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
         assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is RoundedCornerShape)
 
-        // Menu bar & taskbar chrome resolvers match CardStyle.CHAMFER
+        // Menu bar & taskbar chrome resolvers match ChamferMode
         val stargateMenu = LookResolver.resolveDesktopMenuBarChrome(
             desktopAdaptation = stargateLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(stargateLook),
             isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+            chamferMode = stargateLook.chamferMode,
         )
         assertEquals(CutCornerShape(4.dp), stargateMenu.controlShape)
         assertEquals(CutCornerShape(6.dp), stargateMenu.dropdownShape)
@@ -5877,6 +5960,7 @@ class DesktopChromeComposeRobolectricTest {
             desktopAdaptation = stargateLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(stargateLook),
             isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+            chamferMode = stargateLook.chamferMode,
         )
         assertEquals(CutCornerShape(4.dp), stargateTaskbar.buttonShape)
         assertEquals(CutCornerShape(4.dp), stargateTaskbar.quickChatShape)
@@ -5885,17 +5969,19 @@ class DesktopChromeComposeRobolectricTest {
             desktopAdaptation = cyberpunkLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
             isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+            chamferMode = cyberpunkLook.chamferMode,
         )
-        assertEquals(CutCornerShape(8.dp), cyberpunkMenu.controlShape)
-        assertEquals(CutCornerShape(10.dp), cyberpunkMenu.dropdownShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkMenu.controlShape)
+        assertEquals(cyberpunkChamferShape(10.dp), cyberpunkMenu.dropdownShape)
 
         val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
             desktopAdaptation = cyberpunkLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
             isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+            chamferMode = cyberpunkLook.chamferMode,
         )
-        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.buttonShape)
-        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.quickChatShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkTaskbar.quickChatShape)
 
         // Render full DesktopMenuBar (with open dropdown) and DesktopTaskbar across Stargate, Cyberpunk, Win95, and Polished
         var activePack by mutableStateOf(LayoutPacks.STARGATE)
@@ -6579,17 +6665,19 @@ class DesktopChromeComposeRobolectricTest {
             desktopAdaptation = cyberpunkLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
             isChamfer = cyberpunkLook.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+            chamferMode = cyberpunkLook.chamferMode,
         )
         val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
             desktopAdaptation = cyberpunkLook.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
             isChamfer = cyberpunkLook.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+            chamferMode = cyberpunkLook.chamferMode,
         )
-        assertEquals(CutCornerShape(4.dp), cyberpunkMenuBar.controlShape)
-        assertEquals(CutCornerShape(6.dp), cyberpunkMenuBar.dropdownShape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkTaskbar.buttonShape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkTaskbar.quickChatShape)
-        assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkMenuBar.controlShape)
+        assertEquals(cyberpunkChamferShape(6.dp), cyberpunkMenuBar.dropdownShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkTaskbar.quickChatShape)
+        assertEquals(cyberpunkChamferShape(6.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
 
         // Open View menu dropdown and verify menu bar, dropdown item, inline chat, pills, and CAM HUD toggle are interactive
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertIsDisplayed().performClick()
@@ -6616,8 +6704,18 @@ class DesktopChromeComposeRobolectricTest {
             val resolved = requireNotNull(capturedLook)
             val isSharp = LookResolver.isSharpBevel(resolved)
             val isChamfer = resolved.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER
-            val menu = LookResolver.resolveDesktopMenuBarChrome(resolved.desktopAdaptation, isSharp, isChamfer)
-            val taskbar = LookResolver.resolveDesktopTaskbarChrome(resolved.desktopAdaptation, isSharp, isChamfer)
+            val menu = LookResolver.resolveDesktopMenuBarChrome(
+                resolved.desktopAdaptation,
+                isSharp,
+                isChamfer,
+                chamferMode = resolved.chamferMode,
+            )
+            val taskbar = LookResolver.resolveDesktopTaskbarChrome(
+                resolved.desktopAdaptation,
+                isSharp,
+                isChamfer,
+                chamferMode = resolved.chamferMode,
+            )
             when (pack.key) {
                 LayoutPacks.WIN95.key -> {
                     assertEquals(RectangleShape, menu.dropdownShape)
@@ -6625,8 +6723,8 @@ class DesktopChromeComposeRobolectricTest {
                 }
 
                 LayoutPacks.CYBERPUNK.key -> {
-                    assertEquals(CutCornerShape(6.dp), menu.dropdownShape)
-                    assertEquals(CutCornerShape(4.dp), taskbar.buttonShape)
+                    assertEquals(cyberpunkChamferShape(6.dp), menu.dropdownShape)
+                    assertEquals(cyberpunkChamferShape(4.dp), taskbar.buttonShape)
                 }
 
                 else -> {
@@ -10131,6 +10229,349 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun cyberpunkDesktopBars_renderTelemetryRuleDividersOnlyForCyberpunkPack() {
+        var currentPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var currentTelemetry by mutableStateOf<ShellTelemetrySummary?>(
+            ShellTelemetrySummary(
+                fps = 48,
+                simStatus = "SIM OK",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("cyber_ice"),
+                layout = currentPack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ).copy(telemetry = currentTelemetry),
+                    ) {
+                        Text("Cyberpunk Desktop Body")
+                    }
+                }
+            }
+        }
+
+        // Connected FPS telemetry mode
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar_cyberpunk_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cyberpunk_divider").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertDoesNotExist()
+
+        // Offline destination-index fallback mode
+        composeRule.runOnUiThread { currentTelemetry = null }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar_cyberpunk_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cyberpunk_divider").assertIsDisplayed()
+
+        // Sibling packs must not render Cyberpunk desktop bar dividers
+        val nonCyberpunkPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LCARS,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.SWISS,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.PRESS,
+            LayoutPacks.TERMINAL,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        for (pack in nonCyberpunkPacks) {
+            composeRule.runOnUiThread { currentPack = pack }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_bar_cyberpunk_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_cyberpunk_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun stargateDesktopBars_suppressBarBorderWhileRenderingStargateDividers() {
+        val stargatePalettes = listOf(
+            Palettes.byKey("stargate_atlantis"),
+            Palettes.byKey("stargate_sg1"),
+            Palettes.byKey("stargate_destiny"),
+        )
+        var currentPalette by mutableStateOf(stargatePalettes.first())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = LayoutPacks.STARGATE.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Stargate Desktop Body")
+                    }
+                }
+            }
+        }
+
+        for (palette in stargatePalettes) {
+            composeRule.runOnUiThread { currentPalette = palette }
+            composeRule.waitForIdle()
+
+            val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertIsDisplayed()
+
+            val menuBarModifiers = menuBarNode.layoutInfo.getModifierInfo().map { it.modifier.toString() }
+            val taskbarModifiers = taskbarNode.layoutInfo.getModifierInfo().map { it.modifier.toString() }
+            assertFalse(
+                "DesktopMenuBar must suppress 4-sided BorderModifierNodeElement under Stargate (${palette.key}): $menuBarModifiers",
+                menuBarModifiers.any { it.contains("BorderModifierNodeElement") },
+            )
+            assertFalse(
+                "DesktopTaskbar must suppress 4-sided BorderModifierNodeElement under Stargate (${palette.key}): $taskbarModifiers",
+                taskbarModifiers.any { it.contains("BorderModifierNodeElement") },
+            )
+        }
+    }
+
+    @Test
+    fun fullBleedFrostedDesktopBars_suppressFourSidedRimAndRenderViewportHairlines() {
+        var currentPack by mutableStateOf(LayoutPacks.POLISHED)
+        var currentPaletteKey by mutableStateOf("material_design_dark")
+        var glassEnabled by mutableStateOf(true)
+        var forceHighContrastLocal by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = currentPack,
+                glassEffectsEnabled = glassEnabled,
+            ) {
+                CompositionLocalProvider(
+                    LocalHighContrastEnabled provides (LocalHighContrastEnabled.current || forceHighContrastLocal),
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = currentPack.navChrome,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        ) {
+                            Text("Full-Bleed Frosted Desktop Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        val fullBleedFrostedPacks = listOf(
+            LayoutPacks.POLISHED to "material_design_dark",
+            LayoutPacks.PSP_XMB to "xmb_wave",
+        )
+        for ((pack, paletteKey) in fullBleedFrostedPacks) {
+            composeRule.runOnUiThread {
+                currentPack = pack
+                currentPaletteKey = paletteKey
+                glassEnabled = true
+                forceHighContrastLocal = false
+            }
+            composeRule.waitForIdle()
+
+            val menuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertFalse(
+                "${pack.key} full-bleed menu bar must suppress 4-sided frosted rim",
+                menuGlass.drawRim,
+            )
+            assertEquals(0.dp, menuGlass.cornerRadius)
+
+            val taskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertFalse(
+                "${pack.key} full-bleed taskbar must suppress 4-sided frosted rim",
+                taskbarGlass.drawRim,
+            )
+            assertEquals(0.dp, taskbarGlass.cornerRadius)
+
+            val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+            val menuDividerNode = composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider")
+            val _ = menuDividerNode.assertIsDisplayed()
+            val menuDividerBounds = menuDividerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "${pack.key} menu bar hairline divider must sit at the bottom viewport-facing edge " +
+                    "(dividerBottom=${menuDividerBounds.bottom}, menuBottom=${menuBounds.bottom})",
+                kotlin.math.abs((menuBounds.bottom - menuDividerBounds.bottom).value) <= 1f,
+            )
+
+            val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+            val taskbarDividerNode = composeRule.onNodeWithTag("desktop_taskbar_frosted_divider")
+            val _ = taskbarDividerNode.assertIsDisplayed()
+            val taskbarDividerBounds = taskbarDividerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "${pack.key} taskbar hairline divider must sit at the top viewport-facing edge " +
+                    "(dividerTop=${taskbarDividerBounds.top}, taskbarTop=${taskbarBounds.top})",
+                kotlin.math.abs((taskbarDividerBounds.top - taskbarBounds.top).value) <= 1f,
+            )
+
+            // High-contrast mode with glass enabled must keep drawRim = false while retaining viewport hairlines.
+            composeRule.runOnUiThread { forceHighContrastLocal = true }
+            composeRule.waitForIdle()
+            val hcMenuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            val hcTaskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertFalse("${pack.key} high-contrast menu bar must keep drawRim = false", hcMenuGlass.drawRim)
+            assertFalse("${pack.key} high-contrast taskbar must keep drawRim = false", hcTaskbarGlass.drawRim)
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertIsDisplayed()
+
+            // When glass effects are disabled, both bars skip themedLiquidGlass and the frosted hairline dividers.
+            composeRule.runOnUiThread {
+                forceHighContrastLocal = false
+                glassEnabled = false
+            }
+            composeRule.waitForIdle()
+            val fallbackMenuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+            val fallbackTaskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+            assertTrue(
+                "${pack.key} menu bar must skip themedLiquidGlass when glassEnabled = false",
+                fallbackMenuGlass.isEmpty(),
+            )
+            assertTrue(
+                "${pack.key} taskbar must skip themedLiquidGlass when glassEnabled = false",
+                fallbackTaskbarGlass.isEmpty(),
+            )
+            composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun frostedCapsuleDesktopBars_retainFourSidedRimAndOmitFullBleedHairlines() {
+        var currentPack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var currentPaletteKey by mutableStateOf("liquid_glass")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = currentPack,
+                glassEffectsEnabled = true,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Capsule Frosted Desktop Body")
+                    }
+                }
+            }
+        }
+
+        val capsuleFrostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS to "liquid_glass",
+            LayoutPacks.ORBITAL to "orbital_dark",
+        )
+        for ((pack, paletteKey) in capsuleFrostedPacks) {
+            composeRule.runOnUiThread {
+                currentPack = pack
+                currentPaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val menuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertTrue(
+                "${pack.key} floating capsule menu bar must retain 4-sided frosted rim",
+                menuGlass.drawRim,
+            )
+
+            val taskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertTrue(
+                "${pack.key} floating capsule taskbar must retain 4-sided frosted rim",
+                taskbarGlass.drawRim,
+            )
+
+            composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertDoesNotExist()
         }
     }
 

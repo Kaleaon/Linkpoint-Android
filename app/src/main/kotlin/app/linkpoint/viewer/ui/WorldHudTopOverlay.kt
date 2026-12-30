@@ -794,8 +794,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                                 useFrostedMask = false,
                                                 useFlatWireframeChrome = true,
                                                 isRtl = isRtl,
-                                                dividerColor = look.resolveInteractiveBorderColor(
-                                                    color = cs.outline,
+                                                dividerColor = resolveFlatWireframeOverflowDividerColor(
+                                                    look = look,
+                                                    colorScheme = cs,
                                                     containerColor = cs.surface,
                                                 ),
                                                 dividerWidth = look.controlBorderWidth,

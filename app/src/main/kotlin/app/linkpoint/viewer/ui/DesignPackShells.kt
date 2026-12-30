@@ -362,7 +362,7 @@ internal fun LiquidGlassShell(
                                 )
                             }
                             state.navLayout.wideItems.forEach { dest ->
-                                val active = state.isDestinationActive(dest)
+                                val active = state.isWideDestinationActive(dest)
                                 val itemModifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)

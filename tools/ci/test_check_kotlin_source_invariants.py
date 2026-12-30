@@ -14,7 +14,6 @@ if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
 from check_kotlin_source_invariants import (
-    COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     COMPOSE_STABILITY_CONF_REL_PATH,
     CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
     ICON_REGISTRY_REL_PATH,
@@ -50,13 +49,11 @@ from check_kotlin_source_invariants import (
     find_raw_icon_button_or_dropdown_violations,
     find_raw_material_icons_violations,
     find_scaffold_insets_violations,
-    find_stale_collect_as_state_allowlist_entries,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
     find_width_in_before_fractional_fill_max_width,
     find_world_hud_drawer_scope_violations,
     is_package_level_wildcard,
-    load_collect_as_state_allowlist,
     load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
     mask_kotlin_strings_and_comments,
@@ -592,7 +589,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
 
-    # --- Invariant 10: Lifecycle-aware collectAsStateWithLifecycle shrinking allowlist ---
+    # --- Invariant 10: Lifecycle-aware collectAsStateWithLifecycle ---
 
     def test_collect_as_state_rejects_unlisted_calls_and_allows_lifecycle_comments_and_strings(
         self,
@@ -603,12 +600,10 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             "    val b by cold.collectAsState(initial = \"x\")\n"
             "}\n"
         )
-        violations, count = find_collect_as_state_violations(
+        violations = find_collect_as_state_violations(
             bad_source,
             "app/src/main/kotlin/app/linkpoint/viewer/ui/NewScreen.kt",
-            allowlist={},
         )
-        self.assertEqual(count, 2)
         self.assertEqual(len(violations), 2)
         self.assertIn("NewScreen.kt:2:", violations[0])
         self.assertIn("collectAsStateWithLifecycle()", violations[0])
@@ -623,97 +618,11 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             '    val b by cold.collectAsStateWithLifecycle(initialValue = "x")\n'
             "}\n"
         )
-        violations, count = find_collect_as_state_violations(
+        violations = find_collect_as_state_violations(
             good_source,
             "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeScreen.kt",
-            allowlist={},
         )
-        self.assertEqual(count, 0)
         self.assertEqual(violations, [])
-
-    def test_collect_as_state_allowlisted_files_have_no_count_ceiling(self) -> None:
-        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
-        allowlist = {rel_path: 2}
-
-        within_budget = (
-            "fun Legacy(a: StateFlow<Int>, b: StateFlow<Int>) {\n"
-            "    val x by a.collectAsState()\n"
-            "    val y by b.collectAsState()\n"
-            "}\n"
-        )
-        violations, count = find_collect_as_state_violations(within_budget, rel_path, allowlist)
-        self.assertEqual(count, 2)
-        self.assertEqual(violations, [])
-
-        over_budget = (
-            "fun Legacy(a: StateFlow<Int>, b: StateFlow<Int>, c: StateFlow<Int>) {\n"
-            "    val x by a.collectAsState()\n"
-            "    val y by b.collectAsState()\n"
-            "    val z by c.collectAsState()\n"
-            "}\n"
-        )
-        violations, count = find_collect_as_state_violations(over_budget, rel_path, allowlist)
-        self.assertEqual(count, 3)
-        self.assertEqual(violations, [])
-
-    def test_collect_as_state_stale_entries_are_informational(self) -> None:
-        allowlist = {
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/MigratedScreen.kt": 4,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/StillLegacyScreen.kt": 2,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/DeletedScreen.kt": 1,
-        }
-        observed = {
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/StillLegacyScreen.kt": 1,
-        }
-        violations = find_stale_collect_as_state_allowlist_entries(observed, allowlist)
-        self.assertEqual(violations, [])
-
-    def test_load_collect_as_state_allowlist_rejects_zero_or_invalid_entries(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            allowlist_file = Path(tmp) / "collect_as_state_allowlist.txt"
-            allowlist_file.write_text(
-                "# Comment line\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Valid.kt 3\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Zero.kt 0\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Valid.kt 2\n"
-                "malformed_entry_only\n",
-                encoding="utf-8",
-            )
-            parsed, errors = load_collect_as_state_allowlist(allowlist_file)
-            self.assertEqual(
-                parsed,
-                {"app/src/main/kotlin/app/linkpoint/viewer/ui/Valid.kt": 3},
-            )
-            self.assertEqual(len(errors), 3)
-            self.assertTrue(any("must be > 0" in e for e in errors))
-            self.assertTrue(any("duplicate allowlist entry" in e for e in errors))
-            self.assertTrue(any("malformed allowlist entry" in e for e in errors))
-
-    def test_check_repo_enforces_collect_as_state_allowlist_file_end_to_end(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            ui_dir = root / UI_KOTLIN_REL_PATH
-            ui_dir.mkdir(parents=True)
-            allowlist_file = root / COLLECT_AS_STATE_ALLOWLIST_REL_PATH
-            allowlist_file.parent.mkdir(parents=True, exist_ok=True)
-
-            legacy_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/Legacy.kt"
-            (ui_dir / "Legacy.kt").write_text(
-                "fun Legacy(f: StateFlow<Int>) { val a by f.collectAsState() }\n",
-                encoding="utf-8",
-            )
-            allowlist_file.write_text(f"{legacy_rel} 1\n", encoding="utf-8")
-
-            violations, _, _ = check_repo(root)
-            self.assertEqual(violations, [])
-
-            # Migrating without removing the allowlist entry is fine (stale = informational).
-            (ui_dir / "Legacy.kt").write_text(
-                "fun Legacy(f: StateFlow<Int>) { val a by f.collectAsStateWithLifecycle() }\n",
-                encoding="utf-8",
-            )
-            violations, _, _ = check_repo(root)
-            self.assertEqual(violations, [])
 
     def test_check_repo_rejects_collect_as_state_in_test_sources_while_ignoring_string_literals(
         self,
@@ -727,6 +636,20 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             android_test_dir = root / "app/src/androidTest/kotlin/app/linkpoint/viewer/ui"
             android_test_dir.mkdir(parents=True)
 
+            (ui_dir / "GoodMain.kt").write_text(
+                "fun goodMain(f: StateFlow<Int>, src: String) {\n"
+                "    val a by f.collectAsStateWithLifecycle()\n"
+                '    val ok = !src.contains(".collectAsState()")\n'
+                "    // f.collectAsState() in comment\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "BadMain.kt").write_text(
+                "fun badMain(f: StateFlow<Int>) {\n"
+                "    val a by f.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
             (test_dir / "GoodTest.kt").write_text(
                 "fun goodTest(f: StateFlow<Int>, src: String) {\n"
                 "    val a by f.collectAsStateWithLifecycle()\n"
@@ -749,7 +672,14 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             )
 
             violations, _, _ = check_repo(root)
-            self.assertEqual(len(violations), 2)
+            self.assertEqual(len(violations), 3)
+            self.assertTrue(
+                any(
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/BadMain.kt:2:" in v
+                    and "collectAsStateWithLifecycle()" in v
+                    for v in violations
+                )
+            )
             self.assertTrue(
                 any(
                     "app/src/test/kotlin/app/linkpoint/viewer/ui/BadUnitTest.kt:2:" in v
@@ -764,6 +694,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                     for v in violations
                 )
             )
+            self.assertFalse(any("GoodMain.kt" in v for v in violations))
             self.assertFalse(any("GoodTest.kt" in v for v in violations))
 
     # --- Invariant 11: ThemedBottomSheet explicit archetype ---
@@ -3559,6 +3490,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
                 "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
             ),
         )
         for rel_root in manifest.ui_kotlin_source_roots:
@@ -4143,8 +4075,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                     exists = (repo_root / WIDGETS_KOTLIN_REL_PATH / key[len("widgets/") :]).is_file()
                 else:
                     exists = any(
-                        (repo_root / root / key).is_file()
-                        for root in manifest.ui_kotlin_source_roots
+                        (repo_root / ui_root / key).is_file()
+                        for ui_root in manifest.ui_kotlin_source_roots
                     )
                 self.assertTrue(exists, f"Missing ratcheted density file: {key}")
         for mapping in (
@@ -4156,8 +4088,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             for key in mapping:
                 self.assertTrue(
                     any(
-                        (repo_root / root / key).is_file()
-                        for root in manifest.ui_kotlin_source_roots
+                        (repo_root / ui_root / key).is_file()
+                        for ui_root in manifest.ui_kotlin_source_roots
                     ),
                     f"Missing ratcheted UI file: {key}",
                 )
@@ -4353,10 +4285,25 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 expected_lines.update(matched)
             return expected_lines
 
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            load_ui_token_exemption_manifest,
+        )
+
         repo_root = Path(__file__).resolve().parents[2]
-        settings_src = (
-            repo_root / "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyleCards.kt"
-        ).read_text(encoding="utf-8")
+        manifest, manifest_errors = load_ui_token_exemption_manifest(
+            repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+        )
+        self.assertEqual(manifest_errors, [])
+
+        def _read_manifest_ui_file(rel_ui: str) -> str:
+            for ui_root in manifest.ui_kotlin_source_roots:
+                candidate = repo_root / ui_root / rel_ui
+                if candidate.is_file():
+                    return candidate.read_text(encoding="utf-8")
+            self.fail(f"Missing UI file in manifest ui_kotlin_source_roots: {rel_ui}")
+
+        settings_src = _read_manifest_ui_file("SettingsThemeStyleCards.kt")
         settings_lines = {
             line_no for line_no, _, _ in collect_lcars_branch_lines(settings_src, _LCARS_CONTEXT_HEADER_RE)
         }
@@ -4377,9 +4324,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
         )
 
-        palettes_src = (
-            repo_root / "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt"
-        ).read_text(encoding="utf-8")
+        palettes_src = _read_manifest_ui_file("components/SkinNativeControlPalettes.kt")
         palettes_lines = {
             line_no for line_no, _, _ in collect_lcars_branch_lines(palettes_src, _LCARS_CONTEXT_HEADER_RE)
         }
@@ -5474,6 +5419,73 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertEqual(len(wash_violations), 1, msg=f"Unexpected wash violations: {wash_violations}")
             self.assertIn("FeatureCard.kt:3:", wash_violations[0])
 
+    def test_unguarded_brutalist_ui_wash_checks_extracted_non_app_ui_roots(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+        )
+
+        manifest = default_ui_token_exemption_manifest()
+        extracted_src = (
+            "package app.linkpoint.viewer.ui.components\n"
+            "fun ExtractedCard() {\n"
+            "    val borderColor = primary.copy(alpha = 0.38f)\n"
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            theme_dir = root / "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components"
+            theme_dir.mkdir(parents=True, exist_ok=True)
+            rel_repo = "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ExtractedCard.kt"
+            (root / rel_repo).write_text(extracted_src, encoding="utf-8")
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {rel_repo: extracted_src},
+                manifest,
+                strict_manifest_checks=False,
+            )
+            wash_violations = [v for v in violations if "unguarded sub-opaque .copy(alpha" in v]
+            self.assertEqual(len(wash_violations), 1, msg=f"Unexpected wash violations: {wash_violations}")
+            self.assertIn(rel_repo, wash_violations[0])
+
+    def test_duplicate_app_and_compose_library_kotlin_path_is_flagged(self) -> None:
+        from check_kotlin_source_invariants import (
+            COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
+            find_duplicate_app_and_library_kotlin_path_violations,
+        )
+
+        self.assertGreaterEqual(len(COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS), 3)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel_root in (
+                Path("app/src/main/kotlin"),
+                COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS[0],
+            ):
+                target = root / rel_root / "app/linkpoint/viewer/ui/DuplicateSample.kt"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
+            violations = find_duplicate_app_and_library_kotlin_path_violations(root)
+            self.assertEqual(len(violations), 1, msg=f"Unexpected violations: {violations}")
+            self.assertIn("DuplicateSample.kt", violations[0])
+
+    def test_extracted_module_test_roots_are_registered_in_test_kotlin_rel_paths(self) -> None:
+        from check_kotlin_source_invariants import TEST_KOTLIN_REL_PATHS
+
+        expected = {
+            Path("world/src/test/kotlin"),
+            Path("viewer-contracts/src/test/kotlin"),
+            Path("viewer-data/src/test/kotlin"),
+            Path("media-audio/src/test/kotlin"),
+            Path("viewer-host/src/test/kotlin"),
+            Path("viewer-theme/src/test/kotlin"),
+            Path("viewer-ui-state/src/test/kotlin"),
+            Path("viewer-ui-components/src/test/kotlin"),
+            Path("feature-build-studio/src/test/kotlin"),
+            Path("feature-settings/src/test/kotlin"),
+        }
+        missing = expected - set(TEST_KOTLIN_REL_PATHS)
+        self.assertEqual(missing, set(), msg=f"Missing extracted test roots: {missing}")
+
     def test_themed_surface_material_shapes_scanner(self) -> None:
         from ui_semantic_token_invariants import find_themed_surface_material_shapes_violations
 
@@ -5492,6 +5504,62 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(len(hits), 4, msg=f"Unexpected hits: {hits}")
         self.assertIn("Sample.kt:1:", hits[0])
         self.assertIn("Sample.kt:4:", hits[3])
+
+    def test_themed_surface_material_shapes_scanner_guards_status_card_overlay_border_and_local_vars(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import find_themed_surface_material_shapes_violations
+
+        src = "\n".join(
+            [
+                "@Composable",
+                "fun BadExamples() {",
+                "    ThemedStatusCard(tone = StatusBadgeTone.WARNING, role = ThemedSurfaceRole.CARD, shape = MaterialTheme.shapes.small) {}",
+                "    ThemedViewportOverlay(containerColor = cs.surface, shape = MaterialTheme.shapes.small) {}",
+                "    Box(Modifier.themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small))",
+                "    val localShape = MaterialTheme.shapes.small",
+                "    ThemedSurface(role = ThemedSurfaceRole.TILE, shape = localShape) {}",
+                "    ThemedStatusCard(tone = StatusBadgeTone.INFO, shape = localShape) {}",
+                "    ThemedViewportOverlay(containerColor = cs.surface, shape = localShape) {}",
+                "    Box(Modifier.themedBorder(color = cs.primary, shape = localShape))",
+                "}",
+                "@Composable",
+                "fun GoodExamples() {",
+                "    val localShape = LocalLinkpointLook.current.tileShape",
+                "    ThemedSurface(role = ThemedSurfaceRole.TILE, shape = localShape) {}",
+                "    ThemedStatusCard(tone = StatusBadgeTone.WARNING, role = ThemedSurfaceRole.CARD) {}",
+                "    ThemedViewportOverlay(containerColor = cs.surface) {}",
+                "    Box(Modifier.themedBorder(color = cs.outlineVariant, shape = LocalLinkpointLook.current.tileShape))",
+                "    Box(Modifier.themedBorder(color = cs.outlineVariant, role = ThemedSurfaceRole.TILE))",
+                "    Surface(shape = MaterialTheme.shapes.small) {}",
+                "    FilterChip(selected = true, onClick = {}, label = {}, shape = MaterialTheme.shapes.small)",
+                "    // ThemedStatusCard(shape = MaterialTheme.shapes.small) {}",
+                "    // Modifier.themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small)",
+                "}",
+                "@Composable",
+                "fun ShadowedScopeExample() {",
+                "    val shape = MaterialTheme.shapes.small",
+                "    run {",
+                "        val shape = LocalLinkpointLook.current.tileShape",
+                "        ThemedSurface(role = ThemedSurfaceRole.TILE, shape = shape) {}",
+                "    }",
+                "    ThemedSurface(role = ThemedSurfaceRole.TILE, shape = shape) {}",
+                "}",
+            ]
+        )
+        hits = find_themed_surface_material_shapes_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 8, msg=f"Unexpected hits: {hits}")
+        expected_lines = [3, 4, 5, 7, 8, 9, 10, 32]
+        for hit, line_no in zip(hits, expected_lines):
+            self.assertIn(f"Sample.kt:{line_no}:", hit)
+        self.assertIn("ThemedStatusCard", hits[0])
+        self.assertIn("ThemedViewportOverlay", hits[1])
+        self.assertIn("themedBorder", hits[2])
+        self.assertIn("ThemedSurface", hits[3])
+        self.assertIn("ThemedStatusCard", hits[4])
+        self.assertIn("ThemedViewportOverlay", hits[5])
+        self.assertIn("themedBorder", hits[6])
+        self.assertIn("ThemedSurface", hits[7])
 
     def test_themed_surface_outline_variant_border_scanner(self) -> None:
         from ui_semantic_token_invariants import (

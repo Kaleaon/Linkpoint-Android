@@ -6954,8 +6954,8 @@ class UiLocalizationCoverageTest {
         )
 
         assertEquals(
-            "MaterialAuthoringError must declare all 15 enum entries",
-            15,
+            "MaterialAuthoringError must declare all 16 enum entries",
+            16,
             app.linkpoint.core.MaterialAuthoringError.entries.size,
         )
         val pathfindingVariants = app.linkpoint.core.model.PathfindingError::class.java.declaredClasses

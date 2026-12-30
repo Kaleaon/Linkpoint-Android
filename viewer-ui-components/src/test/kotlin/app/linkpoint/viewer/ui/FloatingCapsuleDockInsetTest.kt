@@ -3,14 +3,19 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LookResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class FloatingCapsuleDockInsetTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun resolveFloatingCapsuleDockHorizontalInset_matchesPolished58dpClearanceAcrossDensities() {

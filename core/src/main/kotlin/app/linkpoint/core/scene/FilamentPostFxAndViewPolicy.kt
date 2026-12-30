@@ -773,6 +773,29 @@ internal fun resolveGodRaysStrengthImpl(
     return (rawStrength * 0.65f).coerceIn(0f, FilamentRenderPolicy.MAX_FILAMENT_GOD_RAYS_STRENGTH)
 }
 
+internal fun resolveGodRaysSampleCountImpl(
+    deviceTier: DeviceTier,
+    thermalPreThrottle: Boolean = false,
+    thermalThrottled: Boolean = false,
+    budgetTier: OffscreenPassBudgetTier = OffscreenPassBudgetTier.FULL,
+): Int {
+    val raw = when {
+        thermalThrottled ||
+            budgetTier == OffscreenPassBudgetTier.CONSERVE ||
+            deviceTier == DeviceTier.CONSTRAINED -> FilamentRenderPolicy.GOD_RAYS_SAMPLES_LOW
+
+        thermalPreThrottle ||
+            deviceTier == DeviceTier.STANDARD ||
+            budgetTier == OffscreenPassBudgetTier.BALANCED -> FilamentRenderPolicy.GOD_RAYS_SAMPLES_MEDIUM
+
+        else -> FilamentRenderPolicy.GOD_RAYS_SAMPLES_HIGH
+    }
+    return raw.coerceIn(
+        FilamentRenderPolicy.MIN_GOD_RAYS_SAMPLE_COUNT,
+        FilamentRenderPolicy.MAX_GOD_RAYS_SAMPLE_COUNT,
+    )
+}
+
 internal fun resolveSkyAuroraStrengthImpl(
     rawStrength: Float,
     showSky: Boolean,
