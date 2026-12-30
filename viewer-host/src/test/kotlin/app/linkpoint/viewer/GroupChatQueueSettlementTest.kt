@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -33,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -63,6 +65,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 @RunWith(RobolectricTestRunner::class)
 class GroupChatQueueSettlementTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class LocalUdpSim(
         val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555"),

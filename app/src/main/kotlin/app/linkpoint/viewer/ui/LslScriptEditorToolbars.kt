@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 internal val LSL_FIND_ROW_STACK_THRESHOLD_DP = 480.dp
@@ -225,7 +226,7 @@ private fun LslFindSection(
     val context = LocalContext.current
     val hasMatches = matchCount > 0
 
-    val findInput: @Composable (Modifier) -> Unit = { inputModifier ->
+    val findInput = rememberMovableSlot(transitionKey = stackRow) { inputModifier ->
         ThemedTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
@@ -368,7 +369,7 @@ private fun LslReplaceSection(
     onReplaceCurrent: () -> Unit,
     onReplaceAll: () -> Unit,
 ) {
-    val replaceInput: @Composable (Modifier) -> Unit = { inputModifier ->
+    val replaceInput = rememberMovableSlot(transitionKey = stackRow) { inputModifier ->
         ThemedTextField(
             value = replaceQuery,
             onValueChange = onReplaceQueryChange,
@@ -757,12 +758,11 @@ private fun SymbolAccessoryKey(
     ThemedSurface(
         onClick = onClick,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+        shape = LocalLinkpointLook.current.tileShape,
         useDefaultBorder = false,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(LocalLinkpointLook.current.tileShape)
             .semantics {
                 role = Role.Button
                 onClick(label = contentDesc, action = null)
@@ -877,7 +877,7 @@ internal fun LslScriptDiagnosticsList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .audioClickable(
                             role = Role.Button,
                             onClickLabel = jumpLabel,
@@ -953,7 +953,7 @@ internal fun LslScriptDiagnosticsList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .audioClickable(
                             role = Role.Button,
                             onClickLabel = jumpLabel,
@@ -1000,7 +1000,7 @@ internal fun LslScriptDiagnosticsList(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(LocalLinkpointLook.current.tileShape)
                     .audioClickable(
                         role = Role.Button,
                         onClickLabel = jumpLabel,

@@ -49,7 +49,9 @@ FIXTURE_FILES = (
     "app/src/debug/res/xml/network_security_config.xml",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
@@ -74,8 +76,6 @@ FIXTURE_FILES = (
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
-    "viewer-contracts/src/test/kotlin/app/linkpoint/viewer/contracts/TestViewerContractsApp.kt",
-    "viewer-contracts/src/test/resources/robolectric.properties",
     "viewer-data/build.gradle.kts",
     "viewer-data/src/test/kotlin/app/linkpoint/viewer/data/TestViewerDataApp.kt",
     "viewer-data/src/test/resources/robolectric.properties",
@@ -83,11 +83,7 @@ FIXTURE_FILES = (
     "viewer-host/src/test/kotlin/app/linkpoint/viewer/TestViewerHostApp.kt",
     "viewer-host/src/test/resources/robolectric.properties",
     "viewer-theme/build.gradle.kts",
-    "viewer-theme/src/test/kotlin/app/linkpoint/viewer/theme/TestViewerThemeApp.kt",
-    "viewer-theme/src/test/resources/robolectric.properties",
     "viewer-ui-state/build.gradle.kts",
-    "viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/uistate/TestViewerUiStateApp.kt",
-    "viewer-ui-state/src/test/resources/robolectric.properties",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
     "wear/src/test/kotlin/app/linkpoint/wear/TestWearApp.kt",
@@ -197,12 +193,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             allowlist_path = root / "tools/ci/source_scraping_test_allowlist.txt"
             allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
 
-            collect_as_state_allowlist_path = root / "tools/ci/collect_as_state_allowlist.txt"
-            collect_as_state_allowlist_path.write_text(
-                "# Stub collectAsState allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
-
             kotlin_file_size_allowlist_path = root / "tools/ci/kotlin_file_size_allowlist.txt"
             kotlin_file_size_allowlist_path.write_text(
                 "# Stub kotlin file size allowlist for fixture tests.\n",
@@ -212,6 +202,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ime_branch_swaps_allowlist_path = root / "tools/ci/ime_branch_swaps_allowlist.txt"
             ime_branch_swaps_allowlist_path.write_text(
                 "# Stub IME branch swaps allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            timeout_rule_allowlist_path = root / "tools/ci/test_timeout_rule_allowlist.txt"
+            timeout_rule_allowlist_path.write_text(
+                "# Stub test timeout rule allowlist for fixture tests.\n",
                 encoding="utf-8",
             )
 
@@ -2288,6 +2284,66 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result2.returncode, 0)
         self.assertIn("CODEOWNERS: unexpected pattern \"/docs/\"", result2.stderr)
 
+    def test_fails_when_codeowners_ownerless_exclusions_drift_or_misorder(self) -> None:
+        fixture_missing = self._create_repo_fixture(writable_dirs=(".github",))
+        co_missing = fixture_missing / ".github/CODEOWNERS"
+        content = co_missing.read_text(encoding="utf-8")
+        self.assertIn("/tools/ci/test_*.py\n", content)
+        co_missing.write_text(content.replace("/tools/ci/test_*.py\n", "", 1), encoding="utf-8")
+
+        res_missing = self._run_guardrails(fixture_missing)
+        self.assertNotEqual(res_missing.returncode, 0)
+        self.assertIn(
+            'CODEOWNERS: missing ownerless exclusion pattern "/tools/ci/test_*.py"',
+            res_missing.stderr,
+        )
+
+        fixture_unexpected = self._create_repo_fixture(writable_dirs=(".github",))
+        co_unexpected = fixture_unexpected / ".github/CODEOWNERS"
+        co_unexpected.write_text(
+            co_unexpected.read_text(encoding="utf-8") + "/docs/**\n",
+            encoding="utf-8",
+        )
+        res_unexpected = self._run_guardrails(fixture_unexpected)
+        self.assertNotEqual(res_unexpected.returncode, 0)
+        self.assertIn(
+            'CODEOWNERS: unexpected ownerless pattern "/docs/**"',
+            res_unexpected.stderr,
+        )
+
+        fixture_order = self._create_repo_fixture(writable_dirs=(".github",))
+        co_order = fixture_order / ".github/CODEOWNERS"
+        co_order_text = co_order.read_text(encoding="utf-8")
+        target_owned = "**/*Rlva*.kt @Kaleaon\n"
+        self.assertIn(target_owned, co_order_text)
+        co_order.write_text(
+            co_order_text.replace(target_owned, "", 1) + target_owned,
+            encoding="utf-8",
+        )
+        res_order = self._run_guardrails(fixture_order)
+        self.assertNotEqual(res_order.returncode, 0)
+        self.assertIn(
+            'owned pattern "**/*Rlva*.kt" must not appear after ownerless exclusion override(s)',
+            res_order.stderr,
+        )
+
+        for bad_excludes, expected_err in (
+            ("tools/ci/test_*.py", 'category "security" exclude_paths must be an array'),
+            (["/tools/ci/test_*.py"], 'category "security" has invalid exclude_paths pattern "/tools/ci/test_*.py"'),
+            (["tools/ci/test *.py"], 'category "security" has invalid exclude_paths pattern "tools/ci/test *.py"'),
+            (["tools/ci/test_*.py", "tools/ci/test_*.py"], 'category "security" has duplicate exclude_paths pattern "tools/ci/test_*.py"'),
+        ):
+            with self.subTest(bad_excludes=bad_excludes):
+                fixture_bad = self._create_repo_fixture(writable_dirs=(".github",))
+                policy_path = fixture_bad / ".github/sensitive-paths.json"
+                policy = json.loads(policy_path.read_text(encoding="utf-8"))
+                policy["categories"]["security"]["exclude_paths"] = bad_excludes
+                policy_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
+
+                res_bad = self._run_guardrails(fixture_bad)
+                self.assertNotEqual(res_bad.returncode, 0)
+                self.assertIn(expected_err, res_bad.stderr)
+
     def test_fails_when_sensitive_paths_policy_is_invalid_or_missing_category(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         policy_path = fixture / ".github/sensitive-paths.json"
@@ -3009,9 +3065,21 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unlisted .kt source-scraping test", result.stderr)
         self.assertIn("NewReadLinesSourceTest.kt", result.stderr)
 
+    def _register_synthetic_app_test_timing(self, fixture: Path, class_rel_path: str) -> None:
+        timings_path = fixture / "tools/ci/app_test_shard_timings.json"
+        payload = json.loads(timings_path.read_text(encoding="utf-8"))
+        timings = payload.setdefault("classTimingsSeconds", {})
+        timings[class_rel_path] = 0.1
+        payload["classCount"] = len(timings)
+        payload["totalSeconds"] = round(sum(timings.values()), 3)
+        timings_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
     def test_passes_when_allowlisted_test_exceeds_former_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
+        self._register_synthetic_app_test_timing(
+            fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
+        )
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3039,6 +3107,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_passes_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
+        self._register_synthetic_app_test_timing(
+            fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
+        )
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3055,7 +3126,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=result.stderr)
 
     def test_passes_when_new_test_reads_non_kotlin_assets_only(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
+        self._register_synthetic_app_test_timing(
+            fixture, "app/linkpoint/viewer/ui/XmlAndShaderAssetTest"
+        )
         new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt"
         new_test.write_text(
             'package app.linkpoint.viewer.ui\n'
@@ -5362,8 +5436,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
                 self.assertIn('id("linkpoint.android-library")', content)
+                updated = content.replace('id("linkpoint.android-library")', "", 1)
+                updated = updated.replace('id("linkpoint.android-library-robolectric")', "", 1)
                 gradle_path.write_text(
-                    content.replace('id("linkpoint.android-library")', "", 1),
+                    updated,
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -5421,9 +5497,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         for target, replacement, expected_err in (
             ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
             (
-                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
                 "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
-                "1024m",
+                "DEFAULT_OTHER_METASPACE_SIZE",
+                "512m",
             ),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
             (
@@ -5446,6 +5522,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{plugin_rel}:", result.stderr)
+                self.assertIn(expected_err, result.stderr)
+
+        robo_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
+        for target, replacement, expected_err in (
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
+            (
+                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                "1024m",
+            ),
+            (
+                '"linkpoint.${camelModuleName}TestMaxHeapSize"',
+                '"linkpoint.otherProp"',
+                "per-module TestMaxHeapSize support",
+            ),
+        ):
+            with self.subTest(plugin=robo_plugin_rel, case=expected_err):
+                fixture = self._create_repo_fixture()
+                plugin_path = fixture / robo_plugin_rel
+                content = plugin_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                plugin_path.write_text(content.replace(target, replacement), encoding="utf-8")
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{robo_plugin_rel}:", result.stderr)
                 self.assertIn(expected_err, result.stderr)
 
     def test_fails_when_android_module_with_unit_tests_omits_robolectric_test_limiter(self) -> None:
@@ -5492,7 +5593,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             world_gradle = fixture / "world/build.gradle.kts"
             content = world_gradle.read_text(encoding="utf-8")
             target = '    id("linkpoint.android-library")\n'
+            robo_target = '    id("linkpoint.android-library-robolectric")\n'
             self.assertIn(target, content)
+            self.assertIn(robo_target, content)
             inline_worker_tokens = (
                 "\n"
                 '// Inline worker config without linkpoint.robolectric-test-limiter\n'
@@ -5502,7 +5605,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "configureUnitTestMethodTimeoutWatchdog(test)\n"
             )
             world_gradle.write_text(
-                content.replace(target, "", 1) + inline_worker_tokens,
+                content.replace(target, "", 1).replace(robo_target, "", 1) + inline_worker_tokens,
                 encoding="utf-8",
             )
 
@@ -5513,7 +5616,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         with self.subTest(case="convention_plugin_omits_robolectric_test_limiter"):
             fixture = self._create_repo_fixture()
-            plugin_path = fixture / "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+            plugin_path = fixture / "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
             content = plugin_path.read_text(encoding="utf-8")
             target = '        target.pluginManager.apply("linkpoint.robolectric-test-limiter")\n'
             self.assertIn(target, content)
@@ -5521,7 +5624,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("AndroidLibraryConventionPlugin.kt:", result.stderr)
+            self.assertIn("AndroidLibraryRobolectricConventionPlugin.kt:", result.stderr)
             self.assertIn("linkpoint.robolectric-test-limiter", result.stderr)
 
     def test_fails_when_world_main_kotlin_uses_forbidden_android10_version_code(self) -> None:
@@ -6351,11 +6454,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "            :app:checkDebugAarMetadata \\\n"
                 "            :app:mergeDexBenchmark \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
+                "            -Plinkpoint.maxConcurrentTestModules=2 \\\n"
+                "            -Dorg.gradle.unsafe.isolated-projects=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:checkDebugAarMetadata \\\n"
                 "            :app:mergeDexBenchmark \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
+                "            -Plinkpoint.maxConcurrentTestModules=2 \\\n"
+                "            -Dorg.gradle.unsafe.isolated-projects=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-checks, step app-checks): must pass --continue",
             ),
@@ -6379,11 +6490,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "            -Plinkpoint.roborazziOnly=true \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.roborazziOnly=true \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-roborazzi, step app-roborazzi): must pass --continue",
             ),
@@ -6407,14 +6520,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         cases = (
             (
                 "fail-fast enabled",
-                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
-                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
                 "job app-unit-tests): strategy.fail-fast must be false",
             ),
             (
                 "wrong shard matrix",
-                "        shard_index: [0, 1, 2, 3]\n",
-                "        shard_index: [0, 1, 2]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2]\n",
                 "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2, 3]",
             ),
             (
@@ -7083,6 +7196,52 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("FTL dispatch job must gate on needs.ftl-preflight.outputs.ftl_configured == 'true'", result.stderr)
 
+    def test_physical_device_lab_guardrails_reject_missing_preflight_gate_on_build_jobs(self) -> None:
+        gate_line = (
+            "      (needs.ftl-preflight.outputs.ftl_configured == 'true' || "
+            "(github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true)) &&\n"
+        )
+        for job_id, occurrence in (("build-instrumentation-apks", 0), ("build-benchmark-apks", 1)):
+            with self.subTest(job=job_id, case="removes ftl_configured gate"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/physical-device-lab.yml"
+                original = workflow.read_text(encoding="utf-8")
+                parts = original.split(gate_line)
+                self.assertEqual(len(parts), 3, msg="Expected exact ftl_configured build gate on both APK build jobs")
+                mutated = gate_line.join(parts[: occurrence + 1]) + gate_line.join(parts[occurrence + 1 :])
+                workflow.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"physical-device-lab.yml (job {job_id}): build job must gate scheduled runs on needs.ftl-preflight.outputs.ftl_configured == 'true'",
+                    result.stderr,
+                )
+
+            with self.subTest(job=job_id, case="allows unguarded build_only_if_unconfigured bypass"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/physical-device-lab.yml"
+                original = workflow.read_text(encoding="utf-8")
+                parts = original.split(gate_line)
+                self.assertEqual(len(parts), 3)
+                bad_gate = (
+                    "      (needs.ftl-preflight.outputs.ftl_configured == 'true' || "
+                    "inputs.build_only_if_unconfigured == true) &&\n"
+                )
+                mutated = (
+                    gate_line.join(parts[: occurrence + 1])
+                    + bad_gate
+                    + gate_line.join(parts[occurrence + 1 :])
+                )
+                workflow.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"physical-device-lab.yml (job {job_id}): build_only_if_unconfigured bypass must be strictly scoped to github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true",
+                    result.stderr,
+                )
+
     def test_physical_device_lab_guardrails_reject_relaxed_main_gate(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/physical-device-lab.yml"
@@ -7369,8 +7528,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/reusable-verify.yml"
         original = workflow.read_text(encoding="utf-8")
-        needle = "            :viewer-host:testDebugUnitTest \\\n"
-        future_task = ":future-feature:testDebugUnitTest"
+        needle = "            :viewer-host:lintDebug \\\n"
+        future_task = ":future-feature:lintDebug"
         self.assertIn(needle, original)
         workflow.write_text(
             original.replace(needle, needle + f"            {future_task} \\\n", 1),
@@ -7792,8 +7951,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             sensitive_path.write_text(json.dumps(sensitive_data, indent=2) + "\n", encoding="utf-8")
             codeowners_path = fixture / ".github/CODEOWNERS"
             codeowners_content = codeowners_path.read_text(encoding="utf-8")
+            co_anchor = "/macrobenchmark/build.gradle.kts @Kaleaon\n"
+            self.assertIn(co_anchor, codeowners_content)
             codeowners_path.write_text(
-                codeowners_content + f"/{build_rel} @Kaleaon\n",
+                codeowners_content.replace(
+                    co_anchor,
+                    co_anchor + f"/{build_rel} @Kaleaon\n",
+                    1,
+                ),
                 encoding="utf-8",
             )
 
@@ -7966,9 +8131,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "pr-branch-cleanup.yml",
                 "post-merge-push-guard",
-                "    if: >-\n"
-                "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||\n"
-                "      (github.event_name == 'push' && !github.event.deleted)\n",
+                "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n"
+                "    environment: pr-automation\n",
                 "    if: github.event_name == 'workflow_dispatch'\n",
             ),
             (
@@ -8360,6 +8524,81 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"publish.yml (job {job_id})", result.stderr)
                 self.assertIn("must not reference DEBUG_KEYSTORE_* secrets or invoke setup-debug-keystore", result.stderr)
+
+    def test_rejects_piped_tee_subshell_exit_code_leak_in_workflows_and_actions(self) -> None:
+        with self.subTest(case="workflow PR #6761 subshell pattern fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/pss-soak-baseline-refresh.yml"
+            content = workflow.read_text(encoding="utf-8")
+            fixed_open = "          {\n            OVERALL_RC=0\n"
+            fixed_close = '            exit "$OVERALL_RC"\n          } 2>&1 | tee build/reports/pss-soak-gradle.log\n'
+            self.assertIn(fixed_open, content)
+            self.assertIn(fixed_close, content)
+            regressed = content.replace(fixed_open, "          OVERALL_RC=0\n          {\n", 1).replace(
+                fixed_close,
+                '          } 2>&1 | tee build/reports/pss-soak-gradle.log\n\n          exit "$OVERALL_RC"\n',
+                1,
+            )
+            workflow.write_text(regressed, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/workflows/pss-soak-baseline-refresh.yml (job refresh-pss-soak-baseline, "Run canonical multi-teleport PSS soak instrumentation suite"): `{ ... } | tee` piped subshell assigns OVERALL_RC inside the subshell and references it in the parent shell after the pipe',
+                result.stderr,
+            )
+
+        with self.subTest(case="composite action piped subshell variable leak fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            action = fixture / ".github/actions/setup-filament-matc/action.yml"
+            content = action.read_text(encoding="utf-8")
+            bad_step = (
+                "\n    - name: Bad piped subshell step\n"
+                "      shell: bash\n"
+                "      run: |\n"
+                "        set -euo pipefail\n"
+                "        STEP_RC=0\n"
+                "        {\n"
+                "          false || STEP_RC=$?\n"
+                "        } 2>&1 | tee /tmp/step.log\n"
+                '        if [ "$STEP_RC" -ne 0 ]; then\n'
+                '          exit "$STEP_RC"\n'
+                "        fi\n"
+            )
+            action.write_text(content + bad_step, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/actions/setup-filament-matc/action.yml (composite, "Bad piped subshell step"): `{ ... } | tee` piped subshell assigns STEP_RC inside the subshell and references it in the parent shell after the pipe',
+                result.stderr,
+            )
+
+        with self.subTest(case="exit inside piped subshell and parent reassignment pass"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            content = workflow.read_text(encoding="utf-8")
+            good_step = (
+                "\n      - name: Safe piped subshell step\n"
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                "          {\n"
+                "            SLICE_RC=0\n"
+                "            true || SLICE_RC=$?\n"
+                '            exit "$SLICE_RC"\n'
+                "          } 2>&1 | tee /tmp/safe.log\n"
+                "          # Comment mentioning $SLICE_RC is ignored\n"
+                "          SLICE_RC=0\n"
+                '          echo "$SLICE_RC"\n'
+            )
+            workflow.write_text(content + good_step, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected exit code 0 for safe piped subshell.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
 
 
 def load_tests(

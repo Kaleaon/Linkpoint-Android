@@ -200,29 +200,11 @@ class ViewerContractsUnitTest {
                 isLowRamDevice = isLowRam,
                 deviceTier = if (ramBytes <= 4L * gib) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
             )
-            val expectedSum = profile.textureDecodedCacheBytes +
-                profile.textureMipCacheBytes +
-                profile.textureStagedRawBytes +
-                profile.meshRawCacheBytes +
-                profile.meshDecodedCacheBytes +
-                profile.meshPhysicsCacheBytes +
-                profile.materialCacheBytes +
-                profile.sculptCacheBytes +
-                profile.animCacheBytes +
-                profile.legacyMaterialCacheBytes +
-                profile.backgroundPendingWriteBytes +
-                profile.soundRawCacheBytes +
-                profile.soundPcmCacheBytes +
-                profile.coilMemoryCacheBytes +
-                profile.mapTileCacheBytes +
-                profile.localTextureCacheBytes +
-                profile.localMeshCacheBytes +
-                profile.sharedTexturePoolBytes +
-                profile.sharedGeometryPoolBytes +
-                profile.splitSpecularPackCacheBytes +
-                profile.splitTransmissionThicknessPackCacheBytes +
-                profile.ormRepackPackCacheBytes
-            assertEquals(expectedSum, profile.totalJvmHeapCacheBytes)
+            val breakdown = profile.jvmHeapCacheBreakdownBytes
+            assertEquals(23, breakdown.size)
+            assertEquals(profile.ormRepackPackCacheBytes, breakdown["ormRepackPackCacheBytes"])
+            assertEquals(profile.settingsAssetCacheBytes, breakdown["settingsAssetCacheBytes"])
+            assertEquals(breakdown.values.sum(), profile.totalJvmHeapCacheBytes)
             assertTrue(
                 "Total JVM heap cache (${profile.totalJvmHeapCacheBytes}) must be <= 55% of $expectedEffectiveHeap",
                 profile.totalJvmHeapCacheBytes <= (expectedEffectiveHeap * 55L) / 100L,

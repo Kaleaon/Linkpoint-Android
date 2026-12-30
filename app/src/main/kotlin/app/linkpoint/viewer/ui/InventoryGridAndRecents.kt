@@ -42,6 +42,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 
 internal const val INVENTORY_QUICK_RECENTS_LIMIT = 12
+private const val GRID_CARD_MAX_VISIBLE_TAGS = 2
 
 internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (effectiveType) {
     InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
@@ -129,7 +131,7 @@ internal fun InventoryQuickRecentsStrip(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .clip(MaterialTheme.shapes.small)
+                .clip(LocalLinkpointLook.current.tileShape)
                 .audioClickable(
                     enabled = !busy,
                     role = Role.Button,
@@ -194,7 +196,7 @@ private fun InventoryQuickRecentTile(
     Column(
         modifier = Modifier
             .width(62.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(LocalLinkpointLook.current.tileShape)
             .audioClickable(
                 enabled = !busy,
                 role = Role.Button,
@@ -239,6 +241,7 @@ internal fun FolderGridCard(
     isHighlighted: Boolean = false,
     isFocused: Boolean = false,
     busy: Boolean = false,
+    tagEntry: InventoryItemTagEntry? = null,
     onOpen: () -> Unit,
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
@@ -315,7 +318,7 @@ internal fun FolderGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f / 3f)
-                .clip(MaterialTheme.shapes.small)
+                .clip(LocalLinkpointLook.current.tileShape)
                 .background(cs.surfaceContainerHighest)
                 .then(highlightTagModifier),
         ) {
@@ -444,6 +447,15 @@ internal fun FolderGridCard(
                 )
             }
         }
+        if (tagEntry != null && !tagEntry.isEmpty) {
+            InventoryItemTagBadgesRow(
+                entry = tagEntry,
+                maxVisibleTags = GRID_CARD_MAX_VISIBLE_TAGS,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = LocalLinkpointLook.current.densityTokens.microSpacing),
+            )
+        }
     }
 }
 
@@ -462,6 +474,7 @@ internal fun ItemGridCard(
     isFocused: Boolean = false,
     busy: Boolean = false,
     enableCrossPaneDrag: Boolean = false,
+    tagEntry: InventoryItemTagEntry? = null,
     onPrimaryTap: () -> Unit,
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
@@ -540,7 +553,7 @@ internal fun ItemGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f / 3f)
-                .clip(MaterialTheme.shapes.small)
+                .clip(LocalLinkpointLook.current.tileShape)
                 .background(cs.surfaceContainerHighest)
                 .then(highlightTagModifier),
         ) {
@@ -650,6 +663,15 @@ internal fun ItemGridCard(
                     onClick = onOpenActions,
                 )
             }
+        }
+        if (tagEntry != null && !tagEntry.isEmpty) {
+            InventoryItemTagBadgesRow(
+                entry = tagEntry,
+                maxVisibleTags = GRID_CARD_MAX_VISIBLE_TAGS,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = LocalLinkpointLook.current.densityTokens.microSpacing),
+            )
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
@@ -38,12 +39,15 @@ import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.PanelChromeHeader
 import app.linkpoint.viewer.ui.components.PanelSubtitlePlacement
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveThemedChipDisplayLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +60,8 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class TerminalTalkBackSemanticsComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -413,6 +419,108 @@ class TerminalTalkBackSemanticsComposeRobolectricTest {
         assertTrue(
             "Unmerged semantics tree should not expose decorative '>' prompt",
             composeRule.onAllNodesWithText(">", substring = true, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+    }
+
+    @Test
+    fun activeTerminalThemedChipExposesCleanLabelAndPreservesCallerOverrides() {
+        var resolvedVisualLabel = ""
+        composeRule.setContent {
+            LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                resolvedVisualLabel = resolveThemedChipDisplayLabel(
+                    label = "Label",
+                    isActive = true,
+                    look = LocalLinkpointLook.current,
+                    pack = LocalLinkpointLayout.current,
+                )
+                Column {
+                    ThemedChip(
+                        label = "Label",
+                        selected = true,
+                        onClick = {},
+                        modifier = Modifier.testTag("terminal_string_chip_active"),
+                    )
+                    ThemedChip(
+                        label = "Label",
+                        selected = true,
+                        contentDescription = "Custom description",
+                        onClick = {},
+                        modifier = Modifier.testTag("terminal_string_chip_custom_cd"),
+                    )
+                    ThemedChip(
+                        label = "Label",
+                        selected = true,
+                        accessibilityLabel = "Custom accessibility label",
+                        onClick = {},
+                        modifier = Modifier.testTag("terminal_string_chip_custom_a11y"),
+                    )
+                    ThemedChip(
+                        label = "Inactive",
+                        selected = false,
+                        onClick = {},
+                        modifier = Modifier.testTag("terminal_string_chip_inactive"),
+                    )
+                    ThemedChip(
+                        label = "",
+                        selected = true,
+                        onClick = {},
+                        modifier = Modifier.testTag("terminal_string_chip_blank"),
+                    )
+                }
+            }
+        }
+
+        assertEquals("> LABEL", resolvedVisualLabel)
+
+        val activeNode = composeRule.onNodeWithTag("terminal_string_chip_active")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            listOf("Label"),
+            activeNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertNull(activeNode.config.getOrNull(SemanticsProperties.Text))
+
+        val customCdNode = composeRule.onNodeWithTag("terminal_string_chip_custom_cd")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            listOf("Custom description"),
+            customCdNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertNull(customCdNode.config.getOrNull(SemanticsProperties.Text))
+
+        val customA11yNode = composeRule.onNodeWithTag("terminal_string_chip_custom_a11y")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            listOf("Custom accessibility label"),
+            customA11yNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertNull(customA11yNode.config.getOrNull(SemanticsProperties.Text))
+
+        val inactiveNode = composeRule.onNodeWithTag("terminal_string_chip_inactive")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNull(inactiveNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        val _ = composeRule.onNodeWithText("INACTIVE").assertIsDisplayed()
+
+        val blankNode = composeRule.onNodeWithTag("terminal_string_chip_blank")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNull(blankNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+        assertTrue(
+            "Merged semantics tree should not expose decorative '> ' prefix on active Terminal chips",
+            composeRule.onAllNodesWithText("> ", substring = true, useUnmergedTree = false)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        assertTrue(
+            "Unmerged semantics tree should not expose decorative '> ' prefix on active Terminal chips",
+            composeRule.onAllNodesWithText("> ", substring = true, useUnmergedTree = true)
                 .fetchSemanticsNodes()
                 .isEmpty(),
         )

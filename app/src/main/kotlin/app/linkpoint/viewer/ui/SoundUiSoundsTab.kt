@@ -72,7 +72,9 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +133,7 @@ internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.INVENTORY_UNPACKED -> R.string.sound_ui_event_inventory_unpacked
     UiSoundEffect.TELEPORT -> R.string.sound_ui_event_teleport
     UiSoundEffect.SNAPSHOT_SHUTTER -> R.string.sound_ui_event_snapshot_shutter
+    UiSoundEffect.RADAR_ALERT -> R.string.sound_ui_event_radar_alert
     UiSoundEffect.ALERT -> R.string.sound_ui_event_alert
     UiSoundEffect.KEYWORD_ALERT -> R.string.sound_ui_event_keyword_alert
     UiSoundEffect.HEALTH_REDUCTION -> R.string.world_combat_damage_alert_sound_label
@@ -247,6 +250,9 @@ internal fun SoundUiSoundsTabContent(
                         text = stringResource(R.string.sound_ui_filter_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("sound_ui_sounds_empty"),
                     )
                 }
             }
@@ -363,7 +369,9 @@ internal fun MoneyThresholdCard(
                         text = formattedValue,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.testTag("sound_ui_money_threshold_value"),
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("sound_ui_money_threshold_value"),
                     )
                     ThemedIconButton(
                         onClick = { onChangeThreshold(threshold + 1) },
@@ -445,31 +453,51 @@ private fun UiSoundEventCard(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .audioClickable(onClick = onToggleExpand)
-                    .testTag("sound_ui_event_header_$tagSuffix"),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .linkpointExpandableSemantics(
+                            expanded = expanded,
+                            role = Role.Button,
+                        )
+                        .themedAudioClickable(
+                            role = Role.Button,
+                            onClick = onToggleExpand,
+                        )
+                        .testTag("sound_ui_event_header_$tagSuffix"),
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = eventTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = sourceSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("sound_ui_event_source_$tagSuffix"),
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        Text(
+                            text = eventTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = sourceSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("sound_ui_event_source_$tagSuffix"),
+                        )
+                    }
+                    Icon(
+                        imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 ThemedIconButton(
@@ -609,6 +637,44 @@ internal fun UiSoundInventoryPickerDialog(
         val _ = host.session.fetchInventoryFoldersBatch(folderIds, requireAllRequested = false)
     },
 ) {
+    ThemedDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.sound_ui_picker_title),
+        subtitle = stringResource(effect.labelRes()),
+        scrollableBody = false,
+        closeTestTag = "sound_ui_picker_close",
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.action_close))
+            }
+        },
+        content = {
+            RlvaInventoryGate(
+                host = host,
+                title = stringResource(R.string.sound_ui_picker_title),
+                lockedTestTag = "sound_ui_picker_rlva_locked",
+            ) {
+                UiSoundInventoryPickerUnlockedContent(
+                    host = host,
+                    onSelectSound = onSelectSound,
+                    filterDispatcher = filterDispatcher,
+                    onFetchFolders = onFetchFolders,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun UiSoundInventoryPickerUnlockedContent(
+    host: ViewerHost,
+    onSelectSound: (UUID) -> Unit,
+    filterDispatcher: CoroutineDispatcher,
+    onFetchFolders: suspend (List<UUID>) -> Unit,
+) {
     val density = LocalLinkpointDensity.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
@@ -672,143 +738,123 @@ internal fun UiSoundInventoryPickerDialog(
         }
     }
 
-    // Read filteredSounds in the outer composition scope so this composable subscribes
-    // before LaunchedEffect runs; otherwise ThemedDialog's initial subcomposition
-    // can miss an async update that finishes before the dialog window first composes.
     val currentFilteredSounds = filteredSounds
 
-    ThemedDialog(
-        onDismissRequest = onDismiss,
-        title = stringResource(R.string.sound_ui_picker_title),
-        subtitle = stringResource(effect.labelRes()),
-        scrollableBody = false,
-        closeTestTag = "sound_ui_picker_close",
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.action_close))
-            }
-        },
-        content = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sound_ui_picker_search"),
-                    accessibilityLabel = stringResource(R.string.sound_ui_picker_search_placeholder),
-                    placeholder = { Text(stringResource(R.string.sound_ui_picker_search_placeholder)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Search,
-                            contentDescription = null,
-                        )
-                    },
-                    singleLine = true,
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        ThemedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("sound_ui_picker_search"),
+            accessibilityLabel = stringResource(R.string.sound_ui_picker_search_placeholder),
+            placeholder = { Text(stringResource(R.string.sound_ui_picker_search_placeholder)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Search,
+                    contentDescription = null,
                 )
+            },
+            singleLine = true,
+        )
 
-                if (currentFilteredSounds.isEmpty()) {
-                    LinkpointStateBlock(
-                        kind = StateBlockKind.EMPTY,
-                        message = stringResource(R.string.sound_ui_picker_empty),
-                        scrollable = false,
+        if (currentFilteredSounds.isEmpty()) {
+            LinkpointStateBlock(
+                kind = StateBlockKind.EMPTY,
+                message = stringResource(R.string.sound_ui_picker_empty),
+                scrollable = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sound_ui_picker_empty"),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 360.dp)
+                    .testTag("sound_ui_picker_list"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
+            ) {
+                items(
+                    items = currentFilteredSounds,
+                    key = { item -> item.id.toString() },
+                ) { item ->
+                    val assetId = item.assetId ?: return@items
+                    val isPreviewing = previewingSoundId == assetId
+                    ThemedCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("sound_ui_picker_empty"),
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 360.dp)
-                            .testTag("sound_ui_picker_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
+                            .testTag("sound_ui_picker_item_$assetId"),
                     ) {
-                        items(
-                            items = currentFilteredSounds,
-                            key = { item -> item.id.toString() },
-                        ) { item ->
-                            val assetId = item.assetId ?: return@items
-                            val isPreviewing = previewingSoundId == assetId
-                            ThemedCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("sound_ui_picker_item_$assetId"),
-                            ) {
-                                AdaptiveContentActionRow(
-                                    horizontalSpacing = density.compactSpacing,
-                                    content = {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                                        ) {
-                                            Text(
-                                                text = item.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = assetId.toString(),
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                        AdaptiveContentActionRow(
+                            horizontalSpacing = density.compactSpacing,
+                            content = {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                ) {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = assetId.toString(),
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                            actions = {
+                                ThemedIconButton(
+                                    onClick = {
+                                        if (isPreviewing) {
+                                            host.inventorySoundPreview.stop()
+                                        } else {
+                                            host.stopNotificationTonePreview()
+                                            val _ = host.inventorySoundPreview.play(assetId)
                                         }
                                     },
-                                    actions = {
-                                        ThemedIconButton(
-                                            onClick = {
-                                                if (isPreviewing) {
-                                                    host.inventorySoundPreview.stop()
-                                                } else {
-                                                    host.stopNotificationTonePreview()
-                                                    val _ = host.inventorySoundPreview.play(assetId)
-                                                }
-                                            },
-                                            playInteractionSound = false,
-                                            modifier = Modifier
-                                                .defaultMinSize(48.dp, 48.dp)
-                                                .testTag("sound_ui_picker_preview_$assetId"),
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
-                                                contentDescription = if (isPreviewing) {
-                                                    stringResource(R.string.sound_ui_picker_stop_preview_cd)
-                                                } else {
-                                                    stringResource(R.string.sound_ui_picker_preview_cd, item.name)
-                                                },
-                                            )
-                                        }
-                                        ThemedButton(
-                                            onClick = {
-                                                host.inventorySoundPreview.stop()
-                                                onSelectSound(assetId)
-                                            },
-                                            variant = ThemedButtonVariant.TONAL,
-                                            modifier = Modifier.testTag("sound_ui_picker_select_$assetId"),
-                                        ) {
-                                            Text(stringResource(R.string.sound_ui_picker_select))
-                                        }
+                                    playInteractionSound = false,
+                                    modifier = Modifier
+                                        .defaultMinSize(48.dp, 48.dp)
+                                        .testTag("sound_ui_picker_preview_$assetId"),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
+                                        contentDescription = if (isPreviewing) {
+                                            stringResource(R.string.sound_ui_picker_stop_preview_cd)
+                                        } else {
+                                            stringResource(R.string.sound_ui_picker_preview_cd, item.name)
+                                        },
+                                    )
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        host.inventorySoundPreview.stop()
+                                        onSelectSound(assetId)
                                     },
-                                )
-                            }
-                        }
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier.testTag("sound_ui_picker_select_$assetId"),
+                                ) {
+                                    Text(stringResource(R.string.sound_ui_picker_select))
+                                }
+                            },
+                        )
                     }
                 }
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable

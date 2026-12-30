@@ -57,9 +57,7 @@ internal fun AccountHubSettingsRecoveryCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.hudOverlaySurface(look),
-        border = look.borderStroke(cs.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         AccountHubSettingsListItem(onClick = onClick)

@@ -91,7 +91,6 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
 
             val toastEnabled = friendPresenceToast.value
             val localChatEnabled = friendPresenceLocalChat.value
-            val soundEnabled = friendPresenceSound.value
             val doNotDisturb = session.doNotDisturb.value
 
             val now = System.currentTimeMillis()
@@ -140,23 +139,25 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                     contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
                     toastEnabled = toastEnabled,
                     localChatEnabled = localChatEnabled,
-                    soundEnabled = soundEnabled,
+                    soundEnabled = true,
                     doNotDisturb = doNotDisturb,
                 )
                 if (!decision.anyDelivery) continue
-                val displayName = resolveDisplayName(friend)
-                if (decision.emitToast) {
-                    emitPresenceToast(friend, displayName, online = true)
-                }
-                if (decision.appendLocalChat) {
-                    session.appendSystemMessage(
-                        FriendPresenceAlertRouter.formatLocalChatMessage(
-                            displayName = displayName,
-                            online = true,
-                            onlineStatus = onlineBody,
-                            offlineStatus = offlineBody,
-                        ),
-                    )
+                if (decision.emitToast || decision.appendLocalChat) {
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = true)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = true,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
                 }
                 if (decision.playOnlineSound && firstSoundFriendId == null) {
                     firstSoundFriendId = friend.id
@@ -170,23 +171,25 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                     contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
                     toastEnabled = toastEnabled,
                     localChatEnabled = localChatEnabled,
-                    soundEnabled = soundEnabled,
+                    soundEnabled = true,
                     doNotDisturb = doNotDisturb,
                 )
                 if (!decision.anyDelivery) continue
-                val displayName = resolveDisplayName(friend)
-                if (decision.emitToast) {
-                    emitPresenceToast(friend, displayName, online = false)
-                }
-                if (decision.appendLocalChat) {
-                    session.appendSystemMessage(
-                        FriendPresenceAlertRouter.formatLocalChatMessage(
-                            displayName = displayName,
-                            online = false,
-                            onlineStatus = onlineBody,
-                            offlineStatus = offlineBody,
-                        ),
-                    )
+                if (decision.emitToast || decision.appendLocalChat) {
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = false)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = false,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
                 }
                 if (decision.playOfflineSound && firstOfflineSoundFriendId == null) {
                     firstOfflineSoundFriendId = friend.id
@@ -224,6 +227,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     regionTrackerController.bindAccount(activeAccountKey())
     hypergridPassportController.bindAccount(activeAccountKey())
     shoppingWishlistController.bindAccount(activeAccountKey())
+    inventoryOrganizationController.bindAccount(activeAccountKey())
     scope.launch {
         var lastPassportAttemptId = -1L
         session.teleportSession.collect { tpState ->

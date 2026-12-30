@@ -1,7 +1,70 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.StudioLightSlot
+import app.linkpoint.core.scene.StudioLightState
+import app.linkpoint.viewer.world.shared.SharedStudioLightBudgetPartitioner
+import app.linkpoint.viewer.world.shared.StudioLightBudgetPartition
+
+internal const val CONSTRAINED_POWER_STUDIO_LIGHT_CAP = 1
+internal const val CONSTRAINED_DEVICE_STUDIO_LIGHT_CAP = 2
+
+/**
+ * Compute the maximum number of live Filament studio point lights allowed for the current frame.
+ *
+ * Returns `0` when the local-light budget is exhausted (`maxFilamentLocalLights <= 0`), caps to
+ * `1` slot under any power/thermal/GPU/governor constraint ([FilamentPowerLoadPolicy.isConstrained]),
+ * caps to `2` slots on [DeviceTier.CONSTRAINED], and never exceeds [StudioLightState.MAX_SLOTS].
+ */
+internal fun allowedFilamentStudioLightCount(
+    maxFilamentLocalLights: Int,
+    powerPolicy: FilamentPowerLoadPolicy,
+    deviceTier: DeviceTier,
+): Int {
+    if (maxFilamentLocalLights <= 0) return 0
+    var limit = minOf(StudioLightState.MAX_SLOTS, maxFilamentLocalLights)
+    if (deviceTier == DeviceTier.CONSTRAINED) {
+        limit = minOf(limit, CONSTRAINED_DEVICE_STUDIO_LIGHT_CAP)
+    }
+    if (powerPolicy.isConstrained) {
+        limit = minOf(limit, CONSTRAINED_POWER_STUDIO_LIGHT_CAP)
+    }
+    return limit
+}
+
+/**
+ * Order resolved studio lights in canonical priority order (`Key`, `Rim`, `Fill`) and
+ * truncate to at most `minOf(StudioLightState.MAX_SLOTS, maxAllowedLights)`.
+ */
+internal fun prioritizeFilamentStudioLights(
+    studioLights: List<ResolvedStudioLight>,
+    maxAllowedLights: Int,
+): List<ResolvedStudioLight> = SharedStudioLightBudgetPartitioner.prioritize(
+    resolvedStudioLights = studioLights,
+    maxLights = maxAllowedLights,
+)
+
+/**
+ * Partition [maxFilamentLocalLights] between Filament studio portrait lights and world prim local
+ * lights using [SharedStudioLightBudgetPartitioner], respecting Filament's device-tier and power
+ * caps ([allowedFilamentStudioLightCount]).
+ */
+internal fun partitionFilamentStudioLights(
+    resolvedStudioLights: List<ResolvedStudioLight>,
+    maxFilamentLocalLights: Int,
+    powerPolicy: FilamentPowerLoadPolicy,
+    deviceTier: DeviceTier,
+): StudioLightBudgetPartition = SharedStudioLightBudgetPartitioner.partition(
+    resolvedStudioLights = resolvedStudioLights,
+    maxLocalLights = maxFilamentLocalLights,
+    maxStudioLights = allowedFilamentStudioLightCount(
+        maxFilamentLocalLights = maxFilamentLocalLights,
+        powerPolicy = powerPolicy,
+        deviceTier = deviceTier,
+    ),
+)
 
 /**
  * Pure-Kotlin 3-slot entity pool synchronizer for live Filament studio point lights.

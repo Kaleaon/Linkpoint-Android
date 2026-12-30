@@ -755,6 +755,7 @@ class TonalBorderlessSurfaceContractTest {
             val resolved = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
 
             val floaterPopoverBorder = resolveFloaterGeometryPopoverBorder(resolved)
+            val floaterPopoverGlassBorder = resolveFloaterGeometryPopoverBorder(resolved, glassEnabled = true)
             val videoTimerIdleBorder = resolvePhototoolsVideoTimerBorder(resolved, cs.outlineVariant)
             val videoTimerRecordingBorder = resolvePhototoolsVideoTimerBorder(resolved, cs.error)
             val dofStatusRowBorder = resolvePhototoolsDofStatusRowBorder(resolved, cs.outlineVariant)
@@ -796,6 +797,31 @@ class TonalBorderlessSurfaceContractTest {
                 )
             } else {
                 assertNotNull("${pack.key} non-tonal floater geometry popover border must be preserved", floaterPopoverBorder)
+                if (resolved.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                    assertNull(
+                        "${pack.key} frosted floater geometry popover border must be null when glassEnabled = true",
+                        floaterPopoverGlassBorder,
+                    )
+                    val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                    val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                    val hcResolved = LookResolver.resolve(
+                        pack,
+                        hcCs,
+                        hcExtra,
+                        palette.effects,
+                        palette.desktopAdaptation,
+                        highContrast = true,
+                    )
+                    assertNotNull(
+                        "${pack.key} high-contrast frosted floater geometry popover border must remain non-null when glassEnabled = true",
+                        resolveFloaterGeometryPopoverBorder(hcResolved, glassEnabled = true),
+                    )
+                } else {
+                    assertNotNull(
+                        "${pack.key} non-frosted non-tonal floater geometry popover border must be preserved when glassEnabled = true",
+                        floaterPopoverGlassBorder,
+                    )
+                }
                 assertNotNull("${pack.key} non-tonal Phototools idle video timer border must be preserved", videoTimerIdleBorder)
                 assertNotNull("${pack.key} non-tonal Phototools recording video timer border must be preserved", videoTimerRecordingBorder)
                 assertNotNull("${pack.key} non-tonal Phototools DoF status row border must be preserved", dofStatusRowBorder)
@@ -1072,12 +1098,13 @@ class TonalBorderlessSurfaceContractTest {
             )
 
             val expectNull = pack.navChrome == NavChrome.PIP_BOY ||
+                pack.navChrome == NavChrome.STARGATE_COMMAND ||
                 pack.look.card == CardStyle.TONAL ||
                 resolved.usesRetroBevelChrome()
 
             if (expectNull) {
                 assertNull(
-                    "${pack.key} HUD segmented bar (SegStyle.FILL) must omit flat border for TONAL/retro-bevel/Pip-Boy",
+                    "${pack.key} HUD segmented bar (SegStyle.FILL) must omit flat border for TONAL/retro-bevel/Pip-Boy/Stargate",
                     hudFillBorder,
                 )
             } else {

@@ -1239,6 +1239,8 @@ class LitMaterialTest {
             "prim_lit_ext_probe_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_proj_blend.mat" to ("add" to "default"),
             "prim_lit_ext_proj_blend_2pass.mat" to ("add" to "default"),
+            "prim_lit_ext_fl2_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_fl2_blend_2pass.mat" to ("add" to "default"),
             "water_lit.mat" to (null to "default"),
         )
 
@@ -1317,8 +1319,28 @@ class LitMaterialTest {
             assertFalse("$name must never list ssr in variantFilter", "ssr" in parsed.variantFilter)
         }
 
+        // FL2 extended lit: depth-writing like the FL1 ext set, but default
+        // reflections (probe/projector carry the reflection load at FL2).
+        val featureLevel2LitMaterials = mapOf(
+            "prim_lit_ext_fl2.mat" to "transparent",
+            "prim_lit_ext_fl2_instanced.mat" to "transparent",
+            "prim_lit_ext_fl2_mask.mat" to "transparent",
+            "prim_lit_ext_fl2_mask_instanced.mat" to "transparent",
+        )
+        for ((name, expectedPostBlend) in featureLevel2LitMaterials) {
+            val parsed = MatFileParser.parse(mat(name))
+            assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
+            assertNotEquals("$name must write depth", false, parsed.depthWrite)
+            assertEquals("$name (FL2) must use default reflections", "default", parsed.reflections)
+            assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
+            assertEquals("$name must use canonical bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
+            assertTrue("$name must enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
+            assertEquals("$name must preserve postLightingBlending", expectedPostBlend, parsed.postLightingBlending)
+        }
+
         val allLitNames = depthWritingPostLightingBlending.keys +
             transparentLitPolicies.keys +
+            featureLevel2LitMaterials.keys +
             lowTierConstrainedLitPostLightingBlending.keys +
             refractiveLitMaterials.keys +
             subsurfaceLitMaterials.keys
@@ -1899,12 +1921,32 @@ class LitMaterialTest {
                 extProjMaterialReady = true,
             ),
         )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend_2pass",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = true,
+            ),
+        )
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK))
     }
 
     @Test

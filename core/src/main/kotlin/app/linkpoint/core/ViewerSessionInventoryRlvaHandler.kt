@@ -89,6 +89,16 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
                 setLocalHoverHeightImpl(eff.hoverHeightMeters, syncToGrid = true)
             }
 
+            is RlvaEffect.QuerySitId -> {
+                val sitRootId = resolveSeatedRootObjectId()
+                c?.send(Messages.chatFromViewer(agentId, sessionId, sitRootId.toString(), 1, eff.channel))
+            }
+
+            is RlvaEffect.QueryActiveGroup -> {
+                val activeGroupName = resolveActiveGroupName()
+                c?.send(Messages.chatFromViewer(agentId, sessionId, activeGroupName, 1, eff.channel))
+            }
+
             is RlvaEffect.ForceTeleportByName -> {
                 scope.launch {
                     val _ = forceTeleportByName(
@@ -115,8 +125,9 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
             is RlvaEffect.ForceDetachSelf,
             is RlvaEffect.QueryAttachments,
             is RlvaEffect.QueryOutfit,
+            is RlvaEffect.ForceSetGroup,
             -> {
-                rlvaSharedEffectsChannel?.trySend(eff)
+                val _ = rlvaSharedEffectsChannel?.trySend(eff)
             }
         }
     }
@@ -173,6 +184,8 @@ internal suspend fun ViewerSession.processRlvaSharedEffectsLoop(channel: Channel
                 is RlvaEffect.QueryAttachments -> dispatchRlvaQueryAttachments(c, eff)
 
                 is RlvaEffect.QueryOutfit -> dispatchRlvaQueryOutfit(c, eff)
+
+                is RlvaEffect.ForceSetGroup -> dispatchRlvaForceSetGroup(c, eff)
 
                 else -> Unit
             }
@@ -556,52 +569,62 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             resolvedKnownPt = resolvedKnownPt,
         )
     }
+    val orderedAttachments = resolvedAttachments.filter { it.resolvedKnownPt != null } +
+        resolvedAttachments.filter { it.resolvedKnownPt == null }
+    val attachmentBudget = BatchAttachmentBudgeter.budget(
+        candidates = orderedAttachments,
+        occupancy = attachmentOccupancySnapshot(),
+        canonicalIdOf = { it.targetId },
+        allIdsOf = { it.itemIds },
+        replacePointOf = { candidate -> candidate.resolvedKnownPt?.takeIf { eff.replaceExisting } },
+        replaceExcludeIdsForPoint = { pointId -> batchIdsByPoint[pointId].orEmpty() },
+    )
+    if (attachmentBudget.limitExceeded) {
+        val _ = emitBatchAttachmentLimitNotice(attachmentBudget)
+    }
+    val budgetedKnownAttachments = attachmentBudget.admitted.filter { it.resolvedKnownPt != null }
+    val unknownPointAttachments = attachmentBudget.admitted.filter { it.resolvedKnownPt == null }
     val optimisticCofAddIds = LinkedHashSet<UUID>()
     try {
-        val unknownPointAttachments = ArrayList<ResolvedAttachmentCandidate>()
-        for (candidate in resolvedAttachments) {
-            val resolvedKnownPt = candidate.resolvedKnownPt
-            if (resolvedKnownPt != null) {
-                val shouldReplacePoint = eff.replaceExisting && resolvedKnownPt !in clearedAttachmentPoints
-                val displacedIds = if (shouldReplacePoint) {
-                    findDisplacedAttachmentItemIds(
-                        resolvedKnownPt,
-                        excludeIds = batchIdsByPoint[resolvedKnownPt] ?: candidate.itemIds,
-                    )
-                } else {
-                    emptySet()
-                }
-                val wireAttachmentPt = if (shouldReplacePoint) {
-                    clearedAttachmentPoints += resolvedKnownPt
-                    resolvedKnownPt
-                } else {
-                    resolvedKnownPt or Messages.ATTACHMENT_ADD_FLAG
-                }
-                c.send(
-                    buildSingleAttachmentRezPacket(
-                        itemId = candidate.targetId,
-                        resolved = candidate.item,
-                        attachmentPt = wireAttachmentPt,
-                    ),
+        for (candidate in budgetedKnownAttachments) {
+            val resolvedKnownPt = candidate.resolvedKnownPt ?: continue
+            val shouldReplacePoint = eff.replaceExisting && resolvedKnownPt !in clearedAttachmentPoints
+            val displacedIds = if (shouldReplacePoint) {
+                findDisplacedAttachmentItemIds(
+                    resolvedKnownPt,
+                    excludeIds = batchIdsByPoint[resolvedKnownPt] ?: candidate.itemIds,
                 )
-                attachmentStateReconciler.recordAttach(
-                    itemIds = candidate.itemIds,
-                    attachmentPt = resolvedKnownPt,
-                    replacedIds = displacedIds,
-                    optimisticCofAddItemId = candidate.targetId,
-                    recordReplacedOptimisticCofRemoval = true,
-                )
-                if (candidate.targetId != Messages.NULL_UUID) {
-                    optimisticCofAddIds += candidate.targetId
-                }
-                if (displacedIds.isNotEmpty()) {
-                    replacedItemIds += displacedIds
-                }
-                val _ = replacedItemIds.removeAll(candidate.itemIds)
-                itemsToLink += candidate.item
             } else {
-                unknownPointAttachments += candidate
+                emptySet()
             }
+            val wireAttachmentPt = if (shouldReplacePoint) {
+                clearedAttachmentPoints += resolvedKnownPt
+                resolvedKnownPt
+            } else {
+                resolvedKnownPt or Messages.ATTACHMENT_ADD_FLAG
+            }
+            c.send(
+                buildSingleAttachmentRezPacket(
+                    itemId = candidate.targetId,
+                    resolved = candidate.item,
+                    attachmentPt = wireAttachmentPt,
+                ),
+            )
+            attachmentStateReconciler.recordAttach(
+                itemIds = candidate.itemIds,
+                attachmentPt = resolvedKnownPt,
+                replacedIds = displacedIds,
+                optimisticCofAddItemId = candidate.targetId,
+                recordReplacedOptimisticCofRemoval = true,
+            )
+            if (candidate.targetId != Messages.NULL_UUID) {
+                optimisticCofAddIds += candidate.targetId
+            }
+            if (displacedIds.isNotEmpty()) {
+                replacedItemIds += displacedIds
+            }
+            val _ = replacedItemIds.removeAll(candidate.itemIds)
+            itemsToLink += candidate.item
         }
         if (unknownPointAttachments.size == 1) {
             val single = unknownPointAttachments.first()
@@ -754,10 +777,10 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
         }
     }
-    var wearablesChanged = false
     var rlvaReleased = false
     val detachedAttachmentIds = LinkedHashSet<UUID>()
-    val detachedTargetIds = LinkedHashSet<UUID>()
+    val candidateWearableAliasesByItemId = LinkedHashMap<UUID, MutableSet<UUID>>()
+    val unwornWearableCleanupIds = LinkedHashSet<UUID>()
     val modifiedStackableSlots = LinkedHashSet<WearableType>()
 
     for ((folderPath, rawItem) in allowedEntries) {
@@ -789,12 +812,13 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
                 }
                 matchedSlot.value.removeAll { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
                 if (matchedSlot.value.isEmpty()) {
-                    updatedWearables.remove(slot)
+                    val _ = updatedWearables.remove(slot)
                 } else if (slot.allowsMultipleLayers && removedLayers.isNotEmpty()) {
                     modifiedStackableSlots += slot
                 }
-                wearablesChanged = true
-                detachedTargetIds += wearableAliases
+                for (removed in removedLayers) {
+                    candidateWearableAliasesByItemId.getOrPut(removed.itemId) { LinkedHashSet() } += wearableAliases
+                }
                 continue
             }
         }
@@ -809,7 +833,6 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = false)
             rlvaReleased = true
             detachedAttachmentIds += idsToClear
-            detachedTargetIds += idsToClear
         } else if (wearablesReady) {
             if (inv.isUnresolvedAmbiguousWearableLink(rawItem)) {
                 // Fail closed on unresolved zero-flag wearable links that did not match a synced worn slot,
@@ -818,8 +841,12 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             }
             val slot = resolveWearableSlot(item, inv)
             val wearableAliases = setOf(targetId, rawItem.id, item.id)
-            if (slot != null &&
+            val existingCandidateKey = wearableAliases.firstOrNull { it in candidateWearableAliasesByItemId }
+            if (existingCandidateKey != null) {
+                candidateWearableAliasesByItemId.getValue(existingCandidateKey) += wearableAliases
+            } else if (slot != null &&
                 !slot.isBodyPart &&
+                rlva.canRemoveOutfitLayer(slot.rlvaName) &&
                 attachmentRlvaGate.canDetachSharedWearable(
                     folderPath = folderPath,
                     slot = slot,
@@ -827,56 +854,96 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
                     origin = RlvaMutationOrigin.SCRIPT,
                 ).isAllowed
             ) {
-                detachedTargetIds += wearableAliases
+                unwornWearableCleanupIds += wearableAliases
             }
         }
     }
     if (rlvaReleased && rlva.enabled) {
         publishRlvaRestrictionsState()
     }
+    val hasCandidateWearables = candidateWearableAliasesByItemId.isNotEmpty()
     val initialSnapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
-    var committedStackableOrder = if (wearablesChanged) {
+    var committedStackableOrder = if (hasCandidateWearables) {
         buildStackableOrderBySlot(initialSnapshot, modifiedStackableSlots)
     } else {
         emptyMap()
     }
+    val cofRemovalIds = LinkedHashSet<UUID>(detachedAttachmentIds.size + unwornWearableCleanupIds.size).apply {
+        addAll(detachedAttachmentIds)
+        addAll(unwornWearableCleanupIds)
+    }
+    var wearablesActuallyRemoved = false
     var cofLinksRemoved = false
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = committedStackableOrder,
-        guardLayerOrder = wearablesChanged && committedStackableOrder.isNotEmpty(),
+        guardLayerOrder = hasCandidateWearables && committedStackableOrder.isNotEmpty(),
         triggerSync = true,
         timeoutMs = rlvaCofSyncTimeoutMs,
         swallowCofErrors = true,
         mutateLocalState = {
-            if (wearablesChanged) {
-                val snapshot = commitWearableUpdateAndTransmit(
+            if (hasCandidateWearables) {
+                val removedWearableAliases = commitWearableMutation(
                     invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(),
-                ) { current ->
+                ) { current, _ ->
                     val merged = LinkedHashMap<WearableType, List<WornWearable>>(current.size)
+                    val actuallyRemovedAliases = LinkedHashSet<UUID>()
+                    val actualModifiedStackableSlots = LinkedHashSet<WearableType>()
                     for ((slot, layers) in current) {
                         if (layers.isEmpty()) continue
                         if (slot.isBodyPart || !rlva.canRemoveOutfitLayer(slot.rlvaName)) {
                             merged[slot] = layers
                         } else {
-                            val kept = layers.filterNot { it.itemId in detachedTargetIds }
+                            val kept = ArrayList<WornWearable>(layers.size)
+                            var removedFromSlot = false
+                            for (layer in layers) {
+                                val aliases = candidateWearableAliasesByItemId[layer.itemId]
+                                if (aliases != null) {
+                                    actuallyRemovedAliases += layer.itemId
+                                    actuallyRemovedAliases += aliases
+                                    removedFromSlot = true
+                                } else {
+                                    kept += layer
+                                }
+                            }
                             if (kept.isNotEmpty()) {
                                 merged[slot] = kept
+                                if (removedFromSlot && slot.allowsMultipleLayers) {
+                                    actualModifiedStackableSlots += slot
+                                }
                             }
                         }
                     }
-                    merged
+                    if (actuallyRemovedAliases.isEmpty()) {
+                        committedStackableOrder = emptyMap()
+                        return@commitWearableMutation WornWearablesStore.MutationDecision(
+                            nextWearables = current,
+                            result = emptySet(),
+                            commit = false,
+                            transmit = false,
+                        )
+                    }
+                    committedStackableOrder = buildStackableOrderBySlot(merged, actualModifiedStackableSlots)
+                    WornWearablesStore.MutationDecision(
+                        nextWearables = merged,
+                        result = actuallyRemovedAliases,
+                        commit = true,
+                        transmit = true,
+                    )
                 }
-                committedStackableOrder = buildStackableOrderBySlot(snapshot, modifiedStackableSlots)
+                if (removedWearableAliases.isNotEmpty()) {
+                    wearablesActuallyRemoved = true
+                    cofRemovalIds += removedWearableAliases
+                }
             }
         },
-        shouldRunCofSync = { detachedTargetIds.isNotEmpty() },
+        shouldRunCofSync = { cofRemovalIds.isNotEmpty() },
         onSkippedCofSync = {
-            if (wearablesChanged && !appearanceBakeCoordinator.isSsaEnabled) {
+            if (wearablesActuallyRemoved && !appearanceBakeCoordinator.isSsaEnabled) {
                 syncAppearanceToGrid()
             }
         },
         cofMutation = {
-            val removed = cofCoordinator.removeLinksMatching(detachedTargetIds)
+            val removed = cofCoordinator.removeLinksMatching(cofRemovalIds)
             if (removed) {
                 cofLinksRemoved = true
                 for (id in detachedAttachmentIds) {
@@ -1368,4 +1435,59 @@ private fun ViewerSession.wornAttachmentPointsSnapshot(): Set<Int> {
         }
     }
     return points
+}
+
+private fun ViewerSession.resolveSeatedRootObjectId(): UUID {
+    val selfObj = scene.findByFullId(agentId) ?: return RlvaEngine.NULL_UUID
+    val parentLocalId = selfObj.parentId
+    if (parentLocalId == 0L) return RlvaEngine.NULL_UUID
+    val parentObj = scene.get(parentLocalId) ?: return RlvaEngine.NULL_UUID
+    if (parentObj.isAvatar) return RlvaEngine.NULL_UUID
+    val rootObj = scene.linksetRoot(parentObj) ?: parentObj
+    return rootObj.fullId ?: RlvaEngine.NULL_UUID
+}
+
+private fun ViewerSession.resolveActiveGroupName(): String {
+    val activeId = _activeGroupId.value ?: return "none"
+    if (activeId == Messages.NULL_UUID) return "none"
+    return _groups.value.firstOrNull { it.id == activeId }?.name?.takeIf { it.isNotBlank() } ?: "none"
+}
+
+private suspend fun ViewerSession.dispatchRlvaForceSetGroup(
+    c: Circuit,
+    eff: RlvaEffect.ForceSetGroup,
+) {
+    if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
+    if (!rlva.canForceSetGroupBy(eff.sourceObjectId)) return
+
+    val spec = eff.groupSpecifier.trim()
+    if (spec.isEmpty()) return
+
+    val parsedUuid = runCatching { UUID.fromString(spec) }.getOrNull()
+    if (spec.equals("none", ignoreCase = true) || parsedUuid == RlvaEngine.NULL_UUID) {
+        c.send(Messages.activateGroup(agentId, sessionId, Messages.NULL_UUID))
+        _activeGroupId.value = null
+        return
+    }
+
+    val groups = _groups.value
+    val targetGroup = when {
+        parsedUuid != null -> groups.firstOrNull { it.id == parsedUuid }
+            ?: groups.firstOrNull { it.name.equals(spec, ignoreCase = true) }
+
+        else -> groups.firstOrNull { it.name.equals(spec, ignoreCase = true) }
+    } ?: return
+
+    c.send(Messages.activateGroup(agentId, sessionId, targetGroup.id))
+    _activeGroupId.value = targetGroup.id
+
+    val requestedRole = eff.roleTitle?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    val titles = _groupTitles.value[targetGroup.id]?.takeIf { it.isNotEmpty() }
+        ?: requestGroupTitlesAsyncImpl(targetGroup.id)
+        ?: return
+    if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
+    if (!rlva.canForceSetGroupBy(eff.sourceObjectId)) return
+
+    val matchingTitle = titles.firstOrNull { it.title.equals(requestedRole, ignoreCase = true) } ?: return
+    sendGroupTitleUpdateAndSyncCache(targetGroup.id, matchingTitle.roleId)
 }

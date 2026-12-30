@@ -29,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -37,6 +38,8 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 class RlvaSessionSecurityGatesTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeSecuritySim : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
@@ -405,24 +408,13 @@ class RlvaSessionSecurityGatesTest {
                 val roleB = UUID.randomUUID()
 
                 // Seed local group title and profile caches via session's internal backing maps.
-                val titlesBackingField = ViewerSession::class.java.getDeclaredField("groupTitlesBacking").apply { isAccessible = true }
-
-                @Suppress("UNCHECKED_CAST")
-                val titlesBacking = titlesBackingField.get(session) as MutableMap<UUID, List<app.linkpoint.core.model.GroupTitle>>
-                titlesBacking[groupId] = listOf(
+                session.groupTitlesBacking[groupId] = listOf(
                     app.linkpoint.core.model.GroupTitle(roleId = roleA, title = "Member", selected = true),
                     app.linkpoint.core.model.GroupTitle(roleId = roleB, title = "Officer", selected = false),
                 )
-                val titlesFlowField = ViewerSession::class.java.getDeclaredField("_groupTitles").apply { isAccessible = true }
-                @Suppress("UNCHECKED_CAST")
-                (titlesFlowField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<UUID, List<app.linkpoint.core.model.GroupTitle>>>).value =
-                    titlesBacking.toMap()
+                session._groupTitles.value = session.groupTitlesBacking.toMap()
 
-                val profilesBackingField = ViewerSession::class.java.getDeclaredField("groupProfilesBacking").apply { isAccessible = true }
-
-                @Suppress("UNCHECKED_CAST")
-                val profilesBacking = profilesBackingField.get(session) as MutableMap<UUID, app.linkpoint.core.model.GroupProfile>
-                profilesBacking[groupId] = app.linkpoint.core.model.GroupProfile(
+                session.groupProfilesBacking[groupId] = app.linkpoint.core.model.GroupProfile(
                     groupId = groupId,
                     name = "Test Group",
                     charter = "",
@@ -438,10 +430,7 @@ class RlvaSessionSecurityGatesTest {
                     allowPublish = true,
                     powersMask = 0L,
                 )
-                val profilesFlowField = ViewerSession::class.java.getDeclaredField("_groupProfiles").apply { isAccessible = true }
-                @Suppress("UNCHECKED_CAST")
-                (profilesFlowField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<UUID, app.linkpoint.core.model.GroupProfile>>).value =
-                    profilesBacking.toMap()
+                session._groupProfiles.value = session.groupProfilesBacking.toMap()
 
                 val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
 

@@ -115,9 +115,18 @@ internal fun ViewerSession.setImTypingImpl(toId: UUID, typing: Boolean) {
  * `IM_SESSION_GROUP_START` (`dialog = 15`).
  */
 internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
+    val _ = startGroupSessionResultImpl(groupId)
+}
+
+internal fun ViewerSession.startGroupSessionResultImpl(groupId: UUID): SessionActionResult {
     requireConnected()
-    if (groupId == UUID(0, 0)) return
-    if (!RlvaImGate.checkStartGroupSessionOrNotice(this, groupId)) return
+    if (groupId == UUID(0, 0)) return SessionActionResult.Skipped("Invalid group ID")
+    if (!RlvaImGate.checkStartGroupSessionOrNotice(this, groupId)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Group chat is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
     var evicted: UUID? = null
     synchronized(groupSessionOrder) {
         groupSessionOrder.remove(groupId)
@@ -170,7 +179,7 @@ internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
     } else {
         startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.UDP_FALLBACK) == null
     }
-    if (!shouldStart) return
+    if (!shouldStart) return SessionActionResult.Executed
     if (capUrl != null) {
         scope.launch {
             try {
@@ -213,6 +222,7 @@ internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
         }
         _groupSessionStartSettledCount.update { it + 1L }
     }
+    return SessionActionResult.Executed
 }
 
 private fun ViewerSession.sendGroupSessionIm(groupId: UUID, dialog: Int) {

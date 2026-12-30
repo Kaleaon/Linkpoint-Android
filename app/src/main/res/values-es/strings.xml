@@ -351,6 +351,7 @@
     <string name="core_login_xmlrpc_fault">Error XML-RPC del servidor de inicio de sesión: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">La carpeta %1$s contiene la carpeta protegida %2$s y no se puede modificar.</string>
     <string name="core_notice_ancestor_contains_worn_item">La carpeta %1$s contiene el elemento puesto %2$s y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede añadir a un objeto. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">La carpeta %1$s contiene el elemento puesto %2$s y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">La carpeta %1$s contiene el elemento puesto %2$s y no se puede vaciar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede compartir. Quítatelo o sepáralo primero.</string>
@@ -397,6 +398,7 @@
     <string name="core_notice_cof_folder_cannot_update">No se puede actualizar directamente la carpeta Atuendo actual.</string>
     <string name="core_notice_cof_folder_cannot_wear">No se puede vestir directamente la carpeta Atuendo actual.</string>
     <string name="core_notice_cof_folders_protected">Las carpetas de Atuendo actual se administran automáticamente y no se pueden modificar.</string>
+    <string name="core_notice_cof_item_add_object">No se pueden añadir elementos directamente desde Atuendo actual a un objeto.</string>
     <string name="core_notice_cof_item_copy">No se pueden copiar elementos desde Atuendo actual.</string>
     <string name="core_notice_cof_item_create_link">No se pueden crear enlaces desde elementos en Atuendo actual.</string>
     <string name="core_notice_cof_item_delete">No se pueden eliminar elementos directamente desde Atuendo actual.</string>
@@ -596,6 +598,8 @@
     <string name="core_notice_user_folder_cannot_empty">La carpeta protegida %1$s no se puede vaciar. Desprotégela primero.</string>
     <string name="core_notice_user_folder_protected">La carpeta protegida %1$s no se puede modificar. Desprotégela primero.</string>
     <string name="core_notice_wearables_syncing">Las prendas aún se están sincronizando con el servidor. Inténtalo de nuevo en un momento.</string>
+    <string name="core_notice_worn_item_cannot_add_object">%1$s está puesto actualmente y no se puede añadir a un objeto sin permiso de copia. Quítatelo o sepáralo primero.</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">No se pueden añadir objetos puestos sin permiso de copia a un objeto. Quítate o separa el objeto puesto primero.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s está puesto actualmente y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Los elementos puestos no se pueden eliminar. Quítatelos o desconéctalos primero.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s está puesto actualmente y no se puede compartir sin permiso de copia. Quítatelo o sepáralo primero.</string>

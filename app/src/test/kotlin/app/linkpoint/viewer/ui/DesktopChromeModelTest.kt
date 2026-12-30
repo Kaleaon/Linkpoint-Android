@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.DesktopAccentBand
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -48,12 +50,15 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.sqrt
 
 class DesktopChromeModelTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun menuGroupsMatchSixCanonicalFmenuEntriesAndTwentyViewFloaters() {
@@ -434,6 +439,22 @@ class DesktopChromeModelTest {
             canRedo = true,
         )
         assertEquals(editWithSelectionMoved, rehoveredEdit)
+
+        // Hover-switching onto WORLD while disconnected skips disabled world_teleport_home.
+        val switchedToOfflineWorld = DesktopMenuNavigationReducer.onHeaderHover(
+            state = openFile,
+            menuIndex = DesktopMenuId.WORLD.ordinal,
+            floaters = floaters,
+            isConnected = false,
+        )
+        assertEquals(DesktopMenuId.WORLD, switchedToOfflineWorld.openMenu)
+        assertEquals(DesktopMenuId.WORLD.ordinal, switchedToOfflineWorld.focusedMenuIndex)
+        val offlineWorldItems = buildDesktopMenuItems(
+            DesktopMenuId.WORLD,
+            floaters,
+            isConnected = false,
+        )
+        assertEquals("world_map", offlineWorldItems[switchedToOfflineWorld.activeItemIndex].id)
 
         // onItemHover updates activeItemIndex for interactive items only.
         val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters)
@@ -1122,6 +1143,90 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun resolveNextDesktopFloaterToFocusMatchesCanonicalFocusOnDefaultStateStackIndexTie() {
+        val defaultState = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+
+        // Default-open floaters (radar, chat, friends) all start at stackIndex = 0;
+        // canonical focus resolves to the last tied floater ("friends").
+        assertEquals("friends", resolveFocusedDesktopFloaterId(defaultState))
+
+        // Forward cycling wraps from friends -> radar; reverse cycling steps friends -> chat.
+        assertEquals(
+            "radar",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = null, reverse = false),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = null, reverse = true),
+        )
+
+        // Closed or unknown focusedFloaterId falls back to the same canonical focus ("friends").
+        assertEquals(
+            "radar",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "inventory", reverse = false),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "unknown", reverse = true),
+        )
+
+        // Explicit open non-minimized focusedFloaterId still cycles relative to that ID.
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "radar", reverse = false),
+        )
+        assertEquals(
+            "friends",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "radar", reverse = true),
+        )
+    }
+
+    @Test
+    fun resolveNextDesktopFloaterToFocusBreaksSecondaryInventoryStackIndexTiesForLastVisibleFloater() {
+        val base = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+        val closed = base.panels.mapValues { (id, panel) ->
+            if (id == "world_3d") panel else panel.copy(open = false, minimised = false, stackIndex = 0)
+        }
+        val baseInv = closed.getValue("inventory")
+        // Secondary inventory floaters share the highest stackIndex = 4; inventory#4 is last in
+        // resolveDesktopFloaterDefinitions order (chat, inventory, inventory#2, inventory#4),
+        // while minimized inventory#3 at stackIndex = 4 is ignored.
+        val state = base.copy(
+            panels = closed +
+                ("chat" to closed.getValue("chat").copy(open = true, minimised = false, stackIndex = 1)) +
+                ("inventory" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#4" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#2" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#3" to baseInv.copy(open = true, minimised = true, stackIndex = 4)),
+        )
+
+        assertEquals("inventory#4", resolveFocusedDesktopFloaterId(state))
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = false),
+        )
+        assertEquals(
+            "inventory#2",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = true),
+        )
+        // Minimized focusedFloaterId also falls back to inventory#4.
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#3", reverse = false),
+        )
+        assertEquals(
+            "inventory#2",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#3", reverse = true),
+        )
+    }
+
+    @Test
     fun persistentSidePaneModePreviousReversesNextOrder() {
         assertEquals(PersistentSidePaneMode.MAP, PersistentSidePaneMode.BOTH.previous())
         assertEquals(PersistentSidePaneMode.BOTH, PersistentSidePaneMode.RADAR.previous())
@@ -1760,16 +1865,28 @@ class DesktopChromeModelTest {
 
             for (glassEnabled in listOf(true, false)) {
                 val isGlossGlass = treatment == SurfaceTreatment.GLOSS && glassEnabled
+                val useFrostedGlass = treatment == SurfaceTreatment.FROSTED && glassEnabled
                 val barBorder = if (isGlossGlass) {
                     null
                 } else {
                     resolveDesktopBarBorder(look, cs.outlineVariant, isSharpBevel = isSharpBevel)
                 }
-                val menuBarContainer = if (treatment == SurfaceTreatment.GLOSS) cs.surfaceContainerHigh else cs.surfaceContainer
-                val taskbarContainer = when {
-                    isSharpBevel -> cs.surface
-                    treatment == SurfaceTreatment.GLOSS -> cs.surfaceContainerHigh
-                    else -> cs.surfaceContainer
+                val menuBarContainer = resolveDesktopBarContainerColor(
+                    colorScheme = cs,
+                    isSharpBevel = isSharpBevel,
+                    isGlossTreatment = treatment == SurfaceTreatment.GLOSS,
+                    useFrostedGlass = useFrostedGlass,
+                )
+                val taskbarContainer = resolveDesktopBarContainerColor(
+                    colorScheme = cs,
+                    isSharpBevel = isSharpBevel,
+                    isGlossTreatment = treatment == SurfaceTreatment.GLOSS,
+                    isAquaPorcelain = treatment == SurfaceTreatment.AQUA_PORCELAIN,
+                    useFrostedGlass = useFrostedGlass,
+                )
+                if (isSharpBevel) {
+                    assertEquals("DesktopMenuBar/${pack.key} sharp bevel must use cs.surface", cs.surface, menuBarContainer)
+                    assertEquals("DesktopTaskbar/${pack.key} sharp bevel must use cs.surface", cs.surface, taskbarContainer)
                 }
 
                 // 1 & 2. DesktopMenuBar and DesktopTaskbar
@@ -1951,6 +2068,82 @@ class DesktopChromeModelTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun retroOsSharpBevelDesktopBarsResolveToPrimarySurface() {
+        val palette = Palettes.byKey("retro_os")
+        val win95Pack = LayoutPacks.WIN95
+        val win95Cs = buildLinkpointColorScheme(palette, win95Pack)
+        val win95Lp = buildLinkpointExtraColors(palette, win95Pack, win95Cs)
+
+        assertNotEquals(
+            "retro_os must distinguish primary surface (#C3C7CB) from surfaceContainer (#D6D3CE)",
+            win95Cs.surface,
+            win95Cs.surfaceContainer,
+        )
+
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val isSharpBevel = LookResolver.isSharpBevel(pack)
+            assertTrue("Expected ${pack.key} to be sharp bevel", isSharpBevel)
+
+            val menuBarContainer = resolveDesktopBarContainerColor(
+                colorScheme = cs,
+                isSharpBevel = isSharpBevel,
+            )
+            val taskbarContainer = resolveDesktopBarContainerColor(
+                colorScheme = cs,
+                isSharpBevel = isSharpBevel,
+            )
+            assertEquals("DesktopMenuBar/${pack.key} must use cs.surface", cs.surface, menuBarContainer)
+            assertEquals("DesktopTaskbar/${pack.key} must use cs.surface", cs.surface, taskbarContainer)
+            assertNotEquals("DesktopMenuBar/${pack.key} must not fall back to cs.surfaceContainer", cs.surfaceContainer, menuBarContainer)
+        }
+
+        // Foreground contrast against cs.surface must satisfy WCAG AA (>= 4.5:1)
+        val fgColors = resolveDesktopBarForegroundColors(
+            surfaceTreatment = LookResolver.surfaceTreatmentFor(win95Pack),
+            barContainerColor = win95Cs.surface,
+            colorScheme = win95Cs,
+            specularHighlight = win95Lp.specularHighlight,
+            isLight = win95Lp.isLight,
+            glassEnabled = true,
+        )
+        assertTrue(
+            "Retro OS Win95 menu bar primaryText contrast on cs.surface must be >= 4.5:1",
+            ColorContrast.contrastRatio(fgColors.primaryText, win95Cs.surface) >= ColorContrast.WCAG_AA_TEXT,
+        )
+        assertTrue(
+            "Retro OS Win95 menu bar secondaryText contrast on cs.surface must be >= 4.5:1",
+            ColorContrast.contrastRatio(fgColors.secondaryText, win95Cs.surface) >= ColorContrast.WCAG_AA_TEXT,
+        )
+        assertTrue(
+            "Retro OS Win95 menu bar accentText contrast on cs.surface must be >= 4.5:1",
+            ColorContrast.contrastRatio(fgColors.accentText, win95Cs.surface) >= ColorContrast.WCAG_AA_TEXT,
+        )
+
+        // Verify non-sharp-bevel branches keep their distinct container tokens
+        assertEquals(
+            win95Cs.background,
+            resolveDesktopBarContainerColor(colorScheme = win95Cs, showLcarsSweep = true),
+        )
+        assertEquals(
+            win95Cs.surfaceContainerHigh,
+            resolveDesktopBarContainerColor(colorScheme = win95Cs, isGlossTreatment = true),
+        )
+        assertEquals(
+            win95Cs.surfaceContainerHigh,
+            resolveDesktopBarContainerColor(colorScheme = win95Cs, useFrostedGlass = true),
+        )
+        assertEquals(
+            win95Cs.surfaceContainerHigh,
+            resolveDesktopBarContainerColor(colorScheme = win95Cs, isAquaPorcelain = true),
+        )
+        assertEquals(
+            win95Cs.surfaceContainer,
+            resolveDesktopBarContainerColor(colorScheme = win95Cs),
+        )
     }
 
     @Test
@@ -3509,6 +3702,45 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun desktopTaskbarChatControllerSurfacesOfflineFeedbackAndPreservesDraftOnDisconnectRace() {
+        var connected = false
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.Ignored
+        val feedback = mutableListOf<String>()
+        var savedDraft = ""
+        val offlineMessage = "Offline — reconnect to send."
+        val controller = DesktopTaskbarChatController(
+            initialDraft = "",
+            onDraftChanged = { savedDraft = it },
+            onDispatch = { nextResult },
+            validateError = { raw ->
+                validateSlashCommandError(
+                    raw = raw,
+                    range = LocalChatRange.SAY,
+                    commandLineEnabled = true,
+                )
+            },
+            onSurfaceFeedback = { feedback += it },
+            isConnected = { connected },
+            offlineMessage = offlineMessage,
+        )
+
+        controller.updateDraft("Hello while disconnecting")
+        controller.submit()
+        assertEquals("Hello while disconnecting", controller.draft)
+        assertEquals("Hello while disconnecting", savedDraft)
+        assertEquals(offlineMessage, controller.errorAnnouncement)
+        assertEquals(listOf(offlineMessage), feedback)
+
+        // After reconnecting, the preserved draft submits and clears both input and error announcement.
+        connected = true
+        nextResult = SlashCommandDispatchResult.ChatSent
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("", controller.errorAnnouncement)
+    }
+
+    @Test
     fun ctrlZAndCtrlYResolveToUndoAndRedoWhenUnblockedAndReturnNullWhenBlocked() {
         val undoEntry = requireNotNull(
             DesktopShortcutCatalog.ALL.firstOrNull { it.action == DesktopMenuAction.Undo },
@@ -3983,5 +4215,62 @@ class DesktopChromeModelTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun shouldShowDesktopMenuUnreadTrigger_excludesStartButtonPacksAndNonPositiveCounts() {
+        val startButtonPacks = setOf(NavChrome.WIN95_CLASSIC, NavChrome.FRUTIGER_AERO)
+        val enabledPacks = NavChrome.entries.filter {
+            shouldShowDesktopMenuUnreadTrigger(navChrome = it, moreBadgeCount = 3)
+        }
+        assertEquals(NavChrome.entries.size - startButtonPacks.size, enabledPacks.size)
+        for (pack in startButtonPacks) {
+            assertFalse("$pack must not duplicate start button badge", shouldShowDesktopMenuUnreadTrigger(pack, 3))
+        }
+        for (pack in NavChrome.entries) {
+            assertFalse("$pack must hide trigger at 0", shouldShowDesktopMenuUnreadTrigger(pack, 0))
+            assertFalse("$pack must hide trigger at negative count", shouldShowDesktopMenuUnreadTrigger(pack, -1))
+        }
+    }
+
+    @Test
+    fun resolveDesktopMenuTelemetryLayout_preservesUnreadTriggerByCompactingTelemetryFirst() {
+        val wide = resolveDesktopMenuTelemetryLayout(
+            menuBarWidth = 1024.dp,
+            fontScale = 1.0f,
+            hasUnreadTrigger = true,
+        )
+        assertTrue(wide.showUnreadTrigger)
+        assertTrue("Region should narrow when unread trigger reserves width", wide.regionMaxWidth < 180.dp)
+        assertFalse("Stargate readout should collapse first when unread trigger is present", wide.stargate.showReadout)
+
+        val compact = resolveDesktopMenuTelemetryLayout(
+            menuBarWidth = 640.dp,
+            fontScale = 1.0f,
+            hasUnreadTrigger = true,
+        )
+        assertTrue(compact.showUnreadTrigger)
+        assertFalse("FPS should collapse at 640dp when unread trigger is active", compact.showFps)
+        assertFalse("Clock should collapse at 640dp when unread trigger is active", compact.showClock)
+
+        val narrow = resolveDesktopMenuTelemetryLayout(
+            menuBarWidth = 600.dp,
+            fontScale = 1.0f,
+            hasUnreadTrigger = true,
+        )
+        assertTrue(narrow.showUnreadTrigger)
+        assertFalse("Region should collapse at 600dp when unread trigger is active", narrow.showRegion)
+        assertFalse(narrow.showFps)
+        assertFalse(narrow.showClock)
+        assertFalse(narrow.stargate.showChevronStrip)
+
+        val largeType = resolveDesktopMenuTelemetryLayout(
+            menuBarWidth = 1024.dp,
+            fontScale = 1.5f,
+            hasUnreadTrigger = true,
+        )
+        assertTrue(largeType.showUnreadTrigger)
+        assertFalse("FPS should collapse at 1024dp 1.5x when unread trigger is active", largeType.showFps)
+        assertFalse("Clock should collapse at 1024dp 1.5x when unread trigger is active", largeType.showClock)
     }
 }

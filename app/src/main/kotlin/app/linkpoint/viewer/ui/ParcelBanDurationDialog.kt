@@ -351,9 +351,7 @@ internal fun ParcelEditDetailsCard(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_edit_details_card"),
@@ -464,7 +462,6 @@ internal fun ParcelSharedMediaCard(
         shape = look.cardShape,
         containerColor = look.cardSurface,
         border = look.cardBorder,
-        borderColor = cs.outlineVariant,
         modifier =
         modifier
             .fillMaxWidth()
@@ -578,9 +575,7 @@ internal fun ParcelAudioPrivacyCard(
         parcelVoiceEnabled && (draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN) == 0L
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -672,8 +667,11 @@ internal fun ParcelOwnershipAccessCard(
     knownNames: Map<UUID, String>,
     groups: List<GroupInfo>,
     modifier: Modifier = Modifier,
+    selfId: UUID? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
     val validGroupId = parcel.groupId?.takeIf { it != Messages.NULL_UUID }
     val groupName = validGroupId?.let { gid ->
         groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
@@ -687,7 +685,14 @@ internal fun ParcelOwnershipAccessCard(
                 ?: stringResource(R.string.parcel_ownership_group_owned)
         } else {
             parcel.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
-                resolveResidentDisplayName(knownNames[oid], "Loading resident...")
+                val rawOwner = resolveResidentDisplayName(knownNames[oid], "Loading resident...")
+                resolveParcelAccessResidentLabel(
+                    rawLabel = rawOwner,
+                    agentId = oid,
+                    selfId = selfId,
+                    hideNames = privacyPolicy.hideNames,
+                    anonymousLabel = anonymousResidentLabel,
+                )
             } ?: "—"
         }
     val groupDeedValue =
@@ -723,9 +728,7 @@ internal fun ParcelOwnershipAccessCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_ownership_access_card"),
@@ -793,7 +796,6 @@ private fun ParcelSummaryFieldTile(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainer,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
@@ -874,9 +876,7 @@ internal fun ParcelFlagsSummaryCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_flags_card"),
@@ -920,7 +920,6 @@ private fun ParcelFlagStatusTile(
     )
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainer,
         modifier = modifier.semantics(mergeDescendants = true) {
             stateDescription = stateLabel

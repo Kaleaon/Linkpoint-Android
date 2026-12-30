@@ -1377,6 +1377,13 @@
     <string name="world_a11y_role_resident">Житель</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Активно</string>
+    <string name="world_accordion_active_count_cd">Активно: %1$d</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элементов</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">Свёрнуто</string>
     <string name="world_action_accordion_expanded">Развёрнуто</string>
     <plurals name="world_action_arc_label">
@@ -2444,6 +2451,8 @@
     <string name="world_build_studio_apply_texture_material">Применить текстуру и материал</string>
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
+    <string name="world_build_studio_beam_off">Луч выкл.</string>
+    <string name="world_build_studio_beam_on">Луч вкл.</string>
     <string name="world_build_studio_blank">Пусто</string>
     <string name="world_build_studio_blank_texture_name">Пустая текстура</string>
     <string name="world_build_studio_box_select">Рамка выбора</string>
@@ -2564,6 +2573,7 @@
     <string name="world_build_studio_delink">Разъединить</string>
     <string name="world_build_studio_description">Описание</string>
     <string name="world_build_studio_discard_body">У вас есть несохранённые изменения объекта. Отменить их и закрыть студию?</string>
+    <string name="world_build_studio_display_overlays_section_title">Наложения отображения</string>
     <string name="world_build_studio_edit">Изменить</string>
     <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
@@ -3168,6 +3178,10 @@
     <string name="world_build_studio_shininess_low">Низкий</string>
     <string name="world_build_studio_shininess_medium">Средний</string>
     <string name="world_build_studio_shininess_none">Нет</string>
+    <string name="world_build_studio_show_hidden_selection_label">Показать скрытое выделение</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Отрисовывать контуры выделенных объектов сквозь стены и геометрию</string>
+    <string name="world_build_studio_show_light_radius_label">Показать радиус света для выделения</string>
+    <string name="world_build_studio_show_light_radius_summary">Предпросмотр 3D-радиуса точечных источников света вокруг выделения</string>
     <string name="world_build_studio_size_copied">Размер скопирован</string>
     <string name="world_build_studio_size_lock_ratio_cd">Зафиксировать пропорции размера</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Разблокировано</string>
@@ -4812,6 +4826,10 @@
     <string name="world_object_trait_particles">Частицы</string>
     <string name="world_object_trait_root">Корень</string>
     <string name="world_object_trait_shared_media">Общие медиа</string>
+    <string name="world_object_updates_legend_full">Полное</string>
+    <string name="world_object_updates_legend_kill">Удаление</string>
+    <string name="world_object_updates_legend_material">Материал</string>
+    <string name="world_object_updates_legend_terse">Краткое</string>
     <string name="world_object_weights_download">Загрузка</string>
     <string name="world_object_weights_error">Не удалось загрузить вес объекта (%1$s).</string>
     <string name="world_object_weights_land_impact">Влияние на землю</string>
@@ -5622,6 +5640,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">Макс. сложность аватара</string>
     <string name="world_quick_prefs_panel_title">Быстрые настройки</string>
     <string name="world_quick_prefs_parcel_section">Земля и участки</string>
+    <string name="world_quick_prefs_pointat_private_summary">Скрыть ваш луч выбора от ближайших жителей</string>
+    <string name="world_quick_prefs_pointat_private_title">Не отправлять подсказки цели выбора</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Показывать лучи выбора при редактировании объектов</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Показывать луч выбора</string>
     <string name="world_quick_prefs_presence_auto_response">Автоответ</string>
     <string name="world_quick_prefs_privacy_section">Приватность</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Автоматически активно во время записи экрана</string>
@@ -5834,6 +5856,8 @@
     <string name="world_shared_media_url_placeholder">Введите URL медиа</string>
     <string name="world_shared_media_video_cd">Видеоплеер общих медиа</string>
     <string name="world_shared_media_webview_cd">Веб-страница общих медиа</string>
+    <string name="world_show_object_updates_summary">Показывать всплывающие 3D-маркеры для кратких, полных, удалений и обновлений материалов</string>
+    <string name="world_show_object_updates_title">Показывать обновления объектов</string>
     <string name="world_slider_milestone_cd">Отметка %1$s</string>
     <string name="world_snapshot_360_capturing">Захват 6 граней кубической карты…</string>
     <string name="world_snapshot_360_interrupted">Съёмка 360° прервана</string>
@@ -6101,6 +6125,24 @@
     <string name="world_tool_dock_detent_peek">Только заголовок</string>
     <string name="world_tool_dock_drag_handle_cd">Изменить размер закреплённой панели</string>
     <string name="world_tool_dock_expand">Развернуть панель инструментов</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="one">%1$d активный инструмент</item>
+        <item quantity="few">%1$d активных инструмента</item>
+        <item quantity="many">%1$d активных инструментов</item>
+        <item quantity="other">%1$d активных инструментов</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="one">%1$d раздел</item>
+        <item quantity="few">%1$d раздела</item>
+        <item quantity="many">%1$d разделов</item>
+        <item quantity="other">%1$d разделов</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="one">%1$d инструмент</item>
+        <item quantity="few">%1$d инструмента</item>
+        <item quantity="many">%1$d инструментов</item>
+        <item quantity="other">%1$d инструментов</item>
+    </plurals>
     <string name="world_tools_animation_explorer">Обозреватель анимаций</string>
     <string name="world_tools_avatar_health">Здоровье аватара</string>
     <string name="world_tools_cache_assets">Кэш и ресурсы</string>

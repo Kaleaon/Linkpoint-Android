@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +46,9 @@ import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -52,6 +56,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -61,16 +66,14 @@ import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoState
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Full Second Life / OpenSim Build Studio panel:
@@ -119,6 +122,7 @@ fun BuildStudioSheet(
     val performHaptic = rememberHapticPerformer()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
     val disconnectedMsg = viewerStringResource("shell_reconnecting_action_unavailable", "Reconnecting to simulator. Please wait until connected.")
     val backend = remember(session, disconnectedMsg, host.legacyMaterials, context) {
         LiveSessionBuildBackend(
@@ -312,7 +316,34 @@ fun BuildStudioSheet(
     }
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
-    var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
+    var editingScriptId by rememberSaveable(objId) { mutableStateOf<String?>(null) }
+    val editingScriptUuid = remember(editingScriptId) {
+        editingScriptId?.let { raw -> runCatching { UUID.fromString(raw) }.getOrNull() }
+    }
+    val initialEditingScript = remember(session, objId, editingScriptUuid) {
+        if (objId != null && editingScriptUuid != null) {
+            session.taskInventories.value[objId]?.firstOrNull { it.itemId == editingScriptUuid }
+        } else {
+            null
+        }
+    }
+    val editingScriptFlow = remember(session, objId, editingScriptUuid) {
+        if (objId == null || editingScriptUuid == null) {
+            flowOf<Pair<Pair<UUID?, UUID?>, TaskInventoryItem?>>((objId to editingScriptUuid) to null)
+        } else {
+            session.taskInventories
+                .map { map -> (objId to editingScriptUuid) to map[objId]?.firstOrNull { it.itemId == editingScriptUuid } }
+                .distinctUntilChanged()
+        }
+    }
+    val collectedEditingScriptPair = editingScriptFlow
+        .collectAsStateWithLifecycle(initialValue = (objId to editingScriptUuid) to initialEditingScript)
+        .value
+    val editingScript = if (collectedEditingScriptPair.first == (objId to editingScriptUuid)) {
+        collectedEditingScriptPair.second
+    } else {
+        initialEditingScript
+    }
     var readingNotecard by remember(selectedObjectId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
     var notecardBody by remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
     var notecardEmbeddedItems by remember(selectedObjectId, objId) {
@@ -858,7 +889,10 @@ fun BuildStudioSheet(
                 val summaryText =
                     if (rootLocalId != null) {
                         val count = effectiveSelectedIds.size.coerceAtLeast(1)
-                        viewerPluralStringResource("world_build_studio_selection_summary", "%1\$d prim selected · #%2\$d", "%1\$d prims selected · Root #%2\$d",
+                        viewerPluralStringResource(
+                            "world_build_studio_selection_summary",
+                            "%1\$d prim selected · #%2\$d",
+                            "%1\$d prims selected · Root #%2\$d",
                             count,
                             count,
                             rootLocalId,
@@ -869,7 +903,9 @@ fun BuildStudioSheet(
                 val loadedCost =
                     (objectCostController.state as? ResourceLoadState.Loaded)?.data
                         ?: liveSelectedObject?.costData
-                val landImpactLabel = viewerStringResource("world_object_weights_land_impact_short", "Land Impact: %1\$s",
+                val landImpactLabel = viewerStringResource(
+                    "world_object_weights_land_impact_short",
+                    "Land Impact: %1\$s",
                     loadedCost?.landImpact?.toString() ?: "—",
                 )
                 ThemedSelectionActionBar(
@@ -1242,7 +1278,7 @@ fun BuildStudioSheet(
                             onClearCopyWearError = { localCopyWearError = null },
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
-                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewscript_restricted", "Viewing or editing scripts is blocked by RLVa restrictions.")), isError = true) else editingScript = it },
+                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewscript_restricted", "Viewing or editing scripts is blocked by RLVa restrictions.")), isError = true) else editingScriptId = it.itemId.toString() },
                             onViewNotecard = { if (!rlvaAllowsViewNote) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewnote_restricted", "Viewing or editing notecards is blocked by RLVa restrictions.")), isError = true) else readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onOpenBulkContentPermissions = { showBulkContentPermissions = true },
@@ -1312,13 +1348,17 @@ fun BuildStudioSheet(
                 val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
                 val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
                 if (isChildPrim) {
-                    viewerStringResource("world_build_studio_local_offset_subtitle", "Local Offset %1\$s, %2\$s, %3\$s",
+                    viewerStringResource(
+                        "world_build_studio_local_offset_subtitle",
+                        "Local Offset %1\$s, %2\$s, %3\$s",
                         formattedX,
                         formattedY,
                         formattedZ,
                     )
                 } else {
-                    viewerStringResource("world_build_studio_region_pos_subtitle", "Region Pos %1\$s, %2\$s, %3\$s",
+                    viewerStringResource(
+                        "world_build_studio_region_pos_subtitle",
+                        "Region Pos %1\$s, %2\$s, %3\$s",
                         formattedX,
                         formattedY,
                         formattedZ,
@@ -1329,6 +1369,34 @@ fun BuildStudioSheet(
             onClose = requestClose,
             showBody = !collapsed,
             headerActions = {
+                ThemedChip(
+                    selected = showSelectionBeam,
+                    onClick = {
+                        host.setShowSelectionBeam(!showSelectionBeam)
+                        performHaptic(HapticEffect.SELECTION_TICK)
+                    },
+                    label = {
+                        Text(
+                            text = if (showSelectionBeam) {
+                                viewerStringResource("world_build_studio_beam_on", "Beam On")
+                            } else {
+                                viewerStringResource("world_build_studio_beam_off", "Beam Off")
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.World.TeleportZap,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_studio_beam_toggle"),
+                )
                 if (hasUnsavedEdits) {
                     StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
                 }
@@ -1534,7 +1602,7 @@ fun BuildStudioSheet(
                 agentId = session.selfId,
                 activeGroupId = activeGroupId,
             ),
-            onDismiss = { editingScript = null },
+            onDismiss = { editingScriptId = null },
         )
     }
 

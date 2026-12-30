@@ -51,6 +51,7 @@ internal fun ViewerHost.clearAccountScopedState() {
         aoController.reset()
         aoRuntime.value = AoRuntimeState()
     }
+    danceDeckController.reset()
     assetBlacklistStore.clearAll()
     mediaDomainFilterStore.clearAll()
     lindenLedger.reset()
@@ -62,7 +63,9 @@ internal fun ViewerHost.clearAccountScopedState() {
     hypergridPassportController.reset()
     pendingCrossGridTeleportTarget.value = null
     shoppingWishlistControllerIfCreated()?.reset()
+    inventoryOrganizationController.reset()
     roleplayController.resetSessionState()
+    clearSessionTransientSkyState()
 }
 
 internal suspend fun ViewerHost.switchActiveGridCacheLocked(
@@ -113,6 +116,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     }
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
+    clearSessionTransientSkyState()
     voiceLiveCaptions.resetForDisconnect()
     mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
     mcpApprovalNotifications.cancelForSessionReset()
@@ -498,6 +502,7 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
             val activeUpload = pendingInboundUpload.value
             val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
             val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+                ?: activeBulkUploadBatchDirPath
             val _ = InboundShareStager.cleanupStaleFiles(
                 cacheDir = app.cacheDir,
                 keepFilePath = activeStagedPath,

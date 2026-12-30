@@ -351,6 +351,7 @@
     <string name="core_login_xmlrpc_fault">Erreur XML-RPC du serveur de connexion : %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Le dossier %1$s contient le dossier protégé %2$s et ne peut pas être modifié.</string>
     <string name="core_notice_ancestor_contains_worn_item">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être ajouté à un objet. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être vidé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être partagé. Retirez-le ou détachez-le d\'abord.</string>
@@ -397,6 +398,7 @@
     <string name="core_notice_cof_folder_cannot_update">Impossible de mettre à jour directement le dossier Tenue actuelle.</string>
     <string name="core_notice_cof_folder_cannot_wear">Impossible de porter directement le dossier Tenue actuelle.</string>
     <string name="core_notice_cof_folders_protected">Les dossiers de la tenue actuelle sont gérés automatiquement et ne peuvent pas être modifiés.</string>
+    <string name="core_notice_cof_item_add_object">Impossible d\'ajouter des éléments directement de la tenue actuelle à un objet.</string>
     <string name="core_notice_cof_item_copy">Impossible de copier des éléments depuis la tenue actuelle.</string>
     <string name="core_notice_cof_item_create_link">Impossible de créer des liens à partir d\'éléments de la tenue actuelle.</string>
     <string name="core_notice_cof_item_delete">Impossible de supprimer des éléments directement de la tenue actuelle.</string>
@@ -596,6 +598,8 @@
     <string name="core_notice_user_folder_cannot_empty">Le dossier protégé %1$s ne peut pas être vidé. Retirez d\'abord la protection.</string>
     <string name="core_notice_user_folder_protected">Le dossier protégé %1$s ne peut pas être modifié. Retirez d\'abord la protection.</string>
     <string name="core_notice_wearables_syncing">Les vêtements sont encore en cours de synchronisation avec le serveur. Réessayez dans un instant.</string>
+    <string name="core_notice_worn_item_cannot_add_object">%1$s est actuellement porté et ne peut pas être ajouté à un objet sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">Les objets portés non copiables ne peuvent pas être ajoutés à un objet. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s est actuellement porté et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Les éléments portés ne peuvent pas être supprimés. Retirez-les ou détachez-les d\'abord.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s est actuellement porté et ne peut pas être partagé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>

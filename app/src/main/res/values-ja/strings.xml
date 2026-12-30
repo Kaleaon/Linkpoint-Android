@@ -331,6 +331,7 @@
     <string name="core_login_xmlrpc_fault">ログインサーバーの XML-RPC エラー: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">フォルダー「%1$s」には保護されたフォルダー「%2$s」が含まれているため変更できません。</string>
     <string name="core_notice_ancestor_contains_worn_item">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているためゴミ箱に移動できません。先に外してください。</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているためオブジェクトに追加できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため削除できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため空にできません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_share">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているため共有できません。先に外してください。</string>
@@ -375,6 +376,7 @@
     <string name="core_notice_cof_folder_cannot_update">現在のアウトフィットフォルダは直接更新できません。</string>
     <string name="core_notice_cof_folder_cannot_wear">現在のアウトフィットフォルダは直接着用できません。</string>
     <string name="core_notice_cof_folders_protected">現在のアウトフィットのフォルダは自動的に管理されるため変更できません。</string>
+    <string name="core_notice_cof_item_add_object">現在のアウトフィットからアイテムを直接オブジェクトに追加できません。</string>
     <string name="core_notice_cof_item_copy">現在のアウトフィットからアイテムをコピーできません。</string>
     <string name="core_notice_cof_item_create_link">現在のアウトフィット内のアイテムからリンクを作成できません。</string>
     <string name="core_notice_cof_item_delete">現在のアウトフィットからアイテムを直接削除できません。</string>
@@ -556,6 +558,8 @@
     <string name="core_notice_user_folder_cannot_empty">保護されたフォルダー「%1$s」は空にできません。先に保護を解除してください。</string>
     <string name="core_notice_user_folder_protected">保護されたフォルダー「%1$s」は変更できません。先に保護を解除してください。</string>
     <string name="core_notice_wearables_syncing">着用アイテムをサーバーと同期中です。しばらくしてからもう一度お試しください。</string>
+    <string name="core_notice_worn_item_cannot_add_object">「%1$s」は装着中のコピー不可アイテムのためオブジェクトに追加できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">装着中のコピー不可アイテムはオブジェクトに追加できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_delete">「%1$s」は装着中のため削除できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_delete_generic">装着中のアイテムは削除できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_share">「%1$s」は装着中のコピー不可アイテムのため共有できません。先に外してください。</string>

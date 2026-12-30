@@ -381,7 +381,6 @@ internal fun RoleEditorDialog(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("group_role_category_card_${category.id.key}"),
@@ -424,7 +423,7 @@ internal fun RoleEditorDialog(
                                     )
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.CARD,
-                                        shape = MaterialTheme.shapes.small,
+                                        shape = LocalLinkpointLook.current.tileShape,
                                         containerColor = badgeColors?.container ?: cs.surfaceContainerHigh,
                                         useDefaultBorder = false,
                                         modifier = Modifier.testTag("group_role_category_count_${category.id.key}"),

@@ -13,6 +13,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveJoystickContrastColors
 import app.linkpoint.viewer.ui.resolveMacAquaMenuBarColors
 import app.linkpoint.viewer.ui.resolveMacAquaTabGelStyle
+import app.linkpoint.viewer.ui.resolveMacAquaTrafficLightGlyphColor
 import app.linkpoint.viewer.ui.resolveMacAquaTrafficLightRimColor
 import app.linkpoint.viewer.ui.resolveMinimapResidentCalloutChrome
 import app.linkpoint.viewer.ui.resolveNearbyChatToastAquaGelEnvelope
@@ -350,6 +351,50 @@ class MacAquaAccessibilityPolicyTest {
 
         assertTrue(
             "MacAquaAccessibilityPolicy contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun trafficLightGlyphsMeetChromeFloorAcrossAllPalettesAndModes() {
+        val aqua = LayoutPacks.MAC_AQUA
+        val modes = listOf(
+            Triple("standard", false, true),
+            Triple("reducedEffects", false, false),
+            Triple("highContrast", true, true),
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, highContrast, glassEnabled) in modes) {
+                val cs = buildLinkpointColorScheme(palette, aqua, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, aqua, highContrast = highContrast)
+                val look = LookResolver.resolve(aqua, cs, lp, highContrast = highContrast)
+                val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
+                for ((dotName, dotColor) in listOf(
+                    "close" to cs.error,
+                    "minimise" to lp.warn,
+                    "shade" to lp.ok,
+                    "unfocused" to cs.outlineVariant,
+                )) {
+                    val bg = dotColor.copy(alpha = 1f)
+                    val glyphColor = resolveMacAquaTrafficLightGlyphColor(
+                        dotColor = dotColor,
+                        preferred = cs.onSurface,
+                        policy = policy,
+                    )
+                    val ratio = ColorContrast.contrastRatio(glyphColor, bg)
+                    if (ratio + eps < policy.chromeFloor) {
+                        failures += "${palette.key}[$modeName] $dotName glyph: ratio=%.2f < %.2f".format(
+                            ratio,
+                            policy.chromeFloor,
+                        )
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Traffic-light glyph contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
             failures.isEmpty(),
         )
     }

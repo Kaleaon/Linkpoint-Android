@@ -125,17 +125,17 @@ internal fun AoDanceDeckPane(
     onRemoveDance: (UUID) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val tokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val tokens = look.densityTokens
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("ao_dance_deck_pane"),
-        verticalArrangement = Arrangement.spacedBy(tokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         // 1. Live Beat Clock Card
         ThemedSurface(
-            shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainer,
             useDefaultBorder = true,
             modifier = Modifier
@@ -190,7 +190,7 @@ internal fun AoDanceDeckPane(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(6.dp)
-                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .clip(LocalLinkpointLook.current.badgeShape)
                                         .background(if (isLit) cs.primary else cs.surfaceContainerHighest),
                                 )
                             }
@@ -266,7 +266,6 @@ internal fun AoDanceDeckPane(
 
         // 2. Synced Group Dance Card
         ThemedSurface(
-            shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainer,
             useDefaultBorder = true,
             modifier = Modifier
@@ -338,7 +337,7 @@ internal fun AoDanceDeckPane(
                 val pendingInvite = syncedDance.pendingInvite
                 if (pendingInvite != null && !syncedDance.isActive) {
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.tileShape,
                         containerColor = cs.surfaceContainerHigh,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -443,7 +442,7 @@ internal fun AoDanceDeckPane(
                     val isPlaying = danceDeck.activePlayingAssetId == dance.assetId
                     val isPreviewing = activePreviewAnimId == dance.assetId
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.tileShape,
                         containerColor = if (isPlaying) playingColors.container else cs.surfaceContainerLow,
                         contentColor = if (isPlaying) playingColors.content else cs.onSurface,
                         useDefaultBorder = isPlaying || isPreviewing,
@@ -569,7 +568,7 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
     val cs = MaterialTheme.colorScheme
     val initial = participant.displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "—"
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerHigh,
         useDefaultBorder = true,
         modifier = Modifier.testTag("ao_dance_participant_${participant.agentId}"),

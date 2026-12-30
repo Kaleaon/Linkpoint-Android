@@ -803,7 +803,6 @@ private fun ActiveGestureRow(
                         if (hotkeyLabel != null) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                shape = MaterialTheme.shapes.extraSmall,
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier
@@ -1114,6 +1113,8 @@ internal fun GestureAuthoringFailure.formatLocalized(context: Context): String =
     GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_folder)
 
     GestureAuthoringError.TRASH_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_trash_folder)
+
+    GestureAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY -> context.getString(R.string.core_notice_cannot_create_in_cof)
 
     GestureAuthoringError.CAPABILITY_UNAVAILABLE -> context.getString(R.string.world_gesture_editor_error_capability_unavailable)
 

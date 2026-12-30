@@ -382,7 +382,18 @@ jobs:
           fi
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -571,7 +582,18 @@ jobs:
           fi
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -708,7 +730,18 @@ jobs:
           fi
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -935,7 +968,18 @@ jobs:
           set -euo pipefail
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -1151,6 +1195,7 @@ jobs:
           scope: app-unit-tests-shard-${{ matrix.shard_index }}-of-4
           key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          include-shard-timings: 'true'
           task-signature: ":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
@@ -1166,7 +1211,18 @@ jobs:
           set -euo pipefail
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -1329,7 +1385,18 @@ jobs:
           set -euo pipefail
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -1487,7 +1554,18 @@ jobs:
           set -euo pipefail
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -1673,7 +1751,18 @@ jobs:
           set -euo pipefail
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -1860,7 +1949,18 @@ jobs:
           set -euo pipefail
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -2037,7 +2137,18 @@ jobs:
           set -euo pipefail
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -2741,7 +2852,18 @@ jobs:
           set -euo pipefail
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -2957,7 +3079,18 @@ jobs:
           cd "${RUNNER_TEMP}/import-build-verify/import-build"
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
@@ -3132,7 +3265,18 @@ jobs:
           set -euo pipefail
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"

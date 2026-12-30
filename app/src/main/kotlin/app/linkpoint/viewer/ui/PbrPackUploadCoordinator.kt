@@ -928,12 +928,8 @@ internal fun PbrPackUploadSummaryCard(
     val density = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        border = look.borderStroke(
-            color = cs.outlineVariant,
-            width = look.controlBorderWidth.coerceAtLeast(1.dp),
-        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_pbr_pack_card"),
