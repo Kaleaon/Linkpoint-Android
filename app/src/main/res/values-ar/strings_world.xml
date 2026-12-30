@@ -5582,8 +5582,8 @@
     <string name="world_phototools_dof_rack_easing_cd">منحنى انتقال التركيز: %1$s</string>
     <string name="world_phototools_dof_rack_point_a_badge">النقطة A · %1$.1f م</string>
     <string name="world_phototools_dof_rack_point_b_badge">النقطة B · %1$.1f م</string>
-    <string name="world_phototools_dof_rack_pull_a_to_b">سحب التركيز A → B</string>
-    <string name="world_phototools_dof_rack_pull_b_to_a">سحب التركيز B → A</string>
+    <string name="world_phototools_dof_rack_pull_a_to_b">سحب التركيز A ← B</string>
+    <string name="world_phototools_dof_rack_pull_b_to_a">سحب التركيز B ← A</string>
     <string name="world_phototools_dof_rack_set_a">تعيين A</string>
     <string name="world_phototools_dof_rack_set_a_value">تعيين A · %1$.1f م</string>
     <string name="world_phototools_dof_rack_set_b">تعيين B</string>
@@ -6190,7 +6190,7 @@
     <string name="world_script_debug_badge_cd">خطأ في البرنامج النصي %1$s (%2$d)</string>
     <string name="world_script_debug_channel_dialog_apply">تطبيق</string>
     <string name="world_script_debug_channel_dialog_cancel">إلغاء</string>
-    <string name="world_script_debug_channel_dialog_hint">عدد صحيح بإشارة 32 بت (مثل 99 أو ‎-420)</string>
+    <string name="world_script_debug_channel_dialog_hint">عدد صحيح بإشارة 32 بت (مثل 99 أو &#x2066;-420&#x2069;)</string>
     <string name="world_script_debug_channel_dialog_title">تعيين قناة LSL</string>
     <string name="world_script_debug_channel_pill">قناة %1$d</string>
     <string name="world_script_debug_channel_pill_cd">تعديل قناة LSL (%1$d)</string>
@@ -6236,7 +6236,7 @@
     <string name="world_script_debug_mirror_local_chat">عكس في الدردشة المحلية</string>
     <string name="world_script_debug_mirror_object_chat">نسخ دردشة الكائنات إلى الدردشة المحلية</string>
     <string name="world_script_debug_out_of_scene_hint">لم يعد الكائن في المشهد النشط</string>
-    <string name="world_script_debug_outbound_prefix">أنت -&gt; /%1$d</string>
+    <string name="world_script_debug_outbound_prefix">أنت ← /%1$d</string>
     <string name="world_script_debug_send_cd">إرسال أمر القناة</string>
     <string name="world_script_debug_tag_error">[خطأ]</string>
     <string name="world_script_debug_tag_object">[كائن]</string>
