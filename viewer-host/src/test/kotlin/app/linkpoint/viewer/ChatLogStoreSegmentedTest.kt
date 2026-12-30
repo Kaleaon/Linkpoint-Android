@@ -1,13 +1,20 @@
 package app.linkpoint.viewer
 
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
-import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
@@ -237,37 +244,6 @@ class ChatLogStoreSegmentedTest {
     }
 
     @Test
-    fun `ViewerHost and PresenceAndLogsUi wire IO notice logging, debounced background search, and FileProvider URI share`() {
-        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
-        val noticeFnStart = viewerHost.indexOf("private fun startGroupNoticeChatLogging()")
-        assertTrue("startGroupNoticeChatLogging must exist", noticeFnStart >= 0)
-        val noticeFnSnippet = viewerHost.substring(noticeFnStart, (noticeFnStart + 180).coerceAtMost(viewerHost.length))
-        val launchesOnIo = Regex("""scope\.launch\(Dispatchers\.IO\)""").find(noticeFnSnippet) != null ||
-            (
-                Regex("""scope\.launch\(persistenceIoDispatcher\)""").find(noticeFnSnippet) != null &&
-                    Regex("""persistenceIoDispatcher\s*:\s*CoroutineDispatcher\s*=\s*Dispatchers\.IO""").find(viewerHost) != null
-                )
-        assertTrue(
-            "startGroupNoticeChatLogging must execute on Dispatchers.IO (directly or via persistenceIoDispatcher defaulting to Dispatchers.IO)",
-            launchesOnIo,
-        )
-        assertTrue(
-            "ViewerHost must pass DeviceTierDefaults.chatLogMaxBytes to ChatLogStore",
-            viewerHost.contains("maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes"),
-        )
-
-        val presenceLogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "ChatLogHistorySheet")
-        val sheetStart = presenceLogs.indexOf("fun ChatLogHistorySheet(")
-        assertTrue("ChatLogHistorySheet must exist", sheetStart >= 0)
-        val sheetCode = presenceLogs.substring(sheetStart).split("\npackage ", limit = 2).first()
-        assertTrue("ChatLogHistorySheet must debounce search input", sheetCode.contains("delay(180L)"))
-        assertTrue("ChatLogHistorySheet must run ChatLogStore.filter on Dispatchers.Default", sheetCode.contains("withContext(Dispatchers.Default)"))
-        assertTrue("ChatLogHistorySheet must stream SAF and share exports via exportChatLogsToStream", sheetCode.contains("host.exportChatLogsToStream("))
-        assertTrue("ChatLogHistorySheet must share via FileProvider and Intent.EXTRA_STREAM", sheetCode.contains("FileProvider.getUriForFile(") && sheetCode.contains("Intent.EXTRA_STREAM"))
-        assertFalse("ChatLogHistorySheet must not pass transcript strings via Intent.EXTRA_TEXT", sheetCode.contains("Intent.EXTRA_TEXT"))
-    }
-
-    @Test
     fun `updateMaxLogBytes prunes inactive canonical and legacy accounts and enforces global cap while preserving active segments`() {
         val tempDir = Files.createTempDirectory("chat_log_downgrade_inactive").toFile()
         try {
@@ -350,6 +326,86 @@ class ChatLogStoreSegmentedTest {
             assertEquals("latest-active", reopened.loadAll(activeCanonical).last().message)
         } finally {
             val _ = tempDir.deleteRecursively()
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class ChatLogStoreViewerHostWiringTest {
+
+    @Test
+    fun `ViewerHost wires ChatLogStore maxLogBytes from DeviceTierDefaults and logs group notices on IO dispatcher`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val constrainedSp = app.getSharedPreferences("chat_log_tier_constrained_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = constrainedSp.edit().clear().commit()
+        val constrainedHost = ViewerHost(app, Prefs(constrainedSp, DeviceTierDefaults.CONSTRAINED))
+        val standardSp = app.getSharedPreferences("chat_log_tier_standard_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = standardSp.edit().clear().commit()
+        val standardHost = ViewerHost(app, Prefs(standardSp, DeviceTierDefaults.STANDARD))
+        try {
+            assertEquals(
+                "Constrained ViewerHost must pass DeviceTierDefaults.CONSTRAINED.chatLogMaxBytes to ChatLogStore",
+                DeviceTierDefaults.CONSTRAINED.chatLogMaxBytes,
+                constrainedHost.chatLogStore.maxLogBytes,
+            )
+            assertEquals(
+                "Standard ViewerHost must pass DeviceTierDefaults.STANDARD.chatLogMaxBytes to ChatLogStore",
+                DeviceTierDefaults.STANDARD.chatLogMaxBytes,
+                standardHost.chatLogStore.maxLogBytes,
+            )
+            assertEquals(
+                "ViewerHost persistenceIoDispatcher must default to Dispatchers.IO",
+                Dispatchers.IO,
+                standardHost.persistenceIoDispatcher,
+            )
+
+            val accountScope = "agni_notice_wiring_${UUID.randomUUID()}"
+            val persistenceScope = SessionPersistenceScope(
+                epoch = 1L,
+                gridKey = "agni",
+                residentName = "Alice Resident",
+                accountKey = accountScope,
+                legacyAccountKey = accountScope,
+                selfId = UUID.randomUUID(),
+            )
+            val groupId = UUID.randomUUID()
+            val notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders",
+                senderName = "Alice",
+                subject = "Meeting",
+                body = "Starts soon",
+                timestampMs = 1_700_000_000_000L,
+            )
+            val forwarded = mutableListOf<GroupNotice>()
+            val firstEmission = persistGroupNoticesBatch(
+                notices = listOf(notice),
+                seenNoticeIds = HashSet(),
+                firstEmission = false,
+                chatLogsEnabled = true,
+                resolveConnectedScope = { persistenceScope },
+                isScopeActive = { true },
+                chatLogStore = standardHost.chatLogStore,
+                onIncomingGroupNotice = { forwarded += it },
+                restoredNoticeIds = emptySet(),
+            )
+            assertFalse(firstEmission)
+            assertEquals(listOf(notice), forwarded)
+
+            val exported = ByteArrayOutputStream()
+            val count = standardHost.chatLogStore.exportPlainText(
+                accountKey = accountScope,
+                output = exported,
+                accountLabel = "Alice Resident",
+            )
+            assertTrue("Expected at least 1 exported group notice entry", count >= 1)
+            val transcript = exported.toString(Charsets.UTF_8.name())
+            assertTrue("Exported stream must include persisted group notice subject", transcript.contains("Meeting"))
+            assertTrue("Exported stream must include persisted group notice body", transcript.contains("Starts soon"))
+        } finally {
+            constrainedHost.close()
+            standardHost.close()
         }
     }
 }

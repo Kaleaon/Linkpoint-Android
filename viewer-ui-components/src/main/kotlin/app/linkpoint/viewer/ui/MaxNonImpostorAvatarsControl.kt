@@ -26,10 +26,16 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderSettingBounds
+import java.util.Locale
 import kotlin.math.roundToInt
 
 const val MAX_NON_IMPOSTOR_SLIDER_MIN: Float = 0f
 const val MAX_NON_IMPOSTOR_SLIDER_MAX: Float = 66f
+
+const val MAX_AVATAR_COMPLEXITY_SLIDER_MIN: Float = RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY.toFloat()
+const val MAX_AVATAR_COMPLEXITY_SLIDER_STEP: Float = 5_000f
+const val MAX_AVATAR_COMPLEXITY_SLIDER_MAX: Float =
+    RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY.toFloat() + MAX_AVATAR_COMPLEXITY_SLIDER_STEP
 
 const val AVATAR_LOD_SLIDER_MIN: Float = 0.25f
 const val AVATAR_LOD_SLIDER_MAX: Float = RenderSettingBounds.MAX_AVATAR_LOD_FACTOR
@@ -59,6 +65,58 @@ fun sliderValueToMaxNonImpostorAvatars(sliderValue: Float): Int = when (
     0 -> RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
     66 -> RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED
     else -> rounded
+}
+
+/**
+ * Maps persisted [RenderSettingBounds] avatar complexity limit (`0` Unlimited, `15_000..350_000`)
+ * to slider stop `15_000f..355_000f`, placing Unlimited at the top stop (`355_000f`).
+ */
+fun maxAvatarComplexityToSliderValue(limit: Int): Float = when (
+    val clamped = RenderSettingBounds.clampMaxAvatarComplexity(limit)
+) {
+    RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED -> MAX_AVATAR_COMPLEXITY_SLIDER_MAX
+    else -> clamped.toFloat()
+}
+
+/**
+ * Maps slider stop `15_000f..355_000f` back to persisted [RenderSettingBounds] avatar complexity
+ * limit (`0` Unlimited, `15_000..350_000`).
+ */
+fun sliderValueToMaxAvatarComplexity(sliderValue: Float): Int {
+    if (sliderValue.isNaN()) {
+        return RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY
+    }
+    val unlimitedThreshold =
+        RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY.toFloat() + (MAX_AVATAR_COMPLEXITY_SLIDER_STEP / 2f)
+    if (sliderValue >= unlimitedThreshold) {
+        return RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED
+    }
+    if (sliderValue <= MAX_AVATAR_COMPLEXITY_SLIDER_MIN) {
+        return RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY
+    }
+    return sliderValue.roundToInt().coerceIn(
+        RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY,
+        RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY,
+    )
+}
+
+/** Formats a persisted ARC complexity limit (`0` -> [unlimitedLabel], positive -> `"<limit> ARC"`). */
+fun formatMaxAvatarComplexityLabel(
+    limit: Int,
+    unlimitedLabel: String,
+): String = when (val clamped = RenderSettingBounds.clampMaxAvatarComplexity(limit)) {
+    RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED -> unlimitedLabel
+    else -> "$clamped ARC"
+}
+
+/** Formats a persisted ARC complexity limit compactly (`0` -> [unlimitedLabel], positive -> `"<k>k ARC"`). */
+fun formatMaxAvatarComplexityCompactLabel(
+    limit: Int,
+    unlimitedLabel: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = when (val clamped = RenderSettingBounds.clampMaxAvatarComplexity(limit)) {
+    RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED -> unlimitedLabel
+    else -> "${LocaleFormatters.formatInteger((clamped / 1_000f).roundToInt(), locale)}k ARC"
 }
 
 /** Maps persisted avatar LOD (`0f` Match World, `0.5f..4.0f`) to slider stop `0.25f..4.0f`. */

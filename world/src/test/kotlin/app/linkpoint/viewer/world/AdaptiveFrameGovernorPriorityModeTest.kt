@@ -25,6 +25,11 @@ class AdaptiveFrameGovernorPriorityModeTest {
         assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, protectAvatars.degradationPriority)
         assertEquals(1.0f, protectAvatars.avatarComplexityScale, 1e-6f)
         assertEquals(1.0f, protectAvatars.crowdCapScale, 1e-6f)
+        assertEquals(1.0f, protectAvatars.avatarLodScaleMultiplier, 1e-6f)
+        assertTrue(
+            "PROTECT_AVATARS must keep avatarLodScaleMultiplier higher than BALANCED",
+            protectAvatars.avatarLodScaleMultiplier > balancedDefault.avatarLodScaleMultiplier,
+        )
         assertTrue(
             "PROTECT_AVATARS must reduce drawDistanceScale more than BALANCED",
             protectAvatars.drawDistanceScale < balancedDefault.drawDistanceScale,
@@ -73,6 +78,10 @@ class AdaptiveFrameGovernorPriorityModeTest {
             "PROTECT_WORLD must reduce crowdCapScale more than BALANCED",
             protectWorld.crowdCapScale < balancedDefault.crowdCapScale,
         )
+        assertTrue(
+            "PROTECT_WORLD must reduce avatarLodScaleMultiplier more than BALANCED",
+            protectWorld.avatarLodScaleMultiplier < balancedDefault.avatarLodScaleMultiplier,
+        )
     }
 
     @Test
@@ -87,6 +96,7 @@ class AdaptiveFrameGovernorPriorityModeTest {
             assertEquals(1.0f, fullSnap.drawDistanceScale, 1e-6f)
             assertEquals(1.0f, fullSnap.drawnObjectsScale, 1e-6f)
             assertEquals(1.0f, fullSnap.lodScaleMultiplier, 1e-6f)
+            assertEquals(1.0f, fullSnap.avatarLodScaleMultiplier, 1e-6f)
             assertEquals(1.0f, fullSnap.avatarComplexityScale, 1e-6f)
             assertEquals(1.0f, fullSnap.crowdCapScale, 1e-6f)
         }
@@ -111,6 +121,7 @@ class AdaptiveFrameGovernorPriorityModeTest {
         )
 
         assertTrue(protectAvatarsConserve.avatarComplexityScale > balancedConserve.avatarComplexityScale)
+        assertTrue(protectAvatarsConserve.avatarLodScaleMultiplier > balancedConserve.avatarLodScaleMultiplier)
         assertTrue(protectAvatarsConserve.drawDistanceScale < balancedConserve.drawDistanceScale)
         assertTrue(protectAvatarsConserve.drawnObjectsScale < balancedConserve.drawnObjectsScale)
         assertTrue(protectAvatarsConserve.lodScaleMultiplier < balancedConserve.lodScaleMultiplier)
@@ -120,6 +131,7 @@ class AdaptiveFrameGovernorPriorityModeTest {
         assertTrue(protectWorldConserve.lodScaleMultiplier > balancedConserve.lodScaleMultiplier)
         assertTrue(protectWorldConserve.avatarComplexityScale < balancedConserve.avatarComplexityScale)
         assertTrue(protectWorldConserve.crowdCapScale < balancedConserve.crowdCapScale)
+        assertTrue(protectWorldConserve.avatarLodScaleMultiplier < balancedConserve.avatarLodScaleMultiplier)
     }
 
     @Test
@@ -136,13 +148,22 @@ class AdaptiveFrameGovernorPriorityModeTest {
         )
         assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, elevated.tier)
         assertTrue(elevated.avatarComplexityScale < 1.0f)
+        assertTrue(elevated.avatarLodScaleMultiplier < 1.0f)
 
         val updated = governor.updateDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
         assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, updated.tier)
         assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, updated.degradationPriority)
         assertEquals(1.0f, updated.avatarComplexityScale, 1e-6f)
         assertEquals(1.0f, updated.crowdCapScale, 1e-6f)
+        assertEquals(1.0f, updated.avatarLodScaleMultiplier, 1e-6f)
+        assertTrue(updated.lodScaleMultiplier < elevated.lodScaleMultiplier)
         assertEquals(updated, governor.currentSnapshot)
+
+        val protectWorld = governor.updateDegradationPriority(GovernorDegradationPriority.PROTECT_WORLD)
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, protectWorld.tier)
+        assertTrue(protectWorld.avatarLodScaleMultiplier < elevated.avatarLodScaleMultiplier)
+        assertTrue(protectWorld.lodScaleMultiplier > elevated.lodScaleMultiplier)
+        assertEquals(protectWorld, governor.currentSnapshot)
     }
 
     @Test

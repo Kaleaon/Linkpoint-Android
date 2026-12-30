@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -54,6 +56,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
@@ -81,6 +84,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,8 +93,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
 const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
@@ -268,7 +271,9 @@ fun ConnectionSettingsPanel(
             BatteryComplianceState.RESTRICTED -> ViewerResourceBridge.stringResByName("settings_connection_subtitle_battery_restricted", "Battery Restricted")
         },
     )
-    val baseSubtitle = viewerStringResource("settings_connection_panel_subtitle", "%1\$s · %2\$s",
+    val baseSubtitle = viewerStringResource(
+        "settings_connection_panel_subtitle",
+        "%1\$s · %2\$s",
         reconnectSubtitle,
         batterySubtitle,
     )
@@ -280,7 +285,9 @@ fun ConnectionSettingsPanel(
                 ViewerResourceBridge.stringResByName("settings_connection_subtitle_exact_alarm_restricted", "Alarms restricted")
             },
         )
-        viewerStringResource("settings_connection_panel_subtitle", "%1\$s · %2\$s",
+        viewerStringResource(
+            "settings_connection_panel_subtitle",
+            "%1\$s · %2\$s",
             baseSubtitle,
             exactAlarmSubtitle,
         )
@@ -379,12 +386,22 @@ fun ConnectionSettingsPanel(
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val proxySummary = proxyRoutingStatusSummary(proxyConfig)
+        val proxyInteractionSource = remember { MutableInteractionSource() }
+        val rowShape = MaterialTheme.shapes.small
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .clip(MaterialTheme.shapes.small)
-                .audioClickable(role = Role.Button) {
+                .clip(rowShape)
+                .themedInteractiveState(
+                    interactionSource = proxyInteractionSource,
+                    shape = rowShape,
+                )
+                .audioClickable(
+                    interactionSource = proxyInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                ) {
                     showProxySettingsSheet = true
                 }
                 .padding(vertical = 6.dp)
@@ -457,12 +474,21 @@ fun ConnectionSettingsPanel(
             onCheckedChange = { host.setKeepWifiOn(it) },
             modifier = Modifier.testTag("settings_keep_wifi_on_toggle"),
         )
+        val batteryInteractionSource = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .clip(MaterialTheme.shapes.small)
-                .audioClickable(role = Role.Button) {
+                .clip(rowShape)
+                .themedInteractiveState(
+                    interactionSource = batteryInteractionSource,
+                    shape = rowShape,
+                )
+                .audioClickable(
+                    interactionSource = batteryInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                ) {
                     val outcome = openBatteryOptimizationSettings(ctx)
                     batterySettingsUnavailable = outcome == BatterySettingsLaunchOutcome.UNAVAILABLE
                 }
@@ -522,12 +548,21 @@ fun ConnectionSettingsPanel(
             )
         }
         if (showExactAlarmSetting) {
+            val exactAlarmInteractionSource = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                    .clip(MaterialTheme.shapes.small)
-                    .audioClickable(role = Role.Button) {
+                    .clip(rowShape)
+                    .themedInteractiveState(
+                        interactionSource = exactAlarmInteractionSource,
+                        shape = rowShape,
+                    )
+                    .audioClickable(
+                        interactionSource = exactAlarmInteractionSource,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                    ) {
                         val outcome = openExactAlarmPermissionSettings(ctx, sdkInt)
                         exactAlarmSettingsUnavailable = outcome == ExactAlarmSettingsLaunchOutcome.UNAVAILABLE
                     }
@@ -763,7 +798,9 @@ fun ConnectionSettingsPanel(
             }
             if (budgetWarningActive && dataBudgetMb > 0) {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("settings_cellular_data_saver_budget_warning", "Session cellular usage (%1\$s MB) has reached your %2\$d MB warning limit.",
+                    message = viewerStringResource(
+                        "settings_cellular_data_saver_budget_warning",
+                        "Session cellular usage (%1\$s MB) has reached your %2\$d MB warning limit.",
                         sessionMbText,
                         dataBudgetMb,
                     ),

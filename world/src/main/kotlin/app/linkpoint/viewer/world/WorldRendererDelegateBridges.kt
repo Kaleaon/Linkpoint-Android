@@ -219,6 +219,8 @@ internal fun WorldRenderer.clearParcelOverlayRenderables() = avatarEffectsDelega
 
 internal fun WorldRenderer.destroyCategoryBeaconResources() = avatarEffectsDelegate.destroyCategoryBeaconResources()
 
+internal fun WorldRenderer.destroyObjectUpdateBlipResources() = avatarEffectsDelegate.destroyObjectUpdateBlipResources()
+
 internal fun WorldRenderer.syncLights(
     dt: Float,
     shouldSyncNow: Boolean,
@@ -523,7 +525,17 @@ internal fun WorldRenderer.syncArCorePassthroughFrame(
 
 internal fun WorldRenderer.teardownArCorePassthroughResources() = environmentDelegate.teardownArCorePassthroughResources()
 
-internal fun WorldRenderer.syncStudioLight(state: StudioLightState, pose: CameraPose) = environmentDelegate.syncStudioLight(state, pose)
+internal fun WorldRenderer.syncStudioLight(
+    state: StudioLightState,
+    pose: CameraPose,
+    maxFilamentLocalLights: Int,
+    powerPolicy: FilamentPowerLoadPolicy,
+) = environmentDelegate.syncStudioLight(
+    state = state,
+    pose = pose,
+    maxFilamentLocalLights = maxFilamentLocalLights,
+    powerPolicy = powerPolicy,
+)
 
 internal fun WorldRenderer.syncCameraExposure() = environmentDelegate.syncCameraExposure()
 

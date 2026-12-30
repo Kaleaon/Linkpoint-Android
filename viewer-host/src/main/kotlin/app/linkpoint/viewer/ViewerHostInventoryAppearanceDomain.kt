@@ -161,6 +161,7 @@ interface ViewerHostInventoryAppearanceDomain {
     )
     fun consumeInventoryReveal(requestId: Long)
     fun setShowPhysicsShapes(enabled: Boolean)
+    fun setShowObjectUpdates(enabled: Boolean)
     fun setRenderMetadataOverlayEnabled(
         overlay: app.linkpoint.core.diagnostics.RenderMetadataOverlay,
         enabled: Boolean,
@@ -1046,6 +1047,12 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override fun setShowPhysicsShapes(enabled: Boolean) {
         with(host) {
             renderDebugFilter.value = renderDebugFilter.value.copy(showPhysicsShapes = enabled)
+        }
+    }
+
+    override fun setShowObjectUpdates(enabled: Boolean) {
+        with(host) {
+            renderDebugFilter.value = renderDebugFilter.value.copy(showObjectUpdates = enabled)
         }
     }
 

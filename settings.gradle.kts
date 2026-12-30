@@ -41,6 +41,7 @@ val hasLocalTestSuites =
         file("viewer-ui-state/src/test").isDirectory ||
         file("viewer-ui-components/src/test").isDirectory ||
         file("feature-build-studio/src/test").isDirectory ||
+        file("feature-settings/src/test").isDirectory ||
         file("wear-contract/src/test").isDirectory ||
         file("core/src/test").isDirectory ||
         file("mockgrid").isDirectory

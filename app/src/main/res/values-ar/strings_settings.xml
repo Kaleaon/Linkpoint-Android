@@ -1889,9 +1889,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">ظل بسيط</string>
     <string name="settings_graphics_avatar_silhouette_title">ظل تحميل الأفاتار</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) محرك Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط الموضعية والمؤثرات اللاحقة ES 3.0+؛ ويتطلب Sky IBL وتنعيم الحواف محرك Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتطلب Sky IBL وتنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط الموضعية وSky IBL والمؤثرات اللاحقة ES 3.0+؛ ويتطلب تنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتطلب تنعيم الحواف محرك Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM اتجاهي + ظلال التلامس + كشافات البقع</string>
     <string name="settings_graphics_backend_projectors_summary_gles">ظلال اتجاهية PCF بخريطة واحدة وظلال أجهزة الإسقاط الموضعية على OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU المكتشفة: %1$s · النشط: %2$s · %3$s</string>

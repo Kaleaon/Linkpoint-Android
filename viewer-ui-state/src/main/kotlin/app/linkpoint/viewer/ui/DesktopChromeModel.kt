@@ -617,6 +617,7 @@ object DesktopMenuNavigationReducer {
         floaters: List<DesktopFloaterEntry>,
         canUndo: Boolean = true,
         canRedo: Boolean = true,
+        isConnected: Boolean = true,
     ): DesktopMenuNavigationState {
         if (state.openMenu == null) return state
         val safeIndex = menuIndex.floorMod(menus.size)
@@ -627,6 +628,7 @@ object DesktopMenuNavigationReducer {
             focusLast = false,
             canUndo = canUndo,
             canRedo = canRedo,
+            isConnected = isConnected,
         )
     }
 

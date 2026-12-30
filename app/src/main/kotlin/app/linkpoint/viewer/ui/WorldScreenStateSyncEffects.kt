@@ -103,10 +103,12 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
     val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, showLookAtCrosshairs) { renderer.showLookAtCrosshairs = showLookAtCrosshairs }
     LaunchedEffect(renderer, showLookAtNames) { renderer.showLookAtNames = showLookAtNames }
     LaunchedEffect(renderer, hideOwnLookAtCrosshair) { renderer.hideOwnLookAtCrosshair = hideOwnLookAtCrosshair }
     LaunchedEffect(renderer, showLookAtLines) { renderer.showLookAtLines = showLookAtLines }
+    LaunchedEffect(renderer, showSelectionBeam) { renderer.showSelectionBeam = showSelectionBeam }
     val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, showPropertyLines) { renderer.showPropertyLines = showPropertyLines }
     val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
@@ -330,6 +332,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     this.objectBudgetMetric = objectBudgetMetric
     this.showLookAtCrosshairs = showLookAtCrosshairs
     this.showLookAtLines = showLookAtLines
+    this.showSelectionBeam = showSelectionBeam
     this.inputConfig = inputConfig
 }
 

@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +48,7 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.SleepTimerFadeCurve
 import app.linkpoint.viewer.audio.SleepTimerPostFadeAction
 import app.linkpoint.viewer.audio.SleepTimerState
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -57,7 +59,6 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerHostStringKey
 
 /** Standard duration preset pills shown in [BedtimeWindDownSheet]. */
 val BEDTIME_TIMER_PRESET_MINUTES: List<Int> = listOf(15, 30, 45, 60)
@@ -241,7 +242,9 @@ fun BedtimeWindDownSheetContent(
 
         sleepTimerState.isFading -> viewerStringResource("bedtime_wind_down_fading_now", "remaining · Fading out…")
 
-        sleepTimerState.minutesUntilFade > 0 -> viewerStringResource("bedtime_wind_down_fading_in_minutes", "remaining · Fading in %1\$dm",
+        sleepTimerState.minutesUntilFade > 0 -> viewerStringResource(
+            "bedtime_wind_down_fading_in_minutes",
+            "remaining · Fading in %1\$dm",
             sleepTimerState.minutesUntilFade,
         )
 
@@ -513,7 +516,9 @@ fun BedtimeWindDownSheetContent(
                     )
                     Text(
                         text = if (sleepTimerState.isActive) {
-                            viewerStringResource("bedtime_wind_down_notification_preview_active", "Sleep timer · %1\$s",
+                            viewerStringResource(
+                                "bedtime_wind_down_notification_preview_active",
+                                "Sleep timer · %1\$s",
                                 sleepTimerState.formattedRemaining,
                             )
                         } else {
@@ -648,6 +653,11 @@ private fun BedtimeActionRadioRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = minTouchTarget.coerceAtLeast(52.dp))
             .background(rowBg)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = RectangleShape,
+            )
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,

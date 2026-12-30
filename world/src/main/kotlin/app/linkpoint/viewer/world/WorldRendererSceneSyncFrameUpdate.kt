@@ -519,10 +519,15 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             effectiveAuroraStrength = effectiveAuroraStrength,
             effectiveGodRaysStrength = effectiveGodRaysStrength,
         )
-        syncStudioBackdrop(lookSnap.studioBackdrop)
-        syncStudioLight(lookSnap.studioLight, pose)
-
         val effectsBudget = resolveEffectsBudget()
+        syncStudioBackdrop(lookSnap.studioBackdrop)
+        syncStudioLight(
+            state = lookSnap.studioLight,
+            pose = pose,
+            maxFilamentLocalLights = effectsBudget.maxFilamentLocalLights,
+            powerPolicy = powerPolicy,
+        )
+
         if (!frozen) {
             val wSettings = weatherSettings
             val showWeather = showSkyLayer && !studioOverride && effectsBudget.allowWeather
@@ -596,6 +601,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
+        val labelAvatarQuality = resolveAvatarQualityPolicy()
         CoreTrace.section("Linkpoint.ProjectedLabels") {
             projectedLabels.update(
                 session = session,
@@ -627,7 +633,8 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 maxAvatarComplexity = effectiveMaxAvatarComplexity(),
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
-                maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+                maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+                isolatedLocalId = renderDebugFilter.isolatedLocalId,
             )
             gizmoController.updateFrame(
                 pose = pose,

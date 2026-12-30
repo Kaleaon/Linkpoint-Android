@@ -74,7 +74,7 @@ object SharedAvatarQualityPolicy {
         } else {
             clampedUserLod
         }
-        val scaledAvatarLod = effectiveWorldLodFactor(requestedAvatarLod, budget.lodScaleMultiplier)
+        val scaledAvatarLod = effectiveWorldLodFactor(requestedAvatarLod, budget.avatarLodScaleMultiplier)
         val baseLodCeiling = tierPolicy.resolveEffectiveMaxAvatarLodFactor(budget.maxAvatarLodFactorCeiling)
         val effectiveLodCeiling = if (safetyConserveActive) {
             minOf(baseLodCeiling, RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR)
