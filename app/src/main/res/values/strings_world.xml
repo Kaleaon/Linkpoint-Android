@@ -691,6 +691,9 @@
     <string name="my_land_tier_percent_used">%1$s%% used</string>
     <string name="my_land_tier_used_of_total">%1$s of %2$s m² used</string>
     <string name="offline_build_asset_picker_textures_only">Offline browsing supports local textures only.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Foliage objects cannot be converted to editable meshes.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Unsupported mesh geometry</string>
+    <string name="offline_build_sub_object_unsupported_loading">Mesh or sculpt geometry must finish loading before converting to an editable mesh.</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
@@ -1904,6 +1907,7 @@
         <item quantity="one">Deleted %1$d partial prim.</item>
         <item quantity="other">Deleted %1$d partial prims.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Failed to commit generated array.</string>
     <string name="world_build_array_status_failed">Array generation failed.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">Generated %1$d prim.</item>
@@ -1954,12 +1958,39 @@
     <string name="world_build_edit_kind_transform">Transform</string>
     <string name="world_build_foliage_grass">Grass</string>
     <string name="world_build_foliage_grass_catalog_hint">6 grass species or Random</string>
+    <string name="world_build_foliage_grass_species_0">Grass 0</string>
+    <string name="world_build_foliage_grass_species_1">Grass 1</string>
+    <string name="world_build_foliage_grass_species_2">Grass 2</string>
+    <string name="world_build_foliage_grass_species_3">Grass 3</string>
+    <string name="world_build_foliage_grass_species_4">Grass 4</string>
+    <string name="world_build_foliage_grass_species_5">Undergrowth 1</string>
     <string name="world_build_foliage_rez_grass">Rez Grass (%1$s)</string>
     <string name="world_build_foliage_rez_tree">Rez Tree (%1$s)</string>
     <string name="world_build_foliage_species_label">Species</string>
     <string name="world_build_foliage_species_random">Random</string>
     <string name="world_build_foliage_tree">Tree</string>
     <string name="world_build_foliage_tree_catalog_hint">21 tree species or Random</string>
+    <string name="world_build_foliage_tree_species_0">Pine 1</string>
+    <string name="world_build_foliage_tree_species_1">Oak</string>
+    <string name="world_build_foliage_tree_species_10">Plumeria</string>
+    <string name="world_build_foliage_tree_species_11">Winter Pine 1</string>
+    <string name="world_build_foliage_tree_species_12">Winter Aspen</string>
+    <string name="world_build_foliage_tree_species_13">Winter Pine 2</string>
+    <string name="world_build_foliage_tree_species_14">Eucalyptus</string>
+    <string name="world_build_foliage_tree_species_15">Fern</string>
+    <string name="world_build_foliage_tree_species_16">Eelgrass</string>
+    <string name="world_build_foliage_tree_species_17">Sea Sword</string>
+    <string name="world_build_foliage_tree_species_18">Kelp 1</string>
+    <string name="world_build_foliage_tree_species_19">Beach Grass 1</string>
+    <string name="world_build_foliage_tree_species_2">Tropical Bush 1</string>
+    <string name="world_build_foliage_tree_species_20">Kelp 2</string>
+    <string name="world_build_foliage_tree_species_3">Palm 1</string>
+    <string name="world_build_foliage_tree_species_4">Dogwood</string>
+    <string name="world_build_foliage_tree_species_5">Tropical Bush 2</string>
+    <string name="world_build_foliage_tree_species_6">Palm 2</string>
+    <string name="world_build_foliage_tree_species_7">Cypress 1</string>
+    <string name="world_build_foliage_tree_species_8">Cypress 2</string>
+    <string name="world_build_foliage_tree_species_9">Pine 2</string>
     <string name="world_build_import_oxp_linkset">Import Linkset (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Move item to inventory</string>
     <string name="world_build_redo_kind_applied">Redid %1$s edit</string>
@@ -1994,6 +2025,10 @@
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Advisory estimate (~%1$d LI) exceeds target budget (%2$d LI) by %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancel</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Rezzing canceled. %1$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Rezzing canceled. %1$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzing canceled. %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Rezzing canceled. %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -2075,6 +2110,10 @@
         <item quantity="other">Rez stopped before any upload or prim: %1$d referenced bundled asset payloads are missing. Re-export the plan with its assets, or turn off bundled-asset upload.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Rez failed (%2$s). %1$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Rez failed (%2$s). %1$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez failed (%2$s). %1$d prim was already rezzed in-world.</item>
         <item quantity="other">Rez failed (%2$s). %1$d prims were already rezzed in-world.</item>
@@ -2094,6 +2133,10 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Disconnected before PBR material upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnected before texture upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connection lost during rez.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Connection lost (%2$s). %1$d prim saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Connection lost (%2$s). %1$d prims saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connection lost (%2$s). %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Connection lost (%2$s). %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -2152,6 +2195,7 @@
         <item quantity="one">%1$d prim was removed from this plan since the last sync.</item>
         <item quantity="other">%1$d prims were removed from this plan since the last sync.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Resume Rez</string>
     <string name="world_build_rez_studio_plan_rez_button">Rez Plan</string>
     <string name="world_build_rez_studio_plan_section_external_import">Imported Project Identity</string>
     <string name="world_build_rez_studio_plan_section_plan">Selected Plan</string>
@@ -4710,6 +4754,7 @@
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Join %4$s · Err %5$s (%6$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s · sculpt %4$s</string>
+    <string name="world_perf_overlay_asset_pbo" translatable="false">PBO: %1$s MB · %2$s up · %3$s CPU fallback</string>
     <string name="world_perf_overlay_asset_rates" translatable="false">J2K: %1$s MP/s · %2$s MB/s · HTTP err: %3$s</string>
     <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
