@@ -1167,14 +1167,18 @@ object WorldRenderOptimization {
     ): Boolean = shouldRebindForBlendTierChangeImpl(appliedLitBlendAllowed = appliedLitBlendAllowed, allowLitBlend = allowLitBlend, appliedShaderPath = appliedShaderPath, appliedTwoPassBlendAllowed = appliedTwoPassBlendAllowed, allowTwoPassBlend = allowTwoPassBlend)
 
     /**
-     * Returns whether [shaderPath] binds an instance backed by `Materials.primLit` or
-     * `Materials.primLitMask` (`prim_lit`, `prim_lit_mask`, `prim_lit_jelly`, `prim_lit_fallback`,
-     * or `uninitialized`).
+     * Returns whether [shaderPath] binds an opaque or alpha-masked core/extended lit instance
+     * that must rebind when `coreLitMaterialGeneration` advances or tier downgrades retire
+     * extended-PBR variants.
      */
     fun isCoreLitShaderPath(shaderPath: String): Boolean = shaderPath == "prim_lit" ||
         shaderPath == "prim_lit_mask" ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_MASK ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROBE ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROJ ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL2 ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
         shaderPath == "prim_lit_jelly" ||

@@ -328,11 +328,6 @@ internal class ReflectionsManager(
         DynamicCubemap.trimForMaxCubemapSize(nextSize)
     }
 
-    /** Abort any in-flight GPU GGX sky prefilter session (e.g., before unloading `probe_ggx_prefilter`). */
-    internal fun abortPendingGpuPrefilter(engine: Engine) {
-        abortPendingPrefilter(engine)
-    }
-
     private fun abortPendingPrefilter(engine: Engine?) {
         onAbortPendingPrefilter?.invoke()
         val active = pendingPrefilter ?: return

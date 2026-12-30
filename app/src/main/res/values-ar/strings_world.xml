@@ -1431,6 +1431,15 @@
     <string name="world_a11y_role_resident">مقيم</string>
     <string name="world_a11y_target_label">%1$s، %2$s، %3$s</string>
     <string name="world_accordion_active_badge">نشط</string>
+    <string name="world_accordion_active_count_cd">%1$d نشط</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="zero">%1$d عنصر</item>
+        <item quantity="one">عنصر واحد (%1$d)</item>
+        <item quantity="two">عنصران (%1$d)</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">مطوي</string>
     <string name="world_action_accordion_expanded">موسّع</string>
     <plurals name="world_action_arc_label">
@@ -4072,6 +4081,8 @@
     <string name="world_gestures_soundboard_new_pack">حزمة جديدة</string>
     <string name="world_gestures_soundboard_pack_add">إضافة حزمة</string>
     <string name="world_gestures_soundboard_pack_delete_cd">حذف الحزمة %1$s</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_message">هل تريد حذف حزمة لوحة الصوت \"%1$s\"؟ ستبقى إيماءاتك في مخزونك.</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_title">حذف حزمة لوحة الصوت؟</string>
     <string name="world_gestures_soundboard_pack_name_label">اسم الحزمة</string>
     <string name="world_gestures_soundboard_pack_name_placeholder">نادي، تحية، تقمص أدوار…</string>
     <string name="world_gestures_soundboard_packs_section">الحزم</string>
@@ -6550,6 +6561,30 @@
     <string name="world_tool_dock_detent_peek">رأس المعاينة</string>
     <string name="world_tool_dock_drag_handle_cd">تغيير حجم لوحة الأدوات المثبتة</string>
     <string name="world_tool_dock_expand">فريق الأدوات الموسعة</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="zero">%1$d أداة نشطة</item>
+        <item quantity="one">أداة نشطة واحدة (%1$d)</item>
+        <item quantity="two">أداتان نشطتان (%1$d)</item>
+        <item quantity="few">%1$d أدوات نشطة</item>
+        <item quantity="many">%1$d أداة نشطة</item>
+        <item quantity="other">%1$d أداة نشطة</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="zero">%1$d وجهة</item>
+        <item quantity="one">وجهة واحدة (%1$d)</item>
+        <item quantity="two">وجهتان (%1$d)</item>
+        <item quantity="few">%1$d وجهات</item>
+        <item quantity="many">%1$d وجهة</item>
+        <item quantity="other">%1$d وجهة</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="zero">%1$d أداة</item>
+        <item quantity="one">أداة واحدة (%1$d)</item>
+        <item quantity="two">أداتان (%1$d)</item>
+        <item quantity="few">%1$d أدوات</item>
+        <item quantity="many">%1$d أداة</item>
+        <item quantity="other">%1$d أداة</item>
+    </plurals>
     <string name="world_tools_animation_explorer">مستكشف الحركات</string>
     <string name="world_tools_avatar_health">حالة الصورة الرمزية</string>
     <string name="world_tools_cache_assets">الذاكرة المؤقتة والأصول</string>

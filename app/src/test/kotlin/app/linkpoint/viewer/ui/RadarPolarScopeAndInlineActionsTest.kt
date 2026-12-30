@@ -754,6 +754,106 @@ class RadarPolarScopeAndInlineActionsTest {
     }
 
     @Test
+    fun radarCardBorderStyleDelegatesTerminalWireframeAndHighContrastEmphasisWidth() {
+        val terminalPack = LayoutPacks.TERMINAL
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, terminalPack)
+            val lp = buildLinkpointExtraColors(palette, terminalPack)
+            val look = LookResolver.resolve(terminalPack, cs, lp)
+
+            val unselected = resolveRadarCardBorderStyle(
+                look = look,
+                colorScheme = cs,
+                isSelected = false,
+            )
+            val unselectedBorder = requireNotNull(unselected.border) {
+                "${palette.key}: unselected Terminal radar card must provide a border"
+            }
+            assertEquals(
+                "${palette.key}: unselected Terminal radar card must delegate to look.cardBorder",
+                look.cardBorder,
+                unselectedBorder,
+            )
+            assertEquals(1.dp, unselectedBorder.width)
+            assertEquals(cs.primary, look.rawBorderColor)
+            assertNull(unselected.borderColor)
+            assertNull(unselected.accentBarColor)
+
+            val selected = resolveRadarCardBorderStyle(
+                look = look,
+                colorScheme = cs,
+                isSelected = true,
+                selectedAccentColor = lp.ok,
+            )
+            val selectedBorder = requireNotNull(selected.border) {
+                "${palette.key}: selected Terminal radar card must provide a border"
+            }
+            assertEquals(
+                "${palette.key}: standard Terminal selected radar card must preserve 1dp wireframe width",
+                look.emphasisBorderWidth(),
+                selectedBorder.width,
+            )
+            assertEquals(1.dp, selectedBorder.width)
+
+            val hcCs = buildLinkpointColorScheme(palette, terminalPack, highContrast = true)
+            val hcLp = buildLinkpointExtraColors(palette, terminalPack, highContrast = true)
+            val hcLook = LookResolver.resolve(terminalPack, hcCs, hcLp, highContrast = true)
+
+            val hcUnselected = resolveRadarCardBorderStyle(
+                look = hcLook,
+                colorScheme = hcCs,
+                isSelected = false,
+            )
+            val hcSelected = resolveRadarCardBorderStyle(
+                look = hcLook,
+                colorScheme = hcCs,
+                isSelected = true,
+                selectedAccentColor = hcLp.ok,
+            )
+            val hcConference = resolveRadarCardBorderStyle(
+                look = hcLook,
+                colorScheme = hcCs,
+                isSelected = false,
+                isConferenceSelected = true,
+                selectedAccentColor = hcLp.ok,
+            )
+            val hcUnselectedBorder = requireNotNull(hcUnselected.border)
+            val hcSelectedBorder = requireNotNull(hcSelected.border)
+            val hcConferenceBorder = requireNotNull(hcConference.border)
+            assertEquals(hcLook.cardBorder, hcUnselectedBorder)
+            assertEquals(2.dp, hcUnselectedBorder.width)
+            assertTrue(
+                "${palette.key}: High Contrast selected radar border (${hcSelectedBorder.width}) must exceed 2.dp",
+                hcSelectedBorder.width > hcUnselectedBorder.width,
+            )
+            assertEquals(hcLook.controlBorderWidth + 1.dp, hcSelectedBorder.width)
+            assertEquals(hcSelectedBorder.width, hcConferenceBorder.width)
+        }
+
+        // Non-wireframe packs use look.emphasisBorderWidth() (2.dp) in standard mode and >2.dp in High Contrast.
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.SKEUOMORPH, LayoutPacks.PIP_BOY)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val lp = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, lp)
+            val selectedBorder = requireNotNull(resolveRadarCardBorderStyle(look, cs, isSelected = true).border)
+            assertEquals("${pack.key}: standard selected width", look.emphasisBorderWidth(), selectedBorder.width)
+
+            val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcLp = buildLinkpointExtraColors(palette, pack, highContrast = true)
+            val hcLook = LookResolver.resolve(pack, hcCs, hcLp, highContrast = true)
+            val hcUnselectedBorder = requireNotNull(resolveRadarCardBorderStyle(hcLook, hcCs, isSelected = false).border)
+            val hcSelectedBorder = requireNotNull(resolveRadarCardBorderStyle(hcLook, hcCs, isSelected = true).border)
+            assertEquals(hcLook.cardBorder, hcUnselectedBorder)
+            assertEquals(2.dp, hcUnselectedBorder.width)
+            assertTrue(
+                "${pack.key}: High Contrast selected width must exceed unselected 2.dp border",
+                hcSelectedBorder.width > hcUnselectedBorder.width,
+            )
+        }
+    }
+
+    @Test
     fun radarScreenRendersFourDistanceBandsAndInvalidDistanceFallback() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val whisperId = UUID(0L, 9101L)

@@ -1323,6 +1323,11 @@
     <string name="world_a11y_role_resident">Bewohner</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Aktiv</string>
+    <string name="world_accordion_active_count_cd">%1$d aktiv</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="one">%1$d Eintrag</item>
+        <item quantity="other">%1$d Einträge</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">Eingeklappt</string>
     <string name="world_action_accordion_expanded">Ausgeklappt</string>
     <plurals name="world_action_arc_label">
@@ -3484,6 +3489,8 @@
     <string name="world_gestures_soundboard_new_pack">Neues Paket</string>
     <string name="world_gestures_soundboard_pack_add">Paket hinzufügen</string>
     <string name="world_gestures_soundboard_pack_delete_cd">Paket %1$s löschen</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_message">Das Soundboard-Paket „%1$s“ löschen? Deine Gesten bleiben in deinem Inventar erhalten.</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_title">Soundboard-Paket löschen?</string>
     <string name="world_gestures_soundboard_pack_name_label">Paketname</string>
     <string name="world_gestures_soundboard_pack_name_placeholder">Club, Begrüßung, RP…</string>
     <string name="world_gestures_soundboard_packs_section">Pakete</string>
@@ -5686,6 +5693,18 @@
     <string name="world_tool_dock_detent_peek">Kopfzeilen-Vorschau</string>
     <string name="world_tool_dock_drag_handle_cd">Größe der angedockten Werkzeugleiste ändern</string>
     <string name="world_tool_dock_expand">Werkzeugleiste erweitern</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="one">%1$d aktives Werkzeug</item>
+        <item quantity="other">%1$d aktive Werkzeuge</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="one">%1$d Ziel</item>
+        <item quantity="other">%1$d Ziele</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="one">%1$d Werkzeug</item>
+        <item quantity="other">%1$d Werkzeuge</item>
+    </plurals>
     <string name="world_tools_animation_explorer">Animations-Explorer</string>
     <string name="world_tools_avatar_health">Avatar-Status</string>
     <string name="world_tools_cache_assets">Zwischenspeicher &amp; Assets</string>

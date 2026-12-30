@@ -72,6 +72,10 @@ class EventReminderBootReceiver constructor(
         suspend fun handleBootWork(context: Context) {
             coroutineContext.ensureActive()
             val _ = EventReminderScheduler.rescheduleAllFutureReminders(context)
+            coroutineContext.ensureActive()
+            val _ = app.linkpoint.viewer.groups.ScheduledGroupNoticeWorkScheduler.rescheduleAllPendingNotices(context)
+            coroutineContext.ensureActive()
+            val _ = EventReminderScheduler.syncBootReceiverState(context)
             val appContext = context.applicationContext ?: context
             ViewerHostBridge.hostOrNull(appContext)?.syncBackgroundKeepalive()
         }

@@ -1377,6 +1377,13 @@
     <string name="world_a11y_role_resident">Житель</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Активно</string>
+    <string name="world_accordion_active_count_cd">Активно: %1$d</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элементов</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">Свёрнуто</string>
     <string name="world_action_accordion_expanded">Развёрнуто</string>
     <plurals name="world_action_arc_label">
@@ -3778,6 +3785,8 @@
     <string name="world_gestures_soundboard_new_pack">Новый набор</string>
     <string name="world_gestures_soundboard_pack_add">Добавить набор</string>
     <string name="world_gestures_soundboard_pack_delete_cd">Удалить набор %1$s</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_message">Удалить набор саундборда «%1$s»? Ваши жесты останутся в инвентаре.</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_title">Удалить набор саундборда?</string>
     <string name="world_gestures_soundboard_pack_name_label">Название набора</string>
     <string name="world_gestures_soundboard_pack_name_placeholder">Клуб, приветствие, РП…</string>
     <string name="world_gestures_soundboard_packs_section">Наборы</string>
@@ -6118,6 +6127,24 @@
     <string name="world_tool_dock_detent_peek">Только заголовок</string>
     <string name="world_tool_dock_drag_handle_cd">Изменить размер закреплённой панели</string>
     <string name="world_tool_dock_expand">Развернуть панель инструментов</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="one">%1$d активный инструмент</item>
+        <item quantity="few">%1$d активных инструмента</item>
+        <item quantity="many">%1$d активных инструментов</item>
+        <item quantity="other">%1$d активных инструментов</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="one">%1$d раздел</item>
+        <item quantity="few">%1$d раздела</item>
+        <item quantity="many">%1$d разделов</item>
+        <item quantity="other">%1$d разделов</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="one">%1$d инструмент</item>
+        <item quantity="few">%1$d инструмента</item>
+        <item quantity="many">%1$d инструментов</item>
+        <item quantity="other">%1$d инструментов</item>
+    </plurals>
     <string name="world_tools_animation_explorer">Обозреватель анимаций</string>
     <string name="world_tools_avatar_health">Здоровье аватара</string>
     <string name="world_tools_cache_assets">Кэш и ресурсы</string>

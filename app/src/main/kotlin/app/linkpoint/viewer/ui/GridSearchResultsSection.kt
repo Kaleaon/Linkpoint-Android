@@ -38,7 +38,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -162,12 +161,14 @@ internal fun GridSearchScreenState.ResultsAndPaginationSection(
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_previous_page))
                         }
-                        Text(
-                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = null,
+                            textStyle = MaterialTheme.typography.labelLarge,
+                            liveRegionMode = LiveRegionMode.Polite,
                             modifier = Modifier
-                                .linkpointPoliteStatus()
+                                .widthIn(max = 180.dp)
                                 .testTag("grid_search_page_label"),
                         )
                         ThemedButton(
@@ -719,12 +720,13 @@ private fun LazyListScope.gridSearchResultsSummaryItem(
 
 @Composable
 private fun EmptySearchHint(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    ThemedInlineStatusBanner(
+        message = text,
+        tone = StatusBadgeTone.NEUTRAL,
+        textStyle = MaterialTheme.typography.bodySmall,
+        liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier
             .padding(vertical = LocalLinkpointDensity.current.cardPadding)
-            .linkpointPoliteStatus(),
+            .testTag("grid_search_empty_hint"),
     )
 }

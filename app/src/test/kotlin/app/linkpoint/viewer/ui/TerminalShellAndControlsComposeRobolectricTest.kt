@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Typography
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,10 +29,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -55,6 +61,7 @@ import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
@@ -67,12 +74,14 @@ import app.linkpoint.viewer.ui.components.THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveTerminalCheckboxForegroundColor
 import app.linkpoint.viewer.ui.components.resolveTerminalSliderThumbBorderColor
@@ -81,6 +90,8 @@ import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedTextFieldColors
+import app.linkpoint.viewer.ui.components.resolveThemedTextFieldOutlineBorderThickness
 import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
 import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1029,5 +1040,209 @@ class TerminalShellAndControlsComposeRobolectricTest {
         composeRule.onNodeWithTag("map_pan_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("map_mini_readout").assertIsDisplayed()
         composeRule.onNodeWithTag("map_mini_status_chip").assertIsDisplayed()
+    }
+
+    @Test
+    fun terminalThemedTextFieldAppliesTwoDpHighContrastOutlineAndPreservesStates() {
+        val standardCs = buildLinkpointColorScheme(darkPalette, LayoutPacks.TERMINAL, highContrast = false)
+        val standardExtra = buildLinkpointExtraColors(darkPalette, LayoutPacks.TERMINAL)
+        val standardLook = LookResolver.resolve(LayoutPacks.TERMINAL, standardCs, standardExtra, highContrast = false)
+        val standardThickness = resolveThemedTextFieldOutlineBorderThickness(standardLook)
+        assertEquals(1.dp, standardThickness.unfocused)
+        assertEquals(2.dp, standardThickness.focused)
+
+        val hcCs = buildLinkpointColorScheme(darkPalette, LayoutPacks.TERMINAL, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(darkPalette, LayoutPacks.TERMINAL)
+        val hcLook = LookResolver.resolve(LayoutPacks.TERMINAL, hcCs, hcExtra, highContrast = true)
+        val hcThickness = resolveThemedTextFieldOutlineBorderThickness(hcLook)
+        assertEquals(2.dp, hcThickness.unfocused)
+        assertEquals(2.dp, hcThickness.focused)
+
+        var highContrast by mutableStateOf(true)
+        var stringValue by mutableStateOf("")
+        var tfvValue by mutableStateOf(TextFieldValue(""))
+        var capturedColors: TextFieldColors? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(
+                    palette = darkPalette,
+                    layout = LayoutPacks.TERMINAL,
+                    highContrastOverride = highContrast,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    capturedColors = resolveThemedTextFieldColors(look = look, colorScheme = cs)
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        ThemedTextField(
+                            value = stringValue,
+                            onValueChange = { stringValue = it },
+                            label = { Text("Command") },
+                            supportingText = { Text("Enter SL command") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("terminal_hc_string_field"),
+                        )
+                        ThemedTextField(
+                            value = tfvValue,
+                            onValueChange = { tfvValue = it },
+                            label = { Text("Error Field") },
+                            errorMessage = "Invalid syntax",
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("terminal_hc_error_field"),
+                        )
+                        ThemedTextField(
+                            value = "Read-only",
+                            onValueChange = {},
+                            label = { Text("Disabled Field") },
+                            enabled = false,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("terminal_hc_disabled_field"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val colors = requireNotNull(capturedColors)
+        assertEquals(hcLook.inputUnfocusedBorder, colors.unfocusedIndicatorColor)
+        assertEquals(hcLook.inputFocusedBorder, colors.focusedIndicatorColor)
+        assertTrue(
+            "High Contrast unfocused border must meet 4.5:1 contrast",
+            ColorContrast.contrastRatio(colors.unfocusedIndicatorColor, hcLook.inputContainer) >=
+                LookResolver.HIGH_CONTRAST_CHROME_FLOOR - 0.01,
+        )
+
+        // High Contrast routes String, TextFieldValue (error), and disabled fields through the 2dp custom outline container.
+        composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("terminal_hc_string_field")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("terminal_hc_error_field")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("terminal_hc_disabled_field")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        composeRule.onNodeWithText("Invalid syntax").assertIsDisplayed()
+        composeRule.onNodeWithTag("terminal_hc_string_field").performTextInput("/say hello")
+        composeRule.waitForIdle()
+        assertEquals("/say hello", stringValue)
+
+        composeRule.onNodeWithTag("terminal_hc_error_field").performTextInput("cmd")
+        composeRule.waitForIdle()
+        assertEquals("cmd", tfvValue.text)
+
+        // Toggling High Contrast off returns Terminal (1dp controlBorderWidth) to the standard OutlinedTextField branch.
+        highContrast = false
+        composeRule.waitForIdle()
+        composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("terminal_hc_string_field")),
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+    }
+
+    @Test
+    fun terminalProjectedWorldLabelAndHoverTooltipUsePrimaryWireframeBorderTokens() {
+        var verifiedDistinctFromTrackOutline = 0
+        var verifiedDistinctFromOutlineVariant = 0
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = highContrast)
+                val expectedWidth = if (highContrast) 2.dp else 1.dp
+                val expectedRawBorder = (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+
+                assertEquals("${palette.key} (hc=$highContrast) hudOverlayBorderAlpha", 1.0f, look.hudOverlayBorderAlpha, 0.0001f)
+                assertEquals("${palette.key} (hc=$highContrast) controlBorderWidth", expectedWidth, look.controlBorderWidth)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val labelStyle = resolveProjectedWorldLabelFrameStyle(
+                        layout = LayoutPacks.TERMINAL,
+                        look = look,
+                        colorScheme = cs,
+                        extraColors = extra,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertEquals("${palette.key} label cornerStyle", HudOverlayCornerStyle.ROUNDED, labelStyle.cornerStyle)
+                    assertEquals("${palette.key} label bubbleCornerDp", 4.dp, labelStyle.bubbleCornerDp)
+                    assertEquals("${palette.key} label nameplateCornerDp", 4.dp, labelStyle.nameplateCornerDp)
+                    assertEquals("${palette.key} label hoverCornerDp", 4.dp, labelStyle.hoverCornerDp)
+                    assertEquals("${palette.key} label borderWidthDp (hc=$highContrast)", expectedWidth, labelStyle.borderWidthDp)
+                    assertEquals("${palette.key} label border alpha (hc=$highContrast, glass=$glassEnabled)", 1.0f, labelStyle.borderColor.alpha, 0.0001f)
+
+                    val labelBackdrops = resolveProjectedOverlayBackdropEnvelope(labelStyle.nameplateFill) +
+                        resolveProjectedOverlayBackdropEnvelope(labelStyle.hoverFill)
+                    val expectedLabelBorder = resolveProjectedOverlayBorderColor(
+                        rawBorder = expectedRawBorder,
+                        backgrounds = labelBackdrops,
+                        minRatio = look.chromeFloor,
+                    ).copy(alpha = 1.0f)
+                    assertEquals("${palette.key} label borderColor uses primary wireframe token", expectedLabelBorder, labelStyle.borderColor)
+                    for (bg in labelBackdrops) {
+                        assertTrue(
+                            "${palette.key} label border contrast (< ${look.chromeFloor})",
+                            ColorContrast.compositedContrastRatio(labelStyle.borderColor, bg) >= look.chromeFloor,
+                        )
+                    }
+                    if (!highContrast && glassEnabled && labelStyle.borderColor != extra.trackOutline.copy(alpha = 0.90f)) {
+                        verifiedDistinctFromTrackOutline++
+                    }
+
+                    val tooltipStyle = resolveViewportHoverTooltipFrameStyle(
+                        layout = LayoutPacks.TERMINAL,
+                        look = look,
+                        colorScheme = cs,
+                        extraColors = extra,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertEquals("${palette.key} tooltip cornerStyle", HudOverlayCornerStyle.ROUNDED, tooltipStyle.cornerStyle)
+                    assertEquals("${palette.key} tooltip cornerSizeDp", 4.dp, tooltipStyle.cornerSizeDp)
+                    assertEquals("${palette.key} tooltip borderWidthDp (hc=$highContrast)", expectedWidth, tooltipStyle.borderWidthDp)
+                    assertEquals("${palette.key} tooltip border alpha (hc=$highContrast, glass=$glassEnabled)", 1.0f, tooltipStyle.borderColor.alpha, 0.0001f)
+
+                    val expectedTooltipBorder = cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = expectedRawBorder,
+                        minAlpha = look.hudOverlayBorderAlpha,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertEquals("${palette.key} tooltip borderColor uses primary wireframe token", expectedTooltipBorder, tooltipStyle.borderColor)
+
+                    val tooltipBackdrops = if (tooltipStyle.fillColor.alpha >= 1f) {
+                        listOf(tooltipStyle.fillColor.copy(alpha = 1f))
+                    } else {
+                        listOf(
+                            ColorContrast.compositeOver(tooltipStyle.fillColor, Color.Black),
+                            ColorContrast.compositeOver(tooltipStyle.fillColor, Color.White),
+                        )
+                    }
+                    for (bg in tooltipBackdrops) {
+                        assertTrue(
+                            "${palette.key} tooltip border contrast (< ${look.chromeFloor})",
+                            ColorContrast.compositedContrastRatio(tooltipStyle.borderColor, bg) >= look.chromeFloor,
+                        )
+                    }
+                    val fallbackTooltipBorder = cs.hudOverlayBorderColor(
+                        look = look,
+                        minAlpha = 0.65f,
+                        glassEnabled = glassEnabled,
+                    )
+                    if (!highContrast && glassEnabled && tooltipStyle.borderColor != fallbackTooltipBorder) {
+                        verifiedDistinctFromOutlineVariant++
+                    }
+                }
+            }
+        }
+
+        assertTrue("Expected Terminal label borders to differ from trackOutline", verifiedDistinctFromTrackOutline > 0)
+        assertTrue("Expected Terminal tooltip borders to differ from outlineVariant fallback", verifiedDistinctFromOutlineVariant > 0)
     }
 }

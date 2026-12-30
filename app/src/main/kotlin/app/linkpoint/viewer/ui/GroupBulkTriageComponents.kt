@@ -696,90 +696,97 @@ internal fun ScheduledNoticesQueueCard(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
-            modifier = Modifier.linkpointHeading(),
+            modifier = Modifier
+                .linkpointHeading()
+                .testTag("group_scheduled_notices_heading"),
         )
-        visible.forEach { notice ->
-            val statusLabel = when (notice.status) {
-                ScheduledNoticeStatus.PENDING -> stringResource(
-                    R.string.group_scheduled_notice_status_pending,
-                    formatScheduledNoticeTime(notice.scheduledAtMs),
-                )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+        ) {
+            visible.forEach { notice ->
+                val statusLabel = when (notice.status) {
+                    ScheduledNoticeStatus.PENDING -> stringResource(
+                        R.string.group_scheduled_notice_status_pending,
+                        formatScheduledNoticeTime(notice.scheduledAtMs),
+                    )
 
-                ScheduledNoticeStatus.DUE_OFFLINE -> stringResource(R.string.group_scheduled_notice_status_due_offline)
+                    ScheduledNoticeStatus.DUE_OFFLINE -> stringResource(R.string.group_scheduled_notice_status_due_offline)
 
-                ScheduledNoticeStatus.SENT -> stringResource(R.string.group_scheduled_notice_status_sent)
+                    ScheduledNoticeStatus.SENT -> stringResource(R.string.group_scheduled_notice_status_sent)
 
-                ScheduledNoticeStatus.FAILED -> notice.lastError?.let {
-                    stringResource(R.string.group_scheduled_notice_status_failed_detail, it)
-                } ?: stringResource(R.string.group_scheduled_notice_status_failed)
+                    ScheduledNoticeStatus.FAILED -> notice.lastError?.let {
+                        stringResource(R.string.group_scheduled_notice_status_failed_detail, it)
+                    } ?: stringResource(R.string.group_scheduled_notice_status_failed)
 
-                ScheduledNoticeStatus.CANCELLED -> ""
-            }
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("group_scheduled_notice_card_${notice.id}"),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ScheduledNoticeStatus.CANCELLED -> ""
+                }
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("group_scheduled_notice_card_${notice.id}"),
                 ) {
-                    Text(
-                        text = notice.subject,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = when (notice.status) {
-                            ScheduledNoticeStatus.DUE_OFFLINE, ScheduledNoticeStatus.FAILED -> cs.error
-                            ScheduledNoticeStatus.SENT -> cs.primary
-                            else -> cs.onSurfaceVariant
-                        },
-                    )
-                    if (!notice.attachmentName.isNullOrBlank()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
                         Text(
-                            text = notice.attachmentName.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.secondary,
+                            text = notice.subject,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    if (notice.status != ScheduledNoticeStatus.SENT) {
-                        ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
-                            ThemedButton(
-                                onClick = { onSendNow(notice) },
-                                enabled = isConnected,
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("group_scheduled_notice_send_now_${notice.id}"),
-                            ) {
-                                Text(stringResource(R.string.group_scheduled_notice_send_now))
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (notice.status) {
+                                ScheduledNoticeStatus.DUE_OFFLINE, ScheduledNoticeStatus.FAILED -> cs.error
+                                ScheduledNoticeStatus.SENT -> cs.primary
+                                else -> cs.onSurfaceVariant
+                            },
+                        )
+                        if (!notice.attachmentName.isNullOrBlank()) {
+                            Text(
+                                text = notice.attachmentName.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (notice.status != ScheduledNoticeStatus.SENT) {
+                            ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
+                                ThemedButton(
+                                    onClick = { onSendNow(notice) },
+                                    enabled = isConnected,
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("group_scheduled_notice_send_now_${notice.id}"),
+                                ) {
+                                    Text(stringResource(R.string.group_scheduled_notice_send_now))
+                                }
+                                ThemedButton(
+                                    onClick = { onCancelNotice(notice) },
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("group_scheduled_notice_cancel_${notice.id}"),
+                                ) {
+                                    Text(stringResource(R.string.action_cancel))
+                                }
                             }
+                        } else {
                             ThemedButton(
                                 onClick = { onCancelNotice(notice) },
                                 variant = ThemedButtonVariant.TEXT,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("group_scheduled_notice_cancel_${notice.id}"),
+                                    .testTag("group_scheduled_notice_dismiss_${notice.id}"),
                             ) {
-                                Text(stringResource(R.string.action_cancel))
+                                Text(stringResource(R.string.action_close))
                             }
-                        }
-                    } else {
-                        ThemedButton(
-                            onClick = { onCancelNotice(notice) },
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_scheduled_notice_dismiss_${notice.id}"),
-                        ) {
-                            Text(stringResource(R.string.action_close))
                         }
                     }
                 }

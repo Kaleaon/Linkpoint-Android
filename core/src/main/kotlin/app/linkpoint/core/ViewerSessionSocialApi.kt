@@ -495,6 +495,7 @@ interface ViewerSessionSocialApi {
         forceRefresh: Boolean = false,
     ): Int
     suspend fun searchRegionsByName(query: String, timeoutMs: Long = 8_000L): List<MapBlockInfo>
+    suspend fun queryTrackedRegionByNameIfIdle(regionName: String, timeoutMs: Long = 5_000L): RegionTrackerLookupResult
     fun saveClassified(
         name: String,
         description: String,

@@ -455,6 +455,8 @@
     <string name="notif_channel_event_reminders_name">イベントリマインダー</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpointがバックグラウンドまたはピクチャーインピクチャーモードのときに、保留中のMCPエージェントツール要求を承認・拒否・延長するための高優先度通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP承認</string>
+    <string name="notif_channel_scheduled_group_notices_desc">再接続後に送信できる予約済みグループ通知のオフラインリマインダー</string>
+    <string name="notif_channel_scheduled_group_notices_name">予約済みグループ通知</string>
     <string name="offline_build_advisory_li_note">参考推定値です。接続時はシミュレーターの GetObjectCost が正式値になります。</string>
     <string name="offline_build_advisory_li_summary">推定ランドインパクト (参考): ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">推定ランドインパクト (参考): ~%1$d / %2$d LI</string>

@@ -1942,6 +1942,11 @@
     <string name="settings_graphics_preset_ultra">Máximo</string>
     <string name="settings_graphics_progressive_avatar_summary">Carga tu avatar, residentes cercanos y adjuntos antes que el escenario</string>
     <string name="settings_graphics_progressive_avatar_title">Carga progresiva de avatares</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">Intervalo de paso</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">Tiempo entre cada duplicación de la distancia de dibujado (5 s–30 s)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d s</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">Inicia en 32 m al iniciar sesión o teletransportarse y se duplica hasta la distancia objetivo</string>
+    <string name="settings_graphics_progressive_draw_distance_title">Distancia de dibujado progresiva</string>
     <string name="settings_graphics_section_aurora_shaders">Atmósfera aurora y shaders</string>
     <string name="settings_graphics_section_custom">Ajustes gráficos personalizados</string>
     <string name="settings_graphics_section_quality_speed">Calidad y velocidad (de Baja a Ultra)</string>

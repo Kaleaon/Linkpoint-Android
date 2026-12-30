@@ -35,11 +35,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
   9. Scaffold(...) calls under app/src/main/kotlin/ missing an explicit
      contentWindowInsets argument (preventing default systemBars-only insets
      from clipping display cutouts and desktop caption bars).
- 10. Legacy .collectAsState(...) calls under app/src/main/kotlin/,
-     app/src/test/kotlin/, and app/src/androidTest/kotlin/ outside the
-     allowlist in tools/ci/collect_as_state_allowlist.txt. Allowlisted files
-     are exempt regardless of site count (no count ceiling; stale entries
-     do not fail).
+ 10. Legacy .collectAsState(...) calls under main and test Kotlin roots
+     (forbids all .collectAsState(...) calls without exemptions; use
+     .collectAsStateWithLifecycle(...) instead).
  11. ThemedBottomSheet(...) calls under app/src/main/kotlin/ missing an
      explicit archetype argument (preventing unmapped full-width tablet bottom
      sheets).
@@ -99,6 +97,10 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      known experimental Text API symbols, and flags
      @OptIn(ExperimentalMaterial3Api::class) when the file references no known
      experimental Material 3 symbols.
+ 24. Unguarded Compose FocusRequester.requestFocus(), restoreFocusedChild(),
+     and saveFocusedChild() calls across production Kotlin roots outside
+     AccessibleFocusAndTextField.kt and explicit runCatching/try guards
+     (Android View.requestFocus() and audio focus calls remain exempt).
 """
 
 from __future__ import annotations
@@ -254,7 +256,6 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
 _UI_MODULE_SUBPATH = Path("src/main/kotlin/app/linkpoint/viewer/ui")
-COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
@@ -901,83 +902,17 @@ def find_scaffold_insets_violations(source: str, repo_rel_path: str) -> list[str
     return violations
 
 
-def load_collect_as_state_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
-    """Parse tools/ci/collect_as_state_allowlist.txt into ({repo_rel_path: max_sites}, errors)."""
-    allowlist: dict[str, int] = {}
-    errors: list[str] = []
-    rel_display = COLLECT_AS_STATE_ALLOWLIST_REL_PATH.as_posix()
-    for line_no, raw_line in enumerate(allowlist_path.read_text(encoding="utf-8").splitlines(), start=1):
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        parts = stripped.split()
-        if len(parts) != 2:
-            errors.append(
-                f"{rel_display}:{line_no}: malformed allowlist entry '{stripped}' "
-                f"(expected '<repo-relative-path> <positive-int>')"
-            )
-            continue
-        file_path, budget_str = parts
-        try:
-            budget = int(budget_str)
-        except ValueError:
-            errors.append(
-                f"{rel_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
-                f"(expected a positive integer)"
-            )
-            continue
-        if budget <= 0:
-            errors.append(
-                f"{rel_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
-                f"(got {budget}); remove zero-count entries instead"
-            )
-            continue
-        if file_path in allowlist:
-            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry '{file_path}'")
-            continue
-        allowlist[file_path] = budget
-    return allowlist, errors
-
-
-def find_collect_as_state_violations(
-    source: str,
-    repo_rel_path: str,
-    allowlist: Mapping[str, int] | None = None,
-) -> tuple[list[str], int]:
-    """Find forbidden or over-budget .collectAsState(...) calls in a production or test Kotlin file.
-
-    Returns (violations, observed_call_count).
-    """
+def find_collect_as_state_violations(source: str, repo_rel_path: str) -> list[str]:
+    """Find forbidden .collectAsState(...) calls in a production or test Kotlin file."""
     masked = mask_kotlin_strings_and_comments(source)
-    matches = list(_COLLECT_AS_STATE_CALL_RE.finditer(masked))
-    count = len(matches)
-    if count == 0:
-        return [], 0
-
-    budget = allowlist.get(repo_rel_path) if allowlist is not None else None
-    if budget is None:
-        violations: list[str] = []
-        for match in matches:
-            line = source.count("\n", 0, match.start()) + 1
-            violations.append(
-                f"{repo_rel_path}:{line}: Kotlin code must use "
-                f"collectAsStateWithLifecycle() instead of collectAsState()"
-            )
-        return violations, count
-
-    # Allowlisted file: exempt regardless of count (no ceiling).
-    _ = budget
-
-    return [], count
-
-
-def find_stale_collect_as_state_allowlist_entries(
-    observed_counts: Mapping[str, int],
-    allowlist: Mapping[str, int],
-) -> list[str]:
-    '''Stale collectAsState entries are informational only (no count ceiling).'''
-    _ = (observed_counts, allowlist)
-    return []
+    violations: list[str] = []
+    for match in _COLLECT_AS_STATE_CALL_RE.finditer(masked):
+        line = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{repo_rel_path}:{line}: Kotlin code must use "
+            f"collectAsStateWithLifecycle() instead of collectAsState()"
+        )
+    return violations
 
 
 def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: str) -> list[str]:
@@ -1261,17 +1196,6 @@ def collect_library_model_classes(
         source_dir, source_rel_path
     )
     return immutable_models, mutable_or_array_classes
-
-
-def collect_world_model_classes(
-    world_dir: Path,
-    source_rel_path: Path = WORLD_MAIN_KOTLIN_REL_PATH,
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Scan a non-Compose library Kotlin source tree (default: world/src/main/kotlin).
-
-    Backward-compatible wrapper around ``collect_library_model_classes()``.
-    """
-    return collect_library_model_classes(world_dir, source_rel_path)
 
 
 def _is_function_type(type_expr: str) -> bool:
@@ -1982,9 +1906,6 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         "feature-build-studio/src/main/kotlin/",
         "feature-settings/src/main/kotlin/",
     )
-    permitted_import = (
-        "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"
-    )
     raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
     material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")
     alias_call = re.compile(r"\bMaterialCircularProgressIndicator\s*\(")
@@ -1992,14 +1913,13 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
     for path, source in main_sources.items():
         if not path.startswith(checked_prefixes):
             continue
-        is_wrapper = path == wrapper
         if raw_call.search(source):
             errors.append(f"{path}: unbranded CircularProgressIndicator call")
         imports = [m.group(0).strip() for m in material_import.finditer(source)]
-        if imports != ([permitted_import] if is_wrapper else []):
-            errors.append(f"{path}: only ThemedControls may import the Material loading fallback")
-        if len(alias_call.findall(source)) != (2 if is_wrapper else 0):
-            errors.append(f"{path}: only the two shared Material loading fallback calls are permitted")
+        if imports:
+            errors.append(f"{path}: Material loading fallback import is forbidden (skin-native dispatch is exhaustive)")
+        if alias_call.search(source):
+            errors.append(f"{path}: Material loading fallback calls are forbidden (skin-native dispatch is exhaustive)")
 
     info_paths = [
         ui_prefix + name for name in (
@@ -2315,6 +2235,141 @@ def find_obsolete_compose_opt_in_violations(source: str, rel_path: str) -> list[
     return violations
 
 
+# --- Invariant 24: Unguarded Compose FocusRequester calls ---
+
+_SAFE_FOCUS_HELPER_BY_METHOD: Mapping[str, str] = {
+    "requestFocus": "requestFocusSafely",
+    "restoreFocusedChild": "restoreFocusedChildSafely",
+    "saveFocusedChild": "saveFocusedChildSafely",
+}
+_COMPOSE_FOCUS_REQUESTER_REF_RE = re.compile(
+    r"\bFocusRequester\b|androidx\.compose\.ui\.focus\.FocusRequester"
+)
+_COMPOSE_FOCUS_CALL_RE = re.compile(
+    r"(?:\?\.|\.)\s*(requestFocus|restoreFocusedChild|saveFocusedChild)\s*\("
+)
+_RUN_CATCHING_BRACE_RE = re.compile(r"\brunCatching\b(?:\s*\([^)]*\))?\s*\{")
+_RUN_CATCHING_PAREN_RE = re.compile(r"\brunCatching\s*\(")
+_TRY_BRACE_RE = re.compile(r"\btry\s*\{")
+_TRAILING_IDENT_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*$")
+_ANDROID_VIEW_RECEIVER_NAMES = frozenset(
+    {
+        "sv",
+        "view",
+        "surfaceView",
+        "surfaceViewRef",
+        "hostView",
+        "rootView",
+        "decorView",
+        "itemView",
+        "windowView",
+        "webView",
+        "editText",
+    }
+)
+
+
+def _extract_focus_call_receiver_ident(masked: str, call_start: int) -> str:
+    """Return the trailing receiver identifier before a `.requestFocus(` call."""
+    line_start = masked.rfind("\n", 0, call_start) + 1
+    prefix = masked[line_start:call_start].rstrip()
+    # Strip trailing non-null assertions, safe-call markers, and bracket subscripts
+    # (e.g., `headerFocusRequesters[target]` -> `headerFocusRequesters`).
+    while prefix:
+        if prefix.endswith("!!") or prefix.endswith("?"):
+            prefix = prefix.rstrip("!?").rstrip()
+            continue
+        if prefix.endswith("]"):
+            depth = 0
+            idx = len(prefix) - 1
+            while idx >= 0:
+                ch = prefix[idx]
+                if ch == "]":
+                    depth += 1
+                elif ch == "[":
+                    depth -= 1
+                    if depth == 0:
+                        prefix = prefix[:idx].rstrip()
+                        break
+                idx -= 1
+            else:
+                break
+            continue
+        break
+    match = _TRAILING_IDENT_RE.search(prefix)
+    return match.group(1) if match else ""
+
+
+def _is_android_view_receiver(receiver_ident: str) -> bool:
+    if not receiver_ident:
+        return False
+    lower = receiver_ident.lower()
+    if "requester" in lower:
+        return False
+    return receiver_ident in _ANDROID_VIEW_RECEIVER_NAMES or lower.endswith(
+        ("view", "viewref", "surfaceview")
+    )
+
+
+def _collect_guarded_focus_spans(masked: str) -> list[tuple[int, int]]:
+    """Collect character spans covered by explicit `runCatching` or `try` blocks."""
+    spans: list[tuple[int, int]] = []
+    for match in _RUN_CATCHING_BRACE_RE.finditer(masked):
+        open_brace = match.end() - 1
+        close_brace = _skip_balanced_braces(masked, open_brace)
+        spans.append((open_brace, close_brace))
+    for match in _RUN_CATCHING_PAREN_RE.finditer(masked):
+        open_paren = match.end() - 1
+        close_paren = _skip_balanced_parens(masked, open_paren)
+        spans.append((open_paren, close_paren))
+    for match in _TRY_BRACE_RE.finditer(masked):
+        open_brace = match.end() - 1
+        close_brace = _skip_balanced_braces(masked, open_brace)
+        spans.append((open_brace, close_brace))
+    return spans
+
+
+def find_unguarded_compose_focus_requester_violations(
+    source: str, rel_path: str
+) -> list[str]:
+    """Flag unguarded Compose FocusRequester calls outside AccessibleFocusAndTextField.kt."""
+    if (
+        "requestFocus(" not in source
+        and "restoreFocusedChild(" not in source
+        and "saveFocusedChild(" not in source
+    ):
+        return []
+    if Path(rel_path).name == "AccessibleFocusAndTextField.kt":
+        return []
+
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    has_focus_requester_ref = bool(_COMPOSE_FOCUS_REQUESTER_REF_RE.search(masked))
+    guarded_spans = _collect_guarded_focus_spans(masked)
+    violations: list[str] = []
+
+    for match in _COMPOSE_FOCUS_CALL_RE.finditer(masked):
+        method = match.group(1)
+        pos = match.start()
+        if any(start <= pos < end for start, end in guarded_spans):
+            continue
+
+        if method == "requestFocus":
+            receiver_ident = _extract_focus_call_receiver_ident(masked, pos)
+            is_requester_receiver = "requester" in receiver_ident.lower()
+            if not is_requester_receiver:
+                if not has_focus_requester_ref or _is_android_view_receiver(receiver_ident):
+                    continue
+
+        line = masked.count("\n", 0, pos) + 1
+        safe_helper = _SAFE_FOCUS_HELPER_BY_METHOD[method]
+        violations.append(
+            f"{rel_path}:{line}: unguarded Compose FocusRequester.{method}() call "
+            f"(use {safe_helper}() from AccessibleFocusAndTextField.kt or wrap in runCatching/try)"
+        )
+
+    return violations
+
+
 def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
     """Return True when LookResolver.kt exists under any candidate theme source path."""
     return any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS)
@@ -2323,7 +2378,6 @@ def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
 def check_repo(
     repo_root: Path,
     *,
-    collect_as_state_allowlist: Mapping[str, int] | None = None,
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
     ui_token_manifest: UiTokenExemptionManifest | None = None,
@@ -2347,18 +2401,6 @@ def check_repo(
         for rel_path in MAIN_KOTLIN_REL_PATHS
         if (repo_root / rel_path).is_dir()
     ]
-
-    effective_allowlist: Mapping[str, int]
-    if collect_as_state_allowlist is not None:
-        effective_allowlist = collect_as_state_allowlist
-    else:
-        allowlist_path = repo_root / COLLECT_AS_STATE_ALLOWLIST_REL_PATH
-        if allowlist_path.is_file():
-            parsed_allowlist, parse_errors = load_collect_as_state_allowlist(allowlist_path)
-            violations.extend(parse_errors)
-            effective_allowlist = parsed_allowlist
-        else:
-            effective_allowlist = {}
 
     effective_raw_icons_allowlist: Mapping[str, int]
     if raw_material_icons_allowlist is not None:
@@ -2492,7 +2534,6 @@ def check_repo(
         (p for d in main_dirs for p in d.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(repo_root).as_posix(),
     )
-    observed_collect_as_state_counts: dict[str, int] = {}
     main_sources: dict[str, str] = {}
     for kt_file in main_files:
         rel_repo = kt_file.relative_to(repo_root).as_posix()
@@ -2505,12 +2546,8 @@ def check_repo(
         violations.extend(find_world_hud_drawer_scope_violations(source, rel_repo))
         violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
-        collect_violations, collect_count = find_collect_as_state_violations(
-            source, rel_repo, effective_allowlist
-        )
-        violations.extend(collect_violations)
-        if collect_count > 0:
-            observed_collect_as_state_counts[rel_repo] = collect_count
+        violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
+        violations.extend(find_collect_as_state_violations(source, rel_repo))
 
     test_dirs = [
         repo_root / rel_path
@@ -2525,18 +2562,8 @@ def check_repo(
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
-        collect_violations, collect_count = find_collect_as_state_violations(
-            source, rel_repo, effective_allowlist
-        )
-        violations.extend(collect_violations)
-        if collect_count > 0:
-            observed_collect_as_state_counts[rel_repo] = collect_count
+        violations.extend(find_collect_as_state_violations(source, rel_repo))
 
-    violations.extend(
-        find_stale_collect_as_state_allowlist_entries(
-            observed_collect_as_state_counts, effective_allowlist
-        )
-    )
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
     )
@@ -2575,7 +2602,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 23 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 24 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0

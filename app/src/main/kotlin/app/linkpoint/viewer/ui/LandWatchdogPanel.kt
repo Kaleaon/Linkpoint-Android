@@ -824,6 +824,17 @@ private fun ViewerHost.consumeGroupLandNavigation(requestId: Long) {
     }
 }
 
+internal fun ViewerHost.openGroupNotices(groupId: UUID) {
+    val stamp = requestAppNavigation(tab = "MORE", moreScreen = "GROUPS")
+    pendingGroupNoticesNavigation.value = stamp to groupId
+}
+
+internal fun ViewerHost.consumeGroupNoticesNavigation(requestId: Long) {
+    if (pendingGroupNoticesNavigation.value?.first == requestId) {
+        pendingGroupNoticesNavigation.value = null
+    }
+}
+
 private fun ViewerHost.openParcelAdminFromWatchdog() {
     val _ = requestAppNavigation(tab = "MORE", moreScreen = "PARCEL")
 }
@@ -847,6 +858,7 @@ internal fun rememberPendingGroupLandTab(
 ): GroupDetailTab {
     var pendingTab by remember { mutableStateOf<GroupDetailTab?>(null) }
     val pendingGroupLandNav by host.pendingGroupLandNavigation.collectAsStateWithLifecycle()
+    val pendingGroupNoticesNav by host.pendingGroupNoticesNavigation.collectAsStateWithLifecycle()
     LaunchedEffect(pendingGroupLandNav, groups) {
         val request = pendingGroupLandNav ?: return@LaunchedEffect
         val target = groups.firstOrNull { it.id == request.second } ?: return@LaunchedEffect
@@ -856,6 +868,16 @@ internal fun rememberPendingGroupLandTab(
         onSelectGroup(target)
         pendingTab = GroupDetailTab.LAND_AND_MONEY
         host.consumeGroupLandNavigation(request.first)
+    }
+    LaunchedEffect(pendingGroupNoticesNav, groups) {
+        val request = pendingGroupNoticesNav ?: return@LaunchedEffect
+        val target = groups.firstOrNull { it.id == request.second } ?: return@LaunchedEffect
+        if (activeSubView != "groups") {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
+        }
+        onSelectGroup(target)
+        pendingTab = GroupDetailTab.NOTICES
+        host.consumeGroupNoticesNavigation(request.first)
     }
     LaunchedEffect(selectedGroup) {
         if (selectedGroup == null) {

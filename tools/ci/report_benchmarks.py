@@ -537,21 +537,6 @@ def _aggregate_opensim_workload_samples(
     return cases
 
 
-def _extract_opensim_workload_cases(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    grouped: dict[str, dict[str, Any]] = {}
-    for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
-        key = f"{profile}::{metric_name}"
-        grouped[key] = {
-            "suite": profile,
-            "metric": metric_name,
-            "unit": unit,
-            "direction": direction,
-            "values": [val],
-            "commit": commit,
-        }
-    return _aggregate_opensim_workload_samples(grouped)
-
-
 def escape_annotation_value(value: str) -> str:
     return (
         value.replace("%", "%25")

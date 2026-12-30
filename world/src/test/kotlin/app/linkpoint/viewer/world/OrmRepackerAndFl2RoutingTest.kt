@@ -941,6 +941,21 @@ class OrmRepackerAndFl2RoutingTest {
             ),
         )
         assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = false,
+            ),
+        )
+        assertEquals(
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
             WorldRenderOptimization.selectLitExtShaderPath(
                 baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
@@ -972,7 +987,6 @@ class OrmRepackerAndFl2RoutingTest {
                 extFl2MaterialReady = false,
             ),
         )
-
         // 4. Single-feature FL2 device stays on FL1 variants when needsFl2 is false.
         assertEquals(
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
