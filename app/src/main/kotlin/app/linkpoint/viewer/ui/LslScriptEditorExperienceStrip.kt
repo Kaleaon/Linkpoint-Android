@@ -682,7 +682,6 @@ internal fun ScriptTargetSelectorChip(
     supportsSlua: Boolean,
     onSelectTarget: (ScriptTarget) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
     val targetSelectorCd = stringResource(R.string.world_lsl_script_editor_target_selector_cd, vmLabel)
     Box {
@@ -711,6 +710,7 @@ internal fun ScriptTargetSelectorChip(
             onDismissRequest = { expanded = false },
             modifier = Modifier.testTag("lsl_target_menu"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_lsl_script_editor_target_mono)) },
                 onClick = {
@@ -737,7 +737,7 @@ internal fun ScriptTargetSelectorChip(
                             Text(
                                 text = stringResource(R.string.world_lsl_script_editor_slua_unavailable),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier.testTag("lsl_target_slua_unavailable"),
                             )
                         }

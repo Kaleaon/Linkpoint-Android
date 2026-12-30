@@ -953,6 +953,7 @@ fun OutfitLookbookSheet(
                             accentBarColor = if (isActive) cs.primary else null,
                             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1044,7 +1045,7 @@ fun OutfitLookbookSheet(
                                                 Text(
                                                     text = folderPath,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = cs.primary,
+                                                    color = contentCs.primary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.testTag("lookbook_outfit_folder_path_${folder.id}"),
@@ -1064,7 +1065,7 @@ fun OutfitLookbookSheet(
                                         Icon(
                                             imageVector = if (isFolderExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                                             contentDescription = null,
-                                            tint = cs.onSurfaceVariant,
+                                            tint = contentCs.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }

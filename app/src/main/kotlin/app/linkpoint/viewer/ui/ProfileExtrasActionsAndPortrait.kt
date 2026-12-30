@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -243,6 +245,7 @@ internal fun ProfilePortraitEditCard(
         containerColor = cs.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -271,7 +274,7 @@ internal fun ProfilePortraitEditCard(
                     Text(
                         text = stringResource(R.string.social_profile_portrait_not_set),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 ThemedFlowActionRow(

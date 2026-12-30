@@ -1163,6 +1163,7 @@ internal fun MoreHubTile(
             .semantics { role = Role.Button }
             .testTag(tile.testTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier =
             Modifier
@@ -1183,9 +1184,9 @@ internal fun MoreHubTile(
                     )
                     .background(
                         if (navChrome == NavChrome.PIP_BOY) {
-                            cs.primary.copy(alpha = 0.16f)
+                            contentCs.primary.copy(alpha = 0.16f)
                         } else {
-                            cs.opaqueContainerColors(ContainerTone.PRIMARY).container
+                            contentCs.opaqueContainerColors(ContainerTone.PRIMARY).container
                         },
                     ),
                 contentAlignment = Alignment.Center,
@@ -1195,9 +1196,9 @@ internal fun MoreHubTile(
                     contentDescription = null,
                     tint =
                     if (navChrome == NavChrome.PIP_BOY) {
-                        cs.primary
+                        contentCs.primary
                     } else {
-                        cs.opaqueContainerColors(ContainerTone.PRIMARY).content
+                        contentCs.opaqueContainerColors(ContainerTone.PRIMARY).content
                     },
                     modifier = Modifier.size(20.dp),
                 )

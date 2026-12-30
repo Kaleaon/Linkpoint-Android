@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -300,6 +302,7 @@ internal fun ColumnScope.RadarObjectListSection(
                         accentBarColor = objectBorderStyle.accentBarColor,
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(modifier = Modifier.fillMaxWidth()) {
                             val objRowInteractionSource = remember(obj.localId) { MutableInteractionSource() }
                             val objRowShape = LocalLinkpointLook.current.tileShape
@@ -308,8 +311,8 @@ internal fun ColumnScope.RadarObjectListSection(
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
                                         shape = LocalLinkpointLook.current.tileShape,
-                                        containerColor = cs.themedSurfaceTint(bandColor, alpha = 0.14f),
-                                        borderColor = cs.themedBorderTint(bandColor, alpha = 0.45f),
+                                        containerColor = contentCs.themedSurfaceTint(bandColor, alpha = 0.14f),
+                                        borderColor = contentCs.themedBorderTint(bandColor, alpha = 0.45f),
                                         modifier = Modifier.size(36.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -334,7 +337,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                     Text(
                                         text = if (hideLocation || bearing == null) attrLabel else "$bearing · $attrLabel",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -560,7 +563,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                     ThemedChip(
                                                         label = returnLabel,
                                                         icon = LinkpointIcons.Action.Undo,
-                                                        accent = cs.error,
+                                                        accent = contentCs.error,
                                                         enabled = isConnected && canModerateLand,
                                                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                             returnLabel,
@@ -579,7 +582,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                     ThemedChip(
                                                         label = muteOwnerLabel,
                                                         icon = LinkpointIcons.Media.VolumeMuted,
-                                                        accent = cs.error,
+                                                        accent = contentCs.error,
                                                         enabled = isConnected && objOwnerId != null,
                                                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                             muteOwnerLabel,
@@ -600,7 +603,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                     ThemedChip(
                                                         label = blockObjLabel,
                                                         icon = LinkpointIcons.Action.BlockBan,
-                                                        accent = cs.error,
+                                                        accent = contentCs.error,
                                                         enabled = isConnected && obj.fullId != null,
                                                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                             blockObjLabel,
@@ -621,7 +624,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                     ThemedChip(
                                                         label = reportObjLabel,
                                                         icon = LinkpointIcons.Status.ReportAbuse,
-                                                        accent = cs.error,
+                                                        accent = contentCs.error,
                                                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                             reportObjLabel,
                                                             displayName,
@@ -914,6 +917,7 @@ private fun RadarAvatarCard(
             accentBarColor = avatarBorderStyle.accentBarColor,
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
         ) {
+            val contentCs = MaterialTheme.colorScheme
             val fontScale = currentEffectiveFontScale()
             val showComplexityControls = complexityReport != null && a.id != host.session.selfId
             val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls || (!hideNames && (resolvedSet.hasLinkedAlts || resolvedSet.hasPrivateNote))
@@ -988,21 +992,21 @@ private fun RadarAvatarCard(
                                         LinkpointIcons.Status.RadioUnchecked
                                     },
                                     contentDescription = null,
-                                    tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
+                                    tint = if (isConferenceSelected) contentCs.primary else contentCs.onSurfaceVariant,
                                 )
                             } else {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.BADGE,
                                     shape = LocalLinkpointLook.current.badgeShape,
-                                    containerColor = cs.themedSurfaceTint(markerTint, alpha = 0.14f),
-                                    borderColor = cs.themedBorderTint(markerTint, alpha = 0.45f),
+                                    containerColor = contentCs.themedSurfaceTint(markerTint, alpha = 0.14f),
+                                    borderColor = contentCs.themedBorderTint(markerTint, alpha = 0.45f),
                                     modifier = Modifier.size(36.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         RadarMarkerIcon(
                                             kind = markerKind,
                                             color = markerTint,
-                                            outlineColor = if (blocked) cs.error else cs.onSurfaceVariant,
+                                            outlineColor = if (blocked) contentCs.error else contentCs.onSurfaceVariant,
                                         )
                                     }
                                 }
@@ -1021,7 +1025,7 @@ private fun RadarAvatarCard(
                                 Text(
                                     text = detail,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1110,7 +1114,7 @@ private fun RadarAvatarCard(
                                 icon = if (isFollowingThis) LinkpointIcons.Media.Stop else LinkpointIcons.Avatar.Walk,
                                 checked = isFollowingThis,
                                 enabled = isConnected || isFollowingThis,
-                                accent = if (isFollowingThis) cs.error else cs.primary,
+                                accent = if (isFollowingThis) contentCs.error else contentCs.primary,
                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                     followLabel,
                                     residentDisplayName,
@@ -1386,7 +1390,7 @@ private fun RadarAvatarCard(
                                                 icon = LinkpointIcons.System.ThemeStudio,
                                                 active = markPickerExpanded || activeMarkColor != null,
                                                 checked = markPickerExpanded,
-                                                accent = cs.primary,
+                                                accent = contentCs.primary,
                                                 accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                     markLabel,
                                                     residentDisplayName,

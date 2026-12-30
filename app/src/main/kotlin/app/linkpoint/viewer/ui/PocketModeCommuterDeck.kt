@@ -346,6 +346,7 @@ internal fun PocketModeCommuterDeckContent(
                     .fillMaxWidth()
                     .testTag("pocket_mode_parcel_audio_card"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -357,14 +358,14 @@ internal fun PocketModeCommuterDeckContent(
                         Text(
                             text = stringResource(R.string.pocket_mode_parcel_audio_title),
                             style = MaterialTheme.typography.titleMedium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             modifier = Modifier.linkpointHeading(),
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = parcelAudioSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -393,8 +394,8 @@ internal fun PocketModeCommuterDeckContent(
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
                             shape = buttonShape,
-                            containerColor = cs.surfaceContainerHigh,
-                            contentColor = cs.primary,
+                            containerColor = contentCs.surfaceContainerHigh,
+                            contentColor = contentCs.primary,
                             useDefaultBorder = false,
                             modifier = Modifier
                                 .size(48.dp)
@@ -425,7 +426,7 @@ internal fun PocketModeCommuterDeckContent(
                                         LinkpointIcons.Media.Play
                                     },
                                     contentDescription = playPauseCd,
-                                    tint = cs.primary,
+                                    tint = contentCs.primary,
                                 )
                             }
                         }
@@ -448,8 +449,8 @@ internal fun PocketModeCommuterDeckContent(
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
                             shape = buttonShape,
-                            containerColor = cs.surfaceContainerHigh,
-                            contentColor = if (isParcelAudioMuted) cs.primary else cs.onSurfaceVariant,
+                            containerColor = contentCs.surfaceContainerHigh,
+                            contentColor = if (isParcelAudioMuted) contentCs.primary else contentCs.onSurfaceVariant,
                             useDefaultBorder = false,
                             modifier = Modifier
                                 .size(48.dp)
@@ -480,7 +481,7 @@ internal fun PocketModeCommuterDeckContent(
                                         LinkpointIcons.Media.VolumeOn
                                     },
                                     contentDescription = muteCd,
-                                    tint = if (isParcelAudioMuted) cs.primary else cs.onSurfaceVariant,
+                                    tint = if (isParcelAudioMuted) contentCs.primary else contentCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -498,6 +499,7 @@ internal fun PocketModeCommuterDeckContent(
                     .fillMaxWidth()
                     .testTag("pocket_mode_voice_card"),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -508,14 +510,14 @@ internal fun PocketModeCommuterDeckContent(
                         Text(
                             text = stringResource(R.string.pocket_mode_spatial_voice_title),
                             style = MaterialTheme.typography.titleMedium,
-                            color = cs.onSurface,
+                            color = frostedCs.onSurface,
                             modifier = Modifier.linkpointHeading(),
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = voiceSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -540,8 +542,8 @@ internal fun PocketModeCommuterDeckContent(
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
                             shape = buttonShape,
-                            containerColor = if (isMicMuted) cs.errorContainer else cs.surfaceContainerHigh,
-                            contentColor = if (isMicMuted) cs.onErrorContainer else cs.onSurface,
+                            containerColor = if (isMicMuted) frostedCs.errorContainer else frostedCs.surfaceContainerHigh,
+                            contentColor = if (isMicMuted) frostedCs.onErrorContainer else frostedCs.onSurface,
                             useDefaultBorder = false,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -618,8 +620,8 @@ internal fun PocketModeCommuterDeckContent(
                             contentDescription = pttLabel,
                             stateDescription = pttStateDesc,
                             shape = buttonShape,
-                            containerColor = if (pttActive) cs.primaryContainer else cs.secondaryContainer,
-                            contentColor = if (pttActive) cs.onPrimaryContainer else cs.onSecondaryContainer,
+                            containerColor = if (pttActive) frostedCs.primaryContainer else frostedCs.secondaryContainer,
+                            contentColor = if (pttActive) frostedCs.onPrimaryContainer else frostedCs.onSecondaryContainer,
                             modifier = Modifier
                                 .testTag("pocket_mode_voice_ptt_button"),
                         ) {
@@ -654,6 +656,7 @@ internal fun PocketModeCommuterDeckContent(
                     .fillMaxWidth()
                     .testTag("pocket_mode_nearby_card"),
             ) {
+                val innerCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -669,7 +672,7 @@ internal fun PocketModeCommuterDeckContent(
                             Text(
                                 text = stringResource(R.string.pocket_mode_nearby_title),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = cs.onSurface,
+                                color = innerCs.onSurface,
                                 modifier = Modifier.linkpointHeading(),
                             )
                             Spacer(Modifier.height(2.dp))
@@ -685,7 +688,7 @@ internal fun PocketModeCommuterDeckContent(
                                     stringResource(R.string.pocket_mode_nearby_empty, regionName)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
+                                color = innerCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -710,7 +713,7 @@ internal fun PocketModeCommuterDeckContent(
                             Text(
                                 text = stringResource(R.string.pocket_mode_view_radar),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = cs.primary,
+                                color = innerCs.primary,
                             )
                         }
                     }
@@ -739,7 +742,7 @@ internal fun PocketModeCommuterDeckContent(
                                             entry.displayName
                                         },
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = cs.onSurface,
+                                        color = innerCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
@@ -748,7 +751,7 @@ internal fun PocketModeCommuterDeckContent(
                                     Text(
                                         text = distLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = innerCs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

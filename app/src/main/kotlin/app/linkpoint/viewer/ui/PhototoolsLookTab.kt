@@ -727,6 +727,7 @@ internal fun PhototoolsDofControls(
             .fillMaxWidth()
             .testTag("phototools_dof_status_row"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -741,7 +742,7 @@ internal fun PhototoolsDofControls(
                 color = resolveFrostedSecondaryInk(
                     isFrosted = isFrostedDofSurface,
                     look = look,
-                    fallback = cs.onSurfaceVariant,
+                    fallback = contentCs.onSurfaceVariant,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -756,7 +757,7 @@ internal fun PhototoolsDofControls(
                 color = resolveFrostedPrimaryInk(
                     isFrosted = isFrostedDofSurface,
                     look = look,
-                    fallback = cs.onSurface,
+                    fallback = contentCs.onSurface,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

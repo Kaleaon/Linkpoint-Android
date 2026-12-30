@@ -769,6 +769,7 @@ private fun SymbolAccessoryKey(
             }
             .testTag(testTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
@@ -779,7 +780,7 @@ private fun SymbolAccessoryKey(
                     fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -180,6 +180,7 @@ internal fun PlacesLandmarkTileCard(
             .fillMaxWidth()
             .testTag("places_landmark_row_${item.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -201,7 +202,7 @@ internal fun PlacesLandmarkTileCard(
                 Icon(
                     imageVector = LinkpointIcons.World.LandmarkPin,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 PlacesLandmarkMetadataColumn(
@@ -334,6 +335,7 @@ internal fun PlacesHistoryRow(
             .defaultMinSize(minHeight = 52.dp)
             .testTag("places_history_row_$rowKey"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         AdaptiveContentActionRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 6.dp, bottom = 6.dp),
@@ -345,7 +347,7 @@ internal fun PlacesHistoryRow(
                     Icon(
                         imageVector = LinkpointIcons.Nav.History,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
@@ -354,14 +356,14 @@ internal fun PlacesHistoryRow(
                             text = entry.regionName,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "${entry.x.toInt()}, ${entry.y.toInt()}, ${entry.z.toInt()}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -385,7 +387,7 @@ internal fun PlacesHistoryRow(
                     Icon(
                         imageVector = LinkpointIcons.Action.Copy,
                         contentDescription = stringResource(R.string.world_places_history_copy_slurl_cd, entry.regionName),
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                     )
                 }
                 ThemedIconButton(
@@ -399,7 +401,7 @@ internal fun PlacesHistoryRow(
                     Icon(
                         imageVector = LinkpointIcons.World.AddLocation,
                         contentDescription = stringResource(R.string.world_places_history_save_landmark_cd, entry.regionName),
-                        tint = if (canSaveLandmark) cs.primary else stateTokens.iconButtonDisabledContentColor,
+                        tint = if (canSaveLandmark) contentCs.primary else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
                 Box {
@@ -412,7 +414,7 @@ internal fun PlacesHistoryRow(
                         Icon(
                             imageVector = LinkpointIcons.Action.MoreVertical,
                             contentDescription = stringResource(R.string.world_places_landmark_actions_cd, entry.regionName),
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                         )
                     }
                     ThemedDropdownMenu(

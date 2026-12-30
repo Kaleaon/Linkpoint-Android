@@ -307,7 +307,6 @@ internal fun SpendGuardrailsConfigDialog(
     onDismiss: () -> Unit,
     onSave: (LindenSpendGuardrailConfig) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     var dailyCapText by remember(initialConfig) {
         mutableStateOf(initialConfig.dailyCapLinden.toString())
     }
@@ -340,9 +339,10 @@ internal fun SpendGuardrailsConfigDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, tint = cs.primary) },
+        icon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.transactions_guardrails_title)) },
         text = {
+            val contentCs = MaterialTheme.colorScheme
             // No inner verticalScroll: ThemedAlertDialog's body already
             // scrolls (scrollableBody), and nesting a second vertical
             // scrollable inside it measures with infinite height.
@@ -389,7 +389,7 @@ internal fun SpendGuardrailsConfigDialog(
                 Text(
                     text = stringResource(R.string.transactions_guardrails_mode_label),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier
@@ -559,6 +559,7 @@ internal fun TransactionLedgerCard(
             .fillMaxWidth()
             .testTag("transactions_notice_row_${notice.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -596,14 +597,14 @@ internal fun TransactionLedgerCard(
                             text = counterpartyName,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = listOfNotNull(statusLabel, ownerMeta, balanceMeta, timeText).joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -634,7 +635,7 @@ internal fun TransactionLedgerCard(
                             Text(
                                 text = stringResource(R.string.transactions_approx_usd_format, approxUsd),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("transactions_notice_usd_${notice.id}"),
@@ -672,7 +673,7 @@ internal fun TransactionLedgerCard(
                 Text(
                     text = detail,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -785,6 +786,7 @@ internal fun TransactionsInsightsSection(
             .fillMaxWidth()
             .testTag("transactions_insights_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -802,7 +804,7 @@ internal fun TransactionsInsightsSection(
                 Text(
                     text = stringResource(R.string.transactions_insights_title),
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -822,7 +824,7 @@ internal fun TransactionsInsightsSection(
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -920,9 +922,9 @@ internal fun TransactionsInsightsSection(
                             valueColor = if (todayAmount > 0) {
                                 lp.ok
                             } else if (todayAmount < 0 && activeMode == TransactionsInsightsMode.NET) {
-                                cs.error
+                                contentCs.error
                             } else {
-                                cs.onSurface
+                                contentCs.onSurface
                             },
                             testTag = todayTag,
                         ),
@@ -932,9 +934,9 @@ internal fun TransactionsInsightsSection(
                             valueColor = if (sevenDayAmount > 0) {
                                 lp.ok
                             } else if (sevenDayAmount < 0 && activeMode == TransactionsInsightsMode.NET) {
-                                cs.error
+                                contentCs.error
                             } else {
-                                cs.onSurface
+                                contentCs.onSurface
                             },
                             testTag = sevenDayTag,
                         ),
@@ -944,9 +946,9 @@ internal fun TransactionsInsightsSection(
                             valueColor = if (thirtyDayAmount > 0) {
                                 lp.ok
                             } else if (thirtyDayAmount < 0 && activeMode == TransactionsInsightsMode.NET) {
-                                cs.error
+                                contentCs.error
                             } else {
-                                cs.onSurface
+                                contentCs.onSurface
                             },
                             testTag = thirtyDayTag,
                         ),
@@ -1045,7 +1047,7 @@ internal fun TransactionsInsightsSection(
                             Text(
                                 text = stringResource(R.string.transactions_30d_net),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             Text(
                                 text = LocaleFormatters.formatSignedLinden(thirtyDayNet),
@@ -1053,7 +1055,7 @@ internal fun TransactionsInsightsSection(
                                     fontFamily = look.monoFontFamily,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
-                                color = if (thirtyDayNet >= 0) lp.ok else cs.error,
+                                color = if (thirtyDayNet >= 0) lp.ok else contentCs.error,
                             )
                         }
                     }
@@ -1065,7 +1067,7 @@ internal fun TransactionsInsightsSection(
                         val ratio = (todayOutflow.toFloat() / dailyCapLinden.toFloat()).coerceIn(0f, 1f)
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
-                            containerColor = cs.surfaceContainerLow,
+                            containerColor = contentCs.surfaceContainerLow,
                             useDefaultBorder = false,
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
@@ -1079,7 +1081,7 @@ internal fun TransactionsInsightsSection(
                                     Text(
                                         text = stringResource(R.string.transactions_daily_budget_title),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                     )
                                     Text(
                                         text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
@@ -1087,12 +1089,12 @@ internal fun TransactionsInsightsSection(
                                             fontFamily = look.monoFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                         ),
-                                        color = if (overBy > 0) cs.error else cs.onSurface,
+                                        color = if (overBy > 0) contentCs.error else contentCs.onSurface,
                                     )
                                 }
                                 ThemedLinearTrack(
                                     progress = ratio,
-                                    fillColor = if (overBy > 0) cs.error else cs.primary,
+                                    fillColor = if (overBy > 0) contentCs.error else contentCs.primary,
                                     contentDescription = stringResource(R.string.transactions_daily_budget_title),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -1116,7 +1118,7 @@ internal fun TransactionsInsightsSection(
                         }
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
-                            containerColor = cs.surfaceContainerLow,
+                            containerColor = contentCs.surfaceContainerLow,
                             useDefaultBorder = false,
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_top_payers_card"),
@@ -1125,7 +1127,7 @@ internal fun TransactionsInsightsSection(
                                 Text(
                                     text = stringResource(R.string.transactions_top_payers_title),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.linkpointHeading(),
                                 )
                                 topPayers.forEach { payer ->
@@ -1137,7 +1139,7 @@ internal fun TransactionsInsightsSection(
                                         Text(
                                             text = "${LocaleFormatters.isolateBidi(payer.name)} (${LocaleFormatters.formatInteger(payer.count)})",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
@@ -1163,7 +1165,7 @@ internal fun TransactionsInsightsSection(
                         }
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
-                            containerColor = cs.surfaceContainerLow,
+                            containerColor = contentCs.surfaceContainerLow,
                             useDefaultBorder = false,
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
@@ -1172,7 +1174,7 @@ internal fun TransactionsInsightsSection(
                                 Text(
                                     text = stringResource(R.string.transactions_top_recipients_title),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.linkpointHeading(),
                                 )
                                 topRecipients.forEach { recipient ->
@@ -1184,7 +1186,7 @@ internal fun TransactionsInsightsSection(
                                         Text(
                                             text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
@@ -1195,7 +1197,7 @@ internal fun TransactionsInsightsSection(
                                                 fontFamily = look.monoFontFamily,
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                         )
                                     }
                                 }
@@ -1289,11 +1291,12 @@ private fun InsightsMetricTile(
         contentPadding = compactCardPadding,
         modifier = modifier,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             Text(
                 text = LocaleFormatters.formatSignedLinden(signedAmount),

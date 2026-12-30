@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -156,6 +158,7 @@ internal fun MapInspectorTeleportHeader(
                         if (isUnavailable) "map_friend_tracking_unavailable" else "map_friend_tracking_card",
                     ),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -169,7 +172,7 @@ internal fun MapInspectorTeleportHeader(
                             Text(
                                 text = friendDisplayName,
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (isUnavailable) cs.onErrorContainer else cs.onSurface,
+                                color = if (isUnavailable) contentCs.onErrorContainer else contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -196,7 +199,7 @@ internal fun MapInspectorTeleportHeader(
                             Text(
                                 text = statusText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isUnavailable) cs.onErrorContainer else cs.onSurfaceVariant,
+                                color = if (isUnavailable) contentCs.onErrorContainer else contentCs.onSurfaceVariant,
                             )
                         }
                         ThemedIconButton(
@@ -388,6 +391,7 @@ internal fun MapInspectorTeleportHeader(
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 paneTitleText = stringResource(R.string.visual_lens_action_share),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -399,7 +403,7 @@ internal fun MapInspectorTeleportHeader(
                     Text(
                         text = stringResource(R.string.visual_lens_action_share),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
+                        color = frostedCs.onSurface,
                     )
                     ThemedButton(
                         onClick = {

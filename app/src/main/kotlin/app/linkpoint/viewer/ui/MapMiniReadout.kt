@@ -110,7 +110,6 @@ internal fun MapMiniReadout(
     hideLocation: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val agentPos by agentPositionFlow.collectAsStateWithLifecycle()
     val headingDegrees by headingDegreesFlow.collectAsStateWithLifecycle()
@@ -147,6 +146,7 @@ internal fun MapMiniReadout(
         containerColor = look.tileSurface,
         border = look.cardBorder,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -195,7 +195,7 @@ internal fun MapMiniReadout(
             Text(
                 text = footerText,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("map_mini_footer"),

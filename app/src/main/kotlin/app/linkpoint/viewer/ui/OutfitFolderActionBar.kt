@@ -90,7 +90,6 @@ internal fun OutfitFolderActionBar(
     extraOverflowActions: List<OutfitFolderOverflowAction> = emptyList(),
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val wearBaseLabel = stringResource(R.string.world_outfit_lookbook_wear)
     val currentLabel = stringResource(R.string.world_outfit_lookbook_current)
     val addBaseLabel = stringResource(R.string.world_outfit_lookbook_add)
@@ -169,6 +168,7 @@ internal fun OutfitFolderActionBar(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         ThemedDropdownMenuItem(
                             text = { Text(addLabel) },
                             leadingIcon = {
@@ -240,8 +240,8 @@ internal fun OutfitFolderActionBar(
                                     enabled = action.enabled,
                                     colors = if (action.isDestructive) {
                                         MenuDefaults.itemColors(
-                                            textColor = cs.error,
-                                            leadingIconColor = cs.error,
+                                            textColor = contentCs.error,
+                                            leadingIconColor = contentCs.error,
                                         )
                                     } else {
                                         MenuDefaults.itemColors()
@@ -339,6 +339,7 @@ internal fun OutfitFolderActionBar(
                             expanded = overflowExpanded,
                             onDismissRequest = { overflowExpanded = false },
                         ) {
+                            val frostedCs = MaterialTheme.colorScheme
                             extraOverflowActions.forEach { action ->
                                 ThemedDropdownMenuItem(
                                     text = { Text(action.label) },
@@ -352,8 +353,8 @@ internal fun OutfitFolderActionBar(
                                     enabled = action.enabled,
                                     colors = if (action.isDestructive) {
                                         MenuDefaults.itemColors(
-                                            textColor = cs.error,
-                                            leadingIconColor = cs.error,
+                                            textColor = frostedCs.error,
+                                            leadingIconColor = frostedCs.error,
                                         )
                                     } else {
                                         MenuDefaults.itemColors()

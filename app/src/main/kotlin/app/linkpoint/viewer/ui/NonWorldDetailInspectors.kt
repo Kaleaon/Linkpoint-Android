@@ -209,7 +209,6 @@ internal fun DetailEmptySummaryCard(
     metrics: List<Pair<String, String>>,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = modifier
@@ -219,6 +218,7 @@ internal fun DetailEmptySummaryCard(
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -226,7 +226,7 @@ internal fun DetailEmptySummaryCard(
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 if (metrics.isNotEmpty()) {
                     ThemedHorizontalDivider()
@@ -245,7 +245,6 @@ internal fun ChatDetailInspector(
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val scope = rememberCoroutineScope()
     val chat by host.session.chat.collectAsStateWithLifecycle()
@@ -342,6 +341,7 @@ internal fun ChatDetailInspector(
                 }
                 val nearbyPreview = remember(nearby) { nearby.sortedBy { it.distance }.take(5) }
                 ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+                    val contentCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -369,14 +369,14 @@ internal fun ChatDetailInspector(
                                         Text(
                                             text = avatarName,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = avatar.distance?.let { LocaleFormatters.formatMeters(it.toFloat()) } ?: "—",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -398,7 +398,7 @@ internal fun ChatDetailInspector(
                                 Text(
                                     text = speakerName,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -511,6 +511,7 @@ internal fun ChatDetailInspector(
                     val moderatorCount = rosterParticipants.count { it.isModerator }
                     val mutedCount = rosterParticipants.count { it.isTextMuted || it.isVoiceMuted || it.isBlocked }
                     ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+                        val frostedCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -538,7 +539,7 @@ internal fun ChatDetailInspector(
                                 Text(
                                     text = stringResource(R.string.social_chat_group_roster_empty),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                 )
                             } else {
                                 rosterParticipants.take(6).forEach { participant ->
@@ -554,7 +555,7 @@ internal fun ChatDetailInspector(
                                             Text(
                                                 text = participant.name.ifBlank { "—" },
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = cs.onSurface,
+                                                color = frostedCs.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f),
@@ -675,6 +676,7 @@ internal fun ChatDetailInspector(
                         .toList()
                 }
                 ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+                    val innerCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -699,7 +701,7 @@ internal fun ChatDetailInspector(
                                     Text(
                                         text = participantName,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onSurface,
+                                        color = innerCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1317,7 +1319,6 @@ internal fun OutfitsDetailInspector(
     actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
@@ -1393,6 +1394,7 @@ internal fun OutfitsDetailInspector(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -1429,7 +1431,7 @@ internal fun OutfitsDetailInspector(
                             Text(
                                 text = resolved.name.ifBlank { entry.name.ifBlank { "—" } },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1442,7 +1444,7 @@ internal fun OutfitsDetailInspector(
                         Text(
                             text = folderHydration.errorMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
+                            color = contentCs.error,
                             modifier = Modifier.testTag("detail_outfit_hydration_error"),
                         )
                         ThemedButton(

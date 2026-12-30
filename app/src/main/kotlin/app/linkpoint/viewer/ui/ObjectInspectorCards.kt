@@ -289,7 +289,6 @@ internal fun ObjectInspectorLinksetPartsCard(
     onRequestPartProperties: (suspend (List<LinksetPartInspectorItem>) -> Unit)? = null,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     var expanded by remember(objectKey) { mutableStateOf(false) }
     var visibleLimit by remember(objectKey) { mutableIntStateOf(LINKSET_PARTS_INITIAL_VISIBLE_LIMIT) }
     val visibleParts = remember(parts, visibleLimit) { parts.take(visibleLimit) }
@@ -311,6 +310,7 @@ internal fun ObjectInspectorLinksetPartsCard(
     ThemedCard(
         modifier = modifier.testTag("object_inspector_card_linkset_parts"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
@@ -332,7 +332,7 @@ internal fun ObjectInspectorLinksetPartsCard(
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -343,7 +343,7 @@ internal fun ObjectInspectorLinksetPartsCard(
                     Text(
                         text = stringResource(R.string.world_inspector_linkset_empty),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("object_inspector_linkset_parts_empty"),
                     )
                 } else {
@@ -697,10 +697,10 @@ private fun ObjectInspectorPermissionsCard(
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = modifier.testTag("object_inspector_card_permissions"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
@@ -734,7 +734,7 @@ private fun ObjectInspectorPermissionsCard(
                 Text(
                     text = "—",
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }
@@ -880,7 +880,6 @@ internal fun ObjectInspectorHeroCard(
 ) {
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val cs = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
@@ -898,6 +897,7 @@ internal fun ObjectInspectorHeroCard(
             .fillMaxWidth()
             .testTag("area_search_inspect_hero"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -913,7 +913,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_hero_icon"),
                     role = ThemedSurfaceRole.TILE,
                     shape = look.tileShape,
-                    containerColor = cs.surfaceContainerLowest,
+                    containerColor = contentCs.surfaceContainerLowest,
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -922,7 +922,7 @@ internal fun ObjectInspectorHeroCard(
                         Icon(
                             imageVector = LinkpointIcons.Inventory.Object,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -942,7 +942,7 @@ internal fun ObjectInspectorHeroCard(
                     Text(
                         text = "${stringResource(R.string.world_inspector_uuid_label)}: ${objectId?.toString() ?: "—"}",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("area_search_inspect_uuid"),
                     )
                 }
@@ -969,7 +969,7 @@ internal fun ObjectInspectorHeroCard(
                         Icon(
                             imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = copyCd,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -1090,7 +1090,7 @@ internal fun ObjectInspectorHeroCard(
                                 .testTag("area_search_inspect_derender_temp"),
                         )
                         ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_action_derender_perm), color = cs.error) },
+                            text = { Text(stringResource(R.string.world_action_derender_perm), color = contentCs.error) },
                             onClick = {
                                 derenderMenuExpanded = false
                                 onDerenderPermanent()
