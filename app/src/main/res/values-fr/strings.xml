@@ -183,12 +183,10 @@
         <item quantity="many">Remplacer %1$d éléments</item>
         <item quantity="other">Remplacer %1$d éléments</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">Remplacer sur %1$s (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">Attacher « %1$s » maintenant</string>
     <string name="conflict_resolver_cap_ready_subtitle">Vous portez maintenant %1$d / %2$d objets attachés. Prêt à attacher « %3$s ».</string>
     <string name="conflict_resolver_cap_subtitle">Second Life autorise jusqu\'à %1$d objets attachés. Détachez un élément ci-dessous pour faire de la place à « %2$s ».</string>
     <string name="conflict_resolver_cap_title">Limite d\'attaches atteinte (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">Verrouillé par RLVa</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="one">Porter « %1$s » remplacera %2$d élément sur %3$s</item>
         <item quantity="many">Porter « %1$s » remplacera %2$d éléments sur %3$s</item>
@@ -205,7 +203,6 @@
     <string name="contact_sheet_action_saving_frames">Enregistrement des vues…</string>
     <string name="contact_sheet_action_saving_sheet">Enregistrement…</string>
     <string name="contact_sheet_action_upload_sl">Envoyer vers SL</string>
-    <string name="contact_sheet_close_cd">Fermer la planche contact</string>
     <string name="contact_sheet_empty_slot">Vide</string>
     <string name="contact_sheet_grid_2x2">Grille 2x2</string>
     <string name="contact_sheet_grid_3x2">Vitrine 3x2</string>
@@ -695,7 +692,6 @@
     <string name="document_audio_previous_paragraph_cd">Paragraphe précédent</string>
     <string name="document_audio_resume_action">Reprendre</string>
     <string name="document_audio_speed_cd">Vitesse de lecture %1$s. Appuyez pour modifier.</string>
-    <string name="document_audio_stop_action">Arrêter</string>
     <string name="document_audio_stop_cd">Arrêter le lecteur audio</string>
     <string name="document_audio_tts_language_missing_notice">Les données vocales pour \"%1$s\" ne sont pas installées sur cet appareil. Utilisation de la voix par défaut si disponible.</string>
     <string name="document_audio_tts_unavailable_notice">Aucun moteur de synthèse vocale n\'est disponible sur cet appareil. Activez les Services vocaux dans les paramètres Android pour écouter les documents.</string>
@@ -1026,7 +1022,6 @@
     <string name="group_mute_option_15m">Suspendre 15 min</string>
     <string name="group_mute_option_1h">Suspendre 1 heure</string>
     <string name="group_mute_option_indefinite">Mettre en sourdine indéfiniment</string>
-    <string name="group_mute_option_rules">Règles de notification…</string>
     <string name="group_mute_option_unmute">Réactiver</string>
     <string name="group_mute_option_until_relog">Mettre en sourdine jusqu\'à la reconnexion</string>
     <string name="group_mute_status_indefinite">En sourdine</string>
@@ -1665,7 +1660,6 @@
         <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">Ouvrir le dossier dans l\'inventaire</string>
     <string name="inventory_hygiene_jump_to_item_cd">Aller à l\'élément dans l\'inventaire</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="one">Conserver · %1$d lien</item>
@@ -2430,7 +2424,11 @@
     <string name="outfits_arc_unavailable">La complexité d\'avatar est indisponible tant que la scène de la région n\'est pas chargée.</string>
     <string name="outfits_arc_unlimited">Illimité</string>
     <string name="outfits_arc_within_limit">Dans la limite de %1$s</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d attaches</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="one">%1$d / %2$d attache</item>
+        <item quantity="many">%1$d / %2$d attaches</item>
+        <item quantity="other">%1$d / %2$d attaches</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">Limite atteinte</string>
     <string name="outfits_attachment_budget_percent">%1$d%% plein</string>
     <string name="outfits_attachments_view_list">Liste</string>
@@ -2495,7 +2493,6 @@
     <string name="outfits_favorites_empty_title">Aucune tenue favorite pour le moment</string>
     <string name="outfits_favorites_filter_label">Filtrer les tenues favorites</string>
     <string name="outfits_favorites_filter_placeholder">Filtrer les tenues favorites…</string>
-    <string name="outfits_favorites_loading">Chargement des tenues favorites…</string>
     <string name="outfits_favorites_remove_failed">Impossible de retirer « %1$s » des favoris.</string>
     <string name="outfits_favorites_removed_notice">« %1$s » retiré des favoris</string>
     <string name="outfits_favorites_sort_cd">Trier les tenues favorites : %1$s</string>
@@ -2627,7 +2624,6 @@
     <string name="outfits_search_clear_cd">Effacer la recherche de tenues</string>
     <string name="outfits_search_placeholder">Rechercher des tenues et objets portés…</string>
     <string name="outfits_slot_empty_region_hint">Tous les emplacements de cette zone sont libres.</string>
-    <string name="outfits_slot_free_badge">Libre</string>
     <string name="outfits_slot_move_to_free">Déplacer vers un emplacement libre</string>
     <string name="outfits_slot_occupied_count">%1$d / %2$d utilisés</string>
     <string name="outfits_slot_region_arms_hands">Bras et mains</string>
@@ -2733,7 +2729,6 @@
     <string name="phototools_turnaround_retake_step">Reprise de %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">La rotation de caméra est bloquée par le verrou RLVa (@camunlock=n ou vue subjective forcée).</string>
     <string name="phototools_turnaround_status_cancelled">Capture en rotation annulée ; caméra et fond restaurés.</string>
-    <string name="phototools_turnaround_status_composing">Composition de la planche contact…</string>
     <string name="phototools_turnaround_status_failed">Échec de la capture en rotation ; caméra et fond restaurés.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="one">Planche contact prête (%1$d angle)</item>
@@ -2790,8 +2785,6 @@
     <string name="pip_announcement_exited">Mode PiP désactivé</string>
     <string name="pocket_mode_distance_m">%1$d m</string>
     <string name="pocket_mode_hold_to_talk">Maintenir pour parler</string>
-    <string name="pocket_mode_menu_disable">Reprendre le monde 3D</string>
-    <string name="pocket_mode_menu_enable">Mode poche (3D désactivée)</string>
     <string name="pocket_mode_mic_muted">Micro coupé</string>
     <string name="pocket_mode_mute_mic">Couper le micro</string>
     <string name="pocket_mode_nearby_empty">Aucun résident à proximité dans %1$s</string>

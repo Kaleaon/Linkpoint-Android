@@ -92,6 +92,22 @@ data class PredictivePreloadTelemetry(
 )
 
 /**
+ * Snapshot of live rendering and avatar culling controls forwarded to [PredictiveTexturePreloader]
+ * so predictive texture preloading mirrors active PBR, secondary-map, distance, friends-only,
+ * and JellyDoll rules.
+ */
+data class PredictivePreloadPolicy(
+    val worldPbrEnabled: Boolean = true,
+    val worldSecondaryMapsAllowed: Boolean = true,
+    val avatarPbrEnabled: Boolean = true,
+    val avatarSecondaryMapsAllowed: Boolean = true,
+    val avatarDrawDistanceMeters: Float? = null,
+    val renderFriendsOnly: Boolean = false,
+    val friendAvatarIds: Set<UUID> = emptySet(),
+    val jellyDolledAvatarLocalIds: Set<Long> = emptySet(),
+)
+
+/**
  * Predictive texture preloading engine that discovers objects & avatars in the player's
  * immediate outer frustum (expanded peripheral cone + camera velocity/pan look-ahead +
  * close-range 360° proximity halo) and preloads lower-resolution JPEG 2000 mipmaps
@@ -149,6 +165,7 @@ class PredictiveTexturePreloader(
         batterySaver: Boolean = false,
         maxRequestsPerPass: Int =
             if (batterySaver) BATTERY_SAVER_MAX_REQUESTS_PER_PASS else DEFAULT_MAX_REQUESTS_PER_PASS,
+        policy: PredictivePreloadPolicy = PredictivePreloadPolicy(),
     ): List<PredictiveTextureRequest> {
         if (!enabled) {
             val decoded = decodedMipsCount()
@@ -191,6 +208,7 @@ class PredictiveTexturePreloader(
                 isTextureAlreadyReadyOrQueuedForUsage = isTextureAlreadyReadyOrQueuedForUsage,
                 batterySaver = batterySaver,
                 maxRequests = maxRequestsPerPass,
+                policy = policy,
             )
 
         val queued = ArrayList<PredictiveTextureRequest>(plan.size)
@@ -317,6 +335,7 @@ class PredictiveTexturePreloader(
         isTextureAlreadyReadyOrQueuedForUsage: ((UUID, PredictiveTextureUsage) -> Boolean)? = null,
         batterySaver: Boolean = false,
         maxRequests: Int = DEFAULT_MAX_REQUESTS_PER_PASS,
+        policy: PredictivePreloadPolicy = PredictivePreloadPolicy(),
     ): Pair<Int, List<PredictiveTextureRequest>> {
         if (scene.size == 0 || maxRequests <= 0) return 0 to emptyList()
 
@@ -559,15 +578,28 @@ class PredictiveTexturePreloader(
         }
 
         // 1. Evaluate avatars + their body attachments (highest visual impact when entering viewport).
+        val avatarMaxDistSq =
+            policy.avatarDrawDistanceMeters
+                ?.takeIf { it.isFinite() && it >= 0f }
+                ?.let { it * it }
         for (avatar in avatars) {
+            val isSelf = selfId != null && avatar.fullId == selfId
+            if (!isSelf) {
+                if (policy.renderFriendsOnly && (avatar.fullId == null || avatar.fullId !in policy.friendAvatarIds)) {
+                    continue
+                }
+                if (avatar.localId in policy.jellyDolledAvatarLocalIds) {
+                    continue
+                }
+            }
             val pos = if (avatar.parentId == 0L) avatar.position else (scene.worldTransform(avatar)?.first ?: continue)
             val dx = pos.x - pose.eye.x
             val dy = pos.y - pose.eye.y
             val dz = pos.z - pose.eye.z
             val d2 = dx * dx + dy * dy + dz * dz
             if (d2 > outerFarSq) continue
+            if (!isSelf && avatarMaxDistSq != null && d2 > avatarMaxDistSq) continue
 
-            val isSelf = selfId != null && avatar.fullId == selfId
             val inViewport = isSelf || viewportFrustum.intersectsSphere(pos, AVATAR_BOUNDS_RADIUS)
             val inPredictive =
                 inViewport ||
@@ -616,6 +648,8 @@ class PredictiveTexturePreloader(
                     ownerAppearance = appearance,
                     ownerTextures = avatar.textures,
                     peekMaterial = peekMaterial,
+                    allowPbr = policy.avatarPbrEnabled,
+                    allowSecondaryMaps = policy.avatarSecondaryMapsAllowed,
                 ) { texId, usageHint ->
                     considerTexture(
                         texId,
@@ -681,6 +715,8 @@ class PredictiveTexturePreloader(
                 ownerAppearance = null,
                 ownerTextures = null,
                 peekMaterial = peekMaterial,
+                allowPbr = policy.worldPbrEnabled,
+                allowSecondaryMaps = policy.worldSecondaryMapsAllowed,
             ) { texId, usageHint ->
                 considerTexture(texId, targetDim, score, isAvatar = false, inOuterZone = true, usageHint = usageHint)
             }
@@ -728,6 +764,8 @@ class PredictiveTexturePreloader(
         ownerAppearance: AvatarAppearanceState?,
         ownerTextures: TextureEntry?,
         peekMaterial: (UUID) -> GltfMaterial?,
+        allowPbr: Boolean = true,
+        allowSecondaryMaps: Boolean = true,
         emit: (UUID, PredictiveTextureUsageHint) -> Unit,
     ) {
         val te = obj.textures
@@ -742,6 +780,7 @@ class PredictiveTexturePreloader(
                 }
             }
         }
+        if (!allowPbr) return
         for (matId in obj.materialIds) {
             if (matId == FaceAppearance.NULL_ID) continue
             val mat = peekMaterial(matId) ?: continue
@@ -749,9 +788,11 @@ class PredictiveTexturePreloader(
             mat.textures[TextureSlot.BASE_COLOR]?.let {
                 resolveAndEmit(it, usageHintForSlot(TextureSlot.BASE_COLOR), ownerAppearance, ownerTextures, emit)
             }
-            for ((slot, texId) in mat.textures) {
-                if (slot != TextureSlot.BASE_COLOR) {
-                    resolveAndEmit(texId, usageHintForSlot(slot), ownerAppearance, ownerTextures, emit)
+            if (allowSecondaryMaps) {
+                for ((slot, texId) in mat.textures) {
+                    if (slot != TextureSlot.BASE_COLOR) {
+                        resolveAndEmit(texId, usageHintForSlot(slot), ownerAppearance, ownerTextures, emit)
+                    }
                 }
             }
         }
@@ -769,10 +810,12 @@ class PredictiveTexturePreloader(
                         emit,
                     )
                 }
-                overrideTextures.forEachIndexed { index, rawId ->
-                    if (rawId == null || index == TextureSlot.BASE_COLOR.ordinal) return@forEachIndexed
-                    val slot = wireOverrideSlot(index) ?: return@forEachIndexed
-                    resolveAndEmit(rawId, usageHintForSlot(slot), ownerAppearance, ownerTextures, emit)
+                if (allowSecondaryMaps) {
+                    overrideTextures.forEachIndexed { index, rawId ->
+                        if (rawId == null || index == TextureSlot.BASE_COLOR.ordinal) return@forEachIndexed
+                        val slot = wireOverrideSlot(index) ?: return@forEachIndexed
+                        resolveAndEmit(rawId, usageHintForSlot(slot), ownerAppearance, ownerTextures, emit)
+                    }
                 }
             }
         }

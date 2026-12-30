@@ -985,7 +985,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Nachrichten über 1.023 Bytes an Wortgrenzen in geordnete Pakete aufteilen</string>
     <string name="settings_chat_auto_split_long_messages_title">Lange Nachrichten automatisch aufteilen</string>
     <string name="settings_chat_bar_command_line_summary_off">Führenden Schrägstrich für Chatbefehle verlangen; normale Wörter gehen in den lokalen Chat</string>
-    <string name="settings_chat_bar_command_line_summary_on">Firestorm-Befehle (gth, gtp, flr, tp2cam, dd, cao, calc) ohne führenden Schrägstrich ausführen</string>
+    <string name="settings_chat_bar_command_line_summary_on">Firestorm-Befehle (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) ohne führenden Schrägstrich ausführen</string>
     <string name="settings_chat_bar_command_line_title">Chatzeilen-Befehlszeile</string>
     <string name="settings_chat_behavior_panel_title">Chat-Verhalten &amp; Eingabe</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Auto-Ersetzen</string>
@@ -1016,6 +1016,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Aus — Avatar behält beim Tippen im lokalen Chat seine aktuelle Pose bei</string>
     <string name="settings_chat_play_typing_animation_summary_on">Aktiviert — Tipp-Animation des Avatars beim Tippen im lokalen Chat abspielen</string>
     <string name="settings_chat_play_typing_animation_title">Tipp-Animation abspielen</string>
+    <string name="settings_chat_rez_platform_size_summary">Standardbreite in Metern für /rezplat und Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Standard-Plattformgröße</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Aus — Tipp-Anzeige in 1-zu-1-Direktnachrichten verbergen</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Aktiviert — Gegenüber benachrichtigen, wenn du in 1-zu-1-IMs tippst</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM-Tippbenachrichtigungen senden</string>
@@ -1123,11 +1125,6 @@
     <string name="settings_compact_density_summary_off">Standardabstände des Layouts — aktivieren für kompaktere Ränder und Listenabstände in allen Layouts</string>
     <string name="settings_compact_density_summary_on">Aktiviert — kompaktere Ränder und Listenabstände in allen Layouts bei 48dp-Mindesttippflächen</string>
     <string name="settings_compact_density_title">Kompakte Dichte</string>
-    <string name="settings_compact_groups_pin_summary_off">Standardmäßige kompakte untere Leiste mit 6 Einträgen beibehalten.</string>
-    <string name="settings_compact_groups_pin_summary_on">Gruppen ersetzt %1$s in der kompakten unteren Leiste mit 6 Einträgen.</string>
-    <string name="settings_compact_groups_pin_title">Gruppen in kompakter unterer Leiste anheften</string>
-    <string name="settings_compact_groups_slot_label">Platz in der kompakten Leiste für Gruppen</string>
-    <string name="settings_compact_groups_slot_replace">%1$s ersetzen</string>
     <string name="settings_connection_auto_reconnect_summary_off">Ausgeschaltet – Eine abgebrochene Verbindung bleibt ausgeloggt, bis Sie sich erneut anmelden</string>
     <string name="settings_connection_auto_reconnect_summary_on">Aktiv – wenn die Verbindung abfällt oder Sie das Netzwerk wechseln, meldet sich Linkpoint automatisch an Ihrem letzten Standort an</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect nach Netzwerkwechsel</string>
@@ -3326,7 +3323,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Kanaleinstellungen öffnen</string>
     <string name="sound_notif_dnd_rotation_guard_title">Bitte-nicht-stören-Ausnahme wird zurückgesetzt</string>
     <string name="sound_notif_os_settings">OS-Einstellungen</string>
-    <string name="sound_notif_panel_subtitle">5 einheitliche Android-Kanäle</string>
+    <string name="sound_notif_panel_subtitle">15 einheitliche Android-Kanäle</string>
     <string name="sound_notif_panel_title">Benachrichtigungshinweise &amp; Töne</string>
     <string name="sound_notif_picker_title">Ton wählen für %1$s</string>
     <string name="sound_notif_preview">Vorschau</string>
@@ -3402,7 +3399,6 @@
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Zurücksetzen</string>
     <string name="sound_ui_source_android_tone">Android-Ton</string>
-    <string name="sound_ui_source_android_tone_silent">Android-Ton · Stumm</string>
     <string name="sound_ui_source_custom">Eigener SL-Klang</string>
     <string name="sound_ui_source_custom_named">Eigener SL-Klang · %1$s</string>
     <string name="sound_ui_source_default_chime">Standardton</string>

@@ -310,6 +310,8 @@ internal fun resolveStringResChunk8(name: String): Int = when (name) {
     "mic_permission_recovery_sound_upload_title" -> R.string.mic_permission_recovery_sound_upload_title
     "mic_permission_recovery_voice_body" -> R.string.mic_permission_recovery_voice_body
     "mic_permission_recovery_voice_title" -> R.string.mic_permission_recovery_voice_title
+    "more_destinations_label" -> R.string.more_destinations_label
+    "more_destinations_subtitle" -> R.string.more_destinations_subtitle
     "more_inventory_label" -> R.string.more_inventory_label
     "more_mcp_agent_label" -> R.string.more_mcp_agent_label
     "notif_channel_event_reminders_desc" -> R.string.notif_channel_event_reminders_desc
@@ -416,6 +418,9 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "offline_build_sub_object_section_title" -> R.string.offline_build_sub_object_section_title
     "offline_build_sub_object_selection_hint" -> R.string.offline_build_sub_object_selection_hint
     "offline_build_sub_object_selection_summary" -> R.string.offline_build_sub_object_selection_summary
+    "offline_build_sub_object_unsupported_foliage" -> R.string.offline_build_sub_object_unsupported_foliage
+    "offline_build_sub_object_unsupported_geometry" -> R.string.offline_build_sub_object_unsupported_geometry
+    "offline_build_sub_object_unsupported_loading" -> R.string.offline_build_sub_object_unsupported_loading
     "offline_dressing_room_light_neutral_daylight" -> R.string.offline_dressing_room_light_neutral_daylight
     "offline_dressing_room_light_rim_drama" -> R.string.offline_dressing_room_light_rim_drama
     "offline_dressing_room_light_soft_studio" -> R.string.offline_dressing_room_light_soft_studio
@@ -914,6 +919,8 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_play_typing_animation_summary_off" -> R.string.settings_chat_play_typing_animation_summary_off
     "settings_chat_play_typing_animation_summary_on" -> R.string.settings_chat_play_typing_animation_summary_on
     "settings_chat_play_typing_animation_title" -> R.string.settings_chat_play_typing_animation_title
+    "settings_chat_rez_platform_size_summary" -> R.string.settings_chat_rez_platform_size_summary
+    "settings_chat_rez_platform_size_title" -> R.string.settings_chat_rez_platform_size_title
     "settings_chat_send_im_typing_indicators_summary_off" -> R.string.settings_chat_send_im_typing_indicators_summary_off
     "settings_chat_send_im_typing_indicators_summary_on" -> R.string.settings_chat_send_im_typing_indicators_summary_on
     "settings_chat_send_im_typing_indicators_title" -> R.string.settings_chat_send_im_typing_indicators_title

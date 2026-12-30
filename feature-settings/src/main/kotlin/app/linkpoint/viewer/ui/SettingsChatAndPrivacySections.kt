@@ -213,7 +213,7 @@ fun DisplayAccessibilityColorVisionSection(
                     modifier = Modifier
                         .themedBorder(
                             color = extra.ok,
-                            width = look.controlBorderWidth.coerceAtLeast(1.5.dp),
+                            width = look.emphasisBorderWidth(look.controlBorderWidth.coerceAtLeast(1.5.dp)),
                             shape = look.badgeShape,
                         )
                         .padding(

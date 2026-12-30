@@ -1,7 +1,11 @@
 package app.linkpoint.viewer
 
+import android.app.Application
+import android.content.Context
 import android.content.SharedPreferences
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.viewer.data.ParcelVenueKey
 import app.linkpoint.viewer.data.ParcelVenueProfile
@@ -9,14 +13,20 @@ import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.data.ParcelVenueSnapshot
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.RenderEngineBackend
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.util.UUID
 
 private class ControllerTestSharedPreferences : SharedPreferences {
@@ -103,7 +113,18 @@ private class ControllerTestSharedPreferences : SharedPreferences {
     override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
 }
 
+@RunWith(RobolectricTestRunner::class)
 class ParcelVenueProfileControllerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    private fun createRealHost(name: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("parcel_venue_bridge_${name}_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        return ViewerHost(app, prefs)
+    }
 
     private class FakeViewerState {
         var graphics: GraphicsQualitySnapshot = GraphicsPreset.HIGH.toSnapshot()
@@ -446,5 +467,197 @@ class ParcelVenueProfileControllerTest {
         assertEquals(GraphicsPreset.LOW_MID, batteryResolved.effectiveGraphicsPreset)
         assertEquals(ParcelVenueProfilePolicy.BATTERY_SAVER_MAX_DRAW_DISTANCE_METERS, batteryResolved.effective.drawDistanceMeters)
         assertEquals(ParcelVenueProfilePolicy.BATTERY_SAVER_MAX_AVATAR_COMPLEXITY, batteryResolved.effective.maxAvatarComplexity)
+    }
+
+    @Test
+    fun viewerHostBridgeCapturePreservesWorldPresetKeyWithCustomAvatarControlsAndOpenGlEsAa() {
+        val host = createRealHost("capture_world_preset")
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(92_000)
+            host.setMaxNonImpostorAvatars(14)
+            host.setAvatarLodFactor(2.25f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setAvatarDrawDistanceMeters(56f)
+            host.setMaxAttachmentsPerAvatar(18)
+            host.setAvatarPhysicsDetail(0.65f)
+
+            val customAvatarBaseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertEquals(
+                "Custom decoupled avatar controls must not drop world graphicsPresetKey",
+                GraphicsPreset.HIGH.key,
+                customAvatarBaseline.venueSnapshot.graphicsPresetKey,
+            )
+
+            val differingAa = if (GraphicsPreset.HIGH.antiAliasingMode == AntiAliasingMode.NONE) {
+                AntiAliasingMode.MSAA_4X
+            } else {
+                AntiAliasingMode.NONE
+            }
+            host.setAntiAliasingMode(differingAa)
+            host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                activeBackend = RenderEngineBackend.FILAMENT,
+            )
+            val filamentCustomAaBaseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertNull(
+                "Filament backend must treat differing AA as custom",
+                filamentCustomAaBaseline.venueSnapshot.graphicsPresetKey,
+            )
+
+            host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+            )
+            val glesBaseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertEquals(
+                "OpenGL ES backend must exclude AA and preserve world graphicsPresetKey",
+                GraphicsPreset.HIGH.key,
+                glesBaseline.venueSnapshot.graphicsPresetKey,
+            )
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun viewerHostBridgeApplyAndRestorePreserveAllSevenDecoupledAvatarControls() {
+        val host = createRealHost("apply_restore_avatar_isolation")
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(140_000)
+            host.setMaxNonImpostorAvatars(14)
+            host.setAvatarLodFactor(2.0f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setAvatarDrawDistanceMeters(60f)
+            host.setMaxAttachmentsPerAvatar(16)
+            host.setAvatarPhysicsDetail(0.7f)
+
+            val baseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertEquals(GraphicsPreset.HIGH.key, baseline.venueSnapshot.graphicsPresetKey)
+
+            val clubVenue = ParcelVenueSnapshot(
+                graphicsPresetKey = GraphicsPreset.LOW.key,
+                drawDistanceMeters = 72f,
+                maxAvatarComplexity = 55_000,
+                musicOn = true,
+                musicVolume = 0.4f,
+                mediaOn = false,
+                voiceMuted = true,
+                miniMapVisible = false,
+            )
+            val resolved = ParcelVenueProfilePolicy.resolveApply(
+                requested = clubVenue,
+                caps = ParcelVenueRuntimeCaps(),
+                currentSettings = baseline.venueSnapshot,
+            )
+
+            ParcelVenueProfileController.applyResolvedToViewer(host, resolved)
+
+            val afterApply = host.currentGraphicsSnapshot()
+            assertEquals(GraphicsPreset.LOW.level, afterApply.basePresetLevel)
+            assertEquals(72f, afterApply.drawDistanceMeters, 1e-3f)
+            assertEquals(55_000, afterApply.maxAvatarComplexity)
+            assertFalse(afterApply.gpuSkinningEnabled)
+            assertEquals(14, afterApply.maxNonImpostorAvatars)
+            assertEquals(2.0f, afterApply.avatarLodFactor, 1e-3f)
+            assertEquals(AvatarPbrMaterialsMode.OFF, afterApply.avatarPbrMaterialsMode)
+            assertEquals(60f, afterApply.avatarDrawDistanceMeters, 1e-3f)
+            assertEquals(16, afterApply.maxAttachmentsPerAvatar)
+            assertEquals(0.7f, afterApply.avatarPhysicsDetail, 1e-3f)
+
+            // User edits all seven decoupled avatar controls while visiting the parcel.
+            host.setGpuSkinningEnabled(true)
+            host.setMaxNonImpostorAvatars(20)
+            host.setAvatarLodFactor(3.0f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.BASE_COLOR_ONLY)
+            host.setAvatarDrawDistanceMeters(96f)
+            host.setMaxAttachmentsPerAvatar(28)
+            host.setAvatarPhysicsDetail(0.35f)
+
+            ParcelVenueProfileController.restoreBaselineToViewer(host, baseline, ParcelVenueRuntimeCaps())
+
+            val afterRestore = host.currentGraphicsSnapshot()
+            assertEquals(GraphicsPreset.HIGH.level, afterRestore.basePresetLevel)
+            assertEquals(GraphicsPreset.HIGH.drawDistanceMeters, afterRestore.drawDistanceMeters, 1e-3f)
+            assertEquals(140_000, afterRestore.maxAvatarComplexity)
+            assertTrue("In-parcel gpuSkinningEnabled edit must survive restore", afterRestore.gpuSkinningEnabled)
+            assertEquals(20, afterRestore.maxNonImpostorAvatars)
+            assertEquals(3.0f, afterRestore.avatarLodFactor, 1e-3f)
+            assertEquals(AvatarPbrMaterialsMode.BASE_COLOR_ONLY, afterRestore.avatarPbrMaterialsMode)
+            assertEquals(96f, afterRestore.avatarDrawDistanceMeters, 1e-3f)
+            assertEquals(28, afterRestore.maxAttachmentsPerAvatar)
+            assertEquals(0.35f, afterRestore.avatarPhysicsDetail, 1e-3f)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun viewerHostEnterUndoAndExitPreserveInParcelAvatarEdits() {
+        val host = createRealHost("controller_enter_undo_exit")
+        try {
+            val gridScope = host.activeGridCacheKey.value
+            val clubUuid = UUID.fromString("11111111-2222-3333-4444-555555555555")
+            val homeUuid = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
+
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(150_000)
+            host.setMaxNonImpostorAvatars(12)
+            host.setAvatarLodFactor(1.75f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setAvatarDrawDistanceMeters(50f)
+            host.setMaxAttachmentsPerAvatar(15)
+            host.setAvatarPhysicsDetail(0.8f)
+
+            val _ = host.parcelVenueProfileStore.upsert(
+                ParcelVenueProfile(
+                    key = ParcelVenueKey(gridScope = gridScope, parcelId = clubUuid.toString()),
+                    parcelName = "Club",
+                    regionName = "Mainstage",
+                    snapshot = ParcelVenueSnapshot(
+                        graphicsPresetKey = GraphicsPreset.LOW.key,
+                        drawDistanceMeters = 64f,
+                        maxAvatarComplexity = 45_000,
+                    ),
+                ),
+            )
+
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 100L, "Mainstage", parcel(1, "Club", clubUuid), isConnected = true),
+            )
+            assertEquals(45_000, host.maxAvatarComplexity.value)
+            assertFalse(host.gpuSkinningEnabled.value)
+            assertEquals(12, host.maxNonImpostorAvatars.value)
+
+            // Modify decoupled avatar controls, then tap Undo.
+            host.setAvatarLodFactor(2.5f)
+            host.setMaxAttachmentsPerAvatar(24)
+            assertTrue(host.parcelVenueProfileController.undoOrKeepBannerAction())
+
+            assertEquals(150_000, host.maxAvatarComplexity.value)
+            assertEquals(GraphicsPreset.HIGH.level, host.currentGraphicsSnapshot().basePresetLevel)
+            assertEquals(2.5f, host.avatarLodFactor.value, 1e-3f)
+            assertEquals(24, host.maxAttachmentsPerAvatar.value)
+
+            // Re-enter via home parcel, edit avatar physics, then leave to home.
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 200L, "Home", parcel(2, "Home", homeUuid), isConnected = true),
+            )
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 100L, "Mainstage", parcel(1, "Club", clubUuid), isConnected = true),
+            )
+            host.setAvatarPhysicsDetail(0.4f)
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 200L, "Home", parcel(2, "Home", homeUuid), isConnected = true),
+            )
+            assertEquals(150_000, host.maxAvatarComplexity.value)
+            assertEquals(0.4f, host.avatarPhysicsDetail.value, 1e-3f)
+            assertEquals(2.5f, host.avatarLodFactor.value, 1e-3f)
+            assertEquals(24, host.maxAttachmentsPerAvatar.value)
+        } finally {
+            host.close()
+        }
     }
 }

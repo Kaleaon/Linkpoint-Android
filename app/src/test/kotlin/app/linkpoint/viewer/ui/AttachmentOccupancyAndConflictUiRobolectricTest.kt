@@ -52,6 +52,7 @@ import app.linkpoint.core.model.OccupiedAttachmentEntry
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1030,13 +1032,21 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
             hudGridSubtreeBorders.size,
         )
 
-        // 3. Unoccupied HUD anchor cell inherits Terminal primary cardBorder (not muted outlineVariant).
+        // 3. Empty anchors are disabled tiles. Their base stroke is the Terminal card border.
+        val disabledTile = resolveThemedClickableSurfaceColors(
+            enabled = false,
+            color = cs.surfaceContainerLow,
+            contentColor = cs.onSurface,
+            border = expectedCardBorder,
+            highContrast = highContrast,
+            surfaceColor = cs.surface,
+        )
         val unoccupiedCellBorders = extractNodeBorders(
             composeRule.onNodeWithTag("hud_anchor_cell_${AttachmentPoint.HUD_TOP_LEFT}").fetchSemanticsNode().layoutInfo,
         )
         assertEquals(1, unoccupiedCellBorders.size)
         assertEquals(expectedWidth, unoccupiedCellBorders.single().width)
-        assertEquals(expectedCardColor, unoccupiedCellBorders.single().color)
+        assertEquals((requireNotNull(disabledTile.border).brush as SolidColor).value, unoccupiedCellBorders.single().color)
         assertNotEquals(cs.outlineVariant, unoccupiedCellBorders.single().color)
 
         // 4. Occupied HUD anchor cell retains semantic primary border; stacked cell retains semantic tertiary border.
@@ -1499,7 +1509,9 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
         }
 
         // Card titles expose SemanticsProperties.Heading.
-        val hudTitleNode = composeRule.onNodeWithText("HUD Anchors (1 of 8 used)", useUnmergedTree = true)
+        val title = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            .getString(R.string.outfits_hud_anchors_title, 1, 8)
+        val hudTitleNode = composeRule.onNodeWithText(title, useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()
         assertNotNull(hudTitleNode.config.getOrNull(SemanticsProperties.Heading))

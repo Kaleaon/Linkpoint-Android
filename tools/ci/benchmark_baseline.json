@@ -23,9 +23,9 @@
   },
   "commit": {
     "sha": "f7181b7f919e53a76d02ddcfe3bc06c6a0fe867f",
-    "ref": "stitch/add-rendering-hot-path-benchmarks-jm0-a8967bee-f922-4bf2-a7d9-53c21a89413d",
-    "timestampUtc": "2026-12-30T02:40:13Z",
-    "benchmarksSha256": "fad0ee5a190283186745f54e18b10783c6ee63912ef1330f5effc48a26b39269"
+    "ref": "stitch/isolate-geometry-drain-add-jvm-benchmarks-jm0-a2b8c62d-a8e1-4adc-85b9-f88f64af519c",
+    "timestampUtc": "2026-12-30T17:23:45Z",
+    "benchmarksSha256": "e116ecad83e4ec6d51c4d9a3cca302de983cfdbf18b5ed6e88e257c7967a6faa"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -207,6 +207,26 @@
       "median": 14.157105,
       "p05": 12.401747,
       "p95": 25.739214
+    },
+    "AvatarSkinningAtlasBenchmarkTest::acquire_dedup_and_release_24_attachments": {
+      "suite": "AvatarSkinningAtlasBenchmarkTest",
+      "metric": "acquire_dedup_and_release_24_attachments",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 58.929175,
+      "p05": 52.619535,
+      "p95": 137.154342
+    },
+    "AvatarSkinningAtlasBenchmarkTest::mark_dirty_and_flush_6_avatars_24_slices": {
+      "suite": "AvatarSkinningAtlasBenchmarkTest",
+      "metric": "mark_dirty_and_flush_6_avatars_24_slices",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 8.83565,
+      "p05": 8.17403,
+      "p95": 12.695545
     },
     "BackgroundFramePrepWorkerBenchmarkTest::has_fresh_or_in_flight_2000_checks": {
       "suite": "BackgroundFramePrepWorkerBenchmarkTest",
@@ -788,6 +808,36 @@
       "p05": 0.877831,
       "p95": 1.267691
     },
+    "GlesTextureUploadPlannerBenchmarkTest::plan_compressed_upload_8000_calls": {
+      "suite": "GlesTextureUploadPlannerBenchmarkTest",
+      "metric": "plan_compressed_upload_8000_calls",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 311.4595,
+      "p05": 292.72755,
+      "p95": 420.18535
+    },
+    "GlesTextureUploadPlannerBenchmarkTest::plan_normal_mip_chain_upload_4000_calls": {
+      "suite": "GlesTextureUploadPlannerBenchmarkTest",
+      "metric": "plan_normal_mip_chain_upload_4000_calls",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 346.0705,
+      "p05": 313.93145,
+      "p95": 442.5033
+    },
+    "GlesTextureUploadPlannerBenchmarkTest::plan_prepared_uncompressed_upload_4000_calls": {
+      "suite": "GlesTextureUploadPlannerBenchmarkTest",
+      "metric": "plan_prepared_uncompressed_upload_4000_calls",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 302.7655,
+      "p05": 289.26,
+      "p95": 435.84085
+    },
     "GltfMaterialBenchmarkTest::parse_gltf_material_50ops": {
       "suite": "GltfMaterialBenchmarkTest",
       "metric": "parse_gltf_material_50ops",
@@ -1217,6 +1267,26 @@
       "median": 4.263009,
       "p05": 3.692243,
       "p95": 5.402158
+    },
+    "LocalMicGainAndMeterProcessorBenchmarkTest::process_pcm16_in_place_gain_1p5x_20ms_48khz": {
+      "suite": "LocalMicGainAndMeterProcessorBenchmarkTest",
+      "metric": "process_pcm16_in_place_gain_1p5x_20ms_48khz",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 14.427525,
+      "p05": 13.970136,
+      "p95": 15.598946
+    },
+    "LocalMicGainAndMeterProcessorBenchmarkTest::process_pcm16_unity_gain_meter_20ms_48khz": {
+      "suite": "LocalMicGainAndMeterProcessorBenchmarkTest",
+      "metric": "process_pcm16_unity_gain_meter_20ms_48khz",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 7.773545,
+      "p05": 7.407055,
+      "p95": 8.856657
     },
     "LslScriptEditorLogicBenchmarkTest::syntax_highlight_64kib": {
       "suite": "LslScriptEditorLogicBenchmarkTest",

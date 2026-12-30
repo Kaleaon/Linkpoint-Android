@@ -177,12 +177,10 @@
     <plurals name="conflict_resolver_action_replace_items">
         <item quantity="other">替换 %1$d 项</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">在 %1$s 上替换 (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">立即附着“%1$s”</string>
     <string name="conflict_resolver_cap_ready_subtitle">你当前已穿戴 %1$d / %2$d 个附着物。现在可以附着“%3$s”。</string>
     <string name="conflict_resolver_cap_subtitle">Second Life 最多允许穿戴 %1$d 个附着物。请先在下方卸下一项以为“%2$s”腾出空间。</string>
     <string name="conflict_resolver_cap_title">已达到附着物上限 (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">已被 RLVa 锁定</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="other">穿戴“%1$s”将替换 %3$s 上的 %2$d 项</item>
     </plurals>
@@ -195,7 +193,6 @@
     <string name="contact_sheet_action_saving_frames">正在保存各帧…</string>
     <string name="contact_sheet_action_saving_sheet">正在保存…</string>
     <string name="contact_sheet_action_upload_sl">上传到 SL</string>
-    <string name="contact_sheet_close_cd">关闭样片表</string>
     <string name="contact_sheet_empty_slot">空位</string>
     <string name="contact_sheet_grid_2x2">2×2 网格</string>
     <string name="contact_sheet_grid_3x2">3×2 商品展示</string>
@@ -655,7 +652,6 @@
     <string name="document_audio_previous_paragraph_cd">上一段</string>
     <string name="document_audio_resume_action">继续</string>
     <string name="document_audio_speed_cd">朗读倍速 %1$s。点按即可更改。</string>
-    <string name="document_audio_stop_action">停止</string>
     <string name="document_audio_stop_cd">停止语音朗读器</string>
     <string name="document_audio_tts_language_missing_notice">此设备未安装“%1$s”的语音数据。如果可用，将使用默认语音。</string>
     <string name="document_audio_tts_unavailable_notice">此设备没有可用的文字转语音引擎。请在 Android 设置中启用语音服务以收听文档。</string>
@@ -984,7 +980,6 @@
     <string name="group_mute_option_15m">暂停 15 分钟</string>
     <string name="group_mute_option_1h">暂停 1 小时</string>
     <string name="group_mute_option_indefinite">永久静音</string>
-    <string name="group_mute_option_rules">通知规则…</string>
     <string name="group_mute_option_unmute">取消静音</string>
     <string name="group_mute_option_until_relog">静音至重新登录</string>
     <string name="group_mute_status_indefinite">已静音</string>
@@ -1539,7 +1534,6 @@
     <plurals name="inventory_hygiene_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">在库存中打开文件夹</string>
     <string name="inventory_hygiene_jump_to_item_cd">跳转到库存中的项目</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="other">保留 · %1$d 个链接</item>
@@ -2230,7 +2224,9 @@
     <string name="outfits_arc_unavailable">区域场景加载完成前，化身复杂度不可用。</string>
     <string name="outfits_arc_unlimited">无限制</string>
     <string name="outfits_arc_within_limit">在上限 %1$s 以内</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d 附着物</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="other">%1$d / %2$d 附着物</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">已达上限</string>
     <string name="outfits_attachment_budget_percent">已用 %1$d%%</string>
     <string name="outfits_attachments_view_list">列表</string>
@@ -2295,7 +2291,6 @@
     <string name="outfits_favorites_empty_title">暂无常用穿戴</string>
     <string name="outfits_favorites_filter_label">筛选收藏的穿戴物品</string>
     <string name="outfits_favorites_filter_placeholder">筛选常用穿戴…</string>
-    <string name="outfits_favorites_loading">正在加载常用穿戴…</string>
     <string name="outfits_favorites_remove_failed">无法从收藏移除“%1$s”。</string>
     <string name="outfits_favorites_removed_notice">已从收藏移除“%1$s”</string>
     <string name="outfits_favorites_sort_cd">排序常用穿戴：%1$s</string>
@@ -2405,7 +2400,6 @@
     <string name="outfits_search_clear_cd">清除服装搜索</string>
     <string name="outfits_search_placeholder">搜索服装和已穿戴物品…</string>
     <string name="outfits_slot_empty_region_hint">该区域的所有槽位均空闲。</string>
-    <string name="outfits_slot_free_badge">空闲</string>
     <string name="outfits_slot_move_to_free">移至空闲槽位</string>
     <string name="outfits_slot_occupied_count">已用 %1$d / %2$d</string>
     <string name="outfits_slot_region_arms_hands">手臂与手部</string>
@@ -2509,7 +2503,6 @@
     <string name="phototools_turnaround_retake_step">正在重拍 %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">环绕拍摄已被 RLVa 相机锁定阻止（@camunlock=n 或强制第一人称视角）。</string>
     <string name="phototools_turnaround_status_cancelled">已取消环绕拍摄；相机和背景已恢复。</string>
-    <string name="phototools_turnaround_status_composing">正在合成样片表…</string>
     <string name="phototools_turnaround_status_failed">环绕拍摄失败；相机和背景已恢复。</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="other">样片表已就绪（%1$d 个角度）</item>
@@ -2564,8 +2557,6 @@
     <string name="pip_announcement_exited">已退出画中画模式</string>
     <string name="pocket_mode_distance_m">%1$d 米</string>
     <string name="pocket_mode_hold_to_talk">按住说话</string>
-    <string name="pocket_mode_menu_disable">恢复 3D 世界</string>
-    <string name="pocket_mode_menu_enable">口袋模式（关闭 3D）</string>
     <string name="pocket_mode_mic_muted">麦克风已静音</string>
     <string name="pocket_mode_mute_mic">静音麦克风</string>
     <string name="pocket_mode_nearby_empty">%1$s 附近暂无居民</string>

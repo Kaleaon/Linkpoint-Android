@@ -1011,7 +1011,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Suddividi i messaggi oltre 1.023 byte ai confini delle parole in pacchetti ordinati</string>
     <string name="settings_chat_auto_split_long_messages_title">Suddividi automaticamente i messaggi lunghi</string>
     <string name="settings_chat_bar_command_line_summary_off">Richiedi una barra iniziale per i comandi chat; le parole semplici vanno nella chat locale</string>
-    <string name="settings_chat_bar_command_line_summary_on">Esegui comandi Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) senza barra iniziale</string>
+    <string name="settings_chat_bar_command_line_summary_on">Esegui comandi Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) senza barra iniziale</string>
     <string name="settings_chat_bar_command_line_title">Riga di comando della barra chat</string>
     <string name="settings_chat_behavior_panel_title">Comportamento e inserimento chat</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Sostituzione automatica</string>
@@ -1042,6 +1042,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Disattivato — l\'avatar mantiene la posa attuale mentre scrivi nella chat locale</string>
     <string name="settings_chat_play_typing_animation_summary_on">Attivo — riproduci l\'animazione di digitazione dell\'avatar nella chat locale</string>
     <string name="settings_chat_play_typing_animation_title">Riproduci animazione di digitazione</string>
+    <string name="settings_chat_rez_platform_size_summary">Larghezza predefinita in metri usata da /rezplat e Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Dimensione predefinita piattaforma</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Disattivato — nascondi l\'indicatore di digitazione nei messaggi istantanei 1 a 1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Attivo — avvisa l\'altro residente mentre scrivi nei messaggi istantanei 1 a 1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Invia notifiche di digitazione IM</string>
@@ -1156,11 +1158,6 @@
     <string name="settings_compact_density_summary_off">Spaziatura predefinita del layout — attiva per margini e spaziature degli elenchi più compatti in tutti i layout</string>
     <string name="settings_compact_density_summary_on">Attivato — margini e spaziature degli elenchi più compatti in tutti i layout mantenendo aree di tocco di 48dp</string>
     <string name="settings_compact_density_title">Modalità densità compatta</string>
-    <string name="settings_compact_groups_pin_summary_off">Mantieni la barra inferiore compatta predefinita a 6 elementi.</string>
-    <string name="settings_compact_groups_pin_summary_on">Gruppi sostituisce %1$s nella barra inferiore compatta a 6 elementi.</string>
-    <string name="settings_compact_groups_pin_title">Fissa Gruppi nella barra inferiore compatta</string>
-    <string name="settings_compact_groups_slot_label">Slot della barra compatta da sostituire con Gruppi</string>
-    <string name="settings_compact_groups_slot_replace">Sostituisci %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Spento — una connessione interrotta resta disconnessa finché non accedi di nuovo</string>
     <string name="settings_connection_auto_reconnect_summary_on">Attivo — se la connessione cade o cambi rete, Linkpoint si riconnette automaticamente all\'ultima posizione</string>
     <string name="settings_connection_auto_reconnect_title">Riconnessione automatica al cambio rete</string>
@@ -3403,7 +3400,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Apri impostazioni canale</string>
     <string name="sound_notif_dnd_rotation_guard_title">Ignora Non disturbare verrà reimpostato</string>
     <string name="sound_notif_os_settings">Impostazioni OS</string>
-    <string name="sound_notif_panel_subtitle">5 canali Android unificati</string>
+    <string name="sound_notif_panel_subtitle">15 canali Android unificati</string>
     <string name="sound_notif_panel_title">Avvisi e toni di notifica</string>
     <string name="sound_notif_picker_title">Scegli tono per %1$s</string>
     <string name="sound_notif_preview">Anteprima</string>
@@ -3479,7 +3476,6 @@
     <string name="sound_ui_preview_teleport">Teletrasporto</string>
     <string name="sound_ui_reset_button">Ripristina</string>
     <string name="sound_ui_source_android_tone">Tono Android</string>
-    <string name="sound_ui_source_android_tone_silent">Tono Android · Silenzioso</string>
     <string name="sound_ui_source_custom">Suono SL personalizzato</string>
     <string name="sound_ui_source_custom_named">Suono SL personalizzato · %1$s</string>
     <string name="sound_ui_source_default_chime">Suono predefinito</string>

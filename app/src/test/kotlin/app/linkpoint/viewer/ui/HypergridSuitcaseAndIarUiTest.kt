@@ -6,16 +6,33 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.HypergridAuditFinding
 import app.linkpoint.core.model.HypergridAuditIssue
 import app.linkpoint.core.model.HypergridOutfitAuditResult
@@ -28,12 +45,16 @@ import app.linkpoint.core.sim.IarArchiveItem
 import app.linkpoint.core.sim.IarImportSummary
 import app.linkpoint.core.sim.IarInspectResult
 import app.linkpoint.core.sim.IarReadLimits
+import app.linkpoint.core.tools.RlvaRestriction
+import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridServerNotRunningException
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -286,6 +307,195 @@ class HypergridSuitcaseAndIarUiTest {
         auditState.value = clearedAudit
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hypergrid_hop_warning_card").assertDoesNotExist()
+    }
+
+    @Test
+    fun hypergridHopWarningCardExposesHeadingAssertiveBodyPoliteNoticeAndUnmergedButton() {
+        val suitcaseId = UUID.randomUUID()
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Exportable Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_EXPORT,
+        )
+        val audit = HypergridOutfitAuditResult(
+            targetGridHost = "hg.osgrid.org:80",
+            suitcaseFolderId = suitcaseId,
+            auditedItemCount = 1,
+            findings = listOf(
+                HypergridAuditFinding(
+                    cofEntry = item,
+                    resolvedItem = item,
+                    issues = setOf(HypergridAuditIssue.OUTSIDE_SUITCASE),
+                    canCopyToSuitcase = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                HypergridHopWarningCard(
+                    audit = audit,
+                    copyingToSuitcase = false,
+                    suitcaseCopyNotice = "Copied 1 item to My Suitcase",
+                    onCopyEligibleToSuitcase = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hypergrid_hop_warning_title")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = composeRule.onNodeWithTag("hypergrid_hop_warning_body")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("hypergrid_copy_to_suitcase_button")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+        val _ = composeRule.onNodeWithTag("hypergrid_copy_to_suitcase_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun hypergridHopWarningCardWrapsFindingAndCopyButtonTextWithoutTruncationAt2xFontScale() {
+        val suitcaseId = UUID.randomUUID()
+        val longItemName = "Exportable Victorian Explorer Expedition Boots Deluxe Edition"
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = longItemName,
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_EXPORT,
+        )
+        val audit = HypergridOutfitAuditResult(
+            targetGridHost = "hg.osgrid.org:80",
+            suitcaseFolderId = suitcaseId,
+            auditedItemCount = 1,
+            findings = listOf(
+                HypergridAuditFinding(
+                    cofEntry = item,
+                    resolvedItem = item,
+                    issues = setOf(
+                        HypergridAuditIssue.OUTSIDE_SUITCASE,
+                        HypergridAuditIssue.MISSING_EXPORT_PERMISSION,
+                    ),
+                    canCopyToSuitcase = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        HypergridHopWarningCard(
+                            audit = audit,
+                            copyingToSuitcase = false,
+                            suitcaseCopyNotice = null,
+                            onCopyEligibleToSuitcase = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val context = RuntimeEnvironment.getApplication()
+        val expectedIssueLabel = context.getString(R.string.hypergrid_hop_issue_both)
+        val expectedCopyLabel = context.getString(R.string.hypergrid_hop_copy_eligible, "1")
+
+        fun assertTextWrapsWithoutTruncation(label: String, text: String, useUnmergedTree: Boolean = false) {
+            val node = composeRule.onNodeWithText(text, useUnmergedTree = useUnmergedTree).assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val getTextLayout = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue("Expected GetTextLayoutResult on $label", getTextLayout != null)
+            val _ = getTextLayout?.invoke(layouts)
+            assertTrue("Expected at least one TextLayoutResult on $label", layouts.isNotEmpty())
+            assertTrue(
+                "Expected $label not to clamp maxLines to 1",
+                layouts.all { it.layoutInput.maxLines == Int.MAX_VALUE },
+            )
+            assertTrue(
+                "Expected $label not to use TextOverflow.Ellipsis",
+                layouts.all { it.layoutInput.overflow != TextOverflow.Ellipsis },
+            )
+            assertFalse(
+                "Expected $label to wrap without truncation at 2.0x font scale",
+                layouts.any { layout ->
+                    layout.didOverflowHeight ||
+                        (0 until layout.lineCount).any { line ->
+                            layout.isLineEllipsized(line) ||
+                                (layout.getLineRight(line) - layout.getLineLeft(line)) > layout.size.width + 1f
+                        }
+                },
+            )
+        }
+
+        assertTextWrapsWithoutTruncation("finding displayName", longItemName)
+        assertTextWrapsWithoutTruncation("finding issueLabel", expectedIssueLabel)
+        assertTextWrapsWithoutTruncation("copy button label", expectedCopyLabel, useUnmergedTree = true)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun externalTeleportConfirmDialogExposesAssertiveBlockedReasonsForDisconnectedAndRlva() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val stateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        val stateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val restrictionsField = ViewerSession::class.java.getDeclaredField("_rlvaRestrictions").apply { isAccessible = true }
+        val restrictionsFlow = restrictionsField.get(host.session) as MutableStateFlow<List<RlvaRestriction>>
+        val previousState = stateFlow.value
+        val previousRlvaEnabled = host.rlvaEnabled.value
+
+        try {
+            stateFlow.value = ConnectionState.DISCONNECTED
+            host.setRlvaEnabled(false)
+            host.session.rlva.clearAll()
+            restrictionsFlow.value = emptyList()
+            host.pendingTeleportPrompt.value = SlurlDestination(region = "Ahern", x = 128, y = 128, z = 25)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ExternalTeleportConfirmDialog(host = host)
+                }
+            }
+
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("external_teleport_blocked_reason")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+            composeRule.runOnIdle {
+                stateFlow.value = ConnectionState.CONNECTED
+                host.setRlvaEnabled(true)
+                val _ = host.session.rlva.processCommand(UUID.randomUUID(), "Collar", "@tploc=n")
+                restrictionsFlow.value = host.session.rlva.activeRestrictions()
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("external_teleport_blocked_reason")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        } finally {
+            host.pendingTeleportPrompt.value = null
+            host.session.rlva.clearAll()
+            restrictionsFlow.value = emptyList()
+            host.setRlvaEnabled(previousRlvaEnabled)
+            stateFlow.value = previousState
+        }
     }
 
     @Test

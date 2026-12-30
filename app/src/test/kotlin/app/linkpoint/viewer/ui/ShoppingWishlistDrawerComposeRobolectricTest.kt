@@ -356,8 +356,6 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         val rootId = UUID.randomUUID()
         val folderId = UUID.randomUUID()
         val hostComposeCount = AtomicInteger(0)
-        // Let ViewerHost's own init coroutines finish attaching before measuring baseline.
-        Thread.sleep(100L)
         composeRule.waitForIdle()
         val baselineInventorySubscribers = inventoryFlow(host).subscriptionCount.value
 
@@ -483,8 +481,6 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
 
         val mainThreadName = Looper.getMainLooper().thread.name
         val worker = RecordingWorkerDispatcher("wishlist-scan-worker")
-        // Let ViewerHost's own init coroutines finish attaching before measuring baseline.
-        Thread.sleep(100L)
         composeRule.waitForIdle()
         val baselineInventorySubscribers = inventoryFlow(host).subscriptionCount.value
         try {

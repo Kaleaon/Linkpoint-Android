@@ -453,7 +453,6 @@ core/src/test/kotlin/app/linkpoint/core/RlvaCamUnlockTest.kt
 core/src/test/kotlin/app/linkpoint/core/RlvaHoverTextTest.kt
 core/src/test/kotlin/app/linkpoint/core/RlvaReachQueryTest.kt
 core/src/test/kotlin/app/linkpoint/core/RlvaVisionSphereTest.kt
-core/src/test/kotlin/app/linkpoint/core/SceneDiagnosticsTest.kt
 core/src/test/kotlin/app/linkpoint/core/SceneLightTest.kt
 core/src/test/kotlin/app/linkpoint/core/SceneStoreAuthoritativeBakeGenerationTest.kt
 core/src/test/kotlin/app/linkpoint/core/SceneStoreMotionVersionTest.kt
@@ -797,7 +796,6 @@ viewer-host/src/test/kotlin/app/linkpoint/viewer/MemorySoakTelemetryTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/NotificationPresentationCoordinatorTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/OnDemandHydrationAndTieredMemoryTrimTest.kt
-viewer-host/src/test/kotlin/app/linkpoint/viewer/ParcelVenueProfileControllerTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/PrimaryPaymentBackgroundNotificationTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/ProxyTransportRebindCoordinatorTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/QuickReplyToastArrivalMapperTest.kt

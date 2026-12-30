@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
@@ -617,7 +618,7 @@ fun resolveWorldChatBarContentColors(
             disabledSendIcon = recessedColors.secondaryContent,
         )
     }
-    if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+    if (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.look.card == CardStyle.GLOSS) {
         val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
         val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
         val envelope = resolveWorldChatBarGlossEnvelope(
@@ -1116,7 +1117,7 @@ fun resolveNearbyChatToastColors(
             sender = resolvedSender,
         )
     }
-    if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+    if (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.look.card == CardStyle.GLOSS) {
         val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
         val envelope = resolveNearbyChatToastGlossEnvelope(
             colorScheme = colorScheme,
