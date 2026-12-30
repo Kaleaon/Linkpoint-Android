@@ -1371,13 +1371,14 @@ fun ThemedToolPanel(
             applySurfaceTreatment = false,
             allowSurfaceTreatment = false,
         ) {
+            val contentCs = MaterialTheme.colorScheme
             CompositionLocalProvider(
-                LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, cs, LocalTonalContainerTier.current),
+                LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, contentCs, LocalTonalContainerTier.current),
             ) {
                 FrostedBackdropScope(
                     active = isFrostedHost,
-                    containerTint = cs.surfaceContainerHigh,
-                    rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
+                    containerTint = contentCs.surfaceContainerHigh,
+                    rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: contentCs.onSurface,
                     glassAlpha = 0.82f,
                     refractionStrength = 0.95f,
                 ) {

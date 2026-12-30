@@ -58,11 +58,12 @@ fun ConfirmDestructiveDialog(
             }
         },
         confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
             ThemedButton(
                 onClick = onConfirm,
                 variant = ThemedButtonVariant.PRIMARY,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
+                    containerColor = contentCs.error,
                     contentColor = destructiveContent,
                 ),
                 modifier = Modifier

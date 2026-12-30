@@ -305,6 +305,7 @@ fun DesktopWindowGeometryPopover(
                 .accessibleOverlayPane(popoverTitle)
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             val densityTokens = look.densityTokens
             val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
@@ -315,7 +316,7 @@ fun DesktopWindowGeometryPopover(
                     text = if (look.uppercaseLabels) popoverTitle.uppercase() else popoverTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -329,7 +330,7 @@ fun DesktopWindowGeometryPopover(
                 Text(
                     text = moveSectionLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -348,7 +349,7 @@ fun DesktopWindowGeometryPopover(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronLeft,
                             contentDescription = moveLeftLabel,
-                            tint = cs.onSurface,
+                            tint = contentCs.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -362,7 +363,7 @@ fun DesktopWindowGeometryPopover(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = moveUpLabel,
-                            tint = cs.onSurface,
+                            tint = contentCs.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -376,7 +377,7 @@ fun DesktopWindowGeometryPopover(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = moveDownLabel,
-                            tint = cs.onSurface,
+                            tint = contentCs.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -390,7 +391,7 @@ fun DesktopWindowGeometryPopover(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronRight,
                             contentDescription = moveRightLabel,
-                            tint = cs.onSurface,
+                            tint = contentCs.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -399,7 +400,7 @@ fun DesktopWindowGeometryPopover(
                 Text(
                     text = resizeSectionLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -418,7 +419,7 @@ fun DesktopWindowGeometryPopover(
                         Icon(
                             imageVector = LinkpointIcons.Action.Decrease,
                             contentDescription = narrowerLabel,
-                            tint = cs.onSurface,
+                            tint = contentCs.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -432,7 +433,7 @@ fun DesktopWindowGeometryPopover(
                         Icon(
                             imageVector = LinkpointIcons.Action.Add,
                             contentDescription = widerLabel,
-                            tint = cs.onSurface,
+                            tint = contentCs.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -446,7 +447,7 @@ fun DesktopWindowGeometryPopover(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = shorterLabel,
-                            tint = cs.onSurface,
+                            tint = contentCs.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -460,7 +461,7 @@ fun DesktopWindowGeometryPopover(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = tallerLabel,
-                            tint = cs.onSurface,
+                            tint = contentCs.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
                     }

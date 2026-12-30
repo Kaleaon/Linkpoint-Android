@@ -266,6 +266,7 @@ private fun DateTimePickerTriggerCard(
                 contentDescription = "$label: $valueText"
             },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -276,7 +277,7 @@ private fun DateTimePickerTriggerCard(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(20.dp),
             )
             Column(
@@ -286,7 +287,7 @@ private fun DateTimePickerTriggerCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -294,7 +295,7 @@ private fun DateTimePickerTriggerCard(
                     text = valueText,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

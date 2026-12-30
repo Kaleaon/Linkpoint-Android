@@ -629,6 +629,7 @@ fun InlineTranscriptSearchBar(
                 .fillMaxWidth()
                 .testTag("${testTagPrefix}_search_bar"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -679,7 +680,7 @@ fun InlineTranscriptSearchBar(
                                     Text(
                                         text = counterText,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
@@ -715,7 +716,7 @@ fun InlineTranscriptSearchBar(
                                 Text(
                                     text = counterText,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
@@ -752,7 +753,7 @@ fun InlineTranscriptSearchBar(
                                 Text(
                                     text = viewerStringResource("chat_inline_search_older_logs", "Search older logs"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = cs.primary,
+                                    color = contentCs.primary,
                                 )
                             }
                         }
