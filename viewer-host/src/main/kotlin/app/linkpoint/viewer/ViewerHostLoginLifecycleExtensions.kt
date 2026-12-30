@@ -568,6 +568,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     pendingRoutineTrigger.value = null
     pendingEepEditorSettingsItem.value = null
     pendingOpenEepEditor.value = false
+    clearSessionTransientSkyState()
     pendingOpenLinkManager.value = null
     lastCapturedSnapshot.value = null
     groupInspectorJob?.cancel()

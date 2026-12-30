@@ -91,7 +91,7 @@ val resolvedCcachePathProvider =
             )
             .orElse(
                 providers
-                    .environmentVariable("CCACHE_PATH")
+                    .environmentVariable("LINKPOINT_CCACHE_BIN")
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
