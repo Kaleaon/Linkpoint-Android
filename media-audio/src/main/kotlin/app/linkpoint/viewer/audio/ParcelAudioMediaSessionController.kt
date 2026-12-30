@@ -171,23 +171,23 @@ internal object ParcelAudioPlaybackControlLogic {
 
     fun canResumeFromMediaControls(masterMuted: Boolean): Boolean = !masterMuted
 
-    data class LocalPlaybackGate(
-        val mutedForBackground: Boolean,
-        val wantMediaFocus: Boolean,
-        val playMusic: Boolean,
-        val playMedia: Boolean,
+    data class LocalPlaybackOutput(
+        val musicWanted: Boolean,
+        val mediaWanted: Boolean,
+        val focusWanted: Boolean,
+        val allowAudioOutput: Boolean,
         val musicVolume: Float,
         val mediaVolume: Float,
     )
 
-    fun resolveLocalPlaybackGate(
-        cfg: AudioSettings,
-        appInForeground: Boolean,
+    fun resolveLocalPlaybackOutput(
         musicWanted: Boolean,
         mediaWanted: Boolean,
+        cfg: AudioSettings,
+        appInForeground: Boolean,
         focusState: MediaFocusState,
         sleepFadeMultiplier: Float = 1f,
-    ): LocalPlaybackGate {
+    ): LocalPlaybackOutput {
         val mutedForBackground = cfg.isMutedForForegroundState(appInForeground)
         val localMusicWanted = musicWanted && !mutedForBackground
         val localMediaWanted = mediaWanted && !mutedForBackground
@@ -203,11 +203,11 @@ internal object ParcelAudioPlaybackControlLogic {
             1f
         }
         val volumeScale = if (mutedForBackground) 0f else focusScale * sleepFadeScale
-        return LocalPlaybackGate(
-            mutedForBackground = mutedForBackground,
-            wantMediaFocus = localMusicWanted || localMediaWanted,
-            playMusic = localMusicWanted && allowAudioOutput,
-            playMedia = localMediaWanted && allowAudioOutput,
+        return LocalPlaybackOutput(
+            musicWanted = localMusicWanted,
+            mediaWanted = localMediaWanted,
+            focusWanted = localMusicWanted || localMediaWanted,
+            allowAudioOutput = allowAudioOutput,
             musicVolume = cfg.effectiveMusicVolume * volumeScale,
             mediaVolume = cfg.effectiveMediaVolume * volumeScale,
         )

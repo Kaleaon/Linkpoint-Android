@@ -1039,7 +1039,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Разбивать сообщения длиннее 1 023 байт по границам слов на упорядоченные пакеты</string>
     <string name="settings_chat_auto_split_long_messages_title">Авторазбиение длинных сообщений</string>
     <string name="settings_chat_bar_command_line_summary_off">Требовать косую черту для команд чата; обычные слова отправляются в локальный чат</string>
-    <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) без косой черты в начале</string>
+    <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) без косой черты в начале</string>
     <string name="settings_chat_bar_command_line_title">Командная строка панели чата</string>
     <string name="settings_chat_behavior_panel_title">Поведение и ввод чата</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Автозамена</string>
@@ -1070,6 +1070,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Выкл. — аватар сохраняет текущую позу при наборе в локальном чате</string>
     <string name="settings_chat_play_typing_animation_summary_on">Вкл. — воспроизводить анимацию набора текста аватара в локальном чате</string>
     <string name="settings_chat_play_typing_animation_title">Анимация набора текста</string>
+    <string name="settings_chat_rez_platform_size_summary">Ширина в метрах по умолчанию для /rezplat и Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Размер платформы по умолчанию</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Выкл. — скрывать индикатор набора в личных сообщениях 1-на-1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Вкл. — уведомлять собеседника о наборе текста в личных сообщениях 1-на-1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Уведомления о наборе в ЛС</string>
@@ -3477,7 +3479,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Настройки канала</string>
     <string name="sound_notif_dnd_rotation_guard_title">Настройка «Игнорировать Не беспокоить» сбросится</string>
     <string name="sound_notif_os_settings">Настройки ОС</string>
-    <string name="sound_notif_panel_subtitle">5 единых каналов Android</string>
+    <string name="sound_notif_panel_subtitle">15 единых каналов Android</string>
     <string name="sound_notif_panel_title">Оповещения и звуки уведомлений</string>
     <string name="sound_notif_picker_title">Выбрать звук для «%1$s»</string>
     <string name="sound_notif_preview">Прослушать</string>

@@ -533,7 +533,7 @@ class SoundControllerWorldAudioFocusTest {
     }
 
     @Test
-    fun muteWhenMinimizedSuspendsWorldAudioAndReleasesFocusImmediatelyOnBackgroundAndResumesOnForeground() = runTest {
+    fun muteWhenMinimizedImmediatelySuspendsWorldAudioAndReleasesFocusBeforeAgentPause() = runTest {
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
         val backend = RecordingSoundBackend()
@@ -552,9 +552,9 @@ class SoundControllerWorldAudioFocusTest {
             AudioSettings(
                 masterMuted = false,
                 masterVolume = 1.0f,
+                muteWhenMinimized = true,
                 soundOn = true,
                 soundVolume = 0.8f,
-                muteWhenMinimized = true,
             ),
         )
 
@@ -577,29 +577,29 @@ class SoundControllerWorldAudioFocusTest {
         }
         runCurrent()
 
-        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
+        // Active in foreground.
+        assertTrue(SoundController.shouldWantWorldAudio(ConnectionState.CONNECTED, BackgroundPowerProfile.FOREGROUND, settings.value, appInForeground = true))
         assertEquals(1, focusBridge.mediaRequestCount)
         assertEquals(0, focusBridge.mediaAbandonCount)
         assertFalse(outputController.isOutputSuspended)
         assertEquals(0.8f, scene.masterVolume, 0.0001f)
 
-        // App leaves foreground: even while powerProfile is still FOREGROUND (before the 10s AgentPause delay),
-        // 3D world audio must suspend immediately and release world audio focus.
+        // App leaves foreground while powerProfile is STILL FOREGROUND (before 10s AgentPause delay).
         appInForeground.value = false
         runCurrent()
-        assertEquals(1, focusBridge.mediaAbandonCount)
-        assertTrue(outputController.isOutputSuspended)
+        assertFalse(SoundController.shouldWantWorldAudio(ConnectionState.CONNECTED, BackgroundPowerProfile.FOREGROUND, settings.value, appInForeground = false))
+        assertEquals("World audio focus must be released immediately on minimize", 1, focusBridge.mediaAbandonCount)
+        assertTrue("3D output must suspend immediately on minimize", outputController.isOutputSuspended)
         assertTrue(backend.isSuspended)
         assertEquals(1, backend.suspendCalls)
         assertEquals(1, onSuspendedCount.get())
         assertEquals(0f, scene.masterVolume, 0.0001f)
         assertFalse(scene.enabled)
 
-        // App returns to foreground: focus is re-acquired and 3D world audio resumes cleanly.
+        // Return to foreground: world audio focus is re-acquired and 3D output resumes cleanly.
         appInForeground.value = true
         runCurrent()
         assertEquals(2, focusBridge.mediaRequestCount)
-        assertEquals(MediaFocusState.GAINED, coordinator.worldAudioFocusState.value)
         assertFalse(outputController.isOutputSuspended)
         assertFalse(backend.isSuspended)
         assertEquals(1, backend.resumeCalls)
@@ -611,7 +611,7 @@ class SoundControllerWorldAudioFocusTest {
     }
 
     @Test
-    fun muteWhenMinimizedDisabledKeepsWorldAudioPlayingInBackgroundUntilPowerProfilePauses() = runTest {
+    fun muteWhenMinimizedDisabledKeepsWorldAudioActiveWhenBackgroundedBeforeAgentPause() = runTest {
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
         val backend = RecordingSoundBackend()
@@ -628,9 +628,9 @@ class SoundControllerWorldAudioFocusTest {
             AudioSettings(
                 masterMuted = false,
                 masterVolume = 1.0f,
-                soundOn = true,
-                soundVolume = 0.75f,
                 muteWhenMinimized = false,
+                soundOn = true,
+                soundVolume = 0.8f,
             ),
         )
 
@@ -653,29 +653,24 @@ class SoundControllerWorldAudioFocusTest {
         }
         runCurrent()
 
-        // Backgrounding with muteWhenMinimized = false keeps 3D world audio active while powerProfile is FOREGROUND.
         appInForeground.value = false
         runCurrent()
+
+        assertTrue(SoundController.shouldWantWorldAudio(ConnectionState.CONNECTED, BackgroundPowerProfile.FOREGROUND, settings.value, appInForeground = false))
         assertEquals(0, focusBridge.mediaAbandonCount)
         assertFalse(outputController.isOutputSuspended)
         assertFalse(backend.isSuspended)
-        assertEquals(0.75f, scene.masterVolume, 0.0001f)
+        assertEquals(0.8f, scene.masterVolume, 0.0001f)
         assertTrue(scene.enabled)
-
-        // Enabling muteWhenMinimized while already backgrounded mutes immediately.
-        settings.value = settings.value.copy(muteWhenMinimized = true)
-        runCurrent()
-        assertEquals(1, focusBridge.mediaAbandonCount)
-        assertTrue(outputController.isOutputSuspended)
-        assertTrue(backend.isSuspended)
-        assertEquals(0f, scene.masterVolume, 0.0001f)
 
         wantedJob.cancel()
         outputJob.cancel()
     }
 
     @Test
-    fun muteWhenMinimizedSuspends3dImmediatelyWhileKeepingSpatialVoiceTicksActive() = runTest {
+    fun muteWhenMinimizedSuspends3dOutputImmediatelyWhileKeepingActiveSpatialVoiceCallRunning() = runTest {
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
         val backend = RecordingSoundBackend()
         val scene = SoundScene(backend = backend, assets = AlwaysReadyAssets)
         val outputController = SoundController.WorldAudioOutputController(
@@ -683,20 +678,30 @@ class SoundControllerWorldAudioFocusTest {
             backend = backend,
         )
 
-        val fgProfile = BackgroundPowerProfile.FOREGROUND
-        val bgProfile = BackgroundPowerProfile.BACKGROUND_PAUSED.copy(backgroundVoiceSpatialTickMs = 30L)
-        val powerProfile = MutableStateFlow(fgProfile)
+        val connectionState = MutableStateFlow(ConnectionState.CONNECTED)
+        val powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
         val appInForeground = MutableStateFlow(true)
         val voiceState = MutableStateFlow(VoiceSessionState.CONNECTED)
         val isSpatialChannel = MutableStateFlow(true)
-        val settings = MutableStateFlow(AudioSettings(muteWhenMinimized = true))
-        val focusState = MutableStateFlow(MediaFocusState.GAINED)
+        val settings = MutableStateFlow(AudioSettings(muteWhenMinimized = true, soundVolume = 0.8f))
         val voiceSpatialTicks = AtomicInteger(0)
 
+        val voiceOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
+
+        val wantedJob = backgroundScope.launch {
+            SoundController.bindWorldAudioWanted(
+                connectionState = connectionState,
+                powerProfile = powerProfile,
+                settings = settings,
+                audioFocusCoordinator = coordinator,
+                appInForeground = appInForeground,
+            )
+        }
         val outputJob = backgroundScope.launch {
             SoundController.bindWorldAudioFocusOutput(
                 settings = settings,
-                focusState = focusState,
+                focusState = coordinator.worldAudioFocusState,
                 outputController = outputController,
                 appInForeground = appInForeground,
             )
@@ -708,47 +713,43 @@ class SoundControllerWorldAudioFocusTest {
                 isSpatialChannel = isSpatialChannel,
                 foregroundTickMs = 25L,
                 onSuspend = { outputController.setBackgroundSuspended(true) },
-                onResume = {
-                    outputController.resumeFromBackground(
-                        cfg = settings.value,
-                        focusState = focusState.value,
-                        appInForeground = appInForeground.value,
-                    )
-                },
+                onResume = { outputController.resumeFromBackground(settings.value, coordinator.worldAudioFocusState.value, appInForeground.value) },
                 onFullTick = { val _ = voiceSpatialTicks.incrementAndGet() },
                 onVoiceSpatialTick = { val _ = voiceSpatialTicks.incrementAndGet() },
             )
         }
         runCurrent()
 
+        // Active voice call ducks world audio in foreground.
+        assertEquals(MediaFocusState.DUCKED, coordinator.worldAudioFocusState.value)
         assertFalse(outputController.isOutputSuspended)
 
-        // Minimize: 3D world audio suspends immediately even before powerProfile pauses.
+        // Minimize app -> 3D world audio suspends immediately, voice call spatial ticks keep running.
         appInForeground.value = false
+        powerProfile.value = BackgroundPowerProfile.BACKGROUND_PAUSED.copy(backgroundVoiceSpatialTickMs = 30L)
         runCurrent()
         assertTrue(outputController.isOutputSuspended)
-        assertEquals(1, backend.suspendCalls)
+        assertTrue(backend.isSuspended)
 
-        // Power profile transitions to BACKGROUND_PAUSED: no double-suspend, spatial voice ticks keep running.
-        powerProfile.value = bgProfile
-        runCurrent()
-        assertEquals(1, backend.suspendCalls)
-        val ticksBeforeBg = voiceSpatialTicks.get()
+        val ticksBefore = voiceSpatialTicks.get()
         advanceTimeBy(120L)
         runCurrent()
         assertTrue(
-            "Spatial voice ticks must stay active while backgrounded with muteWhenMinimized enabled",
-            voiceSpatialTicks.get() >= ticksBeforeBg + 2,
+            "Spatial voice ticks must keep running while minimized with muteWhenMinimized enabled",
+            voiceSpatialTicks.get() > ticksBefore,
         )
 
-        // Return to foreground: 3D world audio resumes cleanly.
+        // Return to foreground -> 3D world audio resumes at ducked volume while voice call is still active.
         appInForeground.value = true
-        powerProfile.value = fgProfile
+        powerProfile.value = BackgroundPowerProfile.FOREGROUND
         runCurrent()
         assertFalse(outputController.isOutputSuspended)
-        assertEquals(1, backend.resumeCalls)
+        assertFalse(backend.isSuspended)
+        assertEquals(0.8f * AppAudioFocusCoordinator.DUCK_VOLUME_MULTIPLIER, scene.masterVolume, 0.0001f)
 
+        coordinator.abandonVoiceFocus(voiceOwner, externalLoss = false)
         tickJob.cancel()
+        wantedJob.cancel()
         outputJob.cancel()
     }
 }

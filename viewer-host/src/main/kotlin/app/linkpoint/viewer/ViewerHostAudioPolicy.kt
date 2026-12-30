@@ -65,6 +65,7 @@ fun ViewerHost.notifySystemAudioPolicyChanged() {
 internal fun persistAudioSettingsToPrefs(prefs: Prefs, n: AudioSettings) {
     prefs.masterMuted = n.masterMuted
     prefs.masterVolume = n.masterVolume
+    prefs.muteWhenMinimized = n.muteWhenMinimized
     prefs.soundOn = n.soundOn
     prefs.soundVolume = n.soundVolume
     prefs.musicOn = n.musicOn
@@ -107,5 +108,4 @@ internal fun persistAudioSettingsToPrefs(prefs: Prefs, n: AudioSettings) {
     prefs.sleepTimerDefaultMinutes = n.effectiveSleepTimerDefaultMinutes
     prefs.sleepTimerFadeSeconds = n.effectiveSleepTimerFadeSeconds
     prefs.sleepTimerPostFadeAction = n.sleepTimerPostFadeAction
-    prefs.muteWhenMinimized = n.muteWhenMinimized
 }

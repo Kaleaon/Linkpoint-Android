@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.linkpoint.core.model.CategoryDefaultPermissions
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -36,6 +38,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsWorkspaceSettings
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -229,6 +232,16 @@ class OfflineBuildStudioState(
     var gridSettings: BuildGridSettings by mutableStateOf(BuildGridSettings())
         private set
 
+    var defaultCreationPermissions: DefaultCreationPermissions by mutableStateOf(DefaultCreationPermissions.DEFAULT)
+        private set
+
+    fun updateDefaultCreationPermissions(permissions: DefaultCreationPermissions) {
+        val sanitized = permissions.sanitized()
+        if (defaultCreationPermissions != sanitized) {
+            defaultCreationPermissions = sanitized
+        }
+    }
+
     var referenceLocalId: Long? by mutableStateOf(null)
         private set
 
@@ -336,7 +349,12 @@ class OfflineBuildStudioState(
             return ConvertEditableMeshResult.RiggedUnsupported
         }
         if (PCode.isFoliage(prim.pcode)) {
-            return ConvertEditableMeshResult.UnsupportedGeometry("Foliage objects cannot be converted to editable meshes.")
+            return ConvertEditableMeshResult.UnsupportedGeometry(
+                reasonRes = ViewerResourceBridge.stringResByName(
+                    "offline_build_sub_object_unsupported_foliage",
+                    "Foliage objects cannot be converted to editable meshes.",
+                ),
+            )
         }
         val editable = try {
             when {
@@ -344,14 +362,27 @@ class OfflineBuildStudioState(
 
                 prim.sculpt != null -> {
                     return ConvertEditableMeshResult.UnsupportedGeometry(
-                        "Mesh or sculpt geometry must finish loading before converting to an editable mesh.",
+                        reasonRes = ViewerResourceBridge.stringResByName(
+                            "offline_build_sub_object_unsupported_loading",
+                            "Mesh or sculpt geometry must finish loading before converting to an editable mesh.",
+                        ),
                     )
                 }
 
                 else -> EditableStudioMesh.fromPrim(prim.params, detail = detail)
             }
         } catch (e: IllegalArgumentException) {
-            return ConvertEditableMeshResult.UnsupportedGeometry(e.message ?: "Unsupported mesh geometry")
+            return ConvertEditableMeshResult.UnsupportedGeometry(
+                reason = e.message.orEmpty(),
+                reasonRes = if (e.message.isNullOrBlank()) {
+                    ViewerResourceBridge.stringResByName(
+                        "offline_build_sub_object_unsupported_geometry",
+                        "Unsupported mesh geometry",
+                    )
+                } else {
+                    null
+                },
+            )
         }
         editableMeshMap[localId] = editable
         recordHistoryEntry(
@@ -663,7 +694,7 @@ class OfflineBuildStudioState(
             afterEditableMeshes = afterEditableMeshes,
         )
         when (
-            classifySceneChange(
+            classifyOfflineSceneChange(
                 beforeObjects,
                 afterObjects,
                 beforeOverrides,
@@ -687,57 +718,6 @@ class OfflineBuildStudioState(
     fun notifySceneVersionChanged() {
         sceneGeometryVersion++
         markSceneMutated()
-    }
-
-    private fun classifySceneChange(
-        beforeObjects: Map<Long, SimObject>,
-        afterObjects: Map<Long, SimObject>,
-        beforeOverrides: Map<Long, Map<Int, MaterialOverride>>,
-        afterOverrides: Map<Long, Map<Int, MaterialOverride>>,
-        beforeLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
-        afterLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
-    ): SceneChangeKind {
-        if (beforeObjects.keys != afterObjects.keys) {
-            return SceneChangeKind.GEOMETRY
-        }
-        val overrideIds = beforeOverrides.keys + afterOverrides.keys
-        if (overrideIds.any { id -> beforeOverrides[id].orEmpty() != afterOverrides[id].orEmpty() }) {
-            return SceneChangeKind.GEOMETRY
-        }
-        val legacyMaterialIds = beforeLegacyMaterials.keys + afterLegacyMaterials.keys
-        if (legacyMaterialIds.any { id -> beforeLegacyMaterials[id].orEmpty() != afterLegacyMaterials[id].orEmpty() }) {
-            return SceneChangeKind.GEOMETRY
-        }
-        var transformChanged = false
-        for ((id, afterObj) in afterObjects) {
-            val beforeObj = beforeObjects[id] ?: return SceneChangeKind.GEOMETRY
-            if (beforeObj == afterObj) continue
-            val geometryChanged =
-                beforeObj.params != afterObj.params ||
-                    beforeObj.sculpt != afterObj.sculpt ||
-                    beforeObj.textures != afterObj.textures ||
-                    beforeObj.materialIds != afterObj.materialIds ||
-                    beforeObj.mediaEntries != afterObj.mediaEntries ||
-                    beforeObj.parentId != afterObj.parentId ||
-                    beforeObj.light != afterObj.light ||
-                    beforeObj.lightImage != afterObj.lightImage ||
-                    beforeObj.hasFlexible != afterObj.hasFlexible ||
-                    beforeObj.flexible != afterObj.flexible ||
-                    beforeObj.reflectionProbe != afterObj.reflectionProbe ||
-                    beforeObj.isAnimesh != afterObj.isAnimesh ||
-                    beforeObj.updateFlags != afterObj.updateFlags
-            if (geometryChanged) {
-                return SceneChangeKind.GEOMETRY
-            }
-            if (
-                beforeObj.position != afterObj.position ||
-                beforeObj.rotation != afterObj.rotation ||
-                beforeObj.scale != afterObj.scale
-            ) {
-                transformChanged = true
-            }
-        }
-        return if (transformChanged) SceneChangeKind.TRANSFORM else SceneChangeKind.NONE
     }
 
     fun setInspectInfoInternal(localId: Long, info: ObjectInspectInfo) {
@@ -827,6 +807,8 @@ class OfflineBuildStudioState(
         scene.putObject(prim)
         val storedPrim = scene.get(localId) ?: prim
         committedSnapshots[localId] = storedPrim
+        val createdInspectInfo = createInitialInspectInfo(storedPrim)
+        inspectInfoMap[localId] = createdInspectInfo
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -843,6 +825,8 @@ class OfflineBuildStudioState(
             beforeSelectedFaceIndex = beforeFaceIndex,
             afterSelectedFaceIndex = selectedFaceIndex,
             label = preset.label,
+            beforeInspectInfo = mapOf(localId to null),
+            afterInspectInfo = mapOf(localId to createdInspectInfo),
         )
         sceneGeometryVersion++
         markSceneMutated()
@@ -893,6 +877,8 @@ class OfflineBuildStudioState(
         scene.putObject(foliage)
         val storedObj = scene.get(localId) ?: foliage
         committedSnapshots[localId] = storedObj
+        val createdInspectInfo = createInitialInspectInfo(storedObj)
+        inspectInfoMap[localId] = createdInspectInfo
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -909,6 +895,8 @@ class OfflineBuildStudioState(
             beforeSelectedFaceIndex = beforeFaceIndex,
             afterSelectedFaceIndex = selectedFaceIndex,
             label = speciesLabel,
+            beforeInspectInfo = mapOf(localId to null),
+            afterInspectInfo = mapOf(localId to createdInspectInfo),
         )
         sceneGeometryVersion++
         markSceneMutated()
@@ -1047,6 +1035,8 @@ class OfflineBuildStudioState(
         scene.putObject(prim)
         val storedPrim = scene.get(localId) ?: prim
         committedSnapshots[localId] = storedPrim
+        val createdInspectInfo = createInitialInspectInfo(storedPrim)
+        inspectInfoMap[localId] = createdInspectInfo
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -1062,6 +1052,8 @@ class OfflineBuildStudioState(
             afterReferenceLocalId = referenceLocalId,
             beforeSelectedFaceIndex = beforeFaceIndex,
             afterSelectedFaceIndex = selectedFaceIndex,
+            beforeInspectInfo = mapOf(localId to null),
+            afterInspectInfo = mapOf(localId to createdInspectInfo),
         )
         sceneGeometryVersion++
         markSceneMutated()
@@ -1916,12 +1908,29 @@ class OfflineBuildStudioState(
         markSceneMutated()
     }
 
+    private fun createInitialInspectInfo(
+        prim: SimObject,
+        permissions: CategoryDefaultPermissions = defaultCreationPermissions.objects,
+    ): ObjectInspectInfo {
+        val clean = permissions.sanitized()
+        return ObjectInspectInfo(
+            objectId = prim.fullId ?: UUID(0L, prim.localId),
+            baseMask = InventoryPermissions.PERM_ALL,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            groupMask = clean.groupMask,
+            everyoneMask = clean.everyoneMask,
+            nextOwnerMask = clean.nextOwnerMask,
+            name = primNameMap[prim.localId]?.takeIf { it.isNotBlank() } ?: "Object #${prim.localId}",
+            description = "",
+        )
+    }
+
     private fun defaultInspectInfo(prim: SimObject): ObjectInspectInfo = ObjectInspectInfo(
         objectId = prim.fullId ?: UUID(0L, prim.localId),
         baseMask = InventoryPermissions.PERM_ALL,
         ownerMask = InventoryPermissions.PERM_ALL,
         nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
-        name = primNameMap[prim.localId]?.takeIf { it.isNotBlank() } ?: "Object #${prim.localId}",
+        name = primNameMap[prim.localId].orEmpty().ifBlank { "Object #${prim.localId}" },
         description = "",
     )
 

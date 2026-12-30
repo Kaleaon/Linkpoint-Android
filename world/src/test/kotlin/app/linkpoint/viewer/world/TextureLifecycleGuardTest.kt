@@ -83,7 +83,7 @@ class TextureLifecycleGuardTest {
         val destroyStart = src.indexOf("fun destroy()")
         assertTrue("destroy() located", destroyStart >= 0)
         val destroyBody = src.substring(destroyStart)
-        val terrainDestroy = Regex("""(?m)^\s+terrain\.destroy\(\)""").find(destroyBody)?.range?.first ?: -1
+        val terrainDestroy = Regex("""(?m)^\s+terrainCoordinator\.destroyAll\(\)""").find(destroyBody)?.range?.first ?: -1
         val envDestroy = Regex("""(?m)^\s+environmentRenderer\.destroy\(\)""").find(destroyBody)?.range?.first ?: -1
         val waterDestroy = Regex("""(?m)^\s+waterPrimRenderer\.destroy\(\)""").find(destroyBody)?.range?.first ?: -1
         val matsDestroy = Regex("""(?m)^\s+materials\.destroy\(\)""").find(destroyBody)?.range?.first ?: -1
@@ -141,7 +141,7 @@ class TextureLifecycleGuardTest {
         assertTrue("collector gathers drawn.appliedEmissive", collectorBody.contains("d.appliedEmissive"))
         assertTrue("collector gathers staticInstancePool", collectorBody.contains("staticInstancePool.collectActiveTextures(active)"))
         assertTrue("collector gathers hudRenderer", collectorBody.contains("hudRenderer.collectActiveTextures(active)"))
-        assertTrue("collector gathers terrain", collectorBody.contains("terrain.collectActiveTextures(active)"))
+        assertTrue("collector gathers terrain", collectorBody.contains("terrainCoordinator.collectActiveTextures(active)"))
         assertTrue("collector gathers environmentRenderer", collectorBody.contains("environmentRenderer.collectActiveTextures(active)"))
         assertTrue("collector gathers waterPrimRenderer", collectorBody.contains("waterPrimRenderer.collectActiveTextures(active)"))
         assertTrue(

@@ -267,7 +267,7 @@ fun SoundScreen(host: ViewerHost) {
                                 summary = stringResource(R.string.settings_audio_voice_mute_when_minimized_summary),
                                 checked = cfg.muteWhenMinimized,
                                 onCheckedChange = { muted -> host.setAudio { it.copy(muteWhenMinimized = muted) } },
-                                modifier = Modifier.testTag("sound_master_mute_when_minimized_switch"),
+                                modifier = Modifier.testTag("sound_master_mute_when_minimized"),
                             )
                         }
                     }
