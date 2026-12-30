@@ -1,15 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import android.Manifest
-import android.app.Activity
-import android.app.ActivityManager
 import android.app.NotificationManager
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,7 +51,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
