@@ -142,6 +142,10 @@ internal fun WorldActionAccordionSection(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     count: Int? = null,
+    activeCount: Int = 0,
+    activeBadgeContentDescription: String? = null,
+    countBadgeContentDescription: String? = null,
+    isHeading: Boolean = true,
     isDanger: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -152,6 +156,10 @@ internal fun WorldActionAccordionSection(
         modifier = modifier,
         icon = icon,
         count = count,
+        activeCount = activeCount,
+        activeBadgeContentDescription = activeBadgeContentDescription,
+        countBadgeContentDescription = countBadgeContentDescription,
+        isHeading = isHeading,
         isDanger = isDanger,
         content = content,
     )

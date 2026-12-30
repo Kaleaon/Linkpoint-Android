@@ -588,4 +588,167 @@ class ThemedSurfaceAndTabContrastContractTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun metroFlatSurfacesPreserveExplicitBordersAndExemptHighContrastAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val metroPack = LayoutPacks.METRO
+        assertEquals(CardStyle.FLAT, metroPack.look.card)
+        val flatRoles = listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, metroPack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, metroPack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(metroPack, cs, extra, highContrast = highContrast)
+                val tag = "${palette.key}/metro/hc=$highContrast"
+                val solidBorder = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f))
+                val errorBorderColor = cs.error
+
+                // 1. shouldSuppressFlatSurfaceBorder is active in standard Metro and exempted in high contrast.
+                if (highContrast) {
+                    assertFalse(
+                        "$tag shouldSuppressFlatSurfaceBorder must return false in high-contrast mode (null border)",
+                        shouldSuppressFlatSurfaceBorder(look, useDefaultBorder = true, border = null),
+                    )
+                    assertFalse(
+                        "$tag shouldSuppressFlatSurfaceBorder must return false in high-contrast mode (solid border)",
+                        shouldSuppressFlatSurfaceBorder(look, useDefaultBorder = true, border = solidBorder),
+                    )
+                } else {
+                    assertTrue(
+                        "$tag shouldSuppressFlatSurfaceBorder must return true in standard Metro (null border)",
+                        shouldSuppressFlatSurfaceBorder(look, useDefaultBorder = true, border = null),
+                    )
+                    assertTrue(
+                        "$tag shouldSuppressFlatSurfaceBorder must return true in standard Metro (solid border)",
+                        shouldSuppressFlatSurfaceBorder(look, useDefaultBorder = true, border = solidBorder),
+                    )
+                }
+
+                // 2. ThemedSurface / ThemedClickableSurface (CARD & TILE) keep resting surfaces borderless
+                //    and preserve contrast-clamped explicit borders in both standard and high-contrast Metro.
+                for (role in flatRoles) {
+                    assertFalse(
+                        "$tag shouldSuppressSurfaceRoleBorder($role) must return false for CardStyle.FLAT",
+                        shouldSuppressSurfaceRoleBorder(
+                            look = look,
+                            role = role,
+                            useDefaultBorder = true,
+                            border = solidBorder,
+                        ),
+                    )
+
+                    val restingStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = role,
+                    )
+                    val (restingPolicyStyle, restingPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = role,
+                    )
+                    if (restingStyle.border != null || restingPolicyStyle.border != null || restingPolicy.surfaceBorder != null) {
+                        failures += "$tag role=$role resting surface must stay borderless"
+                    }
+
+                    val explicitStrokeStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = role,
+                        border = solidBorder,
+                    )
+                    val (explicitStrokePolicyStyle, explicitStrokePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = role,
+                        border = solidBorder,
+                    )
+                    val explicitColorStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = role,
+                        borderColor = errorBorderColor,
+                    )
+                    val (explicitColorPolicyStyle, explicitColorPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = role,
+                        borderColor = errorBorderColor,
+                    )
+
+                    val checkedBorders = listOf(
+                        "style(border)" to (explicitStrokeStyle.border to explicitStrokeStyle.containerColor),
+                        "policyStyle(border)" to (explicitStrokePolicyStyle.border to explicitStrokePolicyStyle.containerColor),
+                        "policy(border)" to (explicitStrokePolicy.surfaceBorder to explicitStrokePolicyStyle.containerColor),
+                        "style(borderColor)" to (explicitColorStyle.border to explicitColorStyle.containerColor),
+                        "policyStyle(borderColor)" to (explicitColorPolicyStyle.border to explicitColorPolicyStyle.containerColor),
+                        "policy(borderColor)" to (explicitColorPolicy.surfaceBorder to explicitColorPolicyStyle.containerColor),
+                    )
+                    for ((label, pair) in checkedBorders) {
+                        val (resolvedBorder, container) = pair
+                        if (resolvedBorder == null) {
+                            failures += "$tag role=$role $label returned null border"
+                            continue
+                        }
+                        val resolvedColor = (resolvedBorder.brush as? SolidColor)?.value
+                        if (resolvedColor == null) {
+                            failures += "$tag role=$role $label brush is not SolidColor"
+                            continue
+                        }
+                        val contrastBg = if (container.alpha < 1f) {
+                            container.compositeOver(cs.surface)
+                        } else {
+                            container
+                        }
+                        val ratio = ColorContrast.compositedContrastRatio(resolvedColor, contrastBg)
+                        if (ratio < look.chromeFloor - epsilon) {
+                            failures += "$tag role=$role $label contrast ${"%.2f".format(ratio)}:1 < ${look.chromeFloor}:1"
+                        }
+                    }
+                }
+
+                // 3. ThemedCard in standard Metro still routes solid borders to the 4dp start accent bar;
+                //    in high-contrast Metro, explicit borders are preserved on ThemedCard.
+                val cardPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    border = solidBorder,
+                )
+                val accentColor = resolveThemedCardAccentBarColor(
+                    look = look,
+                    accentBarColor = null,
+                    border = solidBorder,
+                )
+                if (highContrast) {
+                    if (cardPolicy.surfaceBorder == null) {
+                        failures += "$tag Metro HC ThemedCard must preserve explicit border"
+                    }
+                    if (accentColor != look.cardAccentBarColor) {
+                        failures += "$tag Metro HC ThemedCard must keep default accentBarColor"
+                    }
+                } else {
+                    if (cardPolicy.surfaceBorder != null) {
+                        failures += "$tag Metro standard ThemedCard must suppress 4-sided solid border"
+                    }
+                    if (accentColor != (solidBorder.brush as SolidColor).value) {
+                        failures += "$tag Metro standard ThemedCard must route solid border color to accent bar"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Metro flat surface border contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

@@ -1289,6 +1289,7 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_avatar_draw_distance_label" -> R.string.settings_graphics_avatar_draw_distance_label
     "settings_graphics_avatar_draw_distance_match_world" -> R.string.settings_graphics_avatar_draw_distance_match_world
     "settings_graphics_avatar_draw_distance_summary" -> R.string.settings_graphics_avatar_draw_distance_summary
+    "settings_graphics_avatar_draw_distance_summary_ceiling" -> R.string.settings_graphics_avatar_draw_distance_summary_ceiling
     "settings_graphics_avatar_draw_distance_tick_range" -> R.string.settings_graphics_avatar_draw_distance_tick_range
     "settings_graphics_avatar_lod_label" -> R.string.settings_graphics_avatar_lod_label
     "settings_graphics_avatar_lod_match_world" -> R.string.settings_graphics_avatar_lod_match_world
@@ -1327,6 +1328,7 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_badge_governor_balanced" -> R.string.settings_graphics_badge_governor_balanced
     "settings_graphics_badge_governor_conserve" -> R.string.settings_graphics_badge_governor_conserve
     "settings_graphics_badge_hardware_limit" -> R.string.settings_graphics_badge_hardware_limit
+    "settings_graphics_badge_high_end_tier" -> R.string.settings_graphics_badge_high_end_tier
     "settings_graphics_badge_thermal_limit" -> R.string.settings_graphics_badge_thermal_limit
     "settings_graphics_badge_vulkan_below_1_2" -> R.string.settings_graphics_badge_vulkan_below_1_2
     "settings_graphics_battery_saver_suffix" -> R.string.settings_graphics_battery_saver_suffix

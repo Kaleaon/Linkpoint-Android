@@ -203,10 +203,7 @@ class MaxAvatarComplexityComposeRobolectricTest {
         host.updateQuickPrefsLayoutSettings {
             QuickPrefsLayoutSettings.DEFAULT.copy(
                 pinnedControls = listOf(
-                    QuickPrefsPinnedControl(
-                        id = "max_avatar_complexity",
-                        prefKey = "max_avatar_complexity",
-                    ),
+                    QuickPrefsPinnedControl(id = "max_avatar_complexity", prefKey = "max_avatar_complexity"),
                 ),
             )
         }

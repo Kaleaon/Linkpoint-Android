@@ -1,0 +1,2 @@
+world_worn_hud_sheets|overlay_catalog_font_scale_1.5x|min_touch_target|tag='world_hud_macro_strip_switch'
+world_worn_hud_sheets|overlay_catalog_font_scale_2.0x|collapsed_node|tag='world_hud_macro_strip_switch'
