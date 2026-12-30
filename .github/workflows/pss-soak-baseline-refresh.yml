@@ -132,7 +132,7 @@ jobs:
           preserve_slice_outputs() {
             local slice="$1"
             local slice_root="build/reports/pss-soak-slices/${slice}"
-            mkdir -p "${slice_root}/junit" "${slice_root}/html" "${slice_root}/additional"
+            mkdir -p "${slice_root}/junit" "${slice_root}/html" "${slice_root}/additional" "${slice_root}/diagnostics"
             if [ -d "$JUNIT_DIR" ]; then
               cp -a "${JUNIT_DIR}/." "${slice_root}/junit/" 2>/dev/null || true
             fi
@@ -148,7 +148,17 @@ jobs:
             local slice="$1"
             local class_arg="$2"
             local slice_rc=0
+            local diag_dir="build/reports/pss-soak-slices/${slice}/diagnostics"
+            local logcat_pid=""
+            mkdir -p "$diag_dir"
             echo "===== [pss-soak] Running isolated slice: ${slice} (${class_arg}) ====="
+            if [ -f tools/ci/capture_gmd_logcat_diagnostics.py ]; then
+              python3 tools/ci/capture_gmd_logcat_diagnostics.py \
+                --output-dir "$diag_dir" \
+                --buffers crash,events \
+                </dev/null >"${diag_dir}/logcat-collector.log" 2>&1 &
+              logcat_pid=$!
+            fi
             ./gradlew \
               --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
               :app:pixel6Api34AtdDebugAndroidTest \
@@ -163,7 +173,14 @@ jobs:
               --no-configuration-cache \
               --no-daemon \
               --stacktrace || slice_rc=$?
+            if [ -n "$logcat_pid" ]; then
+              kill "$logcat_pid" 2>/dev/null || true
+              wait "$logcat_pid" 2>/dev/null || true
+            fi
             preserve_slice_outputs "$slice"
+            if [ "$slice_rc" -ne 0 ]; then
+              echo "===== [pss-soak] Slice ${slice} failed (rc=${slice_rc}); crash/events logcat diagnostics preserved in ${diag_dir} ====="
+            fi
             echo "===== [pss-soak] Finished slice: ${slice} (rc=${slice_rc}) ====="
             return "$slice_rc"
           }

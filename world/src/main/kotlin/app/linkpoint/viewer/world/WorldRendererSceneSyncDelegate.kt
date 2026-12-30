@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.HeightmapSnapshot
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
@@ -48,8 +49,20 @@ internal class WorldRendererSceneSyncDelegate(
             textureHasAlpha: (UUID) -> Boolean?,
             meshOccluderProxyBox: (UUID) -> MeshOccluderProxyBox?,
             heightmapSnapshot: HeightmapSnapshot?,
+            thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+            batterySaverEnabled: Boolean = false,
+            budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         ): OcclusionCullingConfig? {
-            if (!SoftwareOcclusionPolicy.isEnabled(deviceTier, filter)) return null
+            if (!SoftwareOcclusionPolicy.isEnabled(
+                    deviceTier = deviceTier,
+                    filter = filter,
+                    thermalTier = thermalTier,
+                    batterySaverEnabled = batterySaverEnabled,
+                    budgetTier = budgetTier,
+                )
+            ) {
+                return null
+            }
             if (!viewProjValid) return null
             return OcclusionCullingConfig(
                 enabled = true,
