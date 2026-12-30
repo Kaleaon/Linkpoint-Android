@@ -83,6 +83,8 @@ class EnvironmentRenderer(
     private var godRaysIndexCount = 0
     private var godRaysGeometryBytes = 0L
     private var godRaysInScene = false
+    private var godRaysWantActive = false
+    private var godRaysDirectFallbackSuppressed = false
     private var godRaysDepthBound = false
     private var boundGodRaysDepthTexture: Texture? = null
 
@@ -124,8 +126,22 @@ class EnvironmentRenderer(
     val isStarsActive: Boolean get() = starInScene
     val isWaterVisible: Boolean get() = waterInScene
     val isAuroraSkyActive: Boolean get() = auroraSkyInScene
-    val isGodRaysActive: Boolean get() = godRaysInScene
-    val activeGodRaysStrength: Float get() = if (godRaysInScene) lastAppliedGodRaysStrength else 0f
+    val isGodRaysActive: Boolean get() = godRaysWantActive
+    val activeGodRaysStrength: Float get() = if (godRaysWantActive) lastAppliedGodRaysStrength else 0f
+
+    fun setGodRaysDirectFallbackSuppressed(suppressed: Boolean) {
+        if (godRaysDirectFallbackSuppressed == suppressed) return
+        godRaysDirectFallbackSuppressed = suppressed
+        if (suppressed) {
+            if (godRaysInScene && godRaysEntity != 0) {
+                scene.remove(godRaysEntity)
+                godRaysInScene = false
+            }
+        } else if (godRaysWantActive && !godRaysInScene && godRaysEntity != 0) {
+            scene.addEntity(godRaysEntity)
+            godRaysInScene = true
+        }
+    }
     val hasBoundGodRaysSceneDepth: Boolean get() = boundGodRaysDepthTexture != null
 
     fun isGodRaysSceneDepthBoundTo(texture: Texture?): Boolean = texture != null && boundGodRaysDepthTexture === texture
@@ -652,6 +668,7 @@ class EnvironmentRenderer(
         showSky: Boolean,
         effectiveAuroraStrength: Float = aurora.auroraStrength,
         effectiveGodRaysStrength: Float = aurora.godRaysStrength,
+        godRaysSampleCount: Int = FilamentRenderPolicy.GOD_RAYS_SAMPLES_HIGH,
     ) {
         val wantAurora = showSky && skyLayerVisible && effectiveAuroraStrength > 0.005f
         val auroraMi = if (wantAurora) ensureAuroraSkyReady() else auroraSkyMi
@@ -673,7 +690,8 @@ class EnvironmentRenderer(
         val wantGodRays = showSky && skyLayerVisible && effectiveGodRaysStrength > 0.005f
         val raysMi = if (wantGodRays) ensureGodRaysReady() else godRaysMi
         if (wantGodRays && raysMi != null && godRaysEntity != 0) {
-            if (!godRaysInScene) {
+            godRaysWantActive = true
+            if (!godRaysDirectFallbackSuppressed && !godRaysInScene) {
                 scene.addEntity(godRaysEntity)
                 godRaysInScene = true
             }
@@ -682,8 +700,10 @@ class EnvironmentRenderer(
             raysMi.setParameter("uRayStrength", effectiveGodRaysStrength)
             raysMi.setParameter("uTime", timeSeconds)
             raysMi.setParameter("uAspect", aspect.coerceAtLeast(0.2f))
+            raysMi.setParameter("uSampleCount", godRaysSampleCount.toFloat())
             lastAppliedGodRaysStrength = effectiveGodRaysStrength
         } else {
+            godRaysWantActive = false
             if (godRaysInScene && godRaysEntity != 0) {
                 scene.remove(godRaysEntity)
                 godRaysInScene = false
@@ -1026,6 +1046,7 @@ class EnvironmentRenderer(
                 godRaysEntity = 0
             }
             godRaysInScene = false
+            godRaysWantActive = false
             godRaysDepthBound = false
             boundGodRaysDepthTexture = null
             lastAppliedGodRaysStrength = 0f

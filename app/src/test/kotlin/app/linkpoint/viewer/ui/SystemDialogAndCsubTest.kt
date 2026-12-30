@@ -10,25 +10,30 @@ import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -45,11 +50,15 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.diagnostics.BugReportExporter
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
-import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -70,6 +79,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class SystemDialogAndCsubTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -939,7 +950,7 @@ class SystemDialogAndCsubTest {
         assertTrue("RadarScreen must render RadarElevationBadge", people.contains("RadarElevationBadge("))
         assertTrue("RadarScreen must wire SCREEN_RADAR", people.contains("ScreenSubViewRegistry.SCREEN_RADAR"))
 
-        val map = readUiSymbol("MapScreen") + "\n" + readUiSymbol("MiniMapView")
+        val map = readUiSymbol("MapScreen")
         assertTrue("MapScreen must wire SCREEN_MAP", map.contains("ScreenSubViewRegistry.SCREEN_MAP"))
         assertTrue("MapScreen must render mini view", map.contains("map_mini_view"))
         assertTrue("MapScreen must render world view", map.contains("map_world_view"))
@@ -1731,24 +1742,34 @@ class SystemDialogAndCsubTest {
     }
 
     @Test
-    fun `system dialog sheet container defaults to primary chrome, 18dp icon, 0_2em tracking, and preserves accent override`() {
-        val defaultPack = LayoutPacks.DEFAULT
-        val brutalistPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BRUTALIST }
-        var activePack by mutableStateOf(defaultPack)
+    fun `system dialog sheet container renders themed tool panel with LCARS spine, queue badge, 18dp icon, and accent override`() {
+        var activePack by mutableStateOf(LayoutPacks.LCARS)
         var accentOverride by mutableStateOf<Color?>(null)
+        var queueSize by mutableIntStateOf(1)
+        var expectedTitleColor = Color.Unspecified
         var expectedPrimary = Color.Unspecified
-        var expectedSecondary = Color.Unspecified
         var expectedTertiary = Color.Unspecified
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
-                expectedPrimary = MaterialTheme.colorScheme.primary
-                expectedSecondary = MaterialTheme.colorScheme.secondary
-                expectedTertiary = MaterialTheme.colorScheme.tertiary
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars_tng"),
+                layout = activePack,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                expectedPrimary = cs.primary
+                expectedTertiary = cs.tertiary
+                expectedTitleColor = panelChromeStyle(
+                    pack = activePack,
+                    accentColor = accentOverride ?: cs.primary,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    resolvedLook = look,
+                ).titleColor
                 SystemDialogSheetContainer(
                     categoryLabel = "Scripted Object",
                     icon = LinkpointIcons.System.DebugConsole,
-                    queueSize = 1,
+                    queueSize = queueSize,
                     onClose = {},
                     accentColorOverride = accentOverride,
                 ) {}
@@ -1756,57 +1777,128 @@ class SystemDialogAndCsubTest {
         }
         composeRule.waitForIdle()
 
-        assertTrue("Test palette must distinguish primary and secondary", expectedPrimary != expectedSecondary)
-        val defaultLayout = categoryHeaderLayout()
-        assertEquals("Default category label must use cs.primary", expectedPrimary, defaultLayout.layoutInput.style.color)
-        assertEquals("Default category label must use 0.2.em tracking", 0.2.em, defaultLayout.layoutInput.style.letterSpacing)
+        assertTrue("Test palette must distinguish primary and tertiary", expectedPrimary != expectedTertiary)
+        val sheetBounds = composeRule.onNodeWithTag("system_dialog_sheet", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        val headerBounds = composeRule.onNodeWithTag("tool_panel_chrome_header", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        val lcarsLeadingOffset = headerBounds.left - sheetBounds.left
+        assertTrue(
+            "Expected LCARS panel spine leading offset >= ${LcarsChromeTokens.Default.wideSpineWidth}, got $lcarsLeadingOffset",
+            lcarsLeadingOffset >= LcarsChromeTokens.Default.wideSpineWidth - 1.dp,
+        )
+        assertEquals("LCARS title color must follow panelChromeStyle", expectedTitleColor, categoryHeaderLayout().layoutInput.style.color)
+
         val iconBounds = composeRule.onNodeWithTag("system_dialog_category_icon", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue("Header icon width must be 18.dp (got ${iconBounds.width})", iconBounds.width in 17.5.dp..18.5.dp)
         assertTrue("Header icon height must be 18.dp (got ${iconBounds.height})", iconBounds.height in 17.5.dp..18.5.dp)
+        val _ = composeRule.onNodeWithTag("system_dialog_close", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Queue badge hidden when queueSize == 1, shown when queueSize > 1.
+        composeRule.onNodeWithTag("system_dialog_queue_badge", useUnmergedTree = true).assertDoesNotExist()
+        queueSize = 3
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("system_dialog_queue_badge", useUnmergedTree = true).assertIsDisplayed()
+
+        // Accent override flows into ThemedToolPanel chrome (HeadStyle.RULE uses accent directly for header title).
+        activePack = LayoutPacks.ALL.first { it.look.head == HeadStyle.RULE }
+        accentOverride = null
+        composeRule.waitForIdle()
+        val defaultArtDecoTitleColor = categoryHeaderLayout().layoutInput.style.color
+        assertEquals("Art Deco default title color must match panelChromeStyle", expectedTitleColor, defaultArtDecoTitleColor)
 
         accentOverride = expectedTertiary
         composeRule.waitForIdle()
-        assertEquals("Explicit accentColorOverride must be preserved", expectedTertiary, categoryHeaderLayout().layoutInput.style.color)
+        val overrideArtDecoTitleColor = categoryHeaderLayout().layoutInput.style.color
+        assertEquals("Explicit accentColorOverride must be applied to panel chrome", expectedTitleColor, overrideArtDecoTitleColor)
+        assertTrue("Accent override must change Art Deco title color", overrideArtDecoTitleColor != defaultArtDecoTitleColor)
 
+        // Non-LCARS default pack renders without LCARS elbow spine offset.
         accentOverride = null
-        activePack = brutalistPack
+        activePack = LayoutPacks.DEFAULT
         composeRule.waitForIdle()
-        val brutalistLayout = categoryHeaderLayout()
-        assertEquals("Brutalist category label must use cs.primary", expectedPrimary, brutalistLayout.layoutInput.style.color)
-        assertEquals("Brutalist category label must preserve 0.sp tracking", 0.sp, brutalistLayout.layoutInput.style.letterSpacing)
+        val defaultSheetBounds = composeRule.onNodeWithTag("system_dialog_sheet", useUnmergedTree = true).getBoundsInRoot()
+        val defaultHeaderBounds = composeRule.onNodeWithTag("tool_panel_chrome_header", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(
+            "Default pack should not reserve LCARS spine offset (got ${defaultHeaderBounds.left - defaultSheetBounds.left})",
+            defaultHeaderBounds.left - defaultSheetBounds.left < 4.dp,
+        )
+        assertEquals("Default pack title color must match panelChromeStyle", expectedTitleColor, categoryHeaderLayout().layoutInput.style.color)
     }
 
     @Test
-    fun `system dialog metadata box renders when non-blank and hides when blank`() {
+    fun `system dialog metadata box uses LCARS tileShape, calibrates border contrast, and hides when blank`() {
         var metaText by mutableStateOf("   ")
+        var highContrast by mutableStateOf(false)
+        var capturedTileShape: Shape? = null
+        var capturedBorderColor = Color.Unspecified
+        var capturedBg = Color.Unspecified
+        var capturedChromeFloor = 0.0
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars_tng"),
+                layout = LayoutPacks.LCARS,
+                highContrastOverride = highContrast,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                capturedTileShape = look.tileShape
+                capturedBg = cs.surfaceContainerLow
+                capturedChromeFloor = look.chromeFloor
+                capturedBorderColor = resolveSystemDialogMetadataBorderColor(
+                    outlineVariant = cs.outlineVariant,
+                    surfaceContainerLow = cs.surfaceContainerLow,
+                    chromeFloor = look.chromeFloor,
+                )
                 SystemDialogMetadataBox(text = metaText)
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("system_dialog_metadata_box").assertDoesNotExist()
 
-        metaText = "object: Sunset Lamp · owner: Kit Sandalwood"
+        assertEquals("LCARS metadata box must use 22dp tileShape", RoundedCornerShape(22.dp), capturedTileShape)
+        val standardContrast = ColorContrast.contrastRatio(capturedBorderColor, capturedBg)
+        assertTrue(
+            "Standard contrast dashed border must clear chromeFloor ($capturedChromeFloor), got $standardContrast",
+            standardContrast >= capturedChromeFloor - 0.05,
+        )
+
+        metaText = "Owner: Governor Linden\nObject: Portal Pad\nExperience ID: 11111111-2222-3333-4444-555555555555"
+        highContrast = true
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("system_dialog_metadata_box").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("object: Sunset Lamp · owner: Kit Sandalwood").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(metaText).assertIsDisplayed()
+        val highContrastRatio = ColorContrast.contrastRatio(capturedBorderColor, capturedBg)
+        assertTrue(
+            "High-contrast dashed border must clear chromeFloor ($capturedChromeFloor), got $highContrastRatio",
+            highContrastRatio >= capturedChromeFloor - 0.05,
+        )
     }
 
     @Test
-    fun `restart, alert, offer, permission, and script sheets use primary chrome and conditional metadata box`() {
+    fun `restart, alert, offer, permission, and script sheets render through ThemedToolPanel with LCARS spine and conditional metadata box`() {
         val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
         var sheetKind by mutableStateOf("restart")
+        var activePack by mutableStateOf(LayoutPacks.LCARS)
         var scriptOwner by mutableStateOf("Kit Sandalwood")
-        var expectedPrimary = Color.Unspecified
-        var expectedSecondary = Color.Unspecified
+        var expectedTitleColor = Color.Unspecified
         val expId = UUID.fromString("11111111-2222-3333-4444-555555555555")
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                expectedPrimary = MaterialTheme.colorScheme.primary
-                expectedSecondary = MaterialTheme.colorScheme.secondary
+            LinkpointTheme(palette = Palettes.byKey("lcars_tng"), layout = activePack) {
+                expectedTitleColor = panelChromeStyle(
+                    pack = activePack,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    colorScheme = MaterialTheme.colorScheme,
+                    typography = MaterialTheme.typography,
+                    resolvedLook = LocalLinkpointLook.current,
+                ).titleColor
                 when (sheetKind) {
                     "restart" -> RegionRestartSheetContent(
                         record = alertRecord(id = "r1", body = "Region will restart in 2 minutes."),
@@ -1895,14 +1987,37 @@ class SystemDialogAndCsubTest {
             }
         }
 
-        for (kind in listOf("restart", "alert_non_modal", "offer_inventory", "script_perm", "exp_perm", "script_dialog")) {
-            sheetKind = kind
-            composeRule.waitForIdle()
-            val headerColor = categoryHeaderLayout().layoutInput.style.color
-            assertEquals("$kind must use cs.primary accent chrome", expectedPrimary, headerColor)
-            assertTrue("$kind must not fall back to cs.secondary", headerColor != expectedSecondary)
-            if (kind in setOf("offer_inventory", "script_perm", "exp_perm", "script_dialog")) {
-                val _ = composeRule.onNodeWithTag("system_dialog_metadata_box").assertIsDisplayed()
+        val sheetTagByKind = mapOf(
+            "restart" to "region_restart_sheet",
+            "alert_non_modal" to "simulator_alert_sheet",
+            "offer_inventory" to "pending_offers_banner",
+            "script_perm" to "script_permission_banner",
+            "exp_perm" to "experience_permission_banner",
+            "script_dialog" to "script_dialog_card",
+        )
+        for (pack in listOf(LayoutPacks.LCARS, LayoutPacks.DEFAULT)) {
+            activePack = pack
+            for ((kind, sheetTag) in sheetTagByKind) {
+                sheetKind = kind
+                composeRule.waitForIdle()
+                val headerColor = categoryHeaderLayout().layoutInput.style.color
+                assertEquals("$kind in ${pack.key} must match panelChromeStyle titleColor", expectedTitleColor, headerColor)
+                val sheetBounds = composeRule.onNodeWithTag(sheetTag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getBoundsInRoot()
+                val headerBounds = composeRule.onNodeWithTag("tool_panel_chrome_header", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getBoundsInRoot()
+                if (pack == LayoutPacks.LCARS) {
+                    val spineOffset = headerBounds.left - sheetBounds.left
+                    assertTrue(
+                        "$kind in LCARS must render LcarsPanelSpine leading offset >= ${LcarsChromeTokens.Default.wideSpineWidth} (got $spineOffset)",
+                        spineOffset >= LcarsChromeTokens.Default.wideSpineWidth - 1.dp,
+                    )
+                }
+                if (kind in setOf("offer_inventory", "script_perm", "exp_perm", "script_dialog")) {
+                    val _ = composeRule.onNodeWithTag("system_dialog_metadata_box").assertIsDisplayed()
+                }
             }
         }
 

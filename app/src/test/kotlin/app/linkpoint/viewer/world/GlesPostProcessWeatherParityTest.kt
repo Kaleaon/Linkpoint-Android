@@ -430,6 +430,8 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(glesRendererSrc.contains("WeatherEngine.isCameraSheltered("))
         assertTrue(glesRendererSrc.contains("latestWeatherFrame = weatherFrame"))
         assertTrue(glesRendererSrc.contains("env.drawWeatherPrecip("))
+        assertTrue(glesRendererSrc.contains("waterHeight = lighting.waterHeight"))
+        assertTrue(glesRendererSrc.contains("WeatherRenderer.isCameraUnderwater(viewCamPos[2], lighting.waterHeight)"))
         assertTrue(Regex("""resolveEffectiveGlesCinematicGrade\(\s*look\s*=\s*lookSnap,""").containsMatchIn(glesRendererSrc))
         assertTrue(glesRendererSrc.contains("resolveGlesClearColor(lookSnap.studioBackdrop"))
         assertTrue(
@@ -492,11 +494,30 @@ class GlesPostProcessWeatherParityTest {
 
             val weather = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WEATHER_PRECIP, useEs3 = useEs3)
             val expectedDensityDecl = if (useEs3) "uniform highp float uDensity;" else "uniform HIGHP float uDensity;"
+            val expectedWaterHeightDecl = if (useEs3) "uniform highp float uWaterHeight;" else "uniform HIGHP float uWaterHeight;"
             assertTrue("$label WEATHER_PRECIP VS must read aSeed", weather.vertexSource.contains("aSeed"))
             assertTrue("$label WEATHER_PRECIP VS must apply wind drift", weather.vertexSource.contains("uWindDrift"))
             assertTrue(
+                "$label WEATHER_PRECIP VS must qualify uWaterHeight as $expectedWaterHeightDecl",
+                weather.vertexSource.contains(expectedWaterHeightDecl),
+            )
+            assertTrue(
+                "$label WEATHER_PRECIP VS must collapse below-water drops",
+                weather.vertexSource.contains("halfDropZ") &&
+                    weather.vertexSource.contains("aboveWater = step(uWaterHeight, dropWorld.z + halfDropZ)") &&
+                    weather.vertexSource.contains("dropWorld + offset * nearKeep * aboveWater"),
+            )
+            assertTrue(
                 "$label WEATHER_PRECIP FS must qualify uDensity as $expectedDensityDecl",
                 weather.fragmentSource.contains(expectedDensityDecl),
+            )
+            assertTrue(
+                "$label WEATHER_PRECIP FS must qualify uWaterHeight as $expectedWaterHeightDecl",
+                weather.fragmentSource.contains(expectedWaterHeightDecl),
+            )
+            assertTrue(
+                "$label WEATHER_PRECIP FS must discard fragments below uWaterHeight",
+                weather.fragmentSource.contains("if (vWorldPos.z < uWaterHeight) discard;"),
             )
             assertTrue(
                 "$label WEATHER_PRECIP FS must modulate lightning boost",

@@ -13,7 +13,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
@@ -74,8 +77,16 @@ internal fun PostUnpackTriageSheet(
     onDismiss: () -> Unit,
     onCompleted: (TriageBatchExecutionResult) -> Unit,
     undoExecutor: InventoryUndoExecutor? = null,
+    mutationGate: InventoryMutationGateState? = null,
 ) {
     val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val effectiveMutationGate = remember(mutationGate, connectionState) {
+        mutationGate ?: InventoryMutationGateState(
+            isConnected = connectionState == ConnectionState.CONNECTED,
+            isBusy = false,
+        )
+    }
     val locales = LocalConfiguration.current.locales
     val activeLocaleTags = locales.toLanguageTags()
     val activeLocale = locales.get(0) ?: Locale.getDefault()
@@ -146,11 +157,20 @@ internal fun PostUnpackTriageSheet(
             }
         }
     }
-    val canApply = !isApplying && (effectiveDestinationId != null || allTrashIds.isNotEmpty())
+    val canApply = effectiveMutationGate.canMutate && !isApplying && (effectiveDestinationId != null || allTrashIds.isNotEmpty())
+    val latestApplying by rememberUpdatedState(isApplying)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { targetValue ->
+            !(targetValue == SheetValue.Hidden && latestApplying)
+        },
+    )
 
     ThemedBottomSheet(
         onDismissRequest = { if (!isApplying) onDismiss() },
+        sheetState = sheetState,
         paneTitleText = stringResource(R.string.unpack_triage_sheet_title),
+        canDismiss = !isApplying,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -191,6 +211,7 @@ internal fun PostUnpackTriageSheet(
                                 onDismiss()
                             }
                         },
+                        enabled = !isApplying,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("post_unpack_triage_close"),
@@ -217,6 +238,9 @@ internal fun PostUnpackTriageSheet(
                         .testTag("post_unpack_triage_body"),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
                 ) {
+                    if (!effectiveMutationGate.isConnected || (!isApplying && effectiveMutationGate.isBusy)) {
+                        InventoryMutationGateNotice(gateState = effectiveMutationGate)
+                    }
                     if (!errorMessage.isNullOrBlank()) {
                         ThemedInlineStatusBanner(
                             message = errorMessage.orEmpty(),
@@ -418,7 +442,7 @@ internal fun PostUnpackTriageSheet(
                         spacing = densityTokens.listSpacing,
                         primaryAction = { buttonModifier ->
                             ThemedButton(
-                                onClick = onDismiss,
+                                onClick = { if (!isApplying) onDismiss() },
                                 enabled = !isApplying,
                                 variant = ThemedButtonVariant.OUTLINED,
                                 modifier = buttonModifier.testTag("post_unpack_triage_cancel"),
@@ -429,7 +453,7 @@ internal fun PostUnpackTriageSheet(
                         secondaryAction = { buttonModifier ->
                             ThemedButton(
                                 onClick = {
-                                    if (!canApply) return@ThemedButton
+                                    if (!canApply || !effectiveMutationGate.canMutate) return@ThemedButton
                                     performHaptic(HapticEffect.CONFIRM)
                                     scope.launch {
                                         isApplying = true

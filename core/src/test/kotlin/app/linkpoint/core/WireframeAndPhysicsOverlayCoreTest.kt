@@ -22,6 +22,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -36,6 +37,8 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.Deflater
 
 class WireframeAndPhysicsOverlayCoreTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun renderDebugFilterTracksWireframeAndPhysicsShapesAndClearsAllOverlays() {

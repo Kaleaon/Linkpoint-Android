@@ -10,9 +10,15 @@ and ``tests-only``.
 
 Opt-in stale mode (``--prune-stale-without-pr``) evaluates unmerged remote
 branches that have no open pull request on GitHub, have no post-merge commits on
-an already-merged PR, and are at least ``--min-commits-behind`` commits behind
-``<remote>/<base>`` (default: 250) or older than ``--max-age-days`` (default: 7
-days for PR-less ``stitch/*`` branches).
+an already-merged PR, and either meet both ``--min-commits-behind`` (default:
+250) and ``--max-age-days`` (default: 7 days), or meet the severe-drift
+fast-track gate of ``--orphan-severe-drift-commits`` (default: 1000) and
+``--orphan-min-age-days`` (default: 1 day). Closed-unmerged and SHA-mismatch PR
+branches expire on ``--closed-sha-mismatch-max-age-days`` (default: 14 days),
+conflicting drift (``>= --min-commits-behind`` and ``>= --orphan-min-age-days``),
+or severe drift (``>= --orphan-severe-drift-commits`` and
+``>= --orphan-min-age-days``). Every non-noop orphan expiry pushes and verifies
+an archive tag under ``refs/tags/archive/`` before remote deletion.
 
 Event-driven modes support `.github/workflows/pr-branch-cleanup.yml`:
 - ``--handle-pr-close``: deletes a same-repository closed PR head branch when
@@ -27,10 +33,14 @@ SHA for every listed or deleted branch for recoverability.
 Usage:
   ./tools/ci/prune_merged_branches.py [--remote origin] [--base main]
       [--prefix stitch/] [--repo owner/repo] [--open-pr-branches-file PATH]
-      [--closed-prs-file PATH] [--max-age-days 14] [--fetch] [--dry-run]
+      [--closed-prs-file PATH] [--max-age-days 14]
+      [--orphan-severe-drift-commits 1000] [--orphan-min-age-days 1]
+      [--fetch] [--dry-run]
   ./tools/ci/prune_merged_branches.py --prune-stale-without-pr
-      [--min-commits-behind 250] [--max-age-days 7] [--prefix ''] [--repo owner/repo]
-      [--open-pr-branches-file PATH] [--closed-prs-file PATH] [--dry-run]
+      [--min-commits-behind 250] [--max-age-days 7]
+      [--orphan-severe-drift-commits 1000] [--orphan-min-age-days 1]
+      [--prefix ''] [--repo owner/repo] [--open-pr-branches-file PATH]
+      [--closed-prs-file PATH] [--dry-run]
   ./tools/ci/prune_merged_branches.py --handle-pr-close --repo owner/repo
       --pr-number 123 --head-ref branch --head-sha <sha> --head-repo owner/repo
   ./tools/ci/prune_merged_branches.py --handle-post-merge-push --repo owner/repo
@@ -69,6 +79,8 @@ DEFAULT_CLEAN_POST_MERGE_GRACE_DAYS = 2
 DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS = 1000
 DEFAULT_CLEAN_POST_MERGE_MAX_AGE_DAYS = 14
 DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS = 14
+DEFAULT_ORPHAN_SEVERE_DRIFT_COMMITS = DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS
+DEFAULT_ORPHAN_MIN_AGE_DAYS = 1.0
 DEFAULT_DRAFT_EXPIRY_PREFIXES: tuple[str, ...] = ("dot/", "codex/", "stitch/")
 DEFAULT_DRAFT_EXPIRY_TTL_DAYS = 7
 DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES = 20
@@ -740,6 +752,8 @@ def classify_reconciliation_branch(
     clean_severe_drift_commits: int = DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS,
     archive_ref_prefix: str = "",
     closed_sha_mismatch_max_age_days: int | None = None,
+    orphan_severe_drift_commits: int = DEFAULT_ORPHAN_SEVERE_DRIFT_COMMITS,
+    orphan_min_age_days: float = DEFAULT_ORPHAN_MIN_AGE_DAYS,
 ) -> BranchDecision:
     """Shared classifier for reconciliation across merged, closed-PR, post-merge, and stale branches."""
     if is_protected_branch(branch, base_branch, extra_protected):
@@ -959,17 +973,30 @@ def classify_reconciliation_branch(
             if closed_sha_mismatch_max_age_days is not None
             else (max_age_days if max_age_days is not None else DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS)
         )
-        if (
-            (tree_eval is None or tree_eval.status != "error")
+        closed_age_expired = age_days is not None and age_days >= effective_closed_max_age
+        closed_conflict_drift_expired = (
+            tree_eval is not None
+            and tree_eval.is_conflict
+            and commits_behind is not None
+            and commits_behind >= min_commits_behind
             and age_days is not None
-            and age_days >= effective_closed_max_age
+            and age_days >= orphan_min_age_days
+        )
+        closed_severe_drift_expired = (
+            commits_behind is not None
+            and commits_behind >= orphan_severe_drift_commits
+            and age_days is not None
+            and age_days >= orphan_min_age_days
+        )
+        if (tree_eval is None or tree_eval.status != "error") and (
+            closed_age_expired or closed_conflict_drift_expired or closed_severe_drift_expired
         ):
             if stale_mode:
                 return BranchDecision(
                     action="skip_handled_by_pr_reconciliation",
                     reason=(
                         f"closed-unmerged PR #{latest_pr.number} branch '{branch}' exceeded "
-                        f"TTL ({effective_closed_max_age}d; handled by merged/closed PR reconciliation)"
+                        "expiry thresholds (handled by merged/closed PR reconciliation)"
                     ),
                     branch=branch,
                     sha=current_sha,
@@ -983,11 +1010,23 @@ def classify_reconciliation_branch(
                 if current_sha == latest_pr.head_sha
                 else "delete_closed_sha_mismatch_expired"
             )
+            if closed_age_expired:
+                trigger_detail = f"aged {age_days:.1f}d (>= {effective_closed_max_age}d)"
+            elif closed_conflict_drift_expired:
+                trigger_detail = (
+                    f"conflicts with '{base_branch}', {commits_behind} commits behind "
+                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                )
+            else:
+                trigger_detail = (
+                    f"severely drifted {commits_behind} commits behind "
+                    f"(>= {orphan_severe_drift_commits}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                )
             return BranchDecision(
                 action=expired_action,
                 reason=(
-                    f"closed-unmerged PR #{latest_pr.number} branch '{branch}' aged {age_days:.1f}d "
-                    f"(>= {effective_closed_max_age}d); eligible for archive-backed expiry"
+                    f"closed-unmerged PR #{latest_pr.number} branch '{branch}' {trigger_detail}; "
+                    "eligible for archive-backed expiry"
                 ),
                 branch=branch,
                 sha=current_sha,
@@ -1010,6 +1049,18 @@ def classify_reconciliation_branch(
     # No open or closed PRs exist for this unmerged branch.
     effective_prless_max_age = (
         max_age_days if max_age_days is not None else DEFAULT_STALE_PRLESS_MAX_AGE_DAYS
+    )
+    standard_prless_expired = (
+        commits_behind is not None
+        and commits_behind >= min_commits_behind
+        and age_days is not None
+        and age_days >= effective_prless_max_age
+    )
+    severe_drift_prless_expired = (
+        commits_behind is not None
+        and commits_behind >= orphan_severe_drift_commits
+        and age_days is not None
+        and age_days >= orphan_min_age_days
     )
     if branch.startswith(FOLLOW_UP_BRANCH_PREFIX):
         if tree_eval is not None and tree_eval.is_noop:
@@ -1035,12 +1086,8 @@ def classify_reconciliation_branch(
                 commits_behind=commits_behind,
                 age_days=age_days,
             )
-        if (
-            (tree_eval is None or tree_eval.status != "error")
-            and commits_behind is not None
-            and commits_behind >= min_commits_behind
-            and age_days is not None
-            and age_days >= effective_prless_max_age
+        if (tree_eval is None or tree_eval.status != "error") and (
+            standard_prless_expired or severe_drift_prless_expired
         ):
             if stale_mode:
                 return BranchDecision(
@@ -1055,11 +1102,20 @@ def classify_reconciliation_branch(
                     commits_behind=commits_behind,
                     age_days=age_days,
                 )
+            if standard_prless_expired:
+                prless_detail = (
+                    f"is {commits_behind} commits behind (>= {min_commits_behind}) "
+                    f"and {age_days:.1f}d old (>= {effective_prless_max_age}d)"
+                )
+            else:
+                prless_detail = (
+                    f"is severely drifted {commits_behind} commits behind "
+                    f"(>= {orphan_severe_drift_commits}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                )
             return BranchDecision(
                 action="delete_orphan_follow_up_stale",
                 reason=(
-                    f"PR-less follow-up branch '{branch}' is {commits_behind} commits behind "
-                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {effective_prless_max_age}d); "
+                    f"PR-less follow-up branch '{branch}' {prless_detail}; "
                     "eligible for archive-backed expiry"
                 ),
                 branch=branch,
@@ -1070,17 +1126,23 @@ def classify_reconciliation_branch(
             )
 
     if stale_mode:
-        if (
-            commits_behind is not None
-            and commits_behind >= min_commits_behind
-            and age_days is not None
-            and age_days >= effective_prless_max_age
+        if (tree_eval is None or tree_eval.status != "error") and (
+            standard_prless_expired or severe_drift_prless_expired
         ):
+            if standard_prless_expired:
+                prless_detail = (
+                    f"is {commits_behind} commits behind (>= {min_commits_behind}) "
+                    f"and {age_days:.1f}d old (>= {effective_prless_max_age}d)"
+                )
+            else:
+                prless_detail = (
+                    f"is severely drifted {commits_behind} commits behind "
+                    f"(>= {orphan_severe_drift_commits}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                )
             return BranchDecision(
                 action="delete_stale_prless",
                 reason=(
-                    f"unmerged PR-less branch '{branch}' is {commits_behind} commits behind "
-                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {effective_prless_max_age}d); "
+                    f"unmerged PR-less branch '{branch}' {prless_detail}; "
                     "eligible for archive-backed expiry"
                 ),
                 branch=branch,
@@ -1089,7 +1151,11 @@ def classify_reconciliation_branch(
                 commits_behind=commits_behind,
                 age_days=age_days,
             )
-        if commits_behind is not None and commits_behind < min_commits_behind:
+        if (
+            commits_behind is not None
+            and commits_behind < min_commits_behind
+            and commits_behind < orphan_severe_drift_commits
+        ):
             return BranchDecision(
                 action="skip_below_threshold",
                 reason=(
@@ -3565,6 +3631,8 @@ def collect_reconciliation_candidates(
     clean_severe_drift_commits: int = DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS,
     archive_ref_prefix: str = "",
     closed_sha_mismatch_max_age_days: int | None = None,
+    orphan_severe_drift_commits: int = DEFAULT_ORPHAN_SEVERE_DRIFT_COMMITS,
+    orphan_min_age_days: float = DEFAULT_ORPHAN_MIN_AGE_DAYS,
     now: float | None = None,
     closed_prs_by_branch: Mapping[str, Sequence[PullRequestInfo]] | None = None,
     closed_pr_fetcher: Callable[[str], Sequence[PullRequestInfo]] | None = None,
@@ -3656,6 +3724,8 @@ def collect_reconciliation_candidates(
                     clean_severe_drift_commits=clean_severe_drift_commits,
                     archive_ref_prefix=archive_ref_prefix,
                     closed_sha_mismatch_max_age_days=closed_sha_mismatch_max_age_days,
+                    orphan_severe_drift_commits=orphan_severe_drift_commits,
+                    orphan_min_age_days=orphan_min_age_days,
                 )
                 if decision.action in (
                     "delete_merged_pr",
@@ -3732,6 +3802,8 @@ def collect_reconciliation_candidates(
             clean_severe_drift_commits=clean_severe_drift_commits,
             archive_ref_prefix=archive_ref_prefix,
             closed_sha_mismatch_max_age_days=closed_sha_mismatch_max_age_days,
+            orphan_severe_drift_commits=orphan_severe_drift_commits,
+            orphan_min_age_days=orphan_min_age_days,
         )
         if decision.action == "delete_stale_prless":
             eligible.append(
@@ -4512,6 +4584,26 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--orphan-severe-drift-commits",
+        type=int,
+        default=DEFAULT_ORPHAN_SEVERE_DRIFT_COMMITS,
+        help=(
+            "Commits behind <remote>/<base> at which PR-less or closed-unmerged orphan branches "
+            "qualify for severe-drift archive-backed expiry once --orphan-min-age-days is met "
+            f"(default: {DEFAULT_ORPHAN_SEVERE_DRIFT_COMMITS})."
+        ),
+    )
+    parser.add_argument(
+        "--orphan-min-age-days",
+        type=float,
+        default=DEFAULT_ORPHAN_MIN_AGE_DAYS,
+        help=(
+            "Minimum branch age in days (safety floor) before drift-aware archive-backed expiry "
+            "applies to PR-less or closed-unmerged orphan branches "
+            f"(default: {DEFAULT_ORPHAN_MIN_AGE_DAYS:g})."
+        ),
+    )
+    parser.add_argument(
         "--archive-ref-prefix",
         default="",
         help=(
@@ -5002,6 +5094,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.orphan_severe_drift_commits < 0:
+        print(
+            "prune_merged_branches error: --orphan-severe-drift-commits must be a non-negative integer.",
+            file=sys.stderr,
+        )
+        return 2
+    if not math.isfinite(args.orphan_min_age_days) or args.orphan_min_age_days < 0:
+        print(
+            "prune_merged_branches error: --orphan-min-age-days must be finite and non-negative.",
+            file=sys.stderr,
+        )
+        return 2
     archive_ref_prefix = (args.archive_ref_prefix or "").strip()
     if archive_ref_prefix:
         try:
@@ -5069,6 +5173,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             clean_severe_drift_commits=args.clean_severe_drift_commits,
             archive_ref_prefix=effective_archive_ref_prefix,
             closed_sha_mismatch_max_age_days=args.closed_sha_mismatch_max_age_days,
+            orphan_severe_drift_commits=args.orphan_severe_drift_commits,
+            orphan_min_age_days=args.orphan_min_age_days,
             closed_prs_by_branch=closed_prs_by_branch,
             closed_pr_fetcher=closed_pr_fetcher,
             recovery_comment_fetcher=recovery_comment_fetcher,
@@ -5089,6 +5195,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             f"[prune_merged_branches] Stale-branch audit against '{base_ref}' "
             f"(min_commits_behind={args.min_commits_behind}, "
+            f"orphan_severe_drift_commits={args.orphan_severe_drift_commits}, "
+            f"orphan_min_age_days={args.orphan_min_age_days:g}, "
             f"skipped_open_pr={len(skipped_open_pr)}, "
             f"skipped_post_merge_commits={len(skipped_post_merge)}, "
             f"skipped_sha_mismatch={len(skipped_sha_mismatch)}, "

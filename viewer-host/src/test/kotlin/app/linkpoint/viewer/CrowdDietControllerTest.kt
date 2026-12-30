@@ -458,4 +458,211 @@ class CrowdDietControllerTest {
         assertNull(restoreResult.failureMessage)
         assertFalse(restoreResult.isFullRevert)
     }
+
+    @Test
+    fun partialRestoreOnSharedAttachmentPointRemovesRestoredItemAndRetainsBlockedItem() = runTest {
+        val blockedId = UUID.fromString("22222222-0000-4000-8000-000000000001")
+        val unlockedId = UUID.fromString("22222222-0000-4000-8000-000000000002")
+
+        val complexity = AvatarComplexityReport(
+            avatarId = UUID.fromString("00000000-0000-4000-8000-000000000001"),
+            localId = 100L,
+            score = 135_000,
+            attachmentCount = 2,
+            triangleEstimate = 65_000,
+            isJellyDoll = false,
+            attachments = listOf(
+                AttachmentComplexity(
+                    localId = 11L,
+                    fullId = blockedId,
+                    attachItemId = blockedId,
+                    attachmentPoint = POINT_SPINE,
+                    displayName = "Locked Cape",
+                    score = 45_000,
+                    triangleEstimate = 40_000,
+                    isMesh = true,
+                ),
+                AttachmentComplexity(
+                    localId = 12L,
+                    fullId = unlockedId,
+                    attachItemId = unlockedId,
+                    attachmentPoint = POINT_SPINE,
+                    displayName = "Unlocked Wings",
+                    score = 35_000,
+                    triangleEstimate = 25_000,
+                    isMesh = true,
+                ),
+            ),
+        )
+        val scripts = AttachmentResourcesReport(
+            summary = ScriptResourceSummary(
+                usedMemoryBytes = 3_000_000L,
+                availableMemoryBytes = 10_000_000L,
+                usedUrls = 3,
+                availableUrls = 20,
+            ),
+            attachments = listOf(
+                AttachmentScriptEntry(
+                    objectId = blockedId,
+                    name = "Locked Cape",
+                    attachmentPoint = "Spine",
+                    memoryBytes = 600_000L,
+                    urls = 1,
+                ),
+                AttachmentScriptEntry(
+                    objectId = unlockedId,
+                    name = "Unlocked Wings",
+                    attachmentPoint = "Spine",
+                    memoryBytes = 2_400_000L,
+                    urls = 2,
+                ),
+            ),
+        )
+
+        val gateway = FakeCrowdDietGateway()
+        val controller = CrowdDietController(gateway)
+        val started = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, complexity, scripts)
+        assertTrue(started.started)
+        assertEquals(2, controller.state.value.shedCount)
+        assertEquals(setOf(blockedId, unlockedId), controller.state.value.shedItemIds)
+        assertEquals(80_000, controller.state.value.estimatedArcSaved)
+        assertEquals(3_000_000L, controller.state.value.estimatedScriptMemorySavedBytes)
+
+        gateway.nextRestoreResult = TryOnRevertResult(
+            restoredAttachmentCount = 1,
+            blockedSlots = listOf(
+                TryOnBlockedSlot(
+                    slotLabel = "Spine",
+                    reason = "Attaching from #RLV/LockedGear is restricted by RLVa",
+                    pointId = POINT_SPINE,
+                    itemId = blockedId,
+                ),
+            ),
+        )
+        val partialRestore = controller.restoreOutfit()
+        assertFalse(partialRestore.isFullRevert)
+        assertTrue(partialRestore.isPartialRevert)
+        assertEquals(setOf(blockedId, unlockedId), gateway.lastRestoreAttachmentIds)
+
+        val stateAfterPartial = controller.state.value
+        assertTrue(stateAfterPartial.active)
+        assertEquals(1, stateAfterPartial.shedCount)
+        assertEquals(listOf(blockedId), stateAfterPartial.shedItems.map { it.itemId })
+        assertEquals(setOf(blockedId), stateAfterPartial.shedItemIds)
+        assertEquals(45_000, stateAfterPartial.estimatedArcSaved)
+        assertEquals(600_000L, stateAfterPartial.estimatedScriptMemorySavedBytes)
+        assertTrue(stateAfterPartial.lastNoticeIsError)
+
+        // Retrying restore only requests the remaining blocked item.
+        gateway.nextRestoreResult = TryOnRevertResult(restoredAttachmentCount = 1)
+        val retryRestore = controller.restoreOutfit()
+        assertTrue(retryRestore.isFullRevert)
+        assertEquals(setOf(blockedId), gateway.lastRestoreAttachmentIds)
+        assertFalse(controller.state.value.active)
+    }
+
+    @Test
+    fun partialRestoreFallsBackToPointMatchingWhenBlockedSlotOmitsItemId() = runTest {
+        val firstSpineId = UUID.fromString("33333333-0000-4000-8000-000000000001")
+        val secondSpineId = UUID.fromString("33333333-0000-4000-8000-000000000002")
+        val skullId = UUID.fromString("33333333-0000-4000-8000-000000000003")
+
+        val complexity = AvatarComplexityReport(
+            avatarId = UUID.fromString("00000000-0000-4000-8000-000000000001"),
+            localId = 100L,
+            score = 170_000,
+            attachmentCount = 3,
+            triangleEstimate = 90_000,
+            isJellyDoll = false,
+            attachments = listOf(
+                AttachmentComplexity(
+                    localId = 21L,
+                    fullId = firstSpineId,
+                    attachItemId = firstSpineId,
+                    attachmentPoint = POINT_SPINE,
+                    displayName = "Spine Wings",
+                    score = 45_000,
+                    triangleEstimate = 40_000,
+                    isMesh = true,
+                ),
+                AttachmentComplexity(
+                    localId = 22L,
+                    fullId = secondSpineId,
+                    attachItemId = secondSpineId,
+                    attachmentPoint = POINT_SPINE,
+                    displayName = "Spine Cape",
+                    score = 35_000,
+                    triangleEstimate = 30_000,
+                    isMesh = true,
+                ),
+                AttachmentComplexity(
+                    localId = 23L,
+                    fullId = skullId,
+                    attachItemId = skullId,
+                    attachmentPoint = POINT_SKULL,
+                    displayName = "Flexi Hair",
+                    score = 25_000,
+                    triangleEstimate = 20_000,
+                    isMesh = true,
+                ),
+            ),
+        )
+        val scripts = AttachmentResourcesReport(
+            summary = ScriptResourceSummary(
+                usedMemoryBytes = 3_000_000L,
+                availableMemoryBytes = 10_000_000L,
+                usedUrls = 3,
+                availableUrls = 20,
+            ),
+            attachments = listOf(
+                AttachmentScriptEntry(
+                    objectId = firstSpineId,
+                    name = "Spine Wings",
+                    attachmentPoint = "Spine",
+                    memoryBytes = 600_000L,
+                    urls = 1,
+                ),
+                AttachmentScriptEntry(
+                    objectId = secondSpineId,
+                    name = "Spine Cape",
+                    attachmentPoint = "Spine",
+                    memoryBytes = 1_400_000L,
+                    urls = 1,
+                ),
+                AttachmentScriptEntry(
+                    objectId = skullId,
+                    name = "Flexi Hair",
+                    attachmentPoint = "Skull",
+                    memoryBytes = 1_000_000L,
+                    urls = 1,
+                ),
+            ),
+        )
+
+        val gateway = FakeCrowdDietGateway()
+        val controller = CrowdDietController(gateway)
+        val started = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, complexity, scripts)
+        assertTrue(started.started)
+        assertEquals(setOf(firstSpineId, secondSpineId, skullId), controller.state.value.shedItemIds)
+
+        gateway.nextRestoreResult = TryOnRevertResult(
+            restoredAttachmentCount = 1,
+            blockedSlots = listOf(
+                TryOnBlockedSlot(
+                    slotLabel = "Spine",
+                    reason = "RLVa @attach=n",
+                    pointId = POINT_SPINE,
+                ),
+            ),
+        )
+        val partialRestore = controller.restoreOutfit()
+        assertFalse(partialRestore.isFullRevert)
+
+        val stateAfterPartial = controller.state.value
+        assertTrue(stateAfterPartial.active)
+        assertEquals(2, stateAfterPartial.shedCount)
+        assertEquals(setOf(firstSpineId, secondSpineId), stateAfterPartial.shedItemIds)
+        assertEquals(80_000, stateAfterPartial.estimatedArcSaved)
+        assertEquals(2_000_000L, stateAfterPartial.estimatedScriptMemorySavedBytes)
+    }
 }
