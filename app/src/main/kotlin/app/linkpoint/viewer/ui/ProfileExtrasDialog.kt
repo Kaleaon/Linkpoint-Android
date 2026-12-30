@@ -474,7 +474,8 @@ internal fun ProfileExtrasDialog(
         val compactWidth = currentLinkpointWindowClass().widthDp < 360
         val profileBodyHeaderReserve = 136.dp +
             (if (!isConnected) 56.dp else 0.dp) +
-            (if (statusText != null) 64.dp else 0.dp)
+            (if (statusText != null) 64.dp else 0.dp) +
+            (if (!isOwnProfile && showSocialQuickActions) 340.dp else 64.dp)
 
         ThemedDialog(
             title = resolvedTitle,

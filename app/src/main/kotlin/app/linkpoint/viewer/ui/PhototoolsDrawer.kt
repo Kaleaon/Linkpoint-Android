@@ -424,10 +424,9 @@ fun PhototoolsDrawer(
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
         // Body slot must hold the tab bar + pinned Scene Presets strip + padding +
-        // a usable tab viewport; 200dp triggers unified scroll on phone IME-open
-        // before phototools_tab_body collapses, while 140dp keeps the compact 380dp
-        // video footer pinned.
-        compactMinBodyHeight = if (captureMode == PhototoolsCaptureMode.VIDEO) 140.dp else 200.dp,
+        // a usable tab viewport; 280dp triggers unified scroll on phone IME-open
+        // so phototools_tab_body never collapses to zero height.
+        compactMinBodyHeight = 280.dp,
         bodySpacingOverride = 8.dp,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,

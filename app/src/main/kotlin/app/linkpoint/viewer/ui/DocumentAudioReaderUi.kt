@@ -43,6 +43,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -54,15 +55,19 @@ import java.util.Locale
 import kotlin.math.abs
 
 /** Formats a speech rate float (e.g. `1.0f`, `1.25f`, `0.8f`) into a compact pill label (`1.0x`, `1.25x`, `0.8x`). */
-internal fun formatDocumentAudioSpeedLabel(rate: Float): String {
+internal fun formatDocumentAudioSpeedLabel(
+    rate: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
     val hundredths = (rate * 100f).toInt()
-    return if (abs(rate * 10f - (rate * 10f).toInt()) < 0.01f) {
-        String.format(Locale.US, "%.1fx", rate)
+    val decimals = if (abs(rate * 10f - (rate * 10f).toInt()) < 0.01f) {
+        1
     } else if (hundredths % 10 != 0) {
-        String.format(Locale.US, "%.2fx", rate)
+        2
     } else {
-        String.format(Locale.US, "%.1fx", rate)
+        1
     }
+    return LocaleFormatters.formatDecimal(rate, decimals = decimals, template = "%sx", locale = locale)
 }
 
 /**

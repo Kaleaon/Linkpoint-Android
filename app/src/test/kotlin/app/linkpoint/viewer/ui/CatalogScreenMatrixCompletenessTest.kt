@@ -205,34 +205,33 @@ class CatalogScreenMatrixCompletenessTest {
         )
     }
 
-    private fun resolveUiSourceDirectories(): List<File> = UiSourceRootManifest.resolveUiDirs()
+    private fun resolveRepoRoot(): File = UiSourceRootManifest.resolveRepoRoot()
+
+    private fun resolveUiSourceDirectories(repoRoot: File = resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
+
+    private fun collectUiScreenFileNames(uiDirs: List<File>): Set<String> = uiDirs.flatMap { uiDir ->
+        uiDir.listFiles { file -> file.isFile && file.name.endsWith(".kt") && file.name.contains("Screen") }
+            ?.map { it.name }
+            .orEmpty()
+    }.toCollection(linkedSetOf())
 
     private fun resolveOverlaySourceFile(
         sourceFile: String,
         repoRoot: File,
-        uiRootRelPaths: List<String>,
         uiDirs: List<File>,
     ): File? {
-        val directFile = File(repoRoot, sourceFile)
-        if (directFile.isFile) return directFile
+        val direct = File(repoRoot, sourceFile)
+        if (direct.isFile) return direct
         val normalized = sourceFile.replace('\\', '/')
-        val matchingRootPrefix = uiRootRelPaths
-            .firstOrNull { rootRel -> normalized.startsWith("$rootRel/") }
-        val relativeToUiRoot = if (matchingRootPrefix != null) {
-            normalized.removePrefix("$matchingRootPrefix/")
-        } else {
-            normalized
+        for (relRoot in UiSourceRootManifest.loadUiKotlinSourceRootRelPaths(repoRoot)) {
+            val prefix = "$relRoot/"
+            if (normalized.startsWith(prefix)) {
+                val relPath = normalized.removePrefix(prefix)
+                UiSourceRootManifest.findFileInRoots(relPath, uiDirs)?.let { return it }
+            }
         }
-        return UiSourceRootManifest.findFileInRoots(relativeToUiRoot, uiDirs)
+        return UiSourceRootManifest.findFileInRoots(normalized, uiDirs)
     }
-
-    private fun collectTopLevelUiScreenFileNames(uiDirs: List<File>): Set<String> = uiDirs
-        .flatMap { uiDir ->
-            uiDir.listFiles { file ->
-                file.isFile && file.name.endsWith(".kt") && file.name.contains("Screen")
-            }?.toList().orEmpty()
-        }
-        .mapTo(linkedSetOf()) { it.name }
 
     private fun validateMoreScreenParity(
         enumNames: Set<String>,
@@ -437,9 +436,8 @@ class CatalogScreenMatrixCompletenessTest {
             overlayIds.toSet(),
             registeredOverlayIds.toSet(),
         )
-        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
-        val uiRootRelPaths = UiSourceRootManifest.loadUiKotlinSourceRootRelPaths(repoRoot)
-        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        val repoRoot = resolveRepoRoot()
+        val uiDirs = resolveUiSourceDirectories(repoRoot)
         for (overlay in catalog.androidOverlays) {
             val overlayEntry = requireNotNull(OverlayRegistry.CATALOG_BY_ID[overlay.id]) {
                 "Missing OverlayRegistry entry for '${overlay.id}'"
@@ -454,15 +452,14 @@ class CatalogScreenMatrixCompletenessTest {
                 overlay.androidSource,
                 File(overlayEntry.sourceFile).name,
             )
-            val resolvedOverlayFile = resolveOverlaySourceFile(
+            val resolvedSource = resolveOverlaySourceFile(
                 sourceFile = overlayEntry.sourceFile,
                 repoRoot = repoRoot,
-                uiRootRelPaths = uiRootRelPaths,
                 uiDirs = uiDirs,
             )
             assertTrue(
                 "Overlay '${overlay.id}' sourceFile '${overlayEntry.sourceFile}' must exist on disk",
-                resolvedOverlayFile?.isFile == true,
+                resolvedSource?.isFile == true,
             )
         }
 
@@ -581,11 +578,8 @@ class CatalogScreenMatrixCompletenessTest {
     fun uiScreenFilesMatchCatalogAndRegistryAgainstExplicitNonScreenAllowlist() {
         val bindings = loadAndroidBindings()
         val uiDirs = resolveUiSourceDirectories()
-        val screenFileNames = collectTopLevelUiScreenFileNames(uiDirs)
-        assertTrue(
-            "Expected *Screen*.kt files in manifest UI source roots: ${uiDirs.joinToString { it.path }}",
-            screenFileNames.isNotEmpty(),
-        )
+        val screenFileNames = collectUiScreenFileNames(uiDirs)
+        assertTrue("Expected *Screen*.kt files in manifest UI source roots", screenFileNames.isNotEmpty())
 
         val issues = validateUiScreenFileParity(
             screenFileNames = screenFileNames,
@@ -612,7 +606,7 @@ class CatalogScreenMatrixCompletenessTest {
         )
 
         val uiDirs = resolveUiSourceDirectories()
-        val liveScreenFiles = collectTopLevelUiScreenFileNames(uiDirs)
+        val liveScreenFiles = collectUiScreenFileNames(uiDirs)
         val fileIssues = validateUiScreenFileParity(
             screenFileNames = liveScreenFiles + "UnregisteredDummyScreen.kt",
             bindings = bindings,
@@ -693,6 +687,7 @@ class CatalogScreenMatrixCompletenessTest {
             "MapScreenAccessibility.kt",
             "MapScreenDialogs.kt",
             "MoreScreenResolvers.kt",
+            "MoreUtilityScreens.kt",
             "PlanetScreenAccessibility.kt",
             "WorldScreenActiveContent.kt",
             "WorldScreenHudClusterLayout.kt",

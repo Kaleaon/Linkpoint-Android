@@ -34,30 +34,10 @@ class OverlayMatrixCompletenessTest {
         val androidSource: String,
     )
 
-    private fun resolveOverlaySourceFile(
-        sourceFile: String,
-        repoRoot: File,
-        uiRootRelPaths: List<String>,
-        uiRoots: List<File>,
-    ): File? {
-        val directFile = File(repoRoot, sourceFile)
-        if (directFile.isFile) return directFile
-        val normalized = sourceFile.replace('\\', '/')
-        val matchingRootPrefix = uiRootRelPaths
-            .firstOrNull { rootRel -> normalized.startsWith("$rootRel/") }
-        val relativeToUiRoot = if (matchingRootPrefix != null) {
-            normalized.removePrefix("$matchingRootPrefix/")
-        } else {
-            normalized
-        }
-        return UiSourceRootManifest.findFileInRoots(relativeToUiRoot, uiRoots)
-    }
-
     private fun validateCatalogOverlayParity(
         catalogOverlays: List<CatalogOverlaySpec>,
         registryById: Map<String, CatalogOverlayEntry>,
         repoRoot: File,
-        uiRootRelPaths: List<String>,
         uiRoots: List<File>,
     ): List<String> {
         val issues = mutableListOf<String>()
@@ -82,17 +62,16 @@ class OverlayMatrixCompletenessTest {
             val registrySourceOnDisk = resolveOverlaySourceFile(
                 sourceFile = entry.sourceFile,
                 repoRoot = repoRoot,
-                uiRootRelPaths = uiRootRelPaths,
                 uiRoots = uiRoots,
             )
             if (registrySourceOnDisk == null || !registrySourceOnDisk.isFile) {
-                issues += "Catalog overlay '$id' sourceFile '${entry.sourceFile}' does not exist under manifest UI source roots"
+                issues += "Catalog overlay '$id' sourceFile '${entry.sourceFile}' does not exist under ${repoRoot.path}"
             }
             val catalogSourceOnDisk = UiSourceRootManifest.findFileInRoots(androidSource, uiRoots)
             if (androidSource.isNotBlank() && catalogSourceOnDisk == null && registrySourceOnDisk == null) {
-                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist under manifest UI source roots"
+                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist in manifest UI source roots"
             } else if (androidSource.isNotBlank() && androidSource == registryFileName && registrySourceOnDisk == null) {
-                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist on disk"
+                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist on disk at ${entry.sourceFile}"
             }
             if (!SURFACE_ID_REGEX.matches(entry.surfaceId)) {
                 issues += "Catalog overlay '$id' surfaceId '${entry.surfaceId}' must be snake_case"
@@ -158,13 +137,11 @@ class OverlayMatrixCompletenessTest {
         )
 
         val repoRoot = UiSourceRootManifest.resolveRepoRoot()
-        val uiRootRelPaths = UiSourceRootManifest.loadUiKotlinSourceRootRelPaths(repoRoot)
         val uiRoots = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val issues = validateCatalogOverlayParity(
             catalogOverlays = catalogOverlays,
             registryById = OverlayRegistry.CATALOG_BY_ID,
             repoRoot = repoRoot,
-            uiRootRelPaths = uiRootRelPaths,
             uiRoots = uiRoots,
         )
         assertTrue(
@@ -176,7 +153,6 @@ class OverlayMatrixCompletenessTest {
     @Test
     fun catalogOverlayParityGuardRejectsMismatchedOrMissingAndroidSource() {
         val repoRoot = UiSourceRootManifest.resolveRepoRoot()
-        val uiRootRelPaths = UiSourceRootManifest.loadUiKotlinSourceRootRelPaths(repoRoot)
         val uiRoots = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val sampleEntry = requireNotNull(OverlayRegistry.CATALOG_BY_ID["notecard-viewer-sheet"])
 
@@ -190,7 +166,6 @@ class OverlayMatrixCompletenessTest {
             ),
             registryById = mapOf(sampleEntry.catalogId to sampleEntry),
             repoRoot = repoRoot,
-            uiRootRelPaths = uiRootRelPaths,
             uiRoots = uiRoots,
         )
         assertTrue(
@@ -214,7 +189,6 @@ class OverlayMatrixCompletenessTest {
             ),
             registryById = mapOf(missingOnDiskEntry.catalogId to missingOnDiskEntry),
             repoRoot = repoRoot,
-            uiRootRelPaths = uiRootRelPaths,
             uiRoots = uiRoots,
         )
         assertTrue(
@@ -291,14 +265,15 @@ class OverlayMatrixCompletenessTest {
     @Test
     fun allConcreteOverlayFilesAreRegisteredInOverlayRegistry() {
         val uiRoots = resolveUiSourceRoots()
-        val allMatchedPaths = UiSourceRootManifest.listKotlinFiles(uiRoots)
-            .filter { (_, file) -> CONCRETE_OVERLAY_FILENAME_REGEX.matches(file.name) }
-            .map { (relativePath, _) -> relativePath }
-            .sorted()
-            .toSet()
+        val allMatchedPaths = uiRoots.flatMap { uiRoot ->
+            uiRoot.walkTopDown()
+                .filter { file -> file.isFile && CONCRETE_OVERLAY_FILENAME_REGEX.matches(file.name) }
+                .map { file -> file.relativeTo(uiRoot).invariantSeparatorsPath }
+                .toList()
+        }.sorted().toSet()
 
         assertTrue(
-            "Expected concrete overlay files under manifest UI source roots: ${uiRoots.joinToString { it.path }}",
+            "Expected concrete overlay files under manifest UI source roots",
             allMatchedPaths.isNotEmpty(),
         )
 
@@ -849,6 +824,24 @@ class OverlayMatrixCompletenessTest {
 
     private fun resolveUiSourceRoots(): List<File> = UiSourceRootManifest.resolveUiDirs()
 
+    private fun resolveOverlaySourceFile(
+        sourceFile: String,
+        repoRoot: File,
+        uiRoots: List<File>,
+    ): File? {
+        val direct = File(repoRoot, sourceFile)
+        if (direct.isFile) return direct
+        val normalized = sourceFile.replace('\\', '/')
+        for (relRoot in UiSourceRootManifest.loadUiKotlinSourceRootRelPaths(repoRoot)) {
+            val prefix = "$relRoot/"
+            if (normalized.startsWith(prefix)) {
+                val relPath = normalized.removePrefix(prefix)
+                UiSourceRootManifest.findFileInRoots(relPath, uiRoots)?.let { return it }
+            }
+        }
+        return UiSourceRootManifest.findFileInRoots(normalized, uiRoots)
+    }
+
     private companion object {
         const val CATALOG_RESOURCE_PATH = "screen-catalog.json"
         val SURFACE_ID_REGEX = Regex("^[a-z0-9_]+$")
@@ -967,8 +960,22 @@ class OverlayMatrixCompletenessTest {
                 "Inline group-detail helper dialog scoped to GridSearchScreen requiring GroupJoinController.",
             "PostGroupNoticeDialogContent.kt#PostGroupNoticeDialogContent" to
                 "Internal dialog body helper rendered inside PostGroupNoticeDialog.",
+            "InventorySmartCollectionsAndTagsUi.kt#InventoryItemTagEditorDialog" to
+                "Inline inventory item tag and color-label editor dialog helper scoped to InventoryScreen.",
+            "InventorySmartCollectionsAndTagsUi.kt#ManageSmartCollectionDialog" to
+                "Inline smart collection manager dialog helper scoped to InventoryScreen.",
+            "InventorySmartCollectionsAndTagsUi.kt#SaveSmartCollectionDialog" to
+                "Inline save smart collection dialog helper scoped to InventoryScreen.",
             "MapInspectorUi.kt#MapInspectorSheet" to
                 "Inline map inspector sheet helper scoped to MapScreen.",
+            "MaterialEditorCards.kt#MaterialColorPickerDialog" to
+                "Inline material color picker dialog helper scoped to BuildStudioMaterialTab.",
+            "PlacesRegionTrackerTabContent.kt#RegionTrackerAddDialog" to
+                "Private inline add-region dialog helper scoped to PlacesRegionTrackerTabContent.",
+            "PlacesRegionTrackerTabContent.kt#RegionTrackerTrackDialog" to
+                "Inline edit/track region dialog helper scoped to PlacesRegionTrackerTabContent.",
+            "components/UnifiedSoundSheetHostAdapter.kt#UnifiedSoundSheetDialog" to
+                "Thin ViewerHost state adapter delegating directly to UnifiedSoundSheetDialog.",
             "OfflineBuildStudioScreen.kt#OfflineBuildStudioScreen" to
                 "Screen root composable with inline studio ThemedDialog; covered via screen matrix.",
             "OfflineGridScreen.kt#OfflineGridScreen" to
@@ -1137,21 +1144,7 @@ class OverlayMatrixCompletenessTest {
             "MarketplaceListingsView.kt#MarketplaceAssociateListingDialog" to
                 "Private inline associate-listing dialog helper scoped to MarketplaceListingsView.",
             "MultiGridHealthAndPassportSections.kt#HypergridPassportPanel" to
-                "Inline tool panel composable with a reset-confirmation ThemedDialog; covered via HelpAndGridStatusScreen.",
-            "InventorySmartCollectionsAndTagsUi.kt#InventoryItemTagEditorDialog" to
-                "Internal inline inventory item tag-editor dialog helper scoped to InventoryScreen.",
-            "InventorySmartCollectionsAndTagsUi.kt#ManageSmartCollectionDialog" to
-                "Internal inline smart-collection management dialog helper scoped to InventoryScreen.",
-            "InventorySmartCollectionsAndTagsUi.kt#SaveSmartCollectionDialog" to
-                "Internal inline save-smart-collection dialog helper scoped to InventoryScreen.",
-            "MaterialEditorCards.kt#MaterialColorPickerDialog" to
-                "Internal inline material color-picker dialog helper scoped to BuildStudio material editor.",
-            "PlacesRegionTrackerTabContent.kt#RegionTrackerAddDialog" to
-                "Private inline add-region dialog helper scoped to PlacesRegionTrackerTabContent.",
-            "PlacesRegionTrackerTabContent.kt#RegionTrackerTrackDialog" to
-                "Internal inline region-tracker dialog helper scoped to PlacesRegionTrackerTabContent.",
-            "components/UnifiedSoundSheetHostAdapter.kt#UnifiedSoundSheetDialog" to
-                "Thin ViewerHost state adapter delegating directly to components/UnifiedSoundSheet.kt#UnifiedSoundSheetDialog.",
+                "Settings section panel composable with inline reset-confirmation ThemedDialog; covered via screen matrix.",
             "OfflineBuildStudioInspectorPane.kt#OfflineBuildStudioInspectorPane" to
                 "Inspector pane composable with inline property ThemedDialog; covered via OfflineBuildStudioScreen.",
             "ParcelBoundsSelector.kt#ParcelBoundsSelectorSection" to
