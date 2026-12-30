@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 @Composable
@@ -114,7 +115,12 @@ internal fun GridSearchScreenState.FilterControlsSection(
         }
     }
 
-    AnimatedVisibility(visible = filtersExpanded && supportsAdvancedFilters) {
+    val motion = rememberEffectiveLinkpointMotion()
+    AnimatedVisibility(
+        visible = filtersExpanded && supportsAdvancedFilters,
+        enter = motion.expandEnterTransition(),
+        exit = motion.shrinkExitTransition(),
+    ) {
         ThemedSurface(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier

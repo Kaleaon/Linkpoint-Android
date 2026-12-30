@@ -101,6 +101,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1270,12 +1271,17 @@ private fun LslScriptEditorDialogContent(
                     onSavePreprocessedLsl = { requestSaveToFile(ScriptExportKind.PREPROCESSED) },
                 )
 
+                val motion = rememberEffectiveLinkpointMotion()
                 if (canShowEditorTools && isLslTarget) {
                     LslEditorSegmentedTabs(
                         activeTab = activeTab,
                         onSelectTab = { activeTab = it },
                     )
-                    AnimatedVisibility(visible = showPreprocStrip || activeTab == LslEditorTab.PREPROCESSED) {
+                    AnimatedVisibility(
+                        visible = showPreprocStrip || activeTab == LslEditorTab.PREPROCESSED,
+                        enter = motion.expandEnterTransition(),
+                        exit = motion.shrinkExitTransition(),
+                    ) {
                         LslPreprocessorSummaryStrip(
                             config = preprocConfig,
                             resolvedIncludesCount = preprocResult?.resolvedIncludes?.size ?: 0,
@@ -1297,7 +1303,11 @@ private fun LslScriptEditorDialogContent(
                     )
                 }
 
-                AnimatedVisibility(visible = showSearchToolbar && canShowEditorTools) {
+                AnimatedVisibility(
+                    visible = showSearchToolbar && canShowEditorTools,
+                    enter = motion.expandEnterTransition(),
+                    exit = motion.shrinkExitTransition(),
+                ) {
                     LslSearchAndReplaceToolbar(
                         host = host,
                         readOnly = readOnly,

@@ -1,12 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,7 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 
 /**
  * Collapsible floating HUD pill rendered inside `WorldScreen`'s Top-Center banner slot when a
@@ -83,7 +77,7 @@ fun HopItineraryHudPill(
     val clampedScale = scaleTokens.clampedScale
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val reducedMotion = reducedMotionOverride ?: rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion(reducedMotionOverride = reducedMotionOverride == true)
     val nextStop = itinerary.nextActionableStop()
     val isDeferredRetry = nextStop?.status == HopStopStatus.DEFERRED
     val progressLabel = "${itinerary.visitedCount}/${itinerary.stops.size}"
@@ -236,8 +230,8 @@ fun HopItineraryHudPill(
 
             AnimatedVisibility(
                 visible = !collapsed,
-                enter = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
-                exit = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                enter = motion.expandEnterTransition(),
+                exit = motion.shrinkExitTransition(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     if (itinerary.deferredCount > 0) {

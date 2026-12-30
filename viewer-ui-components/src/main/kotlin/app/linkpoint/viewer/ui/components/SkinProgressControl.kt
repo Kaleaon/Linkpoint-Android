@@ -277,7 +277,7 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val resolvedShape = look.progressTrackShape
     val defaultHeight = 12.dp
     val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else defaultHeight / 2
@@ -399,7 +399,7 @@ fun SkinRetroLinearProgressIndicator(
 ) {
     val look = LocalLinkpointLook.current
     val retroBevel = look.retroControlBevel
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
@@ -524,12 +524,12 @@ fun SkinRetroCircularProgressIndicator(
 ) {
     val look = LocalLinkpointLook.current
     val retroBevel = look.retroControlBevel
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
     val segmentCount = 8
-    val activeStep = if (clampedProgress == null && !reducedMotion) {
+    val activeStep = if (clampedProgress == null && !motionCollapsed) {
         val transition = rememberInfiniteTransition(label = "win95_circular_progress")
         val animated by transition.animateFloat(
             initialValue = 0f,

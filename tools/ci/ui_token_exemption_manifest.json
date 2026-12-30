@@ -190,6 +190,7 @@
     "components/SkinSliderControl.kt",
     "components/SkinSwitchControl.kt"
   ],
+  "motion_guardrail_exempt_files": [],
   "non_ui_module_lcars_contract_files": [
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",

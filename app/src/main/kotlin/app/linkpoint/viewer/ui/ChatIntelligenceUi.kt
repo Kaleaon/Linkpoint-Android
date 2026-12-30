@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import java.util.Locale
 import java.util.UUID
 
@@ -170,7 +171,12 @@ internal fun ChatCatchUpDigestCard(
                     }
                 }
 
-                AnimatedVisibility(visible = state is ChatDigestUiState.Ready && expanded) {
+                val motion = rememberEffectiveLinkpointMotion()
+                AnimatedVisibility(
+                    visible = state is ChatDigestUiState.Ready && expanded,
+                    enter = motion.expandEnterTransition(),
+                    exit = motion.shrinkExitTransition(),
+                ) {
                     val ready = state as? ChatDigestUiState.Ready
                     if (ready != null) {
                         Column(

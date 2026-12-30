@@ -116,8 +116,8 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedAudioSelectable
@@ -1029,8 +1029,8 @@ private fun CommandPaletteSearchBar(
         stringResource(R.string.world_command_palette_voice_state_idle)
     }
 
-    val reducedMotion = rememberReducedMotionEnabled()
-    val pulseScale = if (isListening && !reducedMotion) {
+    val motion = rememberEffectiveLinkpointMotion()
+    val pulseScale = if (isListening && !motion.isMotionCollapsed) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
             initialValue = 0.96f,

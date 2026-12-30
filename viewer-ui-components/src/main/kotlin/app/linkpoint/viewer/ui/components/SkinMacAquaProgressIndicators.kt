@@ -164,7 +164,7 @@ fun SkinMacAquaLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val highContrast = LocalHighContrastEnabled.current
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
 
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
@@ -183,7 +183,7 @@ fun SkinMacAquaLinearProgressIndicator(
         glassEnabled = glassEnabled,
     )
 
-    val stripePhase = if (clampedProgress == null && !reducedMotion) {
+    val stripePhase = if (clampedProgress == null && !motionCollapsed) {
         val transition = rememberInfiniteTransition(label = "mac_aqua_linear_progress")
         val animated by transition.animateFloat(
             initialValue = 0f,
@@ -419,7 +419,7 @@ fun SkinMacAquaCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val highContrast = LocalHighContrastEnabled.current
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
 
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
@@ -438,7 +438,7 @@ fun SkinMacAquaCircularProgressIndicator(
         glassEnabled = glassEnabled,
     )
 
-    val chaseRotation = if (clampedProgress == null && !reducedMotion) {
+    val chaseRotation = if (clampedProgress == null && !motionCollapsed) {
         val transition = rememberInfiniteTransition(label = "mac_aqua_circular_progress")
         val animated by transition.animateFloat(
             initialValue = 0f,
@@ -517,7 +517,7 @@ fun SkinMacAquaCircularProgressIndicator(
             if (clampedProgress != null) {
                 startAngle = -90f
                 sweepAngle = 360f * clampedProgress
-            } else if (reducedMotion) {
+            } else if (motionCollapsed) {
                 startAngle = -90f
                 sweepAngle = 240f
             } else {

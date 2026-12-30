@@ -415,7 +415,7 @@ fun TranscriptJumpToBottomPill(
     compact: Boolean = false,
     testTag: String = "transcript_jump_to_bottom_pill",
 ) {
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion()
 
     val pillContentDescription = if (unreadBelowCount > 0) {
         viewerPluralStringResource(
@@ -440,8 +440,16 @@ fun TranscriptJumpToBottomPill(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = if (reducedMotion) EnterTransition.None else fadeIn() + slideInVertically { it / 2 },
-        exit = if (reducedMotion) ExitTransition.None else fadeOut() + slideOutVertically { it / 2 },
+        enter = if (motion.isMotionCollapsed) {
+            EnterTransition.None
+        } else {
+            fadeIn(animationSpec = motion.fadeInSpec()) + slideInVertically(animationSpec = motion.settleSpec()) { it / 2 }
+        },
+        exit = if (motion.isMotionCollapsed) {
+            ExitTransition.None
+        } else {
+            fadeOut(animationSpec = motion.fadeOutSpec()) + slideOutVertically(animationSpec = motion.toggleSlideSpec()) { it / 2 }
+        },
     ) {
         val horizontalPadding = when {
             unreadBelowCount <= 0 -> 12.dp

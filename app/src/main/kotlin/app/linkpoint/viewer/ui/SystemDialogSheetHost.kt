@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -464,12 +465,20 @@ internal fun SystemDialogSheetContainer(
     val transitionAudio = rememberModalTransitionAudioController(
         lifecycleKey = transitionAudioKey,
     )
+    val motion = rememberEffectiveLinkpointMotion()
     var isDragging by remember(transitionAudioKey) { mutableStateOf(false) }
     var dragOffsetPx by remember(transitionAudioKey) { mutableFloatStateOf(0f) }
-    val animatedDragOffsetPx by animateFloatAsState(
-        targetValue = if (isDragging) dragOffsetPx else 0f,
-        label = "system_dialog_drag_offset",
-    )
+    val targetDragOffsetPx = if (isDragging) dragOffsetPx else 0f
+    val animatedDragOffsetPx = if (motion.isMotionCollapsed) {
+        targetDragOffsetPx
+    } else {
+        val animated by animateFloatAsState(
+            targetValue = targetDragOffsetPx,
+            animationSpec = motion.settleSpec(),
+            label = "system_dialog_drag_offset",
+        )
+        animated
+    }
     val dismissDistancePx = with(density) { 72.dp.toPx() }
     val dismissVelocityPxPerSec = DockedViewportDetentMath.FLING_VELOCITY_THRESHOLD_PX_PER_SEC
     val dragState = rememberDraggableState { delta ->

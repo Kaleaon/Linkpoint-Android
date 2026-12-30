@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 internal val LSL_FIND_ROW_STACK_THRESHOLD_DP = 480.dp
@@ -147,7 +148,12 @@ internal fun LslSearchAndReplaceToolbar(
                 onCloseSearch = onCloseSearch,
             )
 
-            AnimatedVisibility(visible = showReplaceRow && !readOnly) {
+            val motion = rememberEffectiveLinkpointMotion()
+            AnimatedVisibility(
+                visible = showReplaceRow && !readOnly,
+                enter = motion.expandEnterTransition(),
+                exit = motion.shrinkExitTransition(),
+            ) {
                 LslReplaceSection(
                     host = host,
                     stackRow = stackReplaceRow,
