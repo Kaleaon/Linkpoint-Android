@@ -1118,6 +1118,7 @@ class LocalizedContextAndStringsTest {
             "ui/InfoScreens.kt",
             "ui/InventoryScreen.kt",
             "ui/GroupsScreen.kt",
+            "ui/InviteGroupMemberDialog.kt",
             "ui/InventoryActionBottomSheet.kt",
             "ui/ProfileExtrasDialog.kt",
             "ui/MapScreen.kt",
