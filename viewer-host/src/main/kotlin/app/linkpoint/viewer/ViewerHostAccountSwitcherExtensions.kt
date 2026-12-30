@@ -709,6 +709,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile) {
         activeWorldGrid = null
     }
     clearSessionTransientStateBridge(userInitiated = true)
+    ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()
     if (session.state.value == ConnectionState.DISCONNECTED) {
         retainedGrid = null

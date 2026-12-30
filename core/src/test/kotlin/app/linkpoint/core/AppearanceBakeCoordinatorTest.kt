@@ -48,9 +48,11 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -58,6 +60,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class AppearanceBakeCoordinatorTest {
@@ -2669,7 +2672,10 @@ class AppearanceBakeCoordinatorTest {
             isConnected = { true },
             debounceMs = 500L,
             awaitCofBeforeLegacySync = { true },
-            onCancelLegacyBake = { cancelCalls.incrementAndGet() },
+            onCancelLegacyBake = {
+                val _ = cancelCalls.incrementAndGet()
+                false
+            },
         )
         try {
             // 1. enqueueCofMutationAndSync with triggerSync = false must not cancel legacy bake.
@@ -2749,7 +2755,10 @@ class AppearanceBakeCoordinatorTest {
             onLegacyAppearanceWithIndices = { isRebake, indices ->
                 legacyCalls += isRebake to indices
             },
-            onCancelLegacyBake = { cancelCalls.incrementAndGet() },
+            onCancelLegacyBake = {
+                val _ = cancelCalls.incrementAndGet()
+                false
+            },
         )
         try {
             // Before configureRegion, requestLegacySyncIfNotSsa must defer and coalesce.
@@ -4251,7 +4260,7 @@ class AppearanceBakeCoordinatorTest {
             isConnected = { true },
             debounceMs = 10L,
             retryBaseDelayMs = 5L,
-            onCancelLegacyBake = { val _ = legacyCancelled.complete(Unit) },
+            onCancelLegacyBake = { legacyCancelled.complete(Unit) },
         )
         try {
             val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = null)
@@ -4592,6 +4601,340 @@ class AppearanceBakeCoordinatorTest {
             assertTrue(okResult)
             advanceUntilIdle()
             assertEquals("Successful COF mutation must trigger one SSA bake", 1, ssaPosts.get())
+        } finally {
+            coordinator.onDisconnected()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun runCofMutationAndSyncPreservesPendingDebouncedBakeWhenShouldSyncFalseThrowsOrTimesOut(): Unit = runTest {
+        val ssaPosts = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = ssaPosts.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 1)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 50L,
+            retryBaseDelayMs = 5L,
+        )
+        try {
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
+
+            // 1. Pending debounced bakeJob cancelled by shouldSync = false must reschedule.
+            coordinator.requestSync(isRebake = false, immediate = false)
+            val skippedResult = coordinator.runCofMutationAndSync(
+                triggerSync = true,
+                shouldSync = { it },
+            ) {
+                false
+            }
+            assertFalse(skippedResult)
+            advanceUntilIdle()
+            assertEquals("Cancelled pending debounced bake must reschedule after shouldSync=false", 1, ssaPosts.get())
+
+            // 2. Pending debounced bakeJob cancelled by throwing mutation must reschedule.
+            coordinator.requestSync(isRebake = false, immediate = false)
+            val thrown = runCatching {
+                coordinator.runCofMutationAndSync<Boolean>(
+                    triggerSync = true,
+                    shouldSync = { it },
+                ) {
+                    throw IllegalStateException("COF unavailable")
+                }
+            }
+            assertTrue(thrown.isFailure)
+            advanceUntilIdle()
+            assertEquals("Cancelled pending debounced bake must reschedule after mutation throws", 2, ssaPosts.get())
+
+            // 3. Pending debounced bakeJob cancelled by withTimeoutOrNull must reschedule.
+            coordinator.requestSync(isRebake = false, immediate = false)
+            val timedOut = withTimeoutOrNull(10L) {
+                coordinator.runCofMutationAndSync(
+                    triggerSync = true,
+                    shouldSync = { it },
+                ) {
+                    awaitCancellation()
+                }
+            }
+            assertNull(timedOut)
+            advanceUntilIdle()
+            assertEquals("Cancelled pending debounced bake must reschedule after caller timeout", 3, ssaPosts.get())
+        } finally {
+            coordinator.onDisconnected()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun runCofMutationAndSyncPreservesInFlightSsaBakeAndNeverStrandsBakingState(): Unit = runTest {
+        val ssaPosts = AtomicInteger(0)
+        val firstPostStarted = CompletableDeferred<Unit>()
+        val states = CopyOnWriteArrayList<AppearanceSyncState>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val attempt = ssaPosts.incrementAndGet()
+                if (attempt == 1) {
+                    val _ = firstPostStarted.complete(Unit)
+                    awaitCancellation()
+                }
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 1)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 15L,
+            retryBaseDelayMs = 5L,
+            onBakeState = { states += it },
+        )
+        try {
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
+
+            coordinator.requestSync(isRebake = false, immediate = true)
+            runCurrent()
+            firstPostStarted.await()
+            assertTrue("In-flight SSA bake must emit Baking state", states.lastOrNull() is AppearanceSyncState.Baking)
+
+            val skippedResult = coordinator.runCofMutationAndSync(
+                triggerSync = true,
+                shouldSync = { it },
+            ) {
+                false
+            }
+            assertFalse(skippedResult)
+            advanceUntilIdle()
+
+            assertEquals("Cancelled in-flight SSA bake must schedule a replacement bake", 2, ssaPosts.get())
+            assertEquals(
+                "Replacement SSA bake must transition sync state out of Baking",
+                AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.BakedOnGrid),
+                states.lastOrNull(),
+            )
+        } finally {
+            coordinator.onDisconnected()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun runCofMutationAndSyncPreservesActiveLegacyBakeCancelledByCallback(): Unit = runTest {
+        val legacyDispatches = AtomicInteger(0)
+        val legacyBakeActive = AtomicBoolean(true)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = { val _ = legacyDispatches.incrementAndGet() },
+            isConnected = { true },
+            debounceMs = 15L,
+            retryBaseDelayMs = 5L,
+            awaitCofBeforeLegacySync = { true },
+            onCancelLegacyBake = { legacyBakeActive.getAndSet(false) },
+        )
+        try {
+            val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = null)
+
+            // Active legacy bake cancelled by onCancelLegacyBake returning true must reschedule.
+            val skippedAfterActiveLegacy = coordinator.runCofMutationAndSync(
+                triggerSync = true,
+                shouldSync = { it },
+            ) {
+                false
+            }
+            assertFalse(skippedAfterActiveLegacy)
+            advanceUntilIdle()
+            assertEquals("Cancelled active legacy bake must reschedule when shouldSync=false", 1, legacyDispatches.get())
+
+            // When no legacy bake is active (callback returns false), shouldSync=false must stay idle.
+            val skippedWhenIdle = coordinator.runCofMutationAndSync(
+                triggerSync = true,
+                shouldSync = { it },
+            ) {
+                false
+            }
+            assertFalse(skippedWhenIdle)
+            advanceUntilIdle()
+            assertEquals("Inactive legacy bake cancellation must not schedule a spurious sync", 1, legacyDispatches.get())
+        } finally {
+            coordinator.onDisconnected()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun runCofMutationAndSyncDoesNotRescheduleCompletedPriorBakeJob(): Unit = runTest {
+        val ssaPosts = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = ssaPosts.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 1)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 15L,
+            retryBaseDelayMs = 5L,
+        )
+        try {
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
+
+            // Let an initial bake finish so bakeJob remains non-null with isActive == false.
+            coordinator.requestSync(isRebake = false, immediate = false)
+            advanceUntilIdle()
+            assertEquals(1, ssaPosts.get())
+
+            val skippedResult = coordinator.runCofMutationAndSync(
+                triggerSync = true,
+                shouldSync = { it },
+            ) {
+                false
+            }
+            assertFalse(skippedResult)
+            advanceUntilIdle()
+            assertEquals("Completed prior bakeJob must not trigger a spurious replacement bake", 1, ssaPosts.get())
+        } finally {
+            coordinator.onDisconnected()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun runCofMutationAndSyncRespectsMidMutationRegionChangeAndDisconnect(): Unit = runTest {
+        val ssaPosts = AtomicInteger(0)
+        val states = CopyOnWriteArrayList<AppearanceSyncState>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = ssaPosts.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 1)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 50L,
+            retryBaseDelayMs = 5L,
+            onBakeState = { states += it },
+        )
+        try {
+            // 1. Mid-mutation onRegionChanging() must clear pendingSyncNeeded and emit Idle.
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.requestSync(isRebake = false, immediate = false)
+            val regionMutationStarted = CompletableDeferred<Unit>()
+            val releaseRegionMutation = CompletableDeferred<Unit>()
+            val regionMutationJob = async {
+                coordinator.runCofMutationAndSync(
+                    triggerSync = true,
+                    shouldSync = { it },
+                ) {
+                    val _ = regionMutationStarted.complete(Unit)
+                    releaseRegionMutation.await()
+                    false
+                }
+            }
+            regionMutationStarted.await()
+            val _ = coordinator.onRegionChanging()
+            assertEquals(AppearanceSyncState.Idle, states.lastOrNull())
+            val _ = releaseRegionMutation.complete(Unit)
+            assertFalse(regionMutationJob.await())
+            advanceUntilIdle()
+            assertEquals("Mid-mutation onRegionChanging must not reschedule cancelled bake", 0, ssaPosts.get())
+            assertEquals(AppearanceSyncState.Idle, states.lastOrNull())
+
+            // 2. Mid-mutation onDisconnected() must clear pendingSyncNeeded and emit Idle.
+            states.clear()
+            val _ = coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.requestSync(isRebake = false, immediate = false)
+            val disconnectMutationStarted = CompletableDeferred<Unit>()
+            val releaseDisconnectMutation = CompletableDeferred<Unit>()
+            val disconnectMutationJob = async {
+                coordinator.runCofMutationAndSync(
+                    triggerSync = true,
+                    shouldSync = { it },
+                ) {
+                    val _ = disconnectMutationStarted.complete(Unit)
+                    releaseDisconnectMutation.await()
+                    false
+                }
+            }
+            disconnectMutationStarted.await()
+            coordinator.onDisconnected()
+            assertEquals(AppearanceSyncState.Idle, states.lastOrNull())
+            val _ = releaseDisconnectMutation.complete(Unit)
+            assertFalse(disconnectMutationJob.await())
+            advanceUntilIdle()
+            assertEquals("Mid-mutation onDisconnected must not reschedule cancelled bake", 0, ssaPosts.get())
+            assertEquals(AppearanceSyncState.Idle, states.lastOrNull())
         } finally {
             coordinator.onDisconnected()
         }

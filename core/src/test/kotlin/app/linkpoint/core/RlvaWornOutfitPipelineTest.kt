@@ -1976,4 +1976,140 @@ class RlvaWornOutfitPipelineTest {
             }
         }
     }
+
+    @Test
+    fun `shared detach and detachall preserve remoutfit-locked wearables and COF links while removing unlocked wearables and attachments`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 110)
+        val outfitsFolderId = UUID(0, 111)
+        val extraFolderId = UUID(0, 112)
+        val lockedOnlyFolderId = UUID(0, 113)
+
+        val lockedShirtId = UUID(85, 1)
+        val unlockedPantsId = UUID(85, 2)
+        val unlockedPantsSharedLinkId = UUID(85, 3)
+        val unlockedRingId = UUID(85, 4)
+        val lockedGlovesId = UUID(85, 5)
+        val unlockedSocksId = UUID(85, 6)
+        val unlockedBraceletId = UUID(85, 7)
+        val lockedOnlyShirtLinkId = UUID(85, 8)
+        val unwornLockedShirtId = UUID(85, 9)
+
+        val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(outfitsFolderId, rlvRootId, "Outfits", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(extraFolderId, outfitsFolderId, "Extra", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(lockedOnlyFolderId, rlvRootId, "LockedOnly", typeDefault = -1)
+
+            extraFolderItems[MockGrid.INV_ROOT] = listOf(
+                MockGrid.MockInventoryItemSpec(unlockedPantsId, MockGrid.INV_ROOT, "Unlocked Pants", assetType = 5, invType = 18, assetId = UUID(86, 2), flags = WearableType.PANTS.code),
+            )
+            extraFolderItems[outfitsFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedShirtId, outfitsFolderId, "Locked Shirt", assetType = 5, invType = 18, assetId = UUID(86, 1), flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(unlockedPantsSharedLinkId, outfitsFolderId, "Unlocked Pants", assetType = 24, invType = 18, assetId = unlockedPantsId, flags = WearableType.PANTS.code),
+                MockGrid.MockInventoryItemSpec(unlockedRingId, outfitsFolderId, "Unlocked Ring", assetType = 6, invType = 6, assetId = UUID(86, 4)),
+            )
+            extraFolderItems[extraFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedGlovesId, extraFolderId, "Locked Gloves", assetType = 5, invType = 18, assetId = UUID(86, 5), flags = WearableType.GLOVES.code),
+                MockGrid.MockInventoryItemSpec(unlockedSocksId, extraFolderId, "Unlocked Socks", assetType = 5, invType = 18, assetId = UUID(86, 6), flags = WearableType.SOCKS.code),
+                MockGrid.MockInventoryItemSpec(unlockedBraceletId, extraFolderId, "Unlocked Bracelet", assetType = 6, invType = 6, assetId = UUID(86, 7)),
+            )
+            extraFolderItems[lockedOnlyFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedOnlyShirtLinkId, lockedOnlyFolderId, "Locked Shirt", assetType = 24, invType = 18, assetId = lockedShirtId, flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(unwornLockedShirtId, lockedOnlyFolderId, "Unworn Locked Shirt", assetType = 5, invType = 18, assetId = UUID(86, 9), flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(87, 1), cofId, "Locked Shirt", assetType = 24, invType = 18, assetId = lockedShirtId, flags = WearableType.SHIRT.code),
+                // COF link references the shared-folder link alias rather than the worn target itemId to verify alias expansion.
+                MockGrid.MockInventoryItemSpec(UUID(87, 2), cofId, "Unlocked Pants", assetType = 24, invType = 18, assetId = unlockedPantsSharedLinkId, flags = WearableType.PANTS.code),
+                MockGrid.MockInventoryItemSpec(UUID(87, 3), cofId, "Unlocked Ring", assetType = 24, invType = 6, assetId = unlockedRingId),
+                MockGrid.MockInventoryItemSpec(UUID(87, 4), cofId, "Locked Gloves", assetType = 24, invType = 18, assetId = lockedGlovesId, flags = WearableType.GLOVES.code),
+                MockGrid.MockInventoryItemSpec(UUID(87, 5), cofId, "Unlocked Socks", assetType = 24, invType = 18, assetId = unlockedSocksId, flags = WearableType.SOCKS.code),
+                MockGrid.MockInventoryItemSpec(UUID(87, 6), cofId, "Unlocked Bracelet", assetType = 24, invType = 6, assetId = unlockedBraceletId),
+                MockGrid.MockInventoryItemSpec(UUID(87, 7), cofId, "Unworn Locked Shirt", assetType = 24, invType = 18, assetId = unwornLockedShirtId, flags = WearableType.SHIRT.code),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-shared-detach-locked-cof-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, lockedShirtId, UUID(86, 1), "Locked Shirt")),
+                        WearableType.PANTS to listOf(WornWearable(WearableType.PANTS, unlockedPantsId, UUID(86, 2), "Unlocked Pants")),
+                        WearableType.GLOVES to listOf(WornWearable(WearableType.GLOVES, lockedGlovesId, UUID(86, 5), "Locked Gloves")),
+                        WearableType.SOCKS to listOf(WornWearable(WearableType.SOCKS, unlockedSocksId, UUID(86, 6), "Unlocked Socks")),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                suspend fun awaitChannel(channel: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on $channel") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == channel }?.second
+                }
+
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Collar", "@remoutfit:shirt=n,remoutfit:gloves=n")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "shirt and gloves remoutfit locks active") {
+                    !session.rlva.canRemoveOutfitLayer("shirt") && !session.rlva.canRemoveOutfitLayer("gloves")
+                }
+
+                // 1. Non-recursive @detach:Outfits=force removes unlocked pants (via link alias) and ring,
+                // while preserving @remoutfit-locked shirt (worn state + COF link) and child folder items.
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:Outfits=force,getoutfit:shirt=7401,getoutfit:pants=7402")
+                assertEquals("1", awaitChannel(7401))
+                assertEquals("0", awaitChannel(7402))
+                assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+                assertTrue(session.wornWearables.value[WearableType.PANTS].isNullOrEmpty())
+                assertEquals(listOf(lockedGlovesId), session.wornWearables.value[WearableType.GLOVES]?.map { it.itemId })
+                assertEquals(listOf(unlockedSocksId), session.wornWearables.value[WearableType.SOCKS]?.map { it.itemId })
+                val cofTargetsAfterDetach = grid.extraFolderItems[cofId].orEmpty().map { it.assetId }.toSet()
+                assertTrue("Locked shirt COF link must remain after @detach:Outfits=force", lockedShirtId in cofTargetsAfterDetach)
+                assertFalse("Unlocked pants alias COF link must be removed after @detach:Outfits=force", unlockedPantsSharedLinkId in cofTargetsAfterDetach)
+                assertFalse("Unlocked ring COF link must be removed after @detach:Outfits=force", unlockedRingId in cofTargetsAfterDetach)
+                assertTrue("Child folder gloves COF link must remain after non-recursive @detach", lockedGlovesId in cofTargetsAfterDetach)
+                assertTrue("Child folder socks COF link must remain after non-recursive @detach", unlockedSocksId in cofTargetsAfterDetach)
+                assertTrue("Child folder bracelet COF link must remain after non-recursive @detach", unlockedBraceletId in cofTargetsAfterDetach)
+
+                // 2. Recursive @detachall:Outfits=force removes unlocked socks and bracelet in child folder,
+                // while preserving @remoutfit-locked shirt and gloves (worn state + COF links).
+                grid.sendOwnerSay(controllerId, "Collar", "@detachall:Outfits=force,getoutfit:gloves=7403,getoutfit:socks=7404")
+                assertEquals("1", awaitChannel(7403))
+                assertEquals("0", awaitChannel(7404))
+                assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+                assertEquals(listOf(lockedGlovesId), session.wornWearables.value[WearableType.GLOVES]?.map { it.itemId })
+                assertTrue(session.wornWearables.value[WearableType.SOCKS].isNullOrEmpty())
+                val cofTargetsAfterDetachAll = grid.extraFolderItems[cofId].orEmpty().map { it.assetId }.toSet()
+                assertTrue("Locked shirt COF link must remain after @detachall:Outfits=force", lockedShirtId in cofTargetsAfterDetachAll)
+                assertTrue("Locked gloves COF link must remain after @detachall:Outfits=force", lockedGlovesId in cofTargetsAfterDetachAll)
+                assertFalse("Unlocked socks COF link must be removed after @detachall:Outfits=force", unlockedSocksId in cofTargetsAfterDetachAll)
+                assertFalse("Unlocked bracelet COF link must be removed after @detachall:Outfits=force", unlockedBraceletId in cofTargetsAfterDetachAll)
+
+                // 3. Folder containing only @remoutfit-locked wearables (worn link + unworn item) must skip
+                // wearable transmit and preserve all locked COF links.
+                val wearingBeforeLockedOnly = grid.packetsReceived.count { it == Msg.AgentIsNowWearing }
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:LockedOnly=force,detachall:LockedOnly=force,getoutfit:shirt=7405")
+                assertEquals("1", awaitChannel(7405))
+                assertEquals(wearingBeforeLockedOnly, grid.packetsReceived.count { it == Msg.AgentIsNowWearing })
+                val cofTargetsAfterLockedOnly = grid.extraFolderItems[cofId].orEmpty().map { it.assetId }.toSet()
+                assertTrue("Locked shirt COF link must remain after LockedOnly detach", lockedShirtId in cofTargetsAfterLockedOnly)
+                assertTrue("Unworn locked shirt COF link must remain after LockedOnly detach", unwornLockedShirtId in cofTargetsAfterLockedOnly)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

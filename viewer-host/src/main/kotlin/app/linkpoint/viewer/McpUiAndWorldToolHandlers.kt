@@ -1,13 +1,21 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.deleteObjectResult
 import app.linkpoint.core.editObjectTransformResult
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryFilter
+import app.linkpoint.core.returnObjectResult
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sendGroupChatResult
 import app.linkpoint.core.sendInstantMessageResult
+import app.linkpoint.core.takeObjectResult
+import app.linkpoint.core.teleportBackResult
+import app.linkpoint.core.teleportForwardResult
+import app.linkpoint.core.teleportHomeResult
+import app.linkpoint.core.teleportToHistoryEntryResult
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.data.savedPassword
 import app.linkpoint.viewer.data.tosAccepted
@@ -517,45 +525,29 @@ internal fun McpSessionBridgeImpl.teleportHistoryAction(arguments: JsonObject): 
             if (session.state.value != ConnectionState.CONNECTED) {
                 return McpExecutionResult(isError = true, text = "Not connected to a region.")
             }
-            if (!session.rlva.canTeleportLocation()) {
-                return McpExecutionResult(isError = true, text = "Teleport blocked by active RLVa restriction.")
-            }
-            if (session.teleportBack()) {
-                McpExecutionResult(text = "Teleport Back initiated.")
-            } else {
-                McpExecutionResult(isError = true, text = "No earlier teleport history location available.")
-            }
+            session.teleportBackResult().toMcpErrorOrNull()?.let { return it }
+            McpExecutionResult(text = "Teleport Back initiated.")
         }
 
         "forward" -> {
             if (session.state.value != ConnectionState.CONNECTED) {
                 return McpExecutionResult(isError = true, text = "Not connected to a region.")
             }
-            if (!session.rlva.canTeleportLocation()) {
-                return McpExecutionResult(isError = true, text = "Teleport blocked by active RLVa restriction.")
-            }
-            if (session.teleportForward()) {
-                McpExecutionResult(text = "Teleport Forward initiated.")
-            } else {
-                McpExecutionResult(isError = true, text = "No forward teleport history location available.")
-            }
+            session.teleportForwardResult().toMcpErrorOrNull()?.let { return it }
+            McpExecutionResult(text = "Teleport Forward initiated.")
         }
 
         "home" -> {
             if (session.state.value != ConnectionState.CONNECTED) {
                 return McpExecutionResult(isError = true, text = "Not connected to a region.")
             }
-            checkMcpTeleportHomeRlvaAllowed(session.rlva)?.let { return it }
-            session.teleportHome()
+            session.teleportHomeResult().toMcpErrorOrNull()?.let { return it }
             McpExecutionResult(text = "Teleport Home initiated.")
         }
 
         "teleport_recent" -> {
             if (session.state.value != ConnectionState.CONNECTED) {
                 return McpExecutionResult(isError = true, text = "Not connected to a region.")
-            }
-            if (!session.rlva.canTeleportLocation()) {
-                return McpExecutionResult(isError = true, text = "Teleport blocked by active RLVa restriction.")
             }
             val idx = arguments.argInt("index")
             val regionQuery = arguments.argTrimmedOrNull("regionName")
@@ -565,7 +557,7 @@ internal fun McpSessionBridgeImpl.teleportHistoryAction(arguments: JsonObject): 
                 !regionQuery.isNullOrBlank() -> TeleportHistoryFilter.filter(recent, regionQuery).firstOrNull()
                 else -> recent.firstOrNull()
             } ?: return McpExecutionResult(isError = true, text = "No matching recent teleport history entry found.")
-            host.teleportToHistoryLocation(target)
+            session.teleportToHistoryEntryResult(target).toMcpErrorOrNull()?.let { return it }
             McpExecutionResult(text = "Teleporting to recent location ${target.displayLabel}.")
         }
 
@@ -627,10 +619,7 @@ internal fun McpSessionBridgeImpl.sendSocialMessage(arguments: JsonObject): McpE
                     session.groups.value.firstOrNull { it.name.contains(q, ignoreCase = true) }?.id
                 }
                 ?: return McpExecutionResult(isError = true, text = "Could not resolve group targetUuid or group name.")
-            if (!host.canSendImTo(groupId)) {
-                return McpExecutionResult(isError = true, text = "Group chat is restricted by active RLVa @sendim lock.")
-            }
-            session.sendGroupChat(groupId, msg)
+            session.sendGroupChatResult(groupId, msg).toMcpErrorOrNull()?.let { return it }
             McpExecutionResult(text = "Sent group chat to $groupId (${msg.length} chars).")
         }
 
@@ -1108,17 +1097,17 @@ internal fun McpSessionBridgeImpl.editObjectTool(arguments: JsonObject): McpExec
         }
 
         "delete" -> {
-            session.deleteObject(localId)
+            session.deleteObjectResult(localId).toMcpErrorOrNull()?.let { return it }
             McpExecutionResult(text = "Delete requested for object #$localId.")
         }
 
         "take" -> {
-            session.takeObject(localId)
+            session.takeObjectResult(localId).toMcpErrorOrNull()?.let { return it }
             McpExecutionResult(text = "Take requested for object #$localId.")
         }
 
         "return" -> {
-            session.returnObject(localId)
+            session.returnObjectResult(localId).toMcpErrorOrNull()?.let { return it }
             McpExecutionResult(text = "Return-to-owner requested for object #$localId.")
         }
 
