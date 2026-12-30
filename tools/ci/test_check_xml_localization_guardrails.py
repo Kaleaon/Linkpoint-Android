@@ -1154,6 +1154,58 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             )
             self.assertNotIn("world_oxp_backup_summary_counts", result.stderr)
 
+    def test_rejects_zh_cn_nmt_hallucinations_trailing_name_and_separator_corruption(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            bad_cases = [
+                ("bad_zh_quoted_cs1", "Quoted Fee: %1$s  →  Remaining: %2$s", "values-zh-rCN", "引文使用过时参数coauthors (帮助) %1$s – 剩余: %2$s", "glossary_quote_citation_mistranslation"),
+                ("bad_zh_quoting", "Quoting…", "values-zh-rCN", "引文为…", "glossary_quote_citation_mistranslation"),
+                ("bad_zh_trailing_name", "Unmute Mic", "values-zh-rCN", "解密密克语Name", "zh_trailing_name_artifact"),
+                ("bad_zh_sep_caret", "Enabled · %1$s · Cap %2$d/20", "values-zh-rCN", "已启用 ^ %1$s → Cap %2$d/20", "zh_separator_corruption"),
+                ("bad_zh_sep_backslash", "XMB™ Cross Media · Grid Access", "values-zh-rCN", "XMBTM 跨媒体 \\ 网格访问", "zh_separator_corruption"),
+                ("bad_zh_sasao", "Ambient Occlusion (SSAO)", "values-zh-rCN", "环境渗透(SASAO)", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_sorder", "Keystore Bearer token and rate limiting", "values-zh-rCN", "Keystore Bearer sorder 以及限制人均IP畜力率", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_hoptic", "Relays OwnerSay haptic commands", "values-zh-rCN", "转发所有者Say hoptic 命令", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_restract", "RestrainedLove API (RLVa) is disabled.", "values-zh-rCN", "restractLove API (RLVa) 默认禁用。", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_clubbbing", "Preset name (e.g. Clubbing, Photography)", "values-zh-rCN", "预设名称(如 Clubbbing, Photology)", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_meterial", "ModifyMaterialParams capability missing", "values-zh-rCN", "缺少MeterialParams能力", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_app_privated", "Store Caches in App-Private Storage", "values-zh-rCN", "在 App-Privated 存储中保存缓存", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_draw_district", "Store your current Draw Distance", "values-zh-rCN", "存储您的当前 Draw District", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_inter_world", "Delete In-World Object?", "values-zh-rCN", "删除 Inter- World 对象？", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_battery", "SSAO is paused while Battery Saver is active.", "values-zh-rCN", "SSAO 在电池自救器活动时被暂停。", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_derender", "Derender (Perm)", "values-zh-rCN", "德伦德(Perm)", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_tap_tape", "Tap to inspect group", "values-zh-rCN", "磁带检查组", "glossary_zh_nmt_hallucination"),
+            ]
+            for name, base_text, target_locale, bad_text, _ in bad_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            for name, _, target_locale, _, expected_category in bad_cases:
+                self.assertIn(f"[{expected_category}]", result.stderr)
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            good_cases = [
+                ("ok_zh_quoted", "Quoted Fee: %1$s  →  Remaining: %2$s", "values-zh-rCN", "报价费用：%1$s  →  剩余：%2$s"),
+                ("ok_zh_quoting", "Quoting…", "values-zh-rCN", "正在报价…"),
+                ("ok_zh_base_ends_name", "Preset Name", "values-zh-rCN", "预设 Name"),
+                ("ok_zh_escaped_quote_with_dot", '"Sale type: %1$s · "', "values-zh-rCN", '\\"销售类型：%1$s · \\"'),
+                ("ok_zh_ssao", "Ambient Occlusion (SSAO)", "values-zh-rCN", "环境光遮蔽 (SSAO)"),
+                ("ok_zh_tap", "Tap to inspect group", "values-zh-rCN", "点击查看群组"),
+                ("ok_zh_cassette_non_tap", "Insert audio cassette", "values-zh-rCN", "插入音频磁带"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1", "--require-wear")
         self.assertEqual(result.returncode, 0, msg=result.stderr)

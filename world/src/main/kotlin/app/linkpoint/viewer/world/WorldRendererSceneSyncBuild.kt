@@ -771,6 +771,8 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
     pendingSceneAdditions: EntityBatchBuffer? = null,
     morphTargetBuffer: MorphTargetBuffer? = null,
     isJellyDolled: Boolean = false,
+    mouselookSelfHidden: Boolean = false,
+    classicHeadMouselookHidden: Boolean = false,
 ): Drawn? {
     with(host) {
         if (faces.isEmpty()) return null
@@ -904,7 +906,17 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             null
         }
         val effectiveMorphTargetBuffer = if (o.isAvatar && isJellyDolled) null else morphTargetBuffer
-        val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
+        val headSplitPlan = if (isSelfAvatar && o.isAvatar && !isJellyDolled && !hud && !splitPlan.isMixed) {
+            val bakedSlots = IntArray(faces.size) { idx ->
+                AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrElse(faces[idx].faceIndex) { AvatarTextureSlots.UPPER_BAKED }
+            }
+            WorldRenderOptimization.resolveClassicAvatarHeadSplitPlan(bakedSlots).takeIf { it.isSplit }
+        } else {
+            null
+        }
+        val primaryFaceIndices = headSplitPlan?.bodyFaceIndices ?: splitPlan.primaryFaceIndices
+        val headFaceIndices = headSplitPlan?.headFaceIndices ?: IntArray(0)
+        val b = RenderableManager.Builder(primaryFaceIndices.size)
         if (skinningBuffer != null) {
             b.skinning(skinningBuffer, boneCount, skinningBufferOffset)
         }
@@ -917,16 +929,17 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
         val wireframe = !hud && renderDebugFilter.showWireframe
         val assignPrimaryBlendOrder = !hud &&
             !splitPlan.isMixed &&
+            headSplitPlan == null &&
             splitPlan.primaryPriority == FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES &&
-            splitPlan.primaryFaceIndices.size >= 2
+            primaryFaceIndices.size >= 2
         val initialPrimaryBlendOrders = if (assignPrimaryBlendOrder) {
-            IntArray(splitPlan.primaryFaceIndices.size) { idx ->
+            IntArray(primaryFaceIndices.size) { idx ->
                 idx.coerceAtMost(WorldRenderOptimization.DynamicBlendOrder.MAX_BLEND_ORDER)
             }
         } else {
             null
         }
-        for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
+        for ((primIdx, faceIdx) in primaryFaceIndices.withIndex()) {
             val f = faces[faceIdx]
             bindFaceGeometry(b, primIdx, f, wireframe)
             b.material(primIdx, initialMaterials[faceIdx]!!)
@@ -944,9 +957,14 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             .receiveShadows(!hud && shadowsSupported)
         if (isMirror) {
             b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
+        } else if (!hud && mouselookSelfHidden) {
+            b.layerMask(
+                WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT,
+                WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_VALUES,
+            )
         } else {
             splitPlan.primaryWaterLayerMaskValues?.let { layerValues ->
-                b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
+                b.layerMask(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT, layerValues)
             }
         }
         b.build(engine, entity)
@@ -954,6 +972,46 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             pendingSceneAdditions.add(entity)
         } else {
             target.addEntity(entity)
+        }
+
+        var headEntity = 0
+        if (headSplitPlan != null) {
+            headEntity = EntityManager.get().create()
+            tm.create(headEntity)
+            val hb = RenderableManager.Builder(headFaceIndices.size)
+            if (skinningBuffer != null) {
+                hb.skinning(skinningBuffer, boneCount, skinningBufferOffset)
+            }
+            if (effectiveMorphTargetBuffer != null) {
+                hb.morphing(effectiveMorphTargetBuffer)
+            }
+            for ((primIdx, faceIdx) in headFaceIndices.withIndex()) {
+                val f = faces[faceIdx]
+                bindFaceGeometry(hb, primIdx, f, wireframe)
+                hb.material(primIdx, initialMaterials[faceIdx]!!)
+                if (morphFaceOffsets != null) {
+                    hb.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
+                }
+            }
+            hb.boundingBox(localBoundingBox)
+                .priority(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD)
+                .culling(true)
+                .castShadows(effectiveCastShadows)
+                .receiveShadows(!hud && shadowsSupported)
+                .layerMask(
+                    WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT,
+                    if (mouselookSelfHidden || classicHeadMouselookHidden) {
+                        WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_VALUES
+                    } else {
+                        WaterRenderLayers.CASTER_LAYER_VALUES
+                    },
+                )
+            hb.build(engine, headEntity)
+            if (pendingSceneAdditions != null) {
+                pendingSceneAdditions.add(headEntity)
+            } else {
+                target.addEntity(headEntity)
+            }
         }
 
         var blendEntity = 0
@@ -989,8 +1047,15 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
                 .culling(true)
                 .castShadows(false)
                 .receiveShadows(!hud && shadowsSupported)
-            splitPlan.blendWaterLayerMaskValues?.let { layerValues ->
-                bb.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
+            if (!hud && mouselookSelfHidden) {
+                bb.layerMask(
+                    WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT,
+                    WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_VALUES,
+                )
+            } else {
+                splitPlan.blendWaterLayerMaskValues?.let { layerValues ->
+                    bb.layerMask(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT, layerValues)
+                }
             }
             bb.build(engine, blendEntity)
             if (pendingSceneAdditions != null) {
@@ -1036,14 +1101,18 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             mirrorLocalId = if (isMirror) o.localId else 0L,
         ).also { d ->
             d.blendEntity = blendEntity
-            d.primaryFaceIndices = splitPlan.primaryFaceIndices
+            d.headEntity = headEntity
+            d.primaryFaceIndices = primaryFaceIndices
             d.blendFaceIndices = splitPlan.blendFaceIndices
+            d.headFaceIndices = headFaceIndices
+            d.mouselookSelfHidden = !hud && !isMirror && mouselookSelfHidden
+            d.classicHeadMouselookHidden = headEntity != 0 && classicHeadMouselookHidden
             d.localBoundingBox = localBoundingBox
             initialFaceLocalSortCenters.copyInto(d.faceLocalSortCenters)
             val blendOrderTargetEntity = WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
                 primaryEntity = d.entity,
                 blendEntity = blendEntity,
-                primaryFaceIndices = splitPlan.primaryFaceIndices,
+                primaryFaceIndices = primaryFaceIndices,
                 blendFaceIndices = splitPlan.blendFaceIndices,
                 plan = splitPlan,
                 hud = hud,
@@ -1051,7 +1120,7 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             if (blendOrderTargetEntity != 0) {
                 d.blendOrderEntity = blendOrderTargetEntity
                 d.blendOrderFaceIndices = WorldRenderOptimization.DynamicBlendOrder.resolveTargetFaceIndices(
-                    primaryFaceIndices = splitPlan.primaryFaceIndices,
+                    primaryFaceIndices = primaryFaceIndices,
                     blendFaceIndices = splitPlan.blendFaceIndices,
                     plan = splitPlan,
                     hud = hud,
@@ -1063,7 +1132,7 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
                 avatarRenderer.bindAttachmentSkinningSlice(skinningSlice) { newBuffer, newOffset ->
                     d.skinningBuffer = newBuffer
                     d.skinningBufferOffset = newOffset
-                    WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+                    WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity, d.headEntity) { ent ->
                         val inst = rm.getInstance(ent)
                         if (inst != 0) {
                             rm.setSkinningBuffer(inst, newBuffer, d.boneCount, newOffset)

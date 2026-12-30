@@ -181,7 +181,10 @@ GRID_DOMAIN_BASE_RE = re.compile(r"\bgrids?\b", re.IGNORECASE)
 BIO_DOMAIN_BASE_RE = re.compile(r"\bbio\b", re.IGNORECASE)
 BLOOM_DOMAIN_BASE_RE = re.compile(r"\bbloom\b", re.IGNORECASE)
 FLY_DOMAIN_BASE_RE = re.compile(r"\bfly\b", re.IGNORECASE)
-QUOTE_DOMAIN_BASE_RE = re.compile(r"\bquotes?\b", re.IGNORECASE)
+QUOTE_DOMAIN_BASE_RE = re.compile(r"\bquot(?:es?|ed|ing)\b", re.IGNORECASE)
+ZH_TRAILING_NAME_ARTIFACT_RE = re.compile(r"Name\s*$")
+ZH_BASE_SEPARATOR_RE = re.compile(r"[·→]")
+ZH_CORRUPTED_SEPARATOR_RE = re.compile(r"""\^|\\(?!['"ntr@?u])""")
 GENERAL_LABEL_BASE_RE = re.compile(r"\bgeneral\b", re.IGNORECASE)
 MATURITY_KEY_EXCLUDE_RE = re.compile(r"(?:^|_)maturity(?:_|$)")
 CONTACT_SHEET_BASE_RE = re.compile(r"\bcontact\s+sheets?\b", re.IGNORECASE)
@@ -719,7 +722,35 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         locale_dir_name="values-zh-rCN",
         category="glossary_quote_citation_mistranslation",
         base_pattern=QUOTE_DOMAIN_BASE_RE,
-        banned_pattern=re.compile(r"引用"),
+        banned_pattern=re.compile(r"引用|引文|使用过时参数|coauthors", re.IGNORECASE),
+    ),
+    # Simplified Chinese NMT hallucinations and corrupted technical identifiers
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_zh_nmt_hallucination",
+        base_pattern=re.compile(r"."),
+        banned_pattern=re.compile(
+            r"(?<![A-Za-z])(?:SASAO|sorder|hoptic|restractLove|Clubbbing|Photology|MeterialParams|App-Privated|Draw\s+District|Inter-\s*World)(?![A-Za-z])",
+            re.IGNORECASE,
+        ),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_zh_nmt_hallucination",
+        base_pattern=re.compile(r"."),
+        banned_pattern=re.compile(r"畜力率|电池自救器|德伦德"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_zh_nmt_hallucination",
+        base_pattern=re.compile(r"\bambient\s+occlusion\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"环境渗透"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_zh_nmt_hallucination",
+        base_pattern=re.compile(r"\btap\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"磁带"),
     ),
     # CJK maturity rating badge bleed onto non-maturity General labels
     GlossaryRule(
@@ -805,6 +836,33 @@ def check_glossary_and_prefix_violations(
                 category="arabic_hallucinated_alif_prefix",
                 location=location,
                 detail=f'hallucinated Arabic "(أ)" prefix ("{localized_text}")',
+            )
+        )
+
+    if (
+        locale_dir_name == "values-zh-rCN"
+        and ZH_TRAILING_NAME_ARTIFACT_RE.search(localized_text) is not None
+        and ZH_TRAILING_NAME_ARTIFACT_RE.search(base_text) is None
+    ):
+        found.append(
+            LocalizationViolation(
+                category="zh_trailing_name_artifact",
+                location=location,
+                detail=f'stray trailing "Name" artifact in "{localized_text}" (base="{base_text}")',
+            )
+        )
+
+    if (
+        locale_dir_name == "values-zh-rCN"
+        and ZH_BASE_SEPARATOR_RE.search(base_text) is not None
+        and ZH_CORRUPTED_SEPARATOR_RE.search(base_text) is None
+        and ZH_CORRUPTED_SEPARATOR_RE.search(localized_text) is not None
+    ):
+        found.append(
+            LocalizationViolation(
+                category="zh_separator_corruption",
+                location=location,
+                detail=f'corrupted "^" or "\\" separator in "{localized_text}" (base="{base_text}")',
             )
         )
 
