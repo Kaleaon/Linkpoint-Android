@@ -28,11 +28,14 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class LegacyMaterialAndAlphaResolverTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     // ---- TextureEntry trailing 16-byte legacy materialId round-trip ----
 

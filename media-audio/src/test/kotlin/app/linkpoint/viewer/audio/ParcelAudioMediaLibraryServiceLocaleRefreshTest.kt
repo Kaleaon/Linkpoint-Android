@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.mediaaudio.CommuteBriefingBridgeState
 import app.linkpoint.viewer.mediaaudio.CommuteBriefingHostController
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
@@ -22,6 +23,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -37,6 +39,8 @@ import java.util.concurrent.atomic.AtomicInteger
 @OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ParcelAudioMediaLibraryServiceLocaleRefreshTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val defaultStubResources = object : MediaAudioResourceProvider {
         override fun stringResId(key: MediaAudioStringKey): Int = 0

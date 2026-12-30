@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.DynamicConcurrencyGate
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -7,9 +8,13 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Rule
 import org.junit.Test
 
 class TextureHttpMissTrackerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun cancelledWaiterIsNotAMissAndActualRetriesCountOnce() = runBlocking {
         val gate = DynamicConcurrencyGate(1)

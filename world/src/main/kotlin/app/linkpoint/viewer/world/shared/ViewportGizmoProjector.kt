@@ -4,6 +4,8 @@ import android.view.MotionEvent
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.LIGHT_MAX_RADIUS
+import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
@@ -194,6 +196,41 @@ data class ProjectedTerrainBrushRing(
     val innerRingClosed: Boolean = true,
 )
 
+/** Screen-space projection of a single 3D ring contour split cleanly across near-plane clips. */
+data class ProjectedRingContour(
+    val points: List<Pair<Float, Float>>,
+    val segmentStarts: List<Int> = emptyList(),
+    val closed: Boolean = true,
+)
+
+/** Screen-space projection of a selected point light's 3D radius wireframe sphere (XY, XZ, YZ rings). */
+data class ProjectedLightRadiusSphere(
+    val localId: Long,
+    val centerWorld: Vec3,
+    val radiusMeters: Float,
+    val colorR: Float,
+    val colorG: Float,
+    val colorB: Float,
+    val intensity: Float,
+    val rings: List<ProjectedRingContour>,
+    val labelScreenX: Float? = null,
+    val labelScreenY: Float? = null,
+)
+
+/** Screen-space projection of one 3D wireframe edge segment. */
+data class ProjectedWireframeEdge(
+    val startX: Float,
+    val startY: Float,
+    val endX: Float,
+    val endY: Float,
+)
+
+/** Screen-space projection of a selected object's 12-edge oriented bounding box for hidden selection display. */
+data class ProjectedHiddenSelectionOutline(
+    val localId: Long,
+    val edges: List<ProjectedWireframeEdge>,
+)
+
 /**
  * Immutable snapshot of the active screen-projected gizmo published by [ViewportGizmoController]
  * and rendered by `ViewportGizmoOverlay` on both Filament (`WorldRenderer`) and OpenGL ES
@@ -219,6 +256,8 @@ data class ProjectedGizmoState(
     val locked: Boolean = false,
     val measureState: ProjectedMeasureState? = null,
     val terrainBrush: ProjectedTerrainBrushRing? = null,
+    val lightRadiusSpheres: List<ProjectedLightRadiusSphere> = emptyList(),
+    val hiddenSelectionOutlines: List<ProjectedHiddenSelectionOutline> = emptyList(),
 ) {
     companion object {
         val INACTIVE = ProjectedGizmoState()
@@ -259,6 +298,18 @@ object ViewportGizmoProjector {
 
     /** Number of perimeter segments sampled for the terrain-conforming sculpt brush ring. */
     const val TERRAIN_RING_SEGMENT_COUNT: Int = 36
+
+    /** Number of perimeter segments sampled per orthogonal ring of a light radius wireframe sphere. */
+    const val LIGHT_RADIUS_RING_SEGMENTS: Int = 36
+
+    /** Upper bound on projected light radius spheres per frame to keep frame time flat on constrained devices. */
+    const val MAX_PROJECTED_LIGHT_SPHERES: Int = 16
+
+    /** Upper bound on projected hidden selection bounding boxes per frame for large multi-selections. */
+    const val MAX_PROJECTED_HIDDEN_OUTLINES: Int = 32
+
+    /** Minimum positive light radius (meters) required to project a wireframe sphere. */
+    const val MIN_LIGHT_RADIUS_METERS: Float = 0.01f
 
     /** Small vertical lift (metres) so the projected brush ring sits cleanly above terrain triangles. */
     const val TERRAIN_RING_SURFACE_LIFT_METERS: Float = 0.06f
@@ -1372,6 +1423,269 @@ object ViewportGizmoProjector {
             locked = isBlocked,
             terrainBrush = brush,
         )
+    }
+
+    private val OBB_EDGE_INDICES: Array<IntArray> = arrayOf(
+        intArrayOf(0, 1),
+        intArrayOf(1, 3),
+        intArrayOf(3, 2),
+        intArrayOf(2, 0),
+        intArrayOf(4, 5),
+        intArrayOf(5, 7),
+        intArrayOf(7, 6),
+        intArrayOf(6, 4),
+        intArrayOf(0, 4),
+        intArrayOf(1, 5),
+        intArrayOf(2, 6),
+        intArrayOf(3, 7),
+    )
+
+    private val ORTHOGONAL_RING_BASES: Array<Pair<Vec3, Vec3>> = arrayOf(
+        Vec3(1f, 0f, 0f) to Vec3(0f, 1f, 0f),
+        Vec3(1f, 0f, 0f) to Vec3(0f, 0f, 1f),
+        Vec3(0f, 1f, 0f) to Vec3(0f, 0f, 1f),
+    )
+
+    private data class ClippedSegment(
+        val start: Vec3,
+        val end: Vec3,
+        val startClipped: Boolean,
+        val endClipped: Boolean,
+    )
+
+    private fun clipWorldSegmentToNearPlane(
+        a: Vec3,
+        b: Vec3,
+        pose: CameraPose,
+        nearPlane: Float,
+    ): ClippedSegment? {
+        val fwd = (pose.center - pose.eye).normalized(EPSILON, Vec3(1f, 0f, 0f))
+        val clipNear = max(nearPlane, 0.05f) + 1e-3f
+        val depthA = (a - pose.eye).dot(fwd)
+        val depthB = (b - pose.eye).dot(fwd)
+        if (!depthA.isFinite() || !depthB.isFinite()) return null
+        if (depthA < clipNear && depthB < clipNear) return null
+        if (depthA >= clipNear && depthB >= clipNear) {
+            return ClippedSegment(start = a, end = b, startClipped = false, endClipped = false)
+        }
+        val denom = depthB - depthA
+        if (abs(denom) < EPSILON) return null
+        val t = ((clipNear - depthA) / denom).coerceIn(0f, 1f)
+        val clipped = a + (b - a) * t
+        return if (depthA < clipNear) {
+            ClippedSegment(start = clipped, end = b, startClipped = true, endClipped = false)
+        } else {
+            ClippedSegment(start = a, end = clipped, startClipped = false, endClipped = true)
+        }
+    }
+
+    /**
+     * Projects three orthogonal wireframe great-circle rings (XY, XZ, YZ) representing [light]'s
+     * [LightParams.radius] around [centerWorld], splitting contours cleanly whenever points cross
+     * the camera near plane. Returns `null` when the radius is zero/non-finite or no ring points
+     * are visible in front of the camera.
+     */
+    fun projectLightRadiusSphere(
+        localId: Long,
+        centerWorld: Vec3,
+        light: LightParams,
+        pose: CameraPose,
+        fovDegrees: Float,
+        nearPlane: Float,
+        farPlane: Float,
+        width: Int,
+        height: Int,
+        viewportOffsetX: Int = 0,
+        viewportWidth: Int = width,
+    ): ProjectedLightRadiusSphere? {
+        if (width <= 0 || height <= 0 || viewportWidth <= 0) return null
+        if (!centerWorld.x.isFinite() || !centerWorld.y.isFinite() || !centerWorld.z.isFinite()) return null
+        val rawRadius = light.radius
+        if (!rawRadius.isFinite() || rawRadius < MIN_LIGHT_RADIUS_METERS) return null
+        val radius = rawRadius.coerceAtMost(LIGHT_MAX_RADIUS)
+
+        fun projectPt(worldPt: Vec3): WorldLabelProjector.ScreenPoint? = WorldLabelProjector.projectWorldPoint(
+            worldPoint = worldPt,
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = nearPlane,
+            farPlane = farPlane,
+            width = width,
+            height = height,
+            viewportOffsetX = viewportOffsetX,
+            viewportWidth = viewportWidth,
+        )
+
+        val rings = ArrayList<ProjectedRingContour>(3)
+        var bestLabelX: Float? = null
+        var bestLabelY: Float? = null
+        var bestLabelScore = Float.POSITIVE_INFINITY
+        val minVpX = viewportOffsetX.toFloat()
+        val maxVpX = (viewportOffsetX + viewportWidth).toFloat()
+        val maxVpY = height.toFloat()
+
+        for ((uAxis, vAxis) in ORTHOGONAL_RING_BASES) {
+            val worldPts = Array(LIGHT_RADIUS_RING_SEGMENTS + 1) { idx ->
+                val step = if (idx == LIGHT_RADIUS_RING_SEGMENTS) 0 else idx
+                val theta = (2.0 * PI * step.toDouble() / LIGHT_RADIUS_RING_SEGMENTS.toDouble())
+                val c = cos(theta).toFloat()
+                val s = sin(theta).toFloat()
+                centerWorld + (uAxis * c + vAxis * s) * radius
+            }
+
+            val pts = ArrayList<Pair<Float, Float>>(LIGHT_RADIUS_RING_SEGMENTS + 2)
+            val segmentStarts = ArrayList<Int>()
+            var closed = true
+            var startNewContour = false
+
+            for (i in 0 until LIGHT_RADIUS_RING_SEGMENTS) {
+                val clipped = clipWorldSegmentToNearPlane(
+                    a = worldPts[i],
+                    b = worldPts[i + 1],
+                    pose = pose,
+                    nearPlane = nearPlane,
+                )
+                if (clipped == null) {
+                    closed = false
+                    startNewContour = true
+                    continue
+                }
+                val p0 = projectPt(clipped.start)
+                val p1 = projectPt(clipped.end)
+                if (p0 == null || p1 == null) {
+                    closed = false
+                    startNewContour = true
+                    continue
+                }
+                if (clipped.startClipped || clipped.endClipped) {
+                    closed = false
+                }
+                if (pts.isEmpty()) {
+                    pts += p0.x to p0.y
+                    pts += p1.x to p1.y
+                } else if (startNewContour || clipped.startClipped) {
+                    segmentStarts += pts.size
+                    pts += p0.x to p0.y
+                    pts += p1.x to p1.y
+                } else {
+                    pts += p1.x to p1.y
+                }
+                startNewContour = clipped.endClipped
+
+                for (pt in arrayOf(p0, p1)) {
+                    if (pt.x in minVpX..maxVpX && pt.y in 0f..maxVpY) {
+                        val score = pt.y - 0.35f * pt.x
+                        if (score < bestLabelScore) {
+                            bestLabelScore = score
+                            bestLabelX = pt.x
+                            bestLabelY = pt.y
+                        }
+                    }
+                }
+            }
+
+            if (pts.size >= 2) {
+                rings += ProjectedRingContour(
+                    points = pts,
+                    segmentStarts = segmentStarts,
+                    closed = closed && segmentStarts.isEmpty(),
+                )
+            }
+        }
+
+        if (rings.isEmpty()) return null
+        val fallbackPt = rings.first().points.first()
+        return ProjectedLightRadiusSphere(
+            localId = localId,
+            centerWorld = centerWorld,
+            radiusMeters = radius,
+            colorR = if (light.colorR.isFinite()) light.colorR.coerceIn(0f, 1f) else 1f,
+            colorG = if (light.colorG.isFinite()) light.colorG.coerceIn(0f, 1f) else 1f,
+            colorB = if (light.colorB.isFinite()) light.colorB.coerceIn(0f, 1f) else 1f,
+            intensity = if (light.intensity.isFinite()) light.intensity.coerceIn(0f, 1f) else 1f,
+            rings = rings,
+            labelScreenX = bestLabelX ?: fallbackPt.first,
+            labelScreenY = bestLabelY ?: fallbackPt.second,
+        )
+    }
+
+    /**
+     * Projects the 12 wireframe edges of a selected object's oriented bounding box
+     * (`centerWorld`, `rotation`, `scale`) into screen space with camera near-plane clipping.
+     * Returns `null` when the box is degenerate or completely behind the camera.
+     */
+    fun projectHiddenSelectionOutline(
+        localId: Long,
+        centerWorld: Vec3,
+        rotation: Quat,
+        scale: Vec3,
+        pose: CameraPose,
+        fovDegrees: Float,
+        nearPlane: Float,
+        farPlane: Float,
+        width: Int,
+        height: Int,
+        viewportOffsetX: Int = 0,
+        viewportWidth: Int = width,
+    ): ProjectedHiddenSelectionOutline? {
+        if (width <= 0 || height <= 0 || viewportWidth <= 0) return null
+        if (!centerWorld.x.isFinite() || !centerWorld.y.isFinite() || !centerWorld.z.isFinite()) return null
+        if (!scale.x.isFinite() || !scale.y.isFinite() || !scale.z.isFinite()) return null
+        val hx = abs(scale.x) * 0.5f
+        val hy = abs(scale.y) * 0.5f
+        val hz = abs(scale.z) * 0.5f
+        if (hx < 1e-4f && hy < 1e-4f && hz < 1e-4f) return null
+
+        val corners = arrayOf(
+            centerWorld + rotation.rotate(Vec3(-hx, -hy, -hz)),
+            centerWorld + rotation.rotate(Vec3(hx, -hy, -hz)),
+            centerWorld + rotation.rotate(Vec3(-hx, hy, -hz)),
+            centerWorld + rotation.rotate(Vec3(hx, hy, -hz)),
+            centerWorld + rotation.rotate(Vec3(-hx, -hy, hz)),
+            centerWorld + rotation.rotate(Vec3(hx, -hy, hz)),
+            centerWorld + rotation.rotate(Vec3(-hx, hy, hz)),
+            centerWorld + rotation.rotate(Vec3(hx, hy, hz)),
+        )
+
+        val edges = ArrayList<ProjectedWireframeEdge>(12)
+        for (pair in OBB_EDGE_INDICES) {
+            val clipped = clipWorldSegmentToNearPlane(
+                a = corners[pair[0]],
+                b = corners[pair[1]],
+                pose = pose,
+                nearPlane = nearPlane,
+            ) ?: continue
+            val p0 = WorldLabelProjector.projectWorldPoint(
+                worldPoint = clipped.start,
+                pose = pose,
+                fovDegrees = fovDegrees,
+                nearPlane = nearPlane,
+                farPlane = farPlane,
+                width = width,
+                height = height,
+                viewportOffsetX = viewportOffsetX,
+                viewportWidth = viewportWidth,
+            ) ?: continue
+            val p1 = WorldLabelProjector.projectWorldPoint(
+                worldPoint = clipped.end,
+                pose = pose,
+                fovDegrees = fovDegrees,
+                nearPlane = nearPlane,
+                farPlane = farPlane,
+                width = width,
+                height = height,
+                viewportOffsetX = viewportOffsetX,
+                viewportWidth = viewportWidth,
+            ) ?: continue
+            edges += ProjectedWireframeEdge(
+                startX = p0.x,
+                startY = p0.y,
+                endX = p1.x,
+                endY = p1.y,
+            )
+        }
+        if (edges.isEmpty()) return null
+        return ProjectedHiddenSelectionOutline(localId = localId, edges = edges)
     }
 
     private fun distanceToPolylinePx(
