@@ -3493,6 +3493,8 @@
     <string name="world_gestures_soundboard_new_pack">New pack</string>
     <string name="world_gestures_soundboard_pack_add">Add pack</string>
     <string name="world_gestures_soundboard_pack_delete_cd">Delete pack %1$s</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_message">Delete the \"%1$s\" soundboard pack? Your gestures will remain in your inventory.</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_title">Delete soundboard pack?</string>
     <string name="world_gestures_soundboard_pack_name_label">Pack name</string>
     <string name="world_gestures_soundboard_pack_name_placeholder">Club, Greeting, RP…</string>
     <string name="world_gestures_soundboard_packs_section">Packs</string>

@@ -3332,6 +3332,8 @@
     <string name="world_gestures_soundboard_new_pack">새 팩</string>
     <string name="world_gestures_soundboard_pack_add">팩 추가</string>
     <string name="world_gestures_soundboard_pack_delete_cd">팩 %1$s 삭제</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_message">\"%1$s\" 사운드보드 팩을 삭제할까요? 제스처는 인벤토리에 그대로 남습니다.</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_title">사운드보드 팩을 삭제할까요?</string>
     <string name="world_gestures_soundboard_pack_name_label">팩 이름</string>
     <string name="world_gestures_soundboard_pack_name_placeholder">클럽, 인사, 롤플레이…</string>
     <string name="world_gestures_soundboard_packs_section">팩</string>
