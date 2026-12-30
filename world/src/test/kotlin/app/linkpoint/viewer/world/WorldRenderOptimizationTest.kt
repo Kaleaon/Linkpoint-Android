@@ -5540,114 +5540,32 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `shouldRebindForBomSkinSssTierChange handles PBR diffuse transmission steady-state extended lit upgrades and downgrades`() {
+    fun `shouldRebindForBomSkinSssTierChange keeps PBR diffuse transmission faces on native lit shaders`() {
         val dtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.7f), null)
         val zeroDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0f), null)
         val unlitDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.7f, unlit = true), null)
 
-        val pbrSssEligible = isSubsurfaceShaderFace(
-            isBom = false,
-            bomSlot = null,
-            pbr = dtPbr,
-            hud = false,
-            fullbright = false,
-            allowExtendedPbrPasses = true,
+        val pbrSssCases = listOf(
+            "diffuseTransmission" to isNonPbrBomSkinFace(isBom = false, bomSlot = null, pbr = dtPbr),
+            "diffuseTransmissionOnBomSlot" to isNonPbrBomSkinFace(
+                isBom = true,
+                bomSlot = app.linkpoint.core.scene.AvatarTextureSlots.UPPER_BAKED,
+                pbr = dtPbr,
+            ),
+            "zeroFactor" to isNonPbrBomSkinFace(isBom = false, bomSlot = null, pbr = zeroDtPbr),
+            "unlit" to isNonPbrBomSkinFace(isBom = false, bomSlot = null, pbr = unlitDtPbr),
         )
-        assertTrue("PBR diffuse-transmission face must be subsurface-eligible", pbrSssEligible)
-
-        // Steady-state bound PBR diffuse-transmission faces stay on the fast continue path.
-        for (sssPath in listOf(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)) {
-            assertFalse(
-                "Steady-state PBR diffuse-transmission face on $sssPath must not rebind",
-                shouldRebindForBomSkinSssTierChange(
-                    bomSkinSssEligible = pbrSssEligible,
-                    appliedShaderPath = sssPath,
-                    allowOpaqueSubsurface = true,
-                    allowMaskedSubsurface = true,
-                ),
-            )
-        }
-
-        // Deferred-load opaque standard and extended lit fallbacks upgrade once avatar_skin_sss attaches.
-        val opaqueFallbacks = listOf(
+        val nativeLitPaths = listOf(
             "prim_lit",
+            "prim_lit_mask",
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
-        )
-        for (fallbackPath in opaqueFallbacks) {
-            assertTrue(
-                "Opaque PBR diffuse-transmission face on $fallbackPath should upgrade when opaque SSS becomes allowed",
-                shouldRebindForBomSkinSssTierChange(
-                    bomSkinSssEligible = pbrSssEligible,
-                    appliedShaderPath = fallbackPath,
-                    allowOpaqueSubsurface = true,
-                    allowMaskedSubsurface = false,
-                ),
-            )
-            assertFalse(
-                "Opaque PBR diffuse-transmission face on $fallbackPath must stay steady while opaque SSS is disallowed",
-                shouldRebindForBomSkinSssTierChange(
-                    bomSkinSssEligible = pbrSssEligible,
-                    appliedShaderPath = fallbackPath,
-                    allowOpaqueSubsurface = false,
-                    allowMaskedSubsurface = true,
-                ),
-            )
-        }
-
-        // Deferred-load masked standard and extended lit fallbacks upgrade once avatar_skin_sss_mask attaches.
-        val maskedFallbacks = listOf(
-            "prim_lit_mask",
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
-        )
-        for (fallbackPath in maskedFallbacks) {
-            assertTrue(
-                "Masked PBR diffuse-transmission face on $fallbackPath should upgrade when masked SSS becomes allowed",
-                shouldRebindForBomSkinSssTierChange(
-                    bomSkinSssEligible = pbrSssEligible,
-                    appliedShaderPath = fallbackPath,
-                    allowOpaqueSubsurface = false,
-                    allowMaskedSubsurface = true,
-                ),
-            )
-            assertFalse(
-                "Masked PBR diffuse-transmission face on $fallbackPath must stay steady while masked SSS is disallowed",
-                shouldRebindForBomSkinSssTierChange(
-                    bomSkinSssEligible = pbrSssEligible,
-                    appliedShaderPath = fallbackPath,
-                    allowOpaqueSubsurface = true,
-                    allowMaskedSubsurface = false,
-                ),
-            )
-        }
-
-        // Thermal/tier downgrade forces rebind off subsurface for both opaque and masked PBR faces.
-        assertTrue(
-            "Opaque PBR diffuse-transmission face must downgrade from avatar_skin_sss when disallowed",
-            shouldRebindForBomSkinSssTierChange(
-                bomSkinSssEligible = pbrSssEligible,
-                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
-                allowOpaqueSubsurface = false,
-                allowMaskedSubsurface = true,
-            ),
-        )
-        assertTrue(
-            "Masked PBR diffuse-transmission face must downgrade from avatar_skin_sss_mask when disallowed",
-            shouldRebindForBomSkinSssTierChange(
-                bomSkinSssEligible = pbrSssEligible,
-                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
-                allowOpaqueSubsurface = true,
-                allowMaskedSubsurface = false,
-            ),
-        )
-
-        // Blended, hidden, highlight-transparent, and refractive paths must not trigger subsurface rebinds.
-        val nonSubsurfacePaths = listOf(
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
@@ -5658,52 +5576,30 @@ class WorldRenderOptimizationTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
         )
-        for (nonSssPath in nonSubsurfacePaths) {
-            assertFalse(
-                "PBR diffuse-transmission face on $nonSssPath must not trigger subsurface rebind",
-                shouldRebindForBomSkinSssTierChange(
-                    bomSkinSssEligible = pbrSssEligible,
-                    appliedShaderPath = nonSssPath,
-                    allowOpaqueSubsurface = true,
-                    allowMaskedSubsurface = true,
-                ),
-            )
-        }
-
-        // Ineligible PBR faces (HUD, fullbright, unlit, zero-factor, extended passes disabled)
-        // exit subsurface once and never rebind on lit/ext fallbacks.
-        val ineligibleCases = listOf(
-            "hud" to isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = dtPbr, hud = true),
-            "fullbright" to isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = dtPbr, fullbright = true),
-            "unlit" to isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = unlitDtPbr),
-            "zeroFactor" to isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = zeroDtPbr),
-            "extendedDisabled" to isSubsurfaceShaderFace(
-                isBom = false,
-                bomSlot = null,
-                pbr = dtPbr,
-                allowExtendedPbrPasses = false,
-            ),
-        )
-        for ((label, eligible) in ineligibleCases) {
-            assertFalse("Case $label must not be subsurface-eligible", eligible)
-            assertTrue(
-                "Case $label currently on avatar_skin_sss must exit subsurface once",
-                shouldRebindForBomSkinSssTierChange(
-                    bomSkinSssEligible = eligible,
-                    appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
-                    allowOpaqueSubsurface = true,
-                    allowMaskedSubsurface = true,
-                ),
-            )
-            assertFalse(
-                "Case $label on prim_lit_ext must not rebind after exiting subsurface",
-                shouldRebindForBomSkinSssTierChange(
-                    bomSkinSssEligible = eligible,
-                    appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
-                    allowOpaqueSubsurface = true,
-                    allowMaskedSubsurface = true,
-                ),
-            )
+        for ((label, eligible) in pbrSssCases) {
+            assertFalse("PBR case $label must not route to avatar_skin_sss", eligible)
+            for (sssPath in listOf(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)) {
+                assertTrue(
+                    "PBR case $label on $sssPath must exit subsurface once",
+                    shouldRebindForBomSkinSssTierChange(
+                        bomSkinSssEligible = eligible,
+                        appliedShaderPath = sssPath,
+                        allowOpaqueSubsurface = true,
+                        allowMaskedSubsurface = true,
+                    ),
+                )
+            }
+            for (litPath in nativeLitPaths) {
+                assertFalse(
+                    "PBR case $label on $litPath must stay steady on native lit shaders",
+                    shouldRebindForBomSkinSssTierChange(
+                        bomSkinSssEligible = eligible,
+                        appliedShaderPath = litPath,
+                        allowOpaqueSubsurface = true,
+                        allowMaskedSubsurface = true,
+                    ),
+                )
+            }
         }
     }
 
