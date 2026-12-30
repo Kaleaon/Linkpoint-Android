@@ -2294,28 +2294,59 @@ class SkinControlProfileComposeRobolectricTest {
                         radioFgRatio >= chromeFloor,
                     )
 
-                    if (!checked) {
-                        for (bg in listOf(disabledSwitch.trackFill) + parentEnvelope) {
-                            val borderRatio = ColorContrast.contrastRatio(disabledSwitch.border, bg)
-                            assertTrue(
-                                "Disabled unchecked LCARS switch border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
-                                borderRatio >= chromeFloor,
-                            )
-                        }
-                        for (bg in listOf(disabledCheckbox.boxFill) + parentEnvelope) {
-                            val borderRatio = ColorContrast.contrastRatio(disabledCheckbox.border, bg)
-                            assertTrue(
-                                "Disabled unchecked LCARS checkbox border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
-                                borderRatio >= chromeFloor,
-                            )
-                        }
-                        for (bg in listOf(disabledRadio.ringFill) + parentEnvelope) {
-                            val borderRatio = ColorContrast.contrastRatio(disabledRadio.border, bg)
-                            assertTrue(
-                                "Disabled unselected LCARS radio border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
-                                borderRatio >= chromeFloor,
-                            )
-                        }
+                    if (!highContrast) {
+                        val expectedAaSwitchFill = ColorContrast.blend(
+                            cardSurfaceOpaque,
+                            if (enabledSwitch.trackFill.alpha < 1f) {
+                                ColorContrast.blend(cardSurfaceOpaque, enabledSwitch.trackFill, enabledSwitch.trackFill.alpha)
+                            } else {
+                                enabledSwitch.trackFill.copy(alpha = 1f)
+                            },
+                            stateTokens.disabledAlpha,
+                        )
+                        val expectedAaCheckboxFill = ColorContrast.blend(
+                            cardSurfaceOpaque,
+                            if (enabledCheckbox.boxFill.alpha < 1f) {
+                                ColorContrast.blend(cardSurfaceOpaque, enabledCheckbox.boxFill, enabledCheckbox.boxFill.alpha)
+                            } else {
+                                enabledCheckbox.boxFill.copy(alpha = 1f)
+                            },
+                            stateTokens.disabledAlpha,
+                        )
+                        val expectedAaRadioFill = ColorContrast.blend(
+                            cardSurfaceOpaque,
+                            if (enabledRadio.ringFill.alpha < 1f) {
+                                ColorContrast.blend(cardSurfaceOpaque, enabledRadio.ringFill, enabledRadio.ringFill.alpha)
+                            } else {
+                                enabledRadio.ringFill.copy(alpha = 1f)
+                            },
+                            stateTokens.disabledAlpha,
+                        )
+                        assertEquals("AA disabled LCARS switch fill must stay unchanged for $ctx", expectedAaSwitchFill, disabledSwitch.trackFill)
+                        assertEquals("AA disabled LCARS checkbox fill must stay unchanged for $ctx", expectedAaCheckboxFill, disabledCheckbox.boxFill)
+                        assertEquals("AA disabled LCARS radio fill must stay unchanged for $ctx", expectedAaRadioFill, disabledRadio.ringFill)
+                    }
+
+                    for (bg in listOf(disabledSwitch.trackFill) + parentEnvelope) {
+                        val borderRatio = ColorContrast.contrastRatio(disabledSwitch.border, bg)
+                        assertTrue(
+                            "Disabled LCARS switch border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
+                            borderRatio >= chromeFloor,
+                        )
+                    }
+                    for (bg in listOf(disabledCheckbox.boxFill) + parentEnvelope) {
+                        val borderRatio = ColorContrast.contrastRatio(disabledCheckbox.border, bg)
+                        assertTrue(
+                            "Disabled LCARS checkbox border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
+                            borderRatio >= chromeFloor,
+                        )
+                    }
+                    for (bg in listOf(disabledRadio.ringFill) + parentEnvelope) {
+                        val borderRatio = ColorContrast.contrastRatio(disabledRadio.border, bg)
+                        assertTrue(
+                            "Disabled LCARS radio border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
+                            borderRatio >= chromeFloor,
+                        )
                     }
                 }
             }
