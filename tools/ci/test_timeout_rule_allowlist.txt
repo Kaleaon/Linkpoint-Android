@@ -19,7 +19,6 @@ app/src/test/kotlin/app/linkpoint/viewer/BuildLogicPluginAdoptionGuardrailTest.k
 app/src/test/kotlin/app/linkpoint/viewer/BuildManifestIntegrityTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ChatHistoryHydrationAndDividerTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ForegroundAlertRouterTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ForegroundLifecycleWiringTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ForegroundReturnReconnectRecoveryTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/FrostedCalibrationGuardrailTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/GridCacheDisplayLabelTest.kt
@@ -33,7 +32,6 @@ app/src/test/kotlin/app/linkpoint/viewer/LocalizedContextAndStringsTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/LovenseIntegrationTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/McpOkHttpRelayClientTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/McpUiAutomationTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/MemoryBudgetProfileTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/MobileDailyDriverTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/NativeBuildCcacheConfigTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/NoFixedHeightTopAppBarGuardrailTest.kt
@@ -45,12 +43,10 @@ app/src/test/kotlin/app/linkpoint/viewer/RobolectricConfigGuardrailTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/SafAndPhotoPickerLaunchGuardrailTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/SafTruncatingExportGuardrailTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ServerDmHistoryMergeTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/SessionTeardownAndWorldLifecycleTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/SlurlManifestAndFlowTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/TryOnSandboxControllerTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/audio/HeadTrackedSpatialAudioTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/audio/SpokenReadoutCoordinatorTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/audio/UiAudioPolicyCoordinatorTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/data/PrefsPhototoolsPersistenceTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/diagnostics/TeleportErrorReportingPolicyTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/handoff/HandoffPayloadCodecTest.kt
@@ -773,7 +769,6 @@ viewer-host/src/test/kotlin/app/linkpoint/viewer/AsyncBroadcastReceiverRunnerTes
 viewer-host/src/test/kotlin/app/linkpoint/viewer/BluetoothAudioMonitorTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/BoxUnpackCoordinatorRlvaTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/ChatLogStoreIoAndLockingTest.kt
-viewer-host/src/test/kotlin/app/linkpoint/viewer/ChatLogStoreSegmentedTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/ChatNavigationStateStoreTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/ChatTailScanDeltaTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionAlertAndNotificationTest.kt
@@ -826,7 +821,6 @@ viewer-host/src/test/kotlin/app/linkpoint/viewer/ViewerHostPerformanceDeckContro
 viewer-host/src/test/kotlin/app/linkpoint/viewer/ViewerUriRouterTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/VoiceShortcutsAppActionsTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/CommuteBriefingControllerTest.kt
-viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/SoundControllerPowerProfileTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/calendar/RezDayReminderSupportTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/chat/ChatIntelligenceControllerTest.kt
