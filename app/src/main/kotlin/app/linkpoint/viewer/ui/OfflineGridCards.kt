@@ -1583,11 +1583,12 @@ internal fun OfflineGridOarPanel(
             }
         }
         oarNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier.linkpointPoliteStatus(),
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = StatusBadgeTone.PRIMARY,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("offline_grid_oar_notice"),
             )
         }
     }
