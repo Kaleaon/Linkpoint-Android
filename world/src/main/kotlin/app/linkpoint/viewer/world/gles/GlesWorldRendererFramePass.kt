@@ -25,7 +25,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     refractionCapturedThisFrame = false
     val animNowNanos = if (freezeFrameEnabled && lastSimFrameNanos != 0L) lastSimFrameNanos else frameTimeNanos
     currentAnimNowNanos = animNowNanos
-    val activeShadowDetail = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
+    val activeShadowDetail = effectiveShadowDetail
     lib.beginFrame(softwareRendererCaps.maxShaderCompilesPerFrame)
     uniformBuffers.beginFrame()
     lib.updateWarmupPolicy(deviceTier = deviceTier, shadowDetail = activeShadowDetail)
@@ -1122,6 +1122,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             hasReflectionProbes = session.scene.hasReflectionProbes,
             deviceTier = deviceTier,
             allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+            shadowDetail = effectiveShadowDetail,
         )
         if (!canRunMirror) {
             val _ = handleGlesPlanarMirrorDisabled(
