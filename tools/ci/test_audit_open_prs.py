@@ -10770,6 +10770,78 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
         failed_md = audit.format_step_summary([], dry_run=False, dynamic_queue_telemetry=failed)
         self.assertIn("unavailable (fail-open)", failed_md)
 
+    def test_fetch_workflow_runs_by_status_and_telemetry_capture_exact_total_count_when_truncated(
+        self,
+    ) -> None:
+        client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        requested_urls: list[str] = []
+
+        def fake_request_json(method: str, url: str, payload: Any = None) -> dict[str, Any]:
+            self.assertEqual(method, "GET")
+            requested_urls.append(url)
+            if "status=queued" in url:
+                page = int(url.rsplit("page=", 1)[-1])
+                start = (page - 1) * 100
+                page_runs = [
+                    {
+                        "id": start + idx + 1,
+                        "path": (
+                            "dynamic/dependency-graph/auto-submission"
+                            if idx < 70
+                            else "dynamic/github-code-scanning/codeql"
+                            if idx < 95
+                            else ".github/workflows/ci.yml"
+                        ),
+                    }
+                    for idx in range(100)
+                ]
+                return {"total_count": 834, "workflow_runs": page_runs}
+            if "status=in_progress" in url:
+                return {
+                    "total_count": 7,
+                    "workflow_runs": [
+                        {"id": 900 + idx, "path": "dynamic/dependency-graph/auto-submission"}
+                        for idx in range(7)
+                    ],
+                }
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        client._request_json = fake_request_json  # type: ignore[method-assign]
+
+        queued_runs, queued_total = client.fetch_workflow_runs_by_status("queued", max_pages=5)
+        self.assertEqual(len(queued_runs), 500)
+        self.assertEqual(queued_total, 834)
+        self.assertEqual(len(requested_urls), 5)
+
+        requested_urls.clear()
+        telemetry = audit.collect_dynamic_queue_telemetry(client, warning_threshold=10)
+        assert telemetry is not None
+        self.assertEqual(telemetry.total_queued, 834)
+        self.assertEqual(telemetry.sampled_queued, 500)
+        self.assertEqual(telemetry.dynamic_queued, 475)
+        self.assertTrue(telemetry.queued_truncated)
+        self.assertEqual(telemetry.total_in_progress, 7)
+        self.assertEqual(telemetry.sampled_in_progress, 7)
+        self.assertEqual(telemetry.dynamic_in_progress, 7)
+        self.assertFalse(telemetry.in_progress_truncated)
+        self.assertTrue(telemetry.queue_saturated)
+
+        summary_md = audit.format_step_summary([], dry_run=False, dynamic_queue_telemetry=telemetry)
+        self.assertIn(
+            "- **Queued runs**: **475** `dynamic/*` sampled (from **500** of **834** total; truncated)",
+            summary_md,
+        )
+        self.assertIn(
+            "- **In-progress runs**: **7** `dynamic/*` of **7** total",
+            summary_md,
+        )
+        self.assertIn(
+            "- **Queued `dynamic/*` breakdown (sampled from 500 of 834 queued runs)**:",
+            summary_md,
+        )
+        self.assertIn("`dynamic/dependency-graph/auto-submission`: 350", summary_md)
+        self.assertIn("`dynamic/github-code-scanning/codeql`: 125", summary_md)
+
 
 if __name__ == "__main__":
     unittest.main()
