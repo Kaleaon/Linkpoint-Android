@@ -6,8 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.Companion.findActivity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -18,11 +22,61 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
+import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 class AutoBugReporterIntentTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @Test
+    fun sendBugReportToGitHubDoesNotMarkSentWhenLaunchFails() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val reportsDir = Files.createTempDirectory("bug-reporter-send-fail").toFile()
+        try {
+            val prefs = Prefs(ctx.getSharedPreferences("send-fail-test", android.content.Context.MODE_PRIVATE))
+            val failing = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                urlLauncher = { _, _ -> false },
+                appKey = "test-key",
+            )
+            val report = failing.captureEvent(
+                severity = BugReportSeverity.USER_FEEDBACK,
+                title = "SM-X730 send failure",
+                message = "send tap minimized to lock screen",
+            )
+            assertNotNull(report)
+            failing.sendBugReportToGitHub(ctx = null, report = report!!)
+            val afterFail = failing.reports.value.single { it.id == report.id }
+            assertFalse("failed launch must not mark SENT", afterFail.status == BugReportStatus.SENT)
+            assertFalse("failed launch must not mark reviewed", afterFail.reviewed)
+
+            val succeeding = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = File(reportsDir, "ok"),
+                installDefaultHandler = false,
+                urlLauncher = { _, _ -> true },
+                appKey = "test-key",
+            )
+            val report2 = succeeding.captureEvent(
+                severity = BugReportSeverity.USER_FEEDBACK,
+                title = "SM-X730 send success",
+                message = "browser launched",
+            )
+            assertNotNull(report2)
+            succeeding.sendBugReportToGitHub(ctx = null, report = report2!!)
+            val afterOk = succeeding.reports.value.single { it.id == report2.id }
+            assertEquals(BugReportStatus.SENT, afterOk.status)
+            assertTrue(afterOk.reviewed)
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
 
     @Test
     fun browserViewIntentOmitsNewTaskFlagForActivityAndAddsItForNonActivity() {
