@@ -3334,7 +3334,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Open Channel Settings</string>
     <string name="sound_notif_dnd_rotation_guard_title">Do Not Disturb override will reset</string>
     <string name="sound_notif_os_settings">OS Settings</string>
-    <string name="sound_notif_panel_subtitle">5 unified Android channels</string>
+    <string name="sound_notif_panel_subtitle">15 unified Android channels</string>
     <string name="sound_notif_panel_title">Notification Alerts &amp; Tones</string>
     <string name="sound_notif_picker_title">Choose tone for %1$s</string>
     <string name="sound_notif_preview">Preview</string>

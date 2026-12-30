@@ -210,7 +210,7 @@ class SharedPredictivePreloadCoordinator(
                 avatarSecondaryMapsAllowed = avatarQuality.avatarSecondaryMapsAllowed,
                 avatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                 renderFriendsOnly = renderFriendsOnly,
-                friendAvatarIds = friendAvatarIds,
+                friendAvatarIds = if (friendAvatarIds.isEmpty()) emptySet() else HashSet(friendAvatarIds),
                 jellyDolledAvatarLocalIds = jellyDolledIds ?: emptySet(),
             )
         }

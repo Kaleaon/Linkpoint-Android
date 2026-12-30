@@ -1583,7 +1583,7 @@ class PredictiveTexturePreloaderTest {
     }
 
     @Test
-    fun policyEnforcesAvatarDistanceFriendsOnlyAndJellyDollWhileExemptingSelf() {
+    fun avatarDistanceFriendsOnlyAndJellyDollPolicyCullsRemoteAvatarsWhileKeepingSelf() {
         val preloader = PredictiveTexturePreloader()
         val store = SceneStore()
         val pose =
@@ -1594,74 +1594,121 @@ class PredictiveTexturePreloaderTest {
                 fovYDegrees = 60f,
             )
 
-        val selfId = UUID.randomUUID()
-        val friendId = UUID.randomUUID()
-        val strangerId = UUID.randomUUID()
-        val jellyFriendId = UUID.randomUUID()
-        val farFriendId = UUID.randomUUID()
-
-        val selfBaked = UUID.randomUUID()
-        val selfAttachTex = UUID.randomUUID()
-        val friendBaked = UUID.randomUUID()
-        val friendAttachTex = UUID.randomUUID()
-        val strangerBaked = UUID.randomUUID()
-        val strangerAttachTex = UUID.randomUUID()
-        val jellyBaked = UUID.randomUUID()
-        val jellyAttachTex = UUID.randomUUID()
-        val farFriendBaked = UUID.randomUUID()
-
-        fun addAvatarWithAttachment(
-            localId: Long,
-            fullId: UUID,
-            pos: Vec3,
-            bakedTex: UUID,
-            attachLocalId: Long,
-            attachTex: UUID?,
-        ) {
-            store.putForTest(
-                SimObject(
-                    localId = localId,
-                    fullId = fullId,
-                    pcode = PCode.AVATAR,
-                    position = pos,
-                    textures = TextureEntry(
-                        default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                        faces = mapOf(
-                            AvatarTextureSlots.HEAD_BAKED to FaceAppearance(bakedTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                        ),
-                    ),
-                ),
-            )
-            if (attachTex != null) {
-                store.putForTest(
-                    SimObject(
-                        localId = attachLocalId,
-                        fullId = UUID.randomUUID(),
-                        parentId = localId,
-                        attachmentPoint = 1,
-                        textures = solidTexEntry(attachTex),
-                    ),
-                )
-            }
-        }
-
-        // Self is 30m away (> avatarDrawDistanceMeters=20f) AND listed in jellyDolledAvatarLocalIds: must stay exempt.
-        addAvatarWithAttachment(100L, selfId, Vec3(30f, 0f, 20f), selfBaked, 101L, selfAttachTex)
-        // Near friend (10m behind camera, inside near halo and avatarDrawDistanceMeters=20f): must preload.
-        addAvatarWithAttachment(200L, friendId, Vec3(-10f, 0f, 20f), friendBaked, 201L, friendAttachTex)
-        // Near non-friend (8m behind camera): must be skipped when renderFriendsOnly=true.
-        addAvatarWithAttachment(300L, strangerId, Vec3(-8f, 0f, 20f), strangerBaked, 301L, strangerAttachTex)
-        // Near JellyDolled friend (9m behind camera): must be skipped when in jellyDolledAvatarLocalIds.
-        addAvatarWithAttachment(400L, jellyFriendId, Vec3(-9f, 0f, 20f), jellyBaked, 401L, jellyAttachTex)
-        // Far friend (25m away, inside world drawDistance=100f but > avatarDrawDistanceMeters=20f): must be skipped.
-        addAvatarWithAttachment(500L, farFriendId, Vec3(20f, -15f, 20f), farFriendBaked, 501L, null)
-
-        val policy = PredictivePreloadPolicy(
-            avatarDrawDistanceMeters = 20f,
-            renderFriendsOnly = true,
-            friendAvatarIds = setOf(friendId, jellyFriendId, farFriendId),
-            jellyDolledAvatarLocalIds = setOf(100L, 400L),
+        fun avatarTexEntry(headTex: UUID): TextureEntry = TextureEntry(
+            default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            faces = mapOf(
+                AvatarTextureSlots.HEAD_BAKED to
+                    FaceAppearance(headTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            ),
         )
+
+        val selfId = UUID.randomUUID()
+        val selfHeadTex = UUID.randomUUID()
+        val selfAttTex = UUID.randomUUID()
+        val friendId = UUID.randomUUID()
+        val friendHeadTex = UUID.randomUUID()
+        val friendAttTex = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+        val strangerHeadTex = UUID.randomUUID()
+        val strangerAttTex = UUID.randomUUID()
+        val farFriendId = UUID.randomUUID()
+        val farFriendHeadTex = UUID.randomUUID()
+        val jellyFriendId = UUID.randomUUID()
+        val jellyFriendHeadTex = UUID.randomUUID()
+        val jellyFriendAttTex = UUID.randomUUID()
+
+        // Local self avatar placed at 30m (beyond 20m avatarDrawDistanceMeters) and also listed in jellyDolledIds:
+        // must always remain exempt from avatar distance, friends-only, and JellyDoll culling.
+        store.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = selfId,
+                pcode = PCode.AVATAR,
+                position = Vec3(30f, 0f, 20f),
+                textures = avatarTexEntry(selfHeadTex),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = UUID.randomUUID(),
+                parentId = 100L,
+                attachmentPoint = 1,
+                textures = solidTexEntry(selfAttTex),
+            ),
+        )
+
+        // Nearby friend (10m in near halo) — must be preloaded.
+        store.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = friendId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-10f, 0f, 20f),
+                textures = avatarTexEntry(friendHeadTex),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = UUID.randomUUID(),
+                parentId = 200L,
+                attachmentPoint = 1,
+                textures = solidTexEntry(friendAttTex),
+            ),
+        )
+
+        // Nearby stranger (9m in near halo) — skipped when renderFriendsOnly = true.
+        store.putForTest(
+            SimObject(
+                localId = 300L,
+                fullId = strangerId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-9f, 1f, 20f),
+                textures = avatarTexEntry(strangerHeadTex),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = 301L,
+                fullId = UUID.randomUUID(),
+                parentId = 300L,
+                attachmentPoint = 1,
+                textures = solidTexEntry(strangerAttTex),
+            ),
+        )
+
+        // Distant friend (28m away, inside world draw distance 100m, outside avatarDrawDistanceMeters 20m).
+        store.putForTest(
+            SimObject(
+                localId = 400L,
+                fullId = farFriendId,
+                pcode = PCode.AVATAR,
+                position = Vec3(22f, -17f, 20f),
+                textures = avatarTexEntry(farFriendHeadTex),
+            ),
+        )
+
+        // Nearby JellyDolled friend (8m in near halo) — skipped when localId is in jellyDolledAvatarLocalIds.
+        store.putForTest(
+            SimObject(
+                localId = 500L,
+                fullId = jellyFriendId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-8f, -1f, 20f),
+                textures = avatarTexEntry(jellyFriendHeadTex),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = 501L,
+                fullId = UUID.randomUUID(),
+                parentId = 500L,
+                attachmentPoint = 1,
+                textures = solidTexEntry(jellyFriendAttTex),
+            ),
+        )
+
         val (_, plan) =
             preloader.planPreloads(
                 pose = pose,
@@ -1671,23 +1718,28 @@ class PredictiveTexturePreloaderTest {
                 scene = store,
                 selfId = selfId,
                 maxRequests = 32,
-                policy = policy,
+                policy = PredictivePreloadPolicy(
+                    avatarDrawDistanceMeters = 20f,
+                    renderFriendsOnly = true,
+                    friendAvatarIds = setOf(friendId, farFriendId, jellyFriendId),
+                    jellyDolledAvatarLocalIds = setOf(100L, 500L),
+                ),
             )
-        val plannedIds = plan.map { it.textureId }.toSet()
+        val ids = plan.map { it.textureId }.toSet()
 
-        assertTrue("Self baked texture must be exempt from distance/friends/JellyDoll culling", selfBaked in plannedIds)
-        assertTrue("Self attachment texture must be exempt from distance/friends/JellyDoll culling", selfAttachTex in plannedIds)
-        assertTrue("In-range non-JellyDolled friend baked texture must preload", friendBaked in plannedIds)
-        assertTrue("In-range non-JellyDolled friend attachment must preload", friendAttachTex in plannedIds)
-        assertFalse("Non-friend baked texture must be skipped when renderFriendsOnly=true", strangerBaked in plannedIds)
-        assertFalse("Non-friend attachment must be skipped when renderFriendsOnly=true", strangerAttachTex in plannedIds)
-        assertFalse("JellyDolled remote avatar baked texture must be skipped", jellyBaked in plannedIds)
-        assertFalse("JellyDolled remote avatar attachment must be skipped", jellyAttachTex in plannedIds)
-        assertFalse("Remote avatar beyond avatarDrawDistanceMeters must be skipped", farFriendBaked in plannedIds)
+        assertTrue("Self avatar baked texture must be exempt from avatar culling", selfHeadTex in ids)
+        assertTrue("Self avatar attachment texture must be exempt from avatar culling", selfAttTex in ids)
+        assertTrue("Nearby friend baked texture must be preloaded", friendHeadTex in ids)
+        assertTrue("Nearby friend attachment texture must be preloaded", friendAttTex in ids)
+        assertFalse("Non-friend baked texture must be skipped when renderFriendsOnly=true", strangerHeadTex in ids)
+        assertFalse("Non-friend attachment texture must be skipped when renderFriendsOnly=true", strangerAttTex in ids)
+        assertFalse("Remote avatar beyond avatarDrawDistanceMeters must be skipped", farFriendHeadTex in ids)
+        assertFalse("JellyDolled remote avatar baked texture must be skipped", jellyFriendHeadTex in ids)
+        assertFalse("JellyDolled remote avatar attachment texture must be skipped", jellyFriendAttTex in ids)
     }
 
     @Test
-    fun policyGatesWorldAndAvatarPbrAndSecondaryMapsIndependentlyOnMaterialsAndOverrides() {
+    fun policyGatesWorldAndAvatarPbrIndependentlyAndSuppressesSecondaryMaps() {
         val preloader = PredictiveTexturePreloader()
         val store = SceneStore()
         val pose =
@@ -1698,86 +1750,99 @@ class PredictiveTexturePreloaderTest {
                 fovYDegrees = 60f,
             )
 
-        val avatarId = UUID.randomUUID()
-        val avDiffuse = UUID.randomUUID()
-        val avMatId = UUID.randomUUID()
-        val avMatBase = UUID.randomUUID()
-        val avMatNormal = UUID.randomUUID()
-        val avOverrideBase = UUID.randomUUID()
-        val avOverrideMr = UUID.randomUUID()
-
-        val worldDiffuse = UUID.randomUUID()
+        val worldLegacyTex = UUID.randomUUID()
         val worldMatId = UUID.randomUUID()
-        val worldMatBase = UUID.randomUUID()
-        val worldMatNormal = UUID.randomUUID()
-        val worldOverrideBase = UUID.randomUUID()
-        val worldOverrideOcclusion = UUID.randomUUID()
+        val worldMatBaseTex = UUID.randomUUID()
+        val worldMatNormalTex = UUID.randomUUID()
+        val worldOverrideBaseTex = UUID.randomUUID()
+        val worldOverrideMrTex = UUID.randomUUID()
 
+        val avatarId = UUID.randomUUID()
+        val avatarAttLegacyTex = UUID.randomUUID()
+        val avatarMatId = UUID.randomUUID()
+        val avatarMatBaseTex = UUID.randomUUID()
+        val avatarMatNormalTex = UUID.randomUUID()
+        val avatarOverrideBaseTex = UUID.randomUUID()
+        val avatarOverrideEmissiveTex = UUID.randomUUID()
+
+        // World prim in near halo with legacy texture, glTF material, and material override.
         store.putForTest(
             SimObject(
                 localId = 10L,
-                fullId = avatarId,
-                pcode = PCode.AVATAR,
+                fullId = UUID.randomUUID(),
                 position = Vec3(-8f, 0f, 20f),
-            ),
-        )
-        store.putForTest(
-            SimObject(
-                localId = 11L,
-                fullId = UUID.randomUUID(),
-                parentId = 10L,
-                attachmentPoint = 1,
-                textures = solidTexEntry(avDiffuse),
-                materialIds = listOf(avMatId),
-            ),
-        )
-        store.applyOverride(
-            OverridePayload(
-                localId = 11,
-                faces = listOf(
-                    0 to MaterialOverride(
-                        textures = listOf(avOverrideBase, null, avOverrideMr),
-                    ),
-                ),
-            ),
-        )
-        store.putForTest(
-            SimObject(
-                localId = 20L,
-                fullId = UUID.randomUUID(),
-                position = Vec3(-9f, 0f, 20f),
-                textures = solidTexEntry(worldDiffuse),
+                textures = solidTexEntry(worldLegacyTex),
                 materialIds = listOf(worldMatId),
             ),
         )
         store.applyOverride(
             OverridePayload(
-                localId = 20,
+                localId = 10,
                 faces = listOf(
                     0 to MaterialOverride(
-                        textures = listOf(worldOverrideBase, null, null, worldOverrideOcclusion),
+                        textures = listOf(
+                            worldOverrideBaseTex,
+                            null,
+                            worldOverrideMrTex,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        // Nearby avatar + body attachment with legacy texture, glTF material, and material override.
+        store.putForTest(
+            SimObject(
+                localId = 20L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(-9f, 1f, 20f),
+                textures = null,
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = 21L,
+                fullId = UUID.randomUUID(),
+                parentId = 20L,
+                attachmentPoint = 1,
+                textures = solidTexEntry(avatarAttLegacyTex),
+                materialIds = listOf(avatarMatId),
+            ),
+        )
+        store.applyOverride(
+            OverridePayload(
+                localId = 21,
+                faces = listOf(
+                    0 to MaterialOverride(
+                        textures = listOf(
+                            avatarOverrideBaseTex,
+                            null,
+                            null,
+                            avatarOverrideEmissiveTex,
+                        ),
                     ),
                 ),
             ),
         )
 
         val materials = mapOf(
-            avMatId to GltfMaterial(
-                textures = mapOf(
-                    TextureSlot.BASE_COLOR to avMatBase,
-                    TextureSlot.NORMAL to avMatNormal,
-                ),
-            ),
             worldMatId to GltfMaterial(
                 textures = mapOf(
-                    TextureSlot.BASE_COLOR to worldMatBase,
-                    TextureSlot.NORMAL to worldMatNormal,
+                    TextureSlot.BASE_COLOR to worldMatBaseTex,
+                    TextureSlot.NORMAL to worldMatNormalTex,
+                ),
+            ),
+            avatarMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to avatarMatBaseTex,
+                    TextureSlot.NORMAL to avatarMatNormalTex,
                 ),
             ),
         )
 
-        // Case 1: World PBR off, avatar PBR on with secondary maps suppressed (BASE_COLOR_ONLY).
-        val (_, avatarBaseOnlyPlan) =
+        // Case 1: World PBR off, avatar PBR on with full secondary maps.
+        val (_, avatarOnlyPbrPlan) =
             preloader.planPreloads(
                 pose = pose,
                 aspect = 1.0f,
@@ -1791,23 +1856,22 @@ class PredictiveTexturePreloaderTest {
                     worldPbrEnabled = false,
                     worldSecondaryMapsAllowed = true,
                     avatarPbrEnabled = true,
-                    avatarSecondaryMapsAllowed = false,
+                    avatarSecondaryMapsAllowed = true,
                 ),
             )
-        val case1Ids = avatarBaseOnlyPlan.map { it.textureId }.toSet()
-        assertTrue("Avatar legacy diffuse must still preload", avDiffuse in case1Ids)
-        assertTrue("Avatar PBR baseColor must preload even when world PBR is off", avMatBase in case1Ids)
-        assertTrue("Avatar override baseColor must preload even when world PBR is off", avOverrideBase in case1Ids)
-        assertFalse("Avatar PBR normal must be suppressed when avatarSecondaryMapsAllowed=false", avMatNormal in case1Ids)
-        assertFalse("Avatar override MR must be suppressed when avatarSecondaryMapsAllowed=false", avOverrideMr in case1Ids)
-        assertTrue("World legacy diffuse must still preload when world PBR is off", worldDiffuse in case1Ids)
-        assertFalse("World PBR baseColor must be skipped when worldPbrEnabled=false", worldMatBase in case1Ids)
-        assertFalse("World PBR normal must be skipped when worldPbrEnabled=false", worldMatNormal in case1Ids)
-        assertFalse("World override baseColor must be skipped when worldPbrEnabled=false", worldOverrideBase in case1Ids)
-        assertFalse("World override occlusion must be skipped when worldPbrEnabled=false", worldOverrideOcclusion in case1Ids)
+        val case1Ids = avatarOnlyPbrPlan.map { it.textureId }.toSet()
+        assertTrue("World legacy diffuse must still preload when world PBR is off", worldLegacyTex in case1Ids)
+        assertFalse("World PBR base color must be skipped when worldPbrEnabled=false", worldMatBaseTex in case1Ids)
+        assertFalse("World PBR normal must be skipped when worldPbrEnabled=false", worldMatNormalTex in case1Ids)
+        assertFalse("World override base color must be skipped when worldPbrEnabled=false", worldOverrideBaseTex in case1Ids)
+        assertFalse("World override MR must be skipped when worldPbrEnabled=false", worldOverrideMrTex in case1Ids)
+        assertTrue("Avatar PBR base color must still preload when world PBR is off", avatarMatBaseTex in case1Ids)
+        assertTrue("Avatar PBR normal must still preload when avatarSecondaryMapsAllowed=true", avatarMatNormalTex in case1Ids)
+        assertTrue("Avatar override base color must preload when avatarPbrEnabled=true", avatarOverrideBaseTex in case1Ids)
+        assertTrue("Avatar override emissive must preload when avatarSecondaryMapsAllowed=true", avatarOverrideEmissiveTex in case1Ids)
 
-        // Case 2: World PBR on with secondary maps suppressed, avatar PBR off.
-        val (_, worldBaseOnlyPlan) =
+        // Case 2: Both PBR enabled, secondary maps suppressed for both world and avatars.
+        val (_, baseColorOnlyPlan) =
             preloader.planPreloads(
                 pose = pose,
                 aspect = 1.0f,
@@ -1820,23 +1884,45 @@ class PredictiveTexturePreloaderTest {
                 policy = PredictivePreloadPolicy(
                     worldPbrEnabled = true,
                     worldSecondaryMapsAllowed = false,
+                    avatarPbrEnabled = true,
+                    avatarSecondaryMapsAllowed = false,
+                ),
+            )
+        val case2Ids = baseColorOnlyPlan.map { it.textureId }.toSet()
+        assertTrue("World PBR base color must preload when secondary maps are off", worldMatBaseTex in case2Ids)
+        assertTrue("World override base color must preload when secondary maps are off", worldOverrideBaseTex in case2Ids)
+        assertFalse("World PBR normal must be suppressed when worldSecondaryMapsAllowed=false", worldMatNormalTex in case2Ids)
+        assertFalse("World override MR must be suppressed when worldSecondaryMapsAllowed=false", worldOverrideMrTex in case2Ids)
+        assertTrue("Avatar PBR base color must preload when secondary maps are off", avatarMatBaseTex in case2Ids)
+        assertTrue("Avatar override base color must preload when secondary maps are off", avatarOverrideBaseTex in case2Ids)
+        assertFalse("Avatar PBR normal must be suppressed when avatarSecondaryMapsAllowed=false", avatarMatNormalTex in case2Ids)
+        assertFalse("Avatar override emissive must be suppressed when avatarSecondaryMapsAllowed=false", avatarOverrideEmissiveTex in case2Ids)
+
+        // Case 3: World PBR on, avatar PBR off.
+        val (_, worldOnlyPbrPlan) =
+            preloader.planPreloads(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                peekMaterial = materials::get,
+                maxRequests = 32,
+                policy = PredictivePreloadPolicy(
+                    worldPbrEnabled = true,
+                    worldSecondaryMapsAllowed = true,
                     avatarPbrEnabled = false,
                     avatarSecondaryMapsAllowed = true,
                 ),
             )
-        val case2Ids = worldBaseOnlyPlan.map { it.textureId }.toSet()
-        assertTrue("Avatar legacy diffuse must still preload when avatar PBR is off", avDiffuse in case2Ids)
-        assertFalse("Avatar PBR baseColor must be skipped when avatarPbrEnabled=false", avMatBase in case2Ids)
-        assertFalse("Avatar PBR normal must be skipped when avatarPbrEnabled=false", avMatNormal in case2Ids)
-        assertFalse("Avatar override baseColor must be skipped when avatarPbrEnabled=false", avOverrideBase in case2Ids)
-        assertFalse("Avatar override MR must be skipped when avatarPbrEnabled=false", avOverrideMr in case2Ids)
-        assertTrue("World legacy diffuse must preload", worldDiffuse in case2Ids)
-        assertTrue("World PBR baseColor must preload", worldMatBase in case2Ids)
-        assertTrue("World override baseColor must preload", worldOverrideBase in case2Ids)
-        assertFalse("World PBR normal must be suppressed when worldSecondaryMapsAllowed=false", worldMatNormal in case2Ids)
-        assertFalse(
-            "World override occlusion must be suppressed when worldSecondaryMapsAllowed=false",
-            worldOverrideOcclusion in case2Ids,
-        )
+        val case3Ids = worldOnlyPbrPlan.map { it.textureId }.toSet()
+        assertTrue("Avatar legacy attachment texture must still preload when avatarPbrEnabled=false", avatarAttLegacyTex in case3Ids)
+        assertFalse("Avatar PBR base color must be skipped when avatarPbrEnabled=false", avatarMatBaseTex in case3Ids)
+        assertFalse("Avatar PBR normal must be skipped when avatarPbrEnabled=false", avatarMatNormalTex in case3Ids)
+        assertFalse("Avatar override base color must be skipped when avatarPbrEnabled=false", avatarOverrideBaseTex in case3Ids)
+        assertFalse("Avatar override emissive must be skipped when avatarPbrEnabled=false", avatarOverrideEmissiveTex in case3Ids)
+        assertTrue("World PBR base color must preload when worldPbrEnabled=true", worldMatBaseTex in case3Ids)
+        assertTrue("World PBR normal must preload when worldSecondaryMapsAllowed=true", worldMatNormalTex in case3Ids)
     }
 }

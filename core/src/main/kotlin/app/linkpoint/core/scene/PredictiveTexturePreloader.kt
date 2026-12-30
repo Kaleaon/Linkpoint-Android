@@ -80,18 +80,6 @@ data class PredictiveTextureRequest(
     val usage: PredictiveTextureUsage = usageHint.toUsage(),
 )
 
-/** Policy controlling which avatar assets, PBR materials, and secondary maps are eligible for predictive preloading. */
-data class PredictivePreloadPolicy(
-    val worldPbrEnabled: Boolean = true,
-    val worldSecondaryMapsAllowed: Boolean = true,
-    val avatarPbrEnabled: Boolean = true,
-    val avatarSecondaryMapsAllowed: Boolean = true,
-    val avatarDrawDistanceMeters: Float? = null,
-    val renderFriendsOnly: Boolean = false,
-    val friendAvatarIds: Set<UUID> = emptySet(),
-    val jellyDolledAvatarLocalIds: Set<Long> = emptySet(),
-)
-
 /** Live diagnostics emitted by [PredictiveTexturePreloader] for Settings UI and world HUD. */
 data class PredictivePreloadTelemetry(
     val enabled: Boolean = true,
@@ -101,6 +89,22 @@ data class PredictivePreloadTelemetry(
     val totalMipsDecoded: Long = 0L,
     val totalMipsUpgraded: Long = 0L,
     val lastPassTimestampMs: Long = 0L,
+)
+
+/**
+ * Snapshot of live rendering and avatar culling controls forwarded to [PredictiveTexturePreloader]
+ * so predictive texture preloading mirrors active PBR, secondary-map, distance, friends-only,
+ * and JellyDoll rules.
+ */
+data class PredictivePreloadPolicy(
+    val worldPbrEnabled: Boolean = true,
+    val worldSecondaryMapsAllowed: Boolean = true,
+    val avatarPbrEnabled: Boolean = true,
+    val avatarSecondaryMapsAllowed: Boolean = true,
+    val avatarDrawDistanceMeters: Float? = null,
+    val renderFriendsOnly: Boolean = false,
+    val friendAvatarIds: Set<UUID> = emptySet(),
+    val jellyDolledAvatarLocalIds: Set<Long> = emptySet(),
 )
 
 /**
@@ -760,8 +764,8 @@ class PredictiveTexturePreloader(
         ownerAppearance: AvatarAppearanceState?,
         ownerTextures: TextureEntry?,
         peekMaterial: (UUID) -> GltfMaterial?,
-        allowPbr: Boolean,
-        allowSecondaryMaps: Boolean,
+        allowPbr: Boolean = true,
+        allowSecondaryMaps: Boolean = true,
         emit: (UUID, PredictiveTextureUsageHint) -> Unit,
     ) {
         val te = obj.textures

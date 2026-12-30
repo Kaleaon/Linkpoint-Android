@@ -55,6 +55,62 @@ import java.util.UUID
 class BenchmarkWorkloadServerTest {
 
     @Test
+    fun regionCrossingServerBindsDistinctRegionPortsAndDeliversQueuedEventQueueEvents() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.REGION_CROSSING).start().use { server ->
+            assertEquals(3, server.regions.size)
+            val ports = (0 until server.regions.size).map { server.regionUdpPort(it) }
+            assertEquals("Each region must bind a distinct UDP port", 3, ports.toSet().size)
+
+            server.enableNeighbourSimulator(targetRegionIndex = 1, sourceRegionIndex = 0)
+            val enableResp = httpGet("${server.baseUrl}/eq?region=0")
+            assertEquals(200, enableResp.first)
+            val enableMap = Llsd.parseXml(enableResp.second) as? Map<*, *>
+            val enableEvents = enableMap?.get("events") as? List<*>
+            assertEquals(1, enableEvents?.size)
+            val enableEvent = enableEvents!![0] as Map<*, *>
+            assertEquals("EnableSimulator", enableEvent["message"])
+            val simInfo = ((enableEvent["body"] as Map<*, *>)["SimulatorInfo"] as List<*>)[0] as Map<*, *>
+            assertEquals(server.regionUdpPort(1), simInfo["Port"])
+
+            val address = InetAddress.getByName("127.0.0.1")
+            DatagramSocket().use { socket ->
+                val useCircuit = Messages.useCircuitCode(99, server.sessionId, server.agentId)
+                sendUdpPacket(socket, address, server.regionUdpPort(1), 1, useCircuit.id, useCircuit.body)
+                assertTrue(
+                    "Expected child circuit pre-warm on region 1 UDP port",
+                    server.waitForChildCircuitPrewarm(1, timeoutMs = 3_000L),
+                )
+                assertEquals(1, server.useCircuitCodeCountForRegion(1))
+
+                server.triggerRegionCrossing(sourceRegionIndex = 0, targetRegionIndex = 1)
+                val crossedResp = httpGet("${server.baseUrl}/eq?region=0")
+                assertEquals(200, crossedResp.first)
+                val crossedMap = Llsd.parseXml(crossedResp.second) as? Map<*, *>
+                val crossedEvents = crossedMap?.get("events") as? List<*>
+                assertEquals(1, crossedEvents?.size)
+                val crossedEvent = crossedEvents!![0] as Map<*, *>
+                assertEquals("CrossedRegion", crossedEvent["message"])
+
+                val seedResp = httpGet("${server.baseUrl}/seed?region=1")
+                assertEquals(200, seedResp.first)
+                val complete = Messages.completeAgentMovement(server.agentId, server.sessionId, 99)
+                sendUdpPacket(socket, address, server.regionUdpPort(1), 2, complete.id, complete.body)
+                assertTrue(
+                    "Expected region crossing completion after CompleteAgentMovement on region 1",
+                    server.waitForRegionCrossingTransition(
+                        expectedRegionIndex = 1,
+                        minSeedCount = 1,
+                        minCompletedCrossings = 1,
+                        timeoutMs = 3_000L,
+                    ),
+                )
+                assertEquals(1, server.completedRegionCrossingCount)
+                assertEquals(0, server.completedTeleportCount)
+            }
+        }
+    }
+
+    @Test
     fun teleportRouteDiagnosticsCountRealRequestsWithoutExposingNamesOrHandles() {
         BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
             val login = httpGet(server.loginUrl)

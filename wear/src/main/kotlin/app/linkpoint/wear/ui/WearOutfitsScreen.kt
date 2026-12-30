@@ -13,11 +13,9 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TitleCard
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCommand
@@ -57,7 +55,7 @@ internal fun WearOutfitsScreen(
                 Text(
                     text = stringResource(R.string.wear_outfits_title),
                     color = palette.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -88,20 +86,16 @@ internal fun WearOutfitsScreen(
         val activeTitle = norm.activeOutfitTitle
         if (activeTitle != null) {
             item {
-                TitleCard(
-                    onClick = {},
-                    enabled = false,
-                    colors = CardDefaults.cardColors(
-                        containerColor = palette.cardSurface,
-                        contentColor = palette.textSecondary,
-                        titleColor = palette.textPrimary,
-                        timeColor = palette.online,
-                    ),
+                WearInfoCard(
+                    containerColor = palette.cardSurface,
+                    contentColor = palette.textSecondary,
+                    titleColor = palette.textPrimary,
+                    timeColor = palette.online,
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
                         Text(
                             text = isolateWearDynamicName(activeTitle),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -109,7 +103,8 @@ internal fun WearOutfitsScreen(
                         Text(
                             text = stringResource(R.string.wear_outfits_active_badge),
                             color = palette.online,
-                            maxLines = 1,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier
@@ -165,7 +160,7 @@ internal fun WearOutfitsScreen(
                     label = {
                         Text(
                             text = isolateWearDynamicName(outfit.name),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -173,7 +168,7 @@ internal fun WearOutfitsScreen(
                         {
                             Text(
                                 text = stringResource(R.string.wear_outfits_active_badge),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -197,7 +192,7 @@ internal fun WearOutfitsScreen(
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
