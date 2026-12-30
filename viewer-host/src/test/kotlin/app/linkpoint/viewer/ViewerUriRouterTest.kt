@@ -528,9 +528,14 @@ class ViewerUriRouterTest {
             val direct = File(relativePath)
             return if (direct.exists()) direct else File("app/$relativePath")
         }
+        fun resolveModuleFile(module: String, relativePath: String): File {
+            val fromModule = File("../$module/$relativePath")
+            return if (fromModule.exists()) fromModule else File("$module/$relativePath")
+        }
 
         val linkified =
-            resolveAppFile(
+            resolveModuleFile(
+                "viewer-ui-components",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/LinkifiedMessageText.kt",
             ).readText()
         assertTrue(linkified.contains("LinkAnnotation.Clickable"))

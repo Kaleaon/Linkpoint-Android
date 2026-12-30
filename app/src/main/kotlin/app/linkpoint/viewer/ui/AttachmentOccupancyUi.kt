@@ -97,8 +97,8 @@ internal enum class WornAttachmentsViewMode {
 @Composable
 internal fun AttachmentBudgetMeter(
     wornCount: Int,
-    maxCount: Int = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
     modifier: Modifier = Modifier,
+    maxCount: Int = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current

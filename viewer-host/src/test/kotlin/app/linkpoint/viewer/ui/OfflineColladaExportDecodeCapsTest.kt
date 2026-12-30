@@ -30,7 +30,17 @@ import java.util.concurrent.atomic.AtomicInteger
 class OfflineColladaExportDecodeCapsTest {
 
     private fun encodeSolidJ2k(width: Int, height: Int, levels: Int = 0): ByteArray {
-        val pixels = ByteArray(width * height * 3) { 0x80.toByte() }
+        val pixels = ByteArray(width * height * 3)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val i = (y * width + x) * 3
+                val u = x.toDouble() / (width - 1).coerceAtLeast(1)
+                val v = y.toDouble() / (height - 1).coerceAtLeast(1)
+                pixels[i] = (u * 255.0).toInt().coerceIn(0, 255).toByte()
+                pixels[i + 1] = (v * 255.0).toInt().coerceIn(0, 255).toByte()
+                pixels[i + 2] = (kotlin.math.sin(u * kotlin.math.PI) * 127.0 + 128.0).toInt().coerceIn(0, 255).toByte()
+            }
+        }
         return J2kEncoder.encodeCodestream(
             pixels = pixels,
             width = width,
@@ -38,6 +48,22 @@ class OfflineColladaExportDecodeCapsTest {
             components = 3,
             levels = levels,
         )
+    }
+
+    private fun nonDegenerateSculptImage(width: Int, height: Int): J2kImage {
+        val pixels = ByteArray(width * height * 4)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val i = (y * width + x) * 4
+                val u = x.toDouble() / (width - 1).coerceAtLeast(1)
+                val v = y.toDouble() / (height - 1).coerceAtLeast(1)
+                pixels[i] = (u * 255.0).toInt().coerceIn(0, 255).toByte()
+                pixels[i + 1] = (v * 255.0).toInt().coerceIn(0, 255).toByte()
+                pixels[i + 2] = (kotlin.math.sin(u * kotlin.math.PI) * 127.0 + 128.0).toInt().coerceIn(0, 255).toByte()
+                pixels[i + 3] = 0xFF.toByte()
+            }
+        }
+        return J2kImage(width = width, height = height, components = 4, data = pixels)
     }
 
     private fun sculptPrim(localId: Long, assetId: UUID): SimObject = SimObject(
@@ -164,7 +190,7 @@ class OfflineColladaExportDecodeCapsTest {
     fun exportBoundsDecodedSculptCacheWithLruEvictionAcrossManyUniqueSculpts() {
         // Within the cache cap (2 unique sculpts), repeated references hit the LRU cache (1 provider call).
         val cachedHitCalls = AtomicInteger(0)
-        val tinySculpt = J2kImage(width = 16, height = 16, components = 4, data = ByteArray(16 * 16 * 4))
+        val tinySculpt = nonDegenerateSculptImage(width = 16, height = 16)
         val smallA = UUID.randomUUID()
         val smallB = UUID.randomUUID()
         val smallOut = ByteArrayOutputStream()
@@ -218,7 +244,7 @@ class OfflineColladaExportDecodeCapsTest {
         val cacheDir = Files.createTempDirectory("collada_sculpt_lru_").toFile()
         try {
             val byteCappedFirstCalls = AtomicInteger(0)
-            val sculpt64 = J2kImage(width = 64, height = 64, components = 4, data = ByteArray(64 * 64 * 4))
+            val sculpt64 = nonDegenerateSculptImage(width = 64, height = 64)
             val idA = UUID.randomUUID()
             val idB = UUID.randomUUID()
             val staged = OfflineColladaExportHelper.stageExportToCacheFile(

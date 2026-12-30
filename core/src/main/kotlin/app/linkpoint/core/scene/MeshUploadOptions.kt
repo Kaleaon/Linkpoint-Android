@@ -1,10 +1,9 @@
 package app.linkpoint.core.scene
 
-/**
- * Mesh-upload option types, extracted verbatim from MeshUploadEncoder.kt
- * so that file stays within its file-size ratchet budget. Same package;
- * callers unchanged.
- */
+// Mesh-upload option types, extracted verbatim from MeshUploadEncoder.kt
+// so that file stays within its file-size ratchet budget. Same package;
+// callers unchanged.
+
 /** Level-of-detail tier in a Second Life / OpenSim `LLMesh` package. */
 enum class MeshLodTier {
     HIGH,

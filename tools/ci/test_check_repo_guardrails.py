@@ -8314,7 +8314,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "drain-dynamic-runs.yml",
                 "drain-dynamic-runs",
-                "    if: github.ref == 'refs/heads/main'\n",
+                "    if: >-\n"
+                "      github.ref == 'refs/heads/main' &&\n"
+                "      (github.event_name == 'workflow_dispatch' || vars.AUTO_DRAIN_DYNAMIC_RUNS != 'false')\n",
                 "",
             ),
             (

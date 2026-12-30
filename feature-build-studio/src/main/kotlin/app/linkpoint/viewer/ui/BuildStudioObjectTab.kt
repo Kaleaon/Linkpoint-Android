@@ -627,15 +627,15 @@ fun BuildStudioObjectTab(
     ThemedSectionTitle(viewerStringResource("inventory_properties_for_sale", "For Sale"))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         listOf(
-            0 to ViewerResourceBridge.stringResByName("inventory_properties_sale_none", "Not for sale"),
-            1 to ViewerResourceBridge.stringResByName("inventory_properties_sale_original", "Original"),
-            2 to ViewerResourceBridge.stringResByName("inventory_properties_sale_copy", "Copy"),
-            3 to ViewerResourceBridge.stringResByName("inventory_properties_sale_contents", "Contents"),
-        ).forEach { (code, labelRes) ->
+            0 to viewerStringResource("inventory_properties_sale_none", "Not for sale"),
+            1 to viewerStringResource("inventory_properties_sale_original", "Original"),
+            2 to viewerStringResource("inventory_properties_sale_copy", "Copy"),
+            3 to viewerStringResource("inventory_properties_sale_contents", "Contents"),
+        ).forEach { (code, labelText) ->
             ThemedChip(
                 selected = extendedFields.saleType == code,
                 onClick = { extendedFields.saleType = code },
-                label = { Text(stringResource(labelRes)) },
+                label = { Text(labelText) },
             )
         }
     }

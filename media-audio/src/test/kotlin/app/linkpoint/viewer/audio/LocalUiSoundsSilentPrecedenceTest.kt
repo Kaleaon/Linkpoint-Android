@@ -195,10 +195,10 @@ class LocalUiSoundsSilentPrecedenceTest {
         assertEquals(1, assetPlayer.playedIds.size)
         assertTrue(pool.playCalls.isEmpty())
 
-        // 3. Silent channel with uncached custom UUID preloads but does NOT fall back to procedural chime.
+        // 3. Silent channel with uncached custom UUID dispatches asynchronously, preloads, and does NOT fall back to procedural chime.
         assetPlayer.readyIds.clear()
         nowMs += 1_000L
-        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         scope.advanceUntilIdle()
         assertEquals(listOf(customId), assetPlayer.preloadedIds)
         assertTrue(pool.playCalls.isEmpty())

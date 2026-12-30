@@ -253,7 +253,10 @@ object SnapshotCapture {
 
     @VisibleForTesting
     var snapshotBitmapCompressorOverrideForTesting: ((Bitmap, Bitmap.CompressFormat, Int, ByteArrayOutputStream) -> Boolean)?
+        @Suppress("VisibleForTests")
         get() = SnapshotImageProcessing.snapshotBitmapCompressorOverrideForTesting
+
+        @Suppress("VisibleForTests")
         set(value) {
             SnapshotImageProcessing.snapshotBitmapCompressorOverrideForTesting = value
         }

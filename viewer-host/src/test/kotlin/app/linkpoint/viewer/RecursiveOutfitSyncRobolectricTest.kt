@@ -275,10 +275,12 @@ class RecursiveOutfitSyncRobolectricTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun drainPendingLookbookJobs(host: ViewerHost) {
-        val lockField = ViewerHost::class.java.getDeclaredField("lookbookWriteJobsLock").apply { isAccessible = true }
-        val jobsField = ViewerHost::class.java.getDeclaredField("pendingLookbookWriteJobsByAccount").apply { isAccessible = true }
-        val lock = lockField.get(host)!!
-        val map = jobsField.get(host) as Map<String, Set<Job>>
+        val domainField = ViewerHost::class.java.getDeclaredField("inventoryAppearanceDomain").apply { isAccessible = true }
+        val domain = domainField.get(host)!!
+        val lockField = domain.javaClass.getDeclaredField("lookbookWriteJobsLock").apply { isAccessible = true }
+        val jobsField = domain.javaClass.getDeclaredField("pendingLookbookWriteJobsByAccount").apply { isAccessible = true }
+        val lock = lockField.get(domain)!!
+        val map = jobsField.get(domain) as Map<String, Set<Job>>
         val snapshot = synchronized(lock) { map.values.flatten() }
         runBlocking {
             for (job in snapshot) {

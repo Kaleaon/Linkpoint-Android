@@ -123,12 +123,14 @@ class CompanionWifiLockPauseRobolectricTest {
             scope = sessionScope,
             networkMonitor = BasicNetworkMonitor(initialOnline = true),
         )
-        // Use defaults for param 6 (connectJob) and params 8..21; supply params 0..5 and 7 (connectionState).
-        val defaultMask = (1 shl 6) or (0x3FFF shl 8)
+        // Use defaults for param 8 (connectJob) and params 10..23; supply params 0..7 and 9 (connectionState).
+        val defaultMask = (1 shl 8) or (0x3FFF shl 10)
         val entry = ctor.newInstance(
             accountScope,
             profile,
             Grid.AGNI.label,
+            Grid.AGNI,
+            accountScope,
             sessionScope,
             session,
             autoReconnect,
