@@ -411,6 +411,64 @@ class DeviceTierRenderCapsTest {
                 linearOutputRequiresSrgbEncode = false,
             ),
         )
+
+        val constrainedVignette = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            capOptionalPostFx = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).capOptionalPostFx,
+            powerPolicy = FilamentPowerLoadPolicy(),
+        )
+        assertFalse("CONSTRAINED tier must disable Filament vignette", constrainedVignette.enabled)
+        assertFalse(
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = false,
+                postProcessingSupported = true,
+                vignetteEnabled = constrainedVignette.enabled,
+            ),
+        )
+
+        val batterySaverPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true)
+        val batterySaverVignette = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            capOptionalPostFx = !batterySaverPolicy.allowOptionalPostFx,
+            powerPolicy = batterySaverPolicy,
+        )
+        assertFalse("Battery Saver must disable Filament vignette", batterySaverVignette.enabled)
+
+        val thermalPolicy = FilamentPowerLoadPolicy(thermalThrottling = true)
+        val thermalVignette = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            capOptionalPostFx = !thermalPolicy.allowOptionalPostFx,
+            powerPolicy = thermalPolicy,
+        )
+        assertFalse("Thermal throttling must disable Filament vignette", thermalVignette.enabled)
+
+        val recoveredVignette = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            capOptionalPostFx = false,
+            powerPolicy = FilamentPowerLoadPolicy(),
+        )
+        assertTrue("Clearing thermal and power caps must re-enable Filament vignette", recoveredVignette.enabled)
+        assertTrue(
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = false,
+                postProcessingSupported = true,
+                vignetteEnabled = recoveredVignette.enabled,
+            ),
+        )
     }
 
     @Test
