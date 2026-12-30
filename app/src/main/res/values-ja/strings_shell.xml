@@ -2227,4 +2227,6 @@
     <string name="tab_transactions">取引履歴</string>
     <string name="tab_world">ワールド</string>
     <string name="tab_world_rail">3Dワールド</string>
+    <string name="time_picker_switch_to_dial_cd">時計ダイヤルに切り替え</string>
+    <string name="time_picker_switch_to_input_cd">テキスト入力に切り替え</string>
 </resources>

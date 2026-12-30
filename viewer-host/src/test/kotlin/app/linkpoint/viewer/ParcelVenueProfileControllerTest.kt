@@ -118,23 +118,13 @@ class ParcelVenueProfileControllerTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private fun createViewerHost(name: String): ViewerHost {
+    private fun createRealHost(name: String): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val sp = app.getSharedPreferences("parcel_venue_bridge_${name}_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
         val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
         return ViewerHost(app, prefs)
     }
-
-    private fun createBridgeController(host: ViewerHost): ParcelVenueProfileController = ParcelVenueProfileController(
-        store = host.parcelVenueProfileStore,
-        captureBaseline = { ParcelVenueProfileController.captureViewerBaseline(host) },
-        captureRuntimeCaps = { ParcelVenueProfileController.captureViewerRuntimeCaps(host) },
-        applyProfileSnapshot = { resolved -> ParcelVenueProfileController.applyResolvedToViewer(host, resolved) },
-        restoreBaseline = { baseline, caps -> ParcelVenueProfileController.restoreBaselineToViewer(host, baseline, caps) },
-        emitBanner = { },
-        clockMs = { 1_700_000_000_000L },
-    )
 
     private class FakeViewerState {
         var graphics: GraphicsQualitySnapshot = GraphicsPreset.HIGH.toSnapshot()
@@ -480,186 +470,192 @@ class ParcelVenueProfileControllerTest {
     }
 
     @Test
-    fun viewerHostBridgePreservesAllSevenDecoupledAvatarControlsAcrossEnterEditLeaveAndUndo() {
-        val host = createViewerHost("avatar_scope")
+    fun viewerHostBridgeCapturePreservesWorldPresetKeyWithCustomAvatarControlsAndOpenGlEsAa() {
+        val host = createRealHost("capture_world_preset")
         try {
-            val controller = createBridgeController(host)
-            val gridScope = host.activeGridCacheKey.value
-            val clubUuid = UUID.fromString("cccccccc-1111-2222-3333-444444444444")
-            val homeUuid = UUID.fromString("dddddddd-1111-2222-3333-444444444444")
-
-            // Establish baseline world preset + customized decoupled avatar controls.
             host.applyGraphicsPreset(GraphicsPreset.HIGH)
-            host.setMaxAvatarComplexity(150_000)
             host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(92_000)
             host.setMaxNonImpostorAvatars(14)
             host.setAvatarLodFactor(2.25f)
-            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.BASE_COLOR_ONLY)
-            host.setAvatarDrawDistanceMeters(72f)
-            host.setMaxAttachmentsPerAvatar(20)
-            host.setAvatarPhysicsDetail(0.75f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setAvatarDrawDistanceMeters(56f)
+            host.setMaxAttachmentsPerAvatar(18)
+            host.setAvatarPhysicsDetail(0.65f)
 
-            val clubSnapshot = ParcelVenueSnapshot(
-                graphicsPresetKey = GraphicsPreset.LOW.key,
-                drawDistanceMeters = 64f,
-                maxAvatarComplexity = 50_000,
-                musicOn = true,
-                musicVolume = 0.5f,
-                mediaOn = false,
-                voiceMuted = true,
-                miniMapVisible = false,
-            )
-            val _ = host.parcelVenueProfileStore.upsert(
-                ParcelVenueProfile(
-                    key = ParcelVenueKey(gridScope = gridScope, parcelId = clubUuid.toString()),
-                    parcelName = "Scoped Club",
-                    regionName = "Mainstage",
-                    snapshot = clubSnapshot,
-                ),
+            val customAvatarBaseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertEquals(
+                "Custom decoupled avatar controls must not drop world graphicsPresetKey",
+                GraphicsPreset.HIGH.key,
+                customAvatarBaseline.venueSnapshot.graphicsPresetKey,
             )
 
-            // Enter saved parcel: world graphics + maxAvatarComplexity change, 7 avatar controls stay intact.
-            controller.onLocationChanged(
-                ParcelVenueLocation(
-                    gridScope = gridScope,
-                    regionHandle = 100L,
-                    regionName = "Mainstage",
-                    parcel = parcel(1, "Scoped Club", clubUuid),
-                    isConnected = true,
-                ),
+            val differingAa = if (GraphicsPreset.HIGH.antiAliasingMode == AntiAliasingMode.NONE) {
+                AntiAliasingMode.MSAA_4X
+            } else {
+                AntiAliasingMode.NONE
+            }
+            host.setAntiAliasingMode(differingAa)
+            host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                activeBackend = RenderEngineBackend.FILAMENT,
             )
-            val afterEnter = host.currentGraphicsSnapshot()
-            assertTrue(
-                "Entering saved parcel must apply LOW world graphics",
-                afterEnter.approxEqualsWorld(GraphicsPreset.LOW.toSnapshot()),
+            val filamentCustomAaBaseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertNull(
+                "Filament backend must treat differing AA as custom",
+                filamentCustomAaBaseline.venueSnapshot.graphicsPresetKey,
             )
-            assertEquals(64f, afterEnter.drawDistanceMeters, 1e-4f)
-            assertEquals(50_000, afterEnter.maxAvatarComplexity)
-            assertFalse("gpuSkinningEnabled must remain unchanged on enter", afterEnter.gpuSkinningEnabled)
-            assertEquals(14, afterEnter.maxNonImpostorAvatars)
-            assertEquals(2.25f, afterEnter.avatarLodFactor, 1e-4f)
-            assertEquals(AvatarPbrMaterialsMode.BASE_COLOR_ONLY, afterEnter.avatarPbrMaterialsMode)
-            assertEquals(72f, afterEnter.avatarDrawDistanceMeters, 1e-4f)
-            assertEquals(20, afterEnter.maxAttachmentsPerAvatar)
-            assertEquals(0.75f, afterEnter.avatarPhysicsDetail, 1e-4f)
 
-            // Modify all 7 decoupled avatar controls while visiting the parcel.
-            host.setGpuSkinningEnabled(true)
-            host.setMaxNonImpostorAvatars(9)
-            host.setAvatarLodFactor(1.75f)
-            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.FULL)
-            host.setAvatarDrawDistanceMeters(48f)
-            host.setMaxAttachmentsPerAvatar(12)
-            host.setAvatarPhysicsDetail(0.35f)
-
-            // Leave parcel: restores baseline world graphics & complexity while preserving in-parcel avatar edits.
-            controller.onLocationChanged(
-                ParcelVenueLocation(
-                    gridScope = gridScope,
-                    regionHandle = 200L,
-                    regionName = "Quiet Cove",
-                    parcel = parcel(2, "Home", homeUuid),
-                    isConnected = true,
-                ),
+            host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                activeBackend = RenderEngineBackend.OPENGL_ES,
             )
-            val afterLeave = host.currentGraphicsSnapshot()
-            assertTrue(
-                "Leaving saved parcel must restore HIGH baseline world graphics",
-                afterLeave.approxEqualsWorld(GraphicsPreset.HIGH.toSnapshot()),
+            val glesBaseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertEquals(
+                "OpenGL ES backend must exclude AA and preserve world graphicsPresetKey",
+                GraphicsPreset.HIGH.key,
+                glesBaseline.venueSnapshot.graphicsPresetKey,
             )
-            assertEquals(150_000, afterLeave.maxAvatarComplexity)
-            assertTrue("In-parcel gpuSkinningEnabled edit must survive exit", afterLeave.gpuSkinningEnabled)
-            assertEquals(9, afterLeave.maxNonImpostorAvatars)
-            assertEquals(1.75f, afterLeave.avatarLodFactor, 1e-4f)
-            assertEquals(AvatarPbrMaterialsMode.FULL, afterLeave.avatarPbrMaterialsMode)
-            assertEquals(48f, afterLeave.avatarDrawDistanceMeters, 1e-4f)
-            assertEquals(12, afterLeave.maxAttachmentsPerAvatar)
-            assertEquals(0.35f, afterLeave.avatarPhysicsDetail, 1e-4f)
-
-            // Re-enter parcel, tweak avatar controls again, and tap Undo -> preserves new avatar edits.
-            controller.onLocationChanged(
-                ParcelVenueLocation(
-                    gridScope = gridScope,
-                    regionHandle = 100L,
-                    regionName = "Mainstage",
-                    parcel = parcel(1, "Scoped Club", clubUuid),
-                    isConnected = true,
-                ),
-            )
-            host.setAvatarLodFactor(1.5f)
-            host.setMaxAttachmentsPerAvatar(16)
-            assertTrue(controller.undoOrKeepBannerAction())
-
-            val afterUndo = host.currentGraphicsSnapshot()
-            assertTrue(
-                "Undo must restore HIGH baseline world graphics",
-                afterUndo.approxEqualsWorld(GraphicsPreset.HIGH.toSnapshot()),
-            )
-            assertEquals(150_000, afterUndo.maxAvatarComplexity)
-            assertEquals(1.5f, afterUndo.avatarLodFactor, 1e-4f)
-            assertEquals(16, afterUndo.maxAttachmentsPerAvatar)
         } finally {
             host.close()
         }
     }
 
     @Test
-    fun viewerHostBridgeCaptureAndSavePreserveWorldPresetKeyWithCustomAvatarAndOpenGlEs() {
-        val host = createViewerHost("preset_capture")
+    fun viewerHostBridgeApplyAndRestorePreserveAllSevenDecoupledAvatarControls() {
+        val host = createRealHost("apply_restore_avatar_isolation")
         try {
-            val controller = createBridgeController(host)
-            val gridScope = host.activeGridCacheKey.value
-            val venueUuid = UUID.fromString("eeeeeeee-1111-2222-3333-444444444444")
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(140_000)
+            host.setMaxNonImpostorAvatars(14)
+            host.setAvatarLodFactor(2.0f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setAvatarDrawDistanceMeters(60f)
+            host.setMaxAttachmentsPerAvatar(16)
+            host.setAvatarPhysicsDetail(0.7f)
 
-            controller.onLocationChanged(
-                ParcelVenueLocation(
-                    gridScope = gridScope,
-                    regionHandle = 300L,
-                    regionName = "Gallery",
-                    parcel = parcel(7, "Sky Gallery", venueUuid),
-                    isConnected = true,
+            val baseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertEquals(GraphicsPreset.HIGH.key, baseline.venueSnapshot.graphicsPresetKey)
+
+            val clubVenue = ParcelVenueSnapshot(
+                graphicsPresetKey = GraphicsPreset.LOW.key,
+                drawDistanceMeters = 72f,
+                maxAvatarComplexity = 55_000,
+                musicOn = true,
+                musicVolume = 0.4f,
+                mediaOn = false,
+                voiceMuted = true,
+                miniMapVisible = false,
+            )
+            val resolved = ParcelVenueProfilePolicy.resolveApply(
+                requested = clubVenue,
+                caps = ParcelVenueRuntimeCaps(),
+                currentSettings = baseline.venueSnapshot,
+            )
+
+            ParcelVenueProfileController.applyResolvedToViewer(host, resolved)
+
+            val afterApply = host.currentGraphicsSnapshot()
+            assertEquals(GraphicsPreset.LOW.level, afterApply.basePresetLevel)
+            assertEquals(72f, afterApply.drawDistanceMeters, 1e-3f)
+            assertEquals(55_000, afterApply.maxAvatarComplexity)
+            assertFalse(afterApply.gpuSkinningEnabled)
+            assertEquals(14, afterApply.maxNonImpostorAvatars)
+            assertEquals(2.0f, afterApply.avatarLodFactor, 1e-3f)
+            assertEquals(AvatarPbrMaterialsMode.OFF, afterApply.avatarPbrMaterialsMode)
+            assertEquals(60f, afterApply.avatarDrawDistanceMeters, 1e-3f)
+            assertEquals(16, afterApply.maxAttachmentsPerAvatar)
+            assertEquals(0.7f, afterApply.avatarPhysicsDetail, 1e-3f)
+
+            // User edits all seven decoupled avatar controls while visiting the parcel.
+            host.setGpuSkinningEnabled(true)
+            host.setMaxNonImpostorAvatars(20)
+            host.setAvatarLodFactor(3.0f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.BASE_COLOR_ONLY)
+            host.setAvatarDrawDistanceMeters(96f)
+            host.setMaxAttachmentsPerAvatar(28)
+            host.setAvatarPhysicsDetail(0.35f)
+
+            ParcelVenueProfileController.restoreBaselineToViewer(host, baseline, ParcelVenueRuntimeCaps())
+
+            val afterRestore = host.currentGraphicsSnapshot()
+            assertEquals(GraphicsPreset.HIGH.level, afterRestore.basePresetLevel)
+            assertEquals(GraphicsPreset.HIGH.drawDistanceMeters, afterRestore.drawDistanceMeters, 1e-3f)
+            assertEquals(140_000, afterRestore.maxAvatarComplexity)
+            assertTrue("In-parcel gpuSkinningEnabled edit must survive restore", afterRestore.gpuSkinningEnabled)
+            assertEquals(20, afterRestore.maxNonImpostorAvatars)
+            assertEquals(3.0f, afterRestore.avatarLodFactor, 1e-3f)
+            assertEquals(AvatarPbrMaterialsMode.BASE_COLOR_ONLY, afterRestore.avatarPbrMaterialsMode)
+            assertEquals(96f, afterRestore.avatarDrawDistanceMeters, 1e-3f)
+            assertEquals(28, afterRestore.maxAttachmentsPerAvatar)
+            assertEquals(0.35f, afterRestore.avatarPhysicsDetail, 1e-3f)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun viewerHostEnterUndoAndExitPreserveInParcelAvatarEdits() {
+        val host = createRealHost("controller_enter_undo_exit")
+        try {
+            val gridScope = host.activeGridCacheKey.value
+            val clubUuid = UUID.fromString("11111111-2222-3333-4444-555555555555")
+            val homeUuid = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
+
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(150_000)
+            host.setMaxNonImpostorAvatars(12)
+            host.setAvatarLodFactor(1.75f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setAvatarDrawDistanceMeters(50f)
+            host.setMaxAttachmentsPerAvatar(15)
+            host.setAvatarPhysicsDetail(0.8f)
+
+            val _ = host.parcelVenueProfileStore.upsert(
+                ParcelVenueProfile(
+                    key = ParcelVenueKey(gridScope = gridScope, parcelId = clubUuid.toString()),
+                    parcelName = "Club",
+                    regionName = "Mainstage",
+                    snapshot = ParcelVenueSnapshot(
+                        graphicsPresetKey = GraphicsPreset.LOW.key,
+                        drawDistanceMeters = 64f,
+                        maxAvatarComplexity = 45_000,
+                    ),
                 ),
             )
 
-            // Customize avatar controls on top of HIGH world preset.
-            host.applyGraphicsPreset(GraphicsPreset.HIGH)
-            host.setGpuSkinningEnabled(false)
-            host.setMaxAvatarComplexity(95_000)
-            host.setMaxNonImpostorAvatars(11)
-            host.setAvatarLodFactor(2.0f)
-            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.BASE_COLOR_ONLY)
-            host.setAvatarDrawDistanceMeters(64f)
-            host.setMaxAttachmentsPerAvatar(18)
-            host.setAvatarPhysicsDetail(0.6f)
-
-            val baselineWithCustomAvatar = ParcelVenueProfileController.captureViewerBaseline(host)
-            assertEquals(GraphicsPreset.HIGH.key, baselineWithCustomAvatar.venueSnapshot.graphicsPresetKey)
-
-            val savedWithCustomAvatar = controller.saveCurrentParcelProfile(autoRevertOnExit = true)
-            assertNotNull(savedWithCustomAvatar)
-            assertEquals(GraphicsPreset.HIGH.key, savedWithCustomAvatar!!.snapshot.graphicsPresetKey)
-
-            // Diverge anti-aliasing from HIGH's TAA: Filament drops preset key, OpenGL ES preserves it.
-            host.setAntiAliasingMode(AntiAliasingMode.NONE)
-            host.updateRenderBackendStatus(
-                host.renderBackendStatus.value.copy(activeBackend = RenderEngineBackend.FILAMENT),
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 100L, "Mainstage", parcel(1, "Club", clubUuid), isConnected = true),
             )
-            assertNull(
-                "Filament must not match HIGH when anti-aliasing differs",
-                ParcelVenueProfileController.captureViewerBaseline(host).venueSnapshot.graphicsPresetKey,
-            )
+            assertEquals(45_000, host.maxAvatarComplexity.value)
+            assertFalse(host.gpuSkinningEnabled.value)
+            assertEquals(12, host.maxNonImpostorAvatars.value)
 
-            host.updateRenderBackendStatus(
-                host.renderBackendStatus.value.copy(activeBackend = RenderEngineBackend.OPENGL_ES),
+            // Modify decoupled avatar controls, then tap Undo.
+            host.setAvatarLodFactor(2.5f)
+            host.setMaxAttachmentsPerAvatar(24)
+            assertTrue(host.parcelVenueProfileController.undoOrKeepBannerAction())
+
+            assertEquals(150_000, host.maxAvatarComplexity.value)
+            assertEquals(GraphicsPreset.HIGH.level, host.currentGraphicsSnapshot().basePresetLevel)
+            assertEquals(2.5f, host.avatarLodFactor.value, 1e-3f)
+            assertEquals(24, host.maxAttachmentsPerAvatar.value)
+
+            // Re-enter via home parcel, edit avatar physics, then leave to home.
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 200L, "Home", parcel(2, "Home", homeUuid), isConnected = true),
             )
-            assertEquals(
-                "OpenGL ES must exclude anti-aliasing and preserve HIGH world preset key",
-                GraphicsPreset.HIGH.key,
-                ParcelVenueProfileController.captureViewerBaseline(host).venueSnapshot.graphicsPresetKey,
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 100L, "Mainstage", parcel(1, "Club", clubUuid), isConnected = true),
             )
-            val savedOnOpenGlEs = controller.saveCurrentParcelProfile(autoRevertOnExit = true)
-            assertNotNull(savedOnOpenGlEs)
-            assertEquals(GraphicsPreset.HIGH.key, savedOnOpenGlEs!!.snapshot.graphicsPresetKey)
+            host.setAvatarPhysicsDetail(0.4f)
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 200L, "Home", parcel(2, "Home", homeUuid), isConnected = true),
+            )
+            assertEquals(150_000, host.maxAvatarComplexity.value)
+            assertEquals(0.4f, host.avatarPhysicsDetail.value, 1e-3f)
+            assertEquals(2.5f, host.avatarLodFactor.value, 1e-3f)
+            assertEquals(24, host.maxAttachmentsPerAvatar.value)
         } finally {
             host.close()
         }

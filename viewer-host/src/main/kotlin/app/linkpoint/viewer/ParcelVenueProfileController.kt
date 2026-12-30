@@ -640,10 +640,7 @@ class ParcelVenueProfileController(
             resolved: ParcelVenueResolvedApply,
         ) {
             resolved.effectivePresetSnapshot?.let { presetSnap ->
-                host.applyGraphicsSnapshot(
-                    presetSnap,
-                    scope = GraphicsPresetApplyScope.WORLD_ONLY,
-                )
+                host.applyGraphicsSnapshot(presetSnap, scope = GraphicsPresetApplyScope.WORLD_ONLY)
             }
             val effective = resolved.effective
             host.setDrawDistanceMeters(effective.drawDistanceMeters)
@@ -680,10 +677,7 @@ class ParcelVenueProfileController(
             } else {
                 baseline.graphicsSnapshot
             }
-            host.applyGraphicsSnapshot(
-                graphicsToRestore,
-                scope = GraphicsPresetApplyScope.WORLD_ONLY,
-            )
+            host.applyGraphicsSnapshot(graphicsToRestore, scope = GraphicsPresetApplyScope.WORLD_ONLY)
             val snap = baseline.venueSnapshot
             host.setDrawDistanceMeters(snap.drawDistanceMeters)
             host.setMaxAvatarComplexity(snap.maxAvatarComplexity)

@@ -57,8 +57,6 @@ fun ParcelVenueProfileSheet(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointDensity.current
     val venueState by host.parcelVenueProfileState.collectAsStateWithLifecycle()
-    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
-    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val drawDistance by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val audioCfg by host.audioSettings.collectAsStateWithLifecycle()
@@ -67,6 +65,8 @@ fun ParcelVenueProfileSheet(
     val cellularSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
     val batterySaverActive by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
 
     val savedProfile = venueState.savedProfile
     val currentLocation = venueState.currentLocation

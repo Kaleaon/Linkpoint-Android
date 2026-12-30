@@ -153,38 +153,47 @@ class GraphicsPresetMatchingTest {
     }
 
     @Test
-    fun matchingWorldPresetIgnoresAvatarOverridesAndExcludesAntiAliasingOnOpenGlEs() {
-        val customizedAvatarSnap = GraphicsPreset.HIGH.toSnapshot().copy(
-            gpuSkinningEnabled = false,
-            maxAvatarComplexity = 45_000,
-            maxNonImpostorAvatars = 7,
-            avatarLodFactor = 2.5f,
-            avatarPbrMaterialsMode = AvatarPbrMaterialsMode.BASE_COLOR_ONLY,
+    fun matchingWorldPresetIgnoresAvatarControlsAndExcludesAntiAliasingOnOpenGlEs() {
+        val base = GraphicsPreset.HIGH.toSnapshot()
+        val withCustomAvatars = base.copy(
+            gpuSkinningEnabled = !base.gpuSkinningEnabled,
+            maxAvatarComplexity = 75_000,
+            maxNonImpostorAvatars = 6,
+            avatarLodFactor = 2.0f,
+            avatarPbrMaterialsMode = AvatarPbrMaterialsMode.OFF,
             avatarDrawDistanceMeters = 48f,
-            maxAttachmentsPerAvatar = 14,
+            maxAttachmentsPerAvatar = 12,
             avatarPhysicsDetail = 0.25f,
         )
+
+        assertNull(WorldRenderOptimization.matchingPreset(withCustomAvatars))
         assertEquals(
             GraphicsPreset.HIGH,
             WorldRenderOptimization.matchingWorldPreset(
-                snapshot = customizedAvatarSnap,
+                snapshot = withCustomAvatars,
                 activeBackend = RenderEngineBackend.FILAMENT,
             ),
         )
 
-        val mismatchedAaSnap = customizedAvatarSnap.copy(antiAliasingMode = AntiAliasingMode.NONE)
+        val differingAa = if (base.antiAliasingMode == AntiAliasingMode.NONE) {
+            AntiAliasingMode.MSAA_4X
+        } else {
+            AntiAliasingMode.NONE
+        }
+        val withDifferentAa = withCustomAvatars.copy(antiAliasingMode = differingAa)
+
         assertNull(
-            "Anti-aliasing mismatch must return null on Filament",
+            "Filament must treat differing anti-aliasing as customized",
             WorldRenderOptimization.matchingWorldPreset(
-                snapshot = mismatchedAaSnap,
+                snapshot = withDifferentAa,
                 activeBackend = RenderEngineBackend.FILAMENT,
             ),
         )
         assertEquals(
-            "Anti-aliasing mismatch must be ignored on OpenGL ES",
+            "OpenGL ES must exclude anti-aliasing when matching world presets",
             GraphicsPreset.HIGH,
             WorldRenderOptimization.matchingWorldPreset(
-                snapshot = mismatchedAaSnap,
+                snapshot = withDifferentAa,
                 activeBackend = RenderEngineBackend.OPENGL_ES,
             ),
         )

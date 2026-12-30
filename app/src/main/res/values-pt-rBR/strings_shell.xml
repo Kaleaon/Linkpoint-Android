@@ -2381,4 +2381,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_transactions">Transações</string>
     <string name="tab_world">Mundo</string>
     <string name="tab_world_rail">Mundo 3D</string>
+    <string name="time_picker_switch_to_dial_cd">Alternar para o mostrador do relógio</string>
+    <string name="time_picker_switch_to_input_cd">Alternar para entrada de texto</string>
 </resources>

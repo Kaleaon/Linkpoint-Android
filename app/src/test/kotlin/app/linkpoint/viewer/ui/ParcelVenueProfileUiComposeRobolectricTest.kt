@@ -190,20 +190,20 @@ class ParcelVenueProfileUiComposeRobolectricTest {
     }
 
     @Test
-    fun venueProfileSheetDisplaysWorldPresetWithCustomAvatarAndOpenGlEsAndUpdatesReactively() {
+    fun venueProfileSheetDisplaysMatchedWorldPresetWithCustomAvatarControlsAndOpenGlEsReactively() {
         val host = createHostWithActiveParcel()
         try {
             host.applyGraphicsPreset(GraphicsPreset.HIGH)
             host.setGpuSkinningEnabled(false)
             host.setMaxAvatarComplexity(95_000)
-            host.setMaxNonImpostorAvatars(11)
-            host.setAvatarLodFactor(2.0f)
-            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.BASE_COLOR_ONLY)
-            host.setAvatarDrawDistanceMeters(64f)
+            host.setMaxNonImpostorAvatars(14)
+            host.setAvatarLodFactor(2.25f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setAvatarDrawDistanceMeters(56f)
             host.setMaxAttachmentsPerAvatar(18)
-            host.setAvatarPhysicsDetail(0.6f)
-            host.updateRenderBackendStatus(
-                host.renderBackendStatus.value.copy(activeBackend = RenderEngineBackend.FILAMENT),
+            host.setAvatarPhysicsDetail(0.65f)
+            host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                activeBackend = RenderEngineBackend.FILAMENT,
             )
 
             composeRule.setContent {
@@ -218,22 +218,40 @@ class ParcelVenueProfileUiComposeRobolectricTest {
             composeRule.onNodeWithTag("venue_profile_value_graphics")
                 .assertTextContains("High", substring = true)
 
-            // Diverging anti-aliasing on Filament must reactively switch the summary to Custom.
-            host.setAntiAliasingMode(AntiAliasingMode.NONE)
+            // Changing anti-aliasing on Filament updates the sheet reactively to Custom.
+            val differingAa = if (GraphicsPreset.HIGH.antiAliasingMode == AntiAliasingMode.NONE) {
+                AntiAliasingMode.MSAA_4X
+            } else {
+                AntiAliasingMode.NONE
+            }
+            composeRule.runOnIdle {
+                host.setAntiAliasingMode(differingAa)
+            }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("venue_profile_value_graphics")
                 .assertTextContains("Custom", substring = true)
 
-            // Switching active backend to OpenGL ES must reactively restore the High preset label.
-            host.updateRenderBackendStatus(
-                host.renderBackendStatus.value.copy(activeBackend = RenderEngineBackend.OPENGL_ES),
-            )
+            // Switching active backend to OpenGL ES excludes AA and reactively restores High.
+            composeRule.runOnIdle {
+                host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                )
+            }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("venue_profile_value_graphics")
                 .assertTextContains("High", substring = true)
 
+            // Saving persists the matched world graphicsPresetKey.
+            composeRule.onNodeWithTag("venue_profile_save_button").performClick()
+            composeRule.waitForIdle()
+            val saved = host.parcelVenueProfileState.value.savedProfile
+            assertNotNull(saved)
+            assertEquals(GraphicsPreset.HIGH.key, saved!!.snapshot.graphicsPresetKey)
+
             // Changing world preset reactively updates the summary row.
-            host.applyGraphicsPreset(GraphicsPreset.LOW, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+            composeRule.runOnIdle {
+                host.applyGraphicsPreset(GraphicsPreset.LOW, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+            }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("venue_profile_value_graphics")
                 .assertTextContains("Low", substring = true)
