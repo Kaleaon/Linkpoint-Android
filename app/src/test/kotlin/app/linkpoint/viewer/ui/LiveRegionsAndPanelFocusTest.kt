@@ -434,8 +434,11 @@ class LiveRegionsAndPanelFocusTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt" to listOf(
                 "ThemedInlineStatusBanner(",
                 "LiveRegionMode.Polite",
-                "LiveRegionMode.Assertive",
                 "group_post_notice_error",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/InviteGroupMemberDialog.kt" to listOf(
+                "ThemedInlineStatusBanner(",
+                "LiveRegionMode.Assertive",
                 "group_invite_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt" to listOf(
