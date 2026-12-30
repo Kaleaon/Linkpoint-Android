@@ -306,6 +306,7 @@ class CatalogFormFactorVisualSnapshotTest {
 
         var activeEntry by mutableStateOf(entries.first())
         var hostView: View? = null
+        CatalogScreenRegistry.resetTransientSessionFixtures(app)
         entries.first().setup(app)
 
         composeRule.setContent {
@@ -337,6 +338,7 @@ class CatalogFormFactorVisualSnapshotTest {
             for ((index, entry) in entries.withIndex()) {
                 if (index > 0) {
                     composeRule.runOnUiThread {
+                        CatalogScreenRegistry.resetTransientSessionFixtures(app)
                         entry.setup(app)
                         activeEntry = entry
                     }

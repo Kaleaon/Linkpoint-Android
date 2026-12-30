@@ -39,6 +39,7 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.BiometricUnlockAnnouncement
@@ -68,10 +69,9 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointAutofill
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun ColumnScope.LoginGridSelectorField(
@@ -128,7 +128,10 @@ fun ColumnScope.LoginGridSelectorField(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Refresh,
-                        contentDescription = stringResource(R.string.shell_login_refresh_grid_health_cd),
+                        contentDescription = viewerStringResource(
+                            "shell_login_refresh_grid_health_cd",
+                            "Refresh grid health",
+                        ),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -143,7 +146,7 @@ fun ColumnScope.LoginGridSelectorField(
         ) {
             for (g in presetGrids) {
                 val health = gridHealthByKey[g.key]
-                val healthLabel = stringResource(gridHealthStatusLabelRes(health?.status))
+                val healthLabel = gridHealthStatusLabel(health?.status)
                 val latencyMs = health?.latencyMs
                 ThemedChip(
                     label = g.label,
@@ -152,7 +155,7 @@ fun ColumnScope.LoginGridSelectorField(
                     enabled = !working,
                     onClick = { onSelectGrid(g.key) },
                     stateDescription = if (latencyMs != null) {
-                        "$healthLabel, ${stringResource(R.string.shell_help_grid_health_latency_ms, latencyMs)}"
+                        "$healthLabel, ${viewerStringResource("shell_help_grid_health_latency_ms", "%1\$d ms", latencyMs)}"
                     } else {
                         healthLabel
                     },
@@ -165,7 +168,7 @@ fun ColumnScope.LoginGridSelectorField(
                     trailingContent = if (latencyMs != null) {
                         {
                             Text(
-                                text = stringResource(R.string.shell_help_grid_health_latency_ms, latencyMs),
+                                text = viewerStringResource("shell_help_grid_health_latency_ms", "%1\$d ms", latencyMs),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                                 modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
@@ -181,7 +184,7 @@ fun ColumnScope.LoginGridSelectorField(
             }
             for (g in customGrids) {
                 val health = gridHealthByKey[g.key]
-                val healthLabel = stringResource(gridHealthStatusLabelRes(health?.status))
+                val healthLabel = gridHealthStatusLabel(health?.status)
                 val latencyMs = health?.latencyMs
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -193,7 +196,7 @@ fun ColumnScope.LoginGridSelectorField(
                         enabled = !working,
                         onClick = { onSelectGrid(g.key) },
                         stateDescription = if (latencyMs != null) {
-                            "$healthLabel, ${stringResource(R.string.shell_help_grid_health_latency_ms, latencyMs)}"
+                            "$healthLabel, ${viewerStringResource("shell_help_grid_health_latency_ms", "%1\$d ms", latencyMs)}"
                         } else {
                             healthLabel
                         },
@@ -206,7 +209,7 @@ fun ColumnScope.LoginGridSelectorField(
                         trailingContent = if (latencyMs != null) {
                             {
                                 Text(
-                                    text = stringResource(R.string.shell_help_grid_health_latency_ms, latencyMs),
+                                    text = viewerStringResource("shell_help_grid_health_latency_ms", "%1\$d ms", latencyMs),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),

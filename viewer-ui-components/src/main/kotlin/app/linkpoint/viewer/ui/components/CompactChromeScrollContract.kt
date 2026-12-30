@@ -248,7 +248,7 @@ fun Modifier.viewportBoundedAspectRatio(
  * Portrait phones and tablets remain full-width (or [widthFraction]) at their natural [aspectRatio].
  */
 @Composable
-internal fun ViewportBoundedPreviewContainer(
+fun ViewportBoundedPreviewContainer(
     aspectRatio: Float,
     compactHeightFraction: Float,
     modifier: Modifier = Modifier,
@@ -358,7 +358,7 @@ internal const val ADAPTIVE_GRID_FONT_SCALE_MAX: Float = 2.0f
  * [effectiveFontScale] clamped to `1.0f..2.0f` so grids preserve their 1.0x column count on
  * standard text sizes and smoothly reduce column count as accessibility font scale grows.
  */
-internal fun resolveAdaptiveGridMinCellSize(
+fun resolveAdaptiveGridMinCellSize(
     baseMinSize: Dp,
     effectiveFontScale: Float,
 ): Dp {
@@ -376,7 +376,7 @@ internal fun resolveAdaptiveGridMinCellSize(
  * `effectiveFontScale` so adaptive grids collapse to fewer columns as text grows.
  */
 @Composable
-internal fun adaptiveGridMinCellSize(baseMinSize: Dp): Dp = resolveAdaptiveGridMinCellSize(
+fun adaptiveGridMinCellSize(baseMinSize: Dp): Dp = resolveAdaptiveGridMinCellSize(
     baseMinSize = baseMinSize,
     effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
 )

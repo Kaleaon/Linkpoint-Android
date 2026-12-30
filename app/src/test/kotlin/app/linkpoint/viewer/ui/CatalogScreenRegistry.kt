@@ -254,7 +254,7 @@ object CatalogScreenRegistry {
             displayName = "World Map",
             tier = "core",
             composableName = "MapScreen",
-            primaryRootTag = "map_jump_grid_button",
+            primaryRootTag = "map_world_view",
             splitDestination = NavDestination.MAP,
             setup = { app ->
                 seedConnectedSessionBaseline(app)
@@ -274,6 +274,7 @@ object CatalogScreenRegistry {
             setup = { app ->
                 seedConnectedSessionBaseline(app)
                 seedNearbyFixture(app)
+                seedChatFixture(app)
             },
             content = { host ->
                 val selection = remember {
@@ -971,6 +972,25 @@ object CatalogScreenRegistry {
                 statusKind = GridLiveStatusKind.SERVER,
             )
         }
+    }
+
+    /**
+     * Resets transient per-screen session fixture flows (such as unread group notices and
+     * notifications seeded for the `notices` screen) so earlier catalog entries never leak badge
+     * counts or list state into subsequent screen captures sharing the same [TestLinkpointApp].
+     */
+    fun resetTransientSessionFixtures(app: TestLinkpointApp) {
+        val session = app.host.session
+        setSessionFlow(session, "_groupNotices", emptyList<GroupNotice>())
+        setSessionFlow(session, "_notifications", emptyList<NotificationRecord>())
+        setSessionFlow(session, "_chat", emptyList<ChatEntry>())
+        setSessionFlow(session, "_friends", emptyList<Friend>())
+        setSessionFlow(session, "_nearby", emptyList<NearbyAvatar>())
+        setSessionFlow(session, "_groups", emptyList<GroupInfo>())
+        setSessionFlow(session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setSessionFlow(session, "_allLandmarks", emptyList<InventoryItem>())
+        setSessionFlow(session, "_teleportHistory", TeleportHistoryState())
+        setSessionFlow(session, "_muteList", emptyList<MuteEntry>())
     }
 
     fun seedConnectedSessionBaseline(app: TestLinkpointApp) {

@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -110,7 +111,6 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
@@ -1261,13 +1261,15 @@ fun ThemedToolPanel(
                         constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
                     )
                     val footerPlaceable = if (hasFooter) {
-                        val remainingAfterHeader = if (constraints.hasBoundedHeight) {
+                        val footerMaxHeight = if (compactHeightScrollAdaptive) {
+                            Constraints.Infinity
+                        } else if (constraints.hasBoundedHeight) {
                             (constraints.maxHeight - headerPlaceable.height).coerceAtLeast(0)
                         } else {
                             Constraints.Infinity
                         }
                         measurables.getOrNull(2)?.measure(
-                            constraints.copy(minHeight = 0, maxHeight = remainingAfterHeader),
+                            constraints.copy(minHeight = 0, maxHeight = footerMaxHeight),
                         )
                     } else {
                         null

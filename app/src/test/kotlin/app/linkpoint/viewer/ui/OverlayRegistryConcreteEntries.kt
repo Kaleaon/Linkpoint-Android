@@ -200,7 +200,7 @@ private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): Concr
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
     val byFile = OverlayRegistry.CATALOG_ENTRIES.associateBy { entry ->
-        entry.sourceFile.removePrefix("app/src/main/kotlin/app/linkpoint/viewer/ui/")
+        entry.sourceFile.substringAfter("/src/main/kotlin/app/linkpoint/viewer/ui/", entry.sourceFile)
     }
     fun catalogBacked(relativeFilePath: String): ConcreteOverlayEntry = requireNotNull(byFile[relativeFilePath]) {
         "Missing catalog entry for $relativeFilePath"

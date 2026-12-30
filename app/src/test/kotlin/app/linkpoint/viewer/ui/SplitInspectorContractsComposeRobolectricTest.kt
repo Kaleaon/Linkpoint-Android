@@ -77,11 +77,11 @@ class SplitInspectorContractsComposeRobolectricTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val circuit = Circuit(
             scope = scope,
-            simAddr = InetSocketAddress("127.0.0.1", 12035),
-            circuitCode = 1,
-            sessionId = UUID.randomUUID(),
-            agentId = UUID.randomUUID(),
+            remote = InetSocketAddress("127.0.0.1", 12035),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
+        setSessionField(session, "agentIdBacking", UUID.randomUUID())
+        setSessionField(session, "sessionIdBacking", UUID.randomUUID())
         setSessionField(session, "circuit", circuit)
         setSessionFlow(session, "_state", ConnectionState.CONNECTED)
         return scope to circuit
@@ -281,29 +281,38 @@ class SplitInspectorContractsComposeRobolectricTest {
         val capUrl = "https://cap.example.invalid/fetch-descendents"
         val fetchCounts = mutableMapOf<UUID, AtomicInteger>()
 
-        val fakeHttp = object : Http(EndpointPolicy.allowAll()) {
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
             override suspend fun post(
                 url: String,
                 body: ByteArray,
                 contentType: String,
                 headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
             ): HttpResponse {
-                val parsed = Llsd.parseXml(body.toString(Charsets.UTF_8)) as? Llsd.MapVal
-                val foldersReq = (parsed?.get("folders") as? Llsd.ArrayVal)?.elements.orEmpty()
-                val responseFolders = foldersReq.mapNotNull { entry ->
-                    val folderId = (entry as? Llsd.MapVal)?.get("folder_id")?.asUuid() ?: return@mapNotNull null
+                val parsed = Llsd.parseXml(body.toString(Charsets.UTF_8)) as? Map<*, *>
+                val foldersReq = parsed?.get("folders") as? List<*> ?: emptyList<Any?>()
+                val responseEntries = foldersReq.mapNotNull { entry ->
+                    val folderId = (entry as? Map<*, *>)?.get("folder_id") as? UUID ?: return@mapNotNull null
                     fetchCounts.getOrPut(folderId) { AtomicInteger(0) }.incrementAndGet()
-                    Llsd.MapVal(
-                        mapOf(
-                            "folder_id" to Llsd.UuidVal(folderId),
-                            "version" to Llsd.IntVal(1),
-                            "descendents" to Llsd.IntVal(0),
-                            "categories" to Llsd.ArrayVal(emptyList()),
-                            "items" to Llsd.ArrayVal(emptyList()),
-                        ),
-                    )
-                }
-                val xml = Llsd.toXml(Llsd.MapVal(mapOf("folders" to Llsd.ArrayVal(responseFolders))))
+                    """
+                        <map>
+                          <key>folder_id</key><uuid>$folderId</uuid>
+                          <key>version</key><integer>1</integer>
+                          <key>descendents</key><integer>0</integer>
+                          <key>categories</key><array/>
+                          <key>items</key><array/>
+                        </map>
+                    """.trimIndent()
+                }.joinToString("")
+                val xml = "<llsd><map><key>folders</key><array>$responseEntries</array></map></llsd>"
                     .toByteArray(Charsets.UTF_8)
                 return HttpResponse(200, xml, mapOf("Content-Type" to "application/llsd+xml"))
             }
