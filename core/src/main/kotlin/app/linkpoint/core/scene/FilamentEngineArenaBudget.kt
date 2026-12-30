@@ -159,8 +159,11 @@ data class FilamentEngineArenaBudget(
             (maxHeapBytes in 1L until CONSTRAINED_HEAP_THRESHOLD_BYTES)
 
         /**
-         * Resolves the Filament native arena budget for [deviceTier], [workload], and optional
-         * runtime memory signals.
+         * Resolves the Filament native arena budget for [deviceTier], [workload], optional
+         * runtime memory signals, and [isSoftwareOpenGlEs].
+         *
+         * Software OpenGL ES renderers (SwiftShader / llvmpipe / Android emulator) always route
+         * to the workload's constrained arena profile to avoid 80 MiB default native arena spikes.
          */
         fun resolve(
             deviceTier: DeviceTier,
@@ -168,8 +171,10 @@ data class FilamentEngineArenaBudget(
             isLowRamDevice: Boolean = false,
             totalDeviceRamBytes: Long = 0L,
             maxHeapBytes: Long = 0L,
+            isSoftwareOpenGlEs: Boolean = false,
         ): FilamentEngineArenaBudget {
-            val constrained = deviceTier == DeviceTier.CONSTRAINED ||
+            val constrained = isSoftwareOpenGlEs ||
+                deviceTier == DeviceTier.CONSTRAINED ||
                 isConstrainedMemory(
                     isLowRamDevice = isLowRamDevice,
                     totalDeviceRamBytes = totalDeviceRamBytes,
@@ -273,8 +278,21 @@ data class FilamentEngineAsyncTuning(
         )
 
         /**
+         * Async tuning for software OpenGL ES renderers (SwiftShader / llvmpipe / Android emulator):
+         * disables Filament's async resource-creation thread pool and caps JobSystem workers to 1.
+         */
+        val SOFTWARE_GLES: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning(
+            asynchronousMode = FilamentAsynchronousMode.NONE,
+            asynchronousFrameBudgetNanos = BUDGET_CONSTRAINED_OR_PLANET_NS,
+            jobSystemThreadCount = JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD,
+        )
+
+        /**
          * Resolves tier-, memory-, and workload-aware async and JobSystem tuning for
          * Filament `Engine.Config`.
+         *
+         * When [isSoftwareOpenGlEs] is `true`, returns [SOFTWARE_GLES] regardless of device tier
+         * or workload so software GLES emulators do not spin competing worker threads.
          */
         fun resolve(
             deviceTier: DeviceTier,
@@ -282,7 +300,11 @@ data class FilamentEngineAsyncTuning(
             isLowRamDevice: Boolean = false,
             totalDeviceRamBytes: Long = 0L,
             maxHeapBytes: Long = 0L,
+            isSoftwareOpenGlEs: Boolean = false,
         ): FilamentEngineAsyncTuning {
+            if (isSoftwareOpenGlEs) {
+                return SOFTWARE_GLES
+            }
             val constrained = deviceTier == DeviceTier.CONSTRAINED ||
                 FilamentEngineArenaBudget.isConstrainedMemory(
                     isLowRamDevice = isLowRamDevice,

@@ -246,4 +246,43 @@ class FilamentEngineArenaBudgetTest {
             }
         }
     }
+
+    @Test
+    fun `software OpenGL ES routes all tiers and workloads to constrained arenas and single-worker sync tuning`() {
+        val expectedArenaByWorkload = mapOf(
+            FilamentEngineWorkload.WORLD to FilamentEngineArenaBudget.CONSTRAINED_WORLD,
+            FilamentEngineWorkload.PLANET to FilamentEngineArenaBudget.CONSTRAINED_PLANET,
+            FilamentEngineWorkload.DRESSING_ROOM to FilamentEngineArenaBudget.CONSTRAINED_DRESSING_ROOM,
+            FilamentEngineWorkload.BUILD_STUDIO to FilamentEngineArenaBudget.CONSTRAINED_BUILD_STUDIO,
+        )
+
+        for (tier in DeviceTier.entries) {
+            for (workload in FilamentEngineWorkload.entries) {
+                val swBudget = FilamentEngineArenaBudget.resolve(
+                    deviceTier = tier,
+                    workload = workload,
+                    isLowRamDevice = false,
+                    totalDeviceRamBytes = 12L * gib,
+                    maxHeapBytes = 1024L * mib,
+                    isSoftwareOpenGlEs = true,
+                )
+                assertEquals(expectedArenaByWorkload[workload], swBudget)
+                assertFalse(swBudget.useFilamentDefaults)
+                assertTrue(swBudget.estimatedTotalArenaMB < FilamentEngineArenaBudget.DEFAULT.estimatedTotalArenaMB)
+
+                val swAsync = FilamentEngineAsyncTuning.resolve(
+                    deviceTier = tier,
+                    workload = workload,
+                    isLowRamDevice = false,
+                    totalDeviceRamBytes = 12L * gib,
+                    maxHeapBytes = 1024L * mib,
+                    isSoftwareOpenGlEs = true,
+                )
+                assertEquals(FilamentEngineAsyncTuning.SOFTWARE_GLES, swAsync)
+                assertEquals(FilamentAsynchronousMode.NONE, swAsync.asynchronousMode)
+                assertEquals(FilamentEngineAsyncTuning.BUDGET_CONSTRAINED_OR_PLANET_NS, swAsync.asynchronousFrameBudgetNanos)
+                assertEquals(FilamentEngineAsyncTuning.JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD, swAsync.jobSystemThreadCount)
+            }
+        }
+    }
 }

@@ -98,8 +98,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/reports
-          rm -rf build/reports/pss-soak-gradle.log build/reports/pss-soak-slices
-          mkdir -p build/reports/pss-soak-slices
+          rm -rf build/reports/pss-soak-gradle.log build/reports/pss-soak-slices build/reports/pss-soak-diagnostics
+          mkdir -p build/reports/pss-soak-slices build/reports/pss-soak-diagnostics
 
           JUNIT_DIR="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"
           HTML_DIR="app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"
@@ -140,11 +140,104 @@ jobs:
             fi
           }
 
+          resolve_adb_bin() {
+            if command -v adb >/dev/null 2>&1; then
+              command -v adb
+              return 0
+            fi
+            local sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+            if [ -n "$sdk_root" ] && [ -x "${sdk_root}/platform-tools/adb" ]; then
+              printf '%s\n' "${sdk_root}/platform-tools/adb"
+              return 0
+            fi
+            return 1
+          }
+
+          SLICE_LOGCAT_CAPTURE_PID=""
+          start_slice_logcat_capture() {
+            local slice="$1"
+            local logcat_dir="build/reports/pss-soak-slices/${slice}/logcat"
+            mkdir -p "$logcat_dir"
+            rm -f "${logcat_dir}/logcat-crash.txt" "${logcat_dir}/logcat-events.txt"
+            SLICE_LOGCAT_CAPTURE_PID=""
+            local adb_bin=""
+            if ! adb_bin="$(resolve_adb_bin)"; then
+              return 0
+            fi
+            (
+              crash_pid=""
+              events_pid=""
+              cleanup_logcat_children() {
+                if [ -n "$crash_pid" ]; then
+                  kill "$crash_pid" 2>/dev/null || true
+                fi
+                if [ -n "$events_pid" ]; then
+                  kill "$events_pid" 2>/dev/null || true
+                fi
+                wait 2>/dev/null || true
+                exit 0
+              }
+              trap cleanup_logcat_children TERM INT
+              while true; do
+                serial="$("$adb_bin" devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1; exit }')"
+                if [ -n "$serial" ]; then
+                  "$adb_bin" -s "$serial" logcat -v threadtime -b crash >> "${logcat_dir}/logcat-crash.txt" 2>&1 &
+                  crash_pid=$!
+                  "$adb_bin" -s "$serial" logcat -v threadtime -b events >> "${logcat_dir}/logcat-events.txt" 2>&1 &
+                  events_pid=$!
+                  wait "$crash_pid" "$events_pid" 2>/dev/null || true
+                  crash_pid=""
+                  events_pid=""
+                fi
+                sleep 0.5
+              done
+            ) </dev/null >/dev/null 2>&1 &
+            SLICE_LOGCAT_CAPTURE_PID=$!
+          }
+
+          stop_slice_logcat_capture() {
+            local slice="$1"
+            local slice_rc="$2"
+            local logcat_dir="build/reports/pss-soak-slices/${slice}/logcat"
+            local diag_dir="build/reports/pss-soak-diagnostics/${slice}"
+            if [ -n "${SLICE_LOGCAT_CAPTURE_PID:-}" ]; then
+              kill "$SLICE_LOGCAT_CAPTURE_PID" 2>/dev/null || true
+              wait "$SLICE_LOGCAT_CAPTURE_PID" 2>/dev/null || true
+              SLICE_LOGCAT_CAPTURE_PID=""
+            fi
+            if [ "$slice_rc" -ne 0 ]; then
+              mkdir -p "$logcat_dir" "$diag_dir"
+              local adb_bin=""
+              if adb_bin="$(resolve_adb_bin)"; then
+                local serial=""
+                serial="$("$adb_bin" devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1; exit }' || true)"
+                if [ -n "$serial" ]; then
+                  if [ ! -s "${logcat_dir}/logcat-crash.txt" ]; then
+                    "$adb_bin" -s "$serial" logcat -v threadtime -b crash -d > "${logcat_dir}/logcat-crash.txt" 2>&1 || true
+                  fi
+                  if [ ! -s "${logcat_dir}/logcat-events.txt" ]; then
+                    "$adb_bin" -s "$serial" logcat -v threadtime -b events -d > "${logcat_dir}/logcat-events.txt" 2>&1 || true
+                  fi
+                fi
+              fi
+              if [ ! -s "${logcat_dir}/logcat-crash.txt" ]; then
+                printf '[pss-soak] No Android crash logcat entries captured for failed slice %s (rc=%s).\n' "$slice" "$slice_rc" > "${logcat_dir}/logcat-crash.txt"
+              fi
+              if [ ! -s "${logcat_dir}/logcat-events.txt" ]; then
+                printf '[pss-soak] No Android events logcat entries captured for failed slice %s (rc=%s).\n' "$slice" "$slice_rc" > "${logcat_dir}/logcat-events.txt"
+              fi
+              cp -a "${logcat_dir}/." "${diag_dir}/" 2>/dev/null || true
+            else
+              rm -rf "$logcat_dir"
+            fi
+          }
+
           run_soak_slice() {
             local slice="$1"
             local class_arg="$2"
             local slice_rc=0
             echo "===== [pss-soak] Running isolated slice: ${slice} (${class_arg}) ====="
+            start_slice_logcat_capture "$slice"
             ./gradlew \
               --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
               :app:pixel6Api34AtdDebugAndroidTest \
@@ -159,6 +252,7 @@ jobs:
               --no-configuration-cache \
               --no-daemon \
               --stacktrace || slice_rc=$?
+            stop_slice_logcat_capture "$slice" "$slice_rc"
             preserve_slice_outputs "$slice"
             echo "===== [pss-soak] Finished slice: ${slice} (rc=${slice_rc}) ====="
             return "$slice_rc"
@@ -225,6 +319,7 @@ jobs:
           path: |
             build/reports/pss-soak-gradle.log
             build/reports/pss-soak-slices/**
+            build/reports/pss-soak-diagnostics/**
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
             app/build/outputs/managed_device_android_test_additional_output/**

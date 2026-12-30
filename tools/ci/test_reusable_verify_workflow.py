@@ -6020,6 +6020,102 @@ fi
                                 msg=f"Missing rehydrated additional output for slice {slice_name}",
                             )
 
+    def test_pss_soak_workflow_captures_crash_and_events_logcat_on_slice_failure(self) -> None:
+        wf = _load_workflow(PSS_SOAK_BASELINE_REFRESH_YML)
+        steps = wf["jobs"]["refresh-pss-soak-baseline"]["steps"]
+        test_step = next(s for s in steps if isinstance(s, dict) and s.get("id") == "pss-soak-tests")
+        run_script = str(test_step.get("run") or "")
+
+        upload_step = next(
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+            and "instrumentation-reports" in str(s.get("with", {}).get("name") or "")
+        )
+        self.assertIn(
+            "build/reports/pss-soak-diagnostics/**",
+            str(upload_step.get("with", {}).get("path") or ""),
+        )
+
+        stub_gradlew = (
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            'if [[ "$*" == *":app:pixel6Api34AtdSetup"* ]]; then\n'
+            "  exit 0\n"
+            "fi\n"
+            'slice="unit"\n'
+            'if [[ "$*" == *"filamentMultiTeleportPssSoakAndTrimReclamation"* ]]; then\n'
+            '  slice="filament"\n'
+            'elif [[ "$*" == *"glesMultiTeleportPssSoakAndTrimReclamation"* ]]; then\n'
+            '  slice="gles"\n'
+            "fi\n"
+            'junit_dir="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"\n'
+            'mkdir -p "$junit_dir"\n'
+            'printf "<testsuite name=\\"%s\\"/>\\n" "$slice" > "${junit_dir}/TEST-${slice}.xml"\n'
+            'if [ "$slice" = "filament" ]; then\n'
+            "  sleep 0.3\n"
+            "  exit 137\n"
+            "fi\n"
+            "exit 0\n"
+        )
+        stub_adb = (
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            'if [ "${1:-}" = "devices" ]; then\n'
+            '  printf "List of devices attached\\nemulator-5554\\tdevice\\n"\n'
+            "  exit 0\n"
+            "fi\n"
+            'if [[ "$*" == *"-b crash"* ]]; then\n'
+            '  printf "12-28 05:40:21.500 1234 1234 F DEBUG : signal 6 (SIGABRT)\\n"\n'
+            '  if [[ "$*" != *" -d"* ]]; then sleep 5; fi\n'
+            "  exit 0\n"
+            "fi\n"
+            'if [[ "$*" == *"-b events"* ]]; then\n'
+            '  printf "12-28 05:40:21.510 567 567 I am_proc_died: [0,1234,app.linkpoint.viewer]\\n"\n'
+            '  if [[ "$*" != *" -d"* ]]; then sleep 5; fi\n'
+            "  exit 0\n"
+            "fi\n"
+            "exit 0\n"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            bin_dir = tmp_path / "bin"
+            bin_dir.mkdir()
+            adb_path = bin_dir / "adb"
+            adb_path.write_text(stub_adb, encoding="utf-8")
+            adb_path.chmod(0o755)
+            gradlew_path = tmp_path / "gradlew"
+            gradlew_path.write_text(stub_gradlew, encoding="utf-8")
+            gradlew_path.chmod(0o755)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+            proc = subprocess.run(
+                ["bash", "-c", run_script],
+                cwd=tmp_path,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                137,
+                msg=f"Expected filament failure rc=137, got {proc.returncode}.\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}",
+            )
+
+            crash_log = tmp_path / "build/reports/pss-soak-diagnostics/filament/logcat-crash.txt"
+            events_log = tmp_path / "build/reports/pss-soak-diagnostics/filament/logcat-events.txt"
+            self.assertTrue(crash_log.is_file(), msg="Missing filament crash logcat artifact")
+            self.assertTrue(events_log.is_file(), msg="Missing filament events logcat artifact")
+            self.assertIn("SIGABRT", crash_log.read_text(encoding="utf-8"))
+            self.assertIn("am_proc_died", events_log.read_text(encoding="utf-8"))
+
+            # Passing slices should not retain diagnostic crash/events logcat directories.
+            self.assertFalse((tmp_path / "build/reports/pss-soak-diagnostics/unit").exists())
+            self.assertFalse((tmp_path / "build/reports/pss-soak-diagnostics/gles").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
