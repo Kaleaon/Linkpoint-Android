@@ -21,6 +21,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -34,7 +35,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
@@ -47,6 +54,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -775,5 +783,102 @@ class GesturesScreenComposeRobolectricTest {
         val horizontal = a.left < b.right && b.left < a.right
         val vertical = a.top < b.bottom && b.top < a.bottom
         return horizontal && vertical
+    }
+
+    @Test
+    fun gesturesScreenMapsDisconnectTrashedItemAndNullMessageErrorsToLocalizedBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val clapItem = inv[1]
+        val rootId = UUID.randomUUID()
+        val gesturesFolderId = UUID.randomUUID()
+        val seededInvItems = inv.map { it.copy(parentId = gesturesFolderId) }
+        seedSessionGestures(
+            session = app.host.session,
+            active = active,
+            inventory = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                    gesturesFolderId to InventoryFolder(id = gesturesFolderId, parentId = rootId, name = "Gestures", typeDefault = 21, version = 1),
+                ),
+                items = mapOf(gesturesFolderId to seededInvItems),
+                loaded = setOf(rootId, gesturesFolderId),
+            ),
+        )
+        app.host.setGesturesEnabled(true)
+
+        var mode by mutableStateOf("disconnect")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                when (mode) {
+                    "disconnect" -> GesturesScreen(host = app.host)
+
+                    "trashed" -> GesturesScreenInternal(
+                        host = app.host,
+                        activateSingleAction = { item ->
+                            throw InventoryGuardException(
+                                noticeReason = SessionNoticeReason.ItemInTrashBeforeAction(
+                                    itemName = item.name,
+                                    action = TrashBlockedAction.ACTIVATE_GESTURE,
+                                ),
+                                message = "Restore \"${item.name}\" from Trash before activating it.",
+                            )
+                        },
+                    )
+
+                    else -> GesturesScreenInternal(
+                        host = app.host,
+                        playActiveAction = { throw IllegalStateException() },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1) Disconnected session maps raw "Not connected to Second Life" to localized core_notice_not_connected.
+        val _ = composeRule.onNodeWithTag("gesture_play_$waveId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gestures_action_error_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Not connected to a simulator.").assertIsDisplayed()
+        composeRule.onNodeWithText("Not connected to Second Life").assertDoesNotExist()
+
+        // 2) InventoryGuardException maps to localized ItemInTrashBeforeAction copy.
+        composeRule.runOnUiThread { mode = "trashed" }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_${clapItem.id}")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithContentDescription("Activate ${clapItem.name}").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("gestures_controls")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gestures_action_error_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            "Cannot activate gesture ${clapItem.name} while it is in Trash.",
+        ).assertIsDisplayed()
+
+        // 3) Null-message exception falls back to R.string.core_error_generic instead of disappearing silently.
+        composeRule.runOnUiThread { mode = "null_message" }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_play_$waveId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gestures_action_error_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Something went wrong. Please try again.").assertIsDisplayed()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedSessionGestures(
+        session: ViewerSession,
+        active: List<ActiveGesture>,
+        inventory: InventoryState,
+    ) {
+        val activeField = ViewerSession::class.java.getDeclaredField("_activeGestures")
+        activeField.isAccessible = true
+        (activeField.get(session) as MutableStateFlow<List<ActiveGesture>>).value = active
+
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+        invField.isAccessible = true
+        (invField.get(session) as MutableStateFlow<InventoryState>).value = inventory
     }
 }

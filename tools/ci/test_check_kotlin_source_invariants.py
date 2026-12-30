@@ -51,6 +51,7 @@ from check_kotlin_source_invariants import (
     find_scaffold_insets_violations,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
+    find_unguarded_compose_focus_requester_violations,
     find_width_in_before_fractional_fill_max_width,
     find_world_hud_drawer_scope_violations,
     is_package_level_wildcard,
@@ -5829,6 +5830,97 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 bad_border_src,
                 "components/ThemedControls.kt",
                 rel_ui="components/ThemedControls.kt",
+            ),
+            [],
+        )
+
+    # --- Invariant 24: Unguarded Compose FocusRequester calls ---
+
+    def test_unguarded_compose_focus_requester_rejects_raw_calls(self) -> None:
+        source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import androidx.compose.ui.focus.FocusRequester",
+                "fun Sample(focusRequester: FocusRequester, map: Map<String, FocusRequester>) {",
+                "    focusRequester.requestFocus()",
+                "    map[\"a\"]?.requestFocus()",
+                "    focusRequester.restoreFocusedChild()",
+                "    focusRequester.saveFocusedChild()",
+                "}",
+            ]
+        )
+        violations = find_unguarded_compose_focus_requester_violations(
+            source, "app/src/main/kotlin/app/linkpoint/viewer/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 4, msg=f"Unexpected violations: {violations}")
+        self.assertIn("Sample.kt:4:", violations[0])
+        self.assertIn("requestFocusSafely()", violations[0])
+        self.assertIn("Sample.kt:5:", violations[1])
+        self.assertIn("Sample.kt:6:", violations[2])
+        self.assertIn("restoreFocusedChildSafely()", violations[2])
+        self.assertIn("Sample.kt:7:", violations[3])
+        self.assertIn("saveFocusedChildSafely()", violations[3])
+
+    def test_unguarded_compose_focus_requester_allows_safe_helpers_guards_views_and_audio(self) -> None:
+        safe_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import android.media.AudioManager",
+                "import android.view.SurfaceView",
+                "import androidx.compose.ui.focus.FocusRequester",
+                "fun Safe(focusRequester: FocusRequester, sv: SurfaceView, hostView: SurfaceView, audioManager: AudioManager) {",
+                "    val _ = focusRequester.requestFocusSafely()",
+                "    val _ = focusRequester.restoreFocusedChildSafely()",
+                "    val _ = focusRequester.saveFocusedChildSafely()",
+                "    val _ = runCatching { focusRequester.requestFocus() }",
+                "    val _ = runCatching {",
+                "        focusRequester.restoreFocusedChild()",
+                "    }",
+                "    try {",
+                "        focusRequester.requestFocus()",
+                "    } catch (_: IllegalStateException) {",
+                "    }",
+                "    sv.requestFocus()",
+                "    hostView.requestFocus()",
+                "    audioManager.requestAudioFocus(null)",
+                "    // focusRequester.requestFocus()",
+                '    val note = "focusRequester.restoreFocusedChild()"',
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_unguarded_compose_focus_requester_violations(
+                safe_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/Safe.kt"
+            ),
+            [],
+        )
+
+        # Files without FocusRequester references (pure Android View code) are exempt.
+        view_only_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import android.view.View",
+                "fun focusTarget(target: View) { target.requestFocus() }",
+            ]
+        )
+        self.assertEqual(
+            find_unguarded_compose_focus_requester_violations(
+                view_only_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/ViewOnly.kt"
+            ),
+            [],
+        )
+
+        # AccessibleFocusAndTextField.kt is the canonical home of the safe wrappers.
+        wrapper_source = "\n".join(
+            [
+                "import androidx.compose.ui.focus.FocusRequester",
+                "fun FocusRequester.helper() { requestFocus() }",
+            ]
+        )
+        self.assertEqual(
+            find_unguarded_compose_focus_requester_violations(
+                wrapper_source,
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleFocusAndTextField.kt",
             ),
             [],
         )
