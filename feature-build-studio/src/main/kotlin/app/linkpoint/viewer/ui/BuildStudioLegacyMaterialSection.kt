@@ -406,7 +406,7 @@ fun BuildStudioLegacyUvCard(
                         isError = repUError != null,
                         errorMessage = repUError,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
                             .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
@@ -421,13 +421,30 @@ fun BuildStudioLegacyUvCard(
                         isError = repVError != null,
                         errorMessage = repVError,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
                             .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                             .testTag("${tagPrefix}_repeat_v"),
                     )
                 }
+
+                BuildStudioUvFlipToggleRow(
+                    tagPrefix = tagPrefix,
+                    isFlippedH = uvState.repeatU < 0f,
+                    isFlippedV = uvState.repeatV < 0f,
+                    enabled = enabled,
+                    onFlipH = {
+                        val current = LocaleFormatters.parseDecimalFloat(repU) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                        val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                        onRepUChange(LocaleFormatters.formatDecimal(flipped, decimals = 2))
+                    },
+                    onFlipV = {
+                        val current = LocaleFormatters.parseDecimalFloat(repV) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                        val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                        onRepVChange(LocaleFormatters.formatDecimal(flipped, decimals = 2))
+                    },
+                )
 
                 ThemedLabeledSlider(
                     label = viewerStringResource("world_build_studio_offset_u", "Offset U"),

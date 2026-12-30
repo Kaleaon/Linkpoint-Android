@@ -2930,6 +2930,10 @@
     <string name="world_build_studio_flag_physical">فيزيائي</string>
     <string name="world_build_studio_flag_shadows">الظلال</string>
     <string name="world_build_studio_flag_temporary">مؤقت</string>
+    <string name="world_build_studio_flip_h">قلب أفقي</string>
+    <string name="world_build_studio_flip_h_cd">قلب النسيج أفقيًا</string>
+    <string name="world_build_studio_flip_v">قلب رأسي</string>
+    <string name="world_build_studio_flip_v_cd">قلب النسيج رأسيًا</string>
     <string name="world_build_studio_fullbright">سطوع كامل</string>
     <string name="world_build_studio_glossiness">اللمعان</string>
     <string name="world_build_studio_glow">توهّج</string>

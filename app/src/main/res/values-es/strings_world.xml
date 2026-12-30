@@ -2567,6 +2567,10 @@
     <string name="world_build_studio_flag_physical">Físico</string>
     <string name="world_build_studio_flag_shadows">Sombras</string>
     <string name="world_build_studio_flag_temporary">Temporal</string>
+    <string name="world_build_studio_flip_h">Voltear H</string>
+    <string name="world_build_studio_flip_h_cd">Voltear textura horizontalmente</string>
+    <string name="world_build_studio_flip_v">Voltear V</string>
+    <string name="world_build_studio_flip_v_cd">Voltear textura verticalmente</string>
     <string name="world_build_studio_fullbright">Brillo total</string>
     <string name="world_build_studio_glossiness">Brillo especular</string>
     <string name="world_build_studio_glow">Resplandor</string>

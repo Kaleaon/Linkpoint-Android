@@ -2567,6 +2567,10 @@
     <string name="world_build_studio_flag_physical">Fisico</string>
     <string name="world_build_studio_flag_shadows">Ombre</string>
     <string name="world_build_studio_flag_temporary">Temporaneo</string>
+    <string name="world_build_studio_flip_h">Capovolgi H</string>
+    <string name="world_build_studio_flip_h_cd">Capovolgi texture orizzontalmente</string>
+    <string name="world_build_studio_flip_v">Capovolgi V</string>
+    <string name="world_build_studio_flip_v_cd">Capovolgi texture verticalmente</string>
     <string name="world_build_studio_fullbright">Piena luce</string>
     <string name="world_build_studio_glossiness">Lucidità</string>
     <string name="world_build_studio_glow">Bagliore</string>

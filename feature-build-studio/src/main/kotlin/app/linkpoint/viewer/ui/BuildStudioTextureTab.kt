@@ -1050,7 +1050,7 @@ fun BuildStudioTextureTab(
                                     singleLine = true,
                                     keyboardOptions =
                                     KeyboardOptions(
-                                        keyboardType = KeyboardType.Decimal,
+                                        keyboardType = KeyboardType.Number,
                                     ),
                                     modifier =
                                     Modifier
@@ -1075,7 +1075,7 @@ fun BuildStudioTextureTab(
                                     singleLine = true,
                                     keyboardOptions =
                                     KeyboardOptions(
-                                        keyboardType = KeyboardType.Decimal,
+                                        keyboardType = KeyboardType.Number,
                                     ),
                                     modifier =
                                     Modifier
@@ -1097,6 +1097,36 @@ fun BuildStudioTextureTab(
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) { Text(viewerStringResource("world_build_studio_blank", "Blank")) }
+                            },
+                        )
+                        BuildStudioUvFlipToggleRow(
+                            tagPrefix = "build_diffuse",
+                            isFlippedH = diffuseUvState.repeatU < 0f,
+                            isFlippedV = diffuseUvState.repeatV < 0f,
+                            enabled = canEditTexture,
+                            onFlipH = {
+                                val current = LocaleFormatters.parseDecimalFloat(repU) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                                val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                                repU = LocaleFormatters.formatDecimal(flipped, decimals = 2)
+                                repUError = null
+                                if (canEditTexture && livePreviewEnabled) {
+                                    if (livePreviewBaselineSnapshot == null) {
+                                        livePreviewBaselineSnapshot = extendedFields.textureSnapshot
+                                    }
+                                    livePreviewRevision += 1
+                                }
+                            },
+                            onFlipV = {
+                                val current = LocaleFormatters.parseDecimalFloat(repV) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                                val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                                repV = LocaleFormatters.formatDecimal(flipped, decimals = 2)
+                                repVError = null
+                                if (canEditTexture && livePreviewEnabled) {
+                                    if (livePreviewBaselineSnapshot == null) {
+                                        livePreviewBaselineSnapshot = extendedFields.textureSnapshot
+                                    }
+                                    livePreviewRevision += 1
+                                }
                             },
                         )
                         ShapeSlider(viewerStringResource("world_build_studio_offset_u", "Offset U"), offU, -1f..1f, enabled = canEditTexture) { offU = it }

@@ -20,8 +20,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -946,5 +948,75 @@ class MaterialEditorComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(3.25f, draft.transformFor(TextureSlot.BASE_COLOR).scaleU, 1e-4f)
+    }
+
+    @Test
+    fun pbrUvFlipTogglesNegateScaleAndUpdateSelectionState() {
+        var draft by mutableStateOf(
+            MaterialEditorDraft().withTransform(
+                TextureSlot.BASE_COLOR,
+                TextureTransform(
+                    scaleU = 2f,
+                    scaleV = 1.5f,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MaterialEditorContent(
+                    mode = MaterialEditMode.Edit(materialItem),
+                    materialName = materialItem.name,
+                    onMaterialNameChange = {},
+                    draft = draft,
+                    baselineDraft = draft,
+                    onDraftChange = { draft = it },
+                    readOnlyReason = null,
+                    canSaveAs = true,
+                    loading = false,
+                    loadError = null,
+                    onRetryLoad = {},
+                    saving = false,
+                    saveError = null,
+                    textureNames = emptyMap(),
+                    onBrowseTexture = {},
+                    onSave = {},
+                    onSaveAs = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("material_editor_uv_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val flipH = composeRule.onNodeWithTag("material_editor_uv_flip_h")
+        val flipV = composeRule.onNodeWithTag("material_editor_uv_flip_v")
+        val _ = flipH.performScrollTo().assertIsDisplayed().assertIsNotSelected()
+        val _ = flipV.assertIsDisplayed().assertIsNotSelected()
+
+        // Tap Flip H -> scaleU becomes -2f and chip becomes selected
+        val _ = flipH.performClick()
+        composeRule.waitForIdle()
+        val _ = flipH.assertIsSelected()
+        assertEquals(-2f, draft.transformFor(TextureSlot.BASE_COLOR).scaleU, 1e-4f)
+        val _ = composeRule.onNodeWithTag("material_editor_uv_repeat_u")
+            .performScrollTo()
+            .assertTextContains("-2", substring = true)
+
+        // Tap Flip V -> scaleV becomes -1.5f and chip becomes selected
+        val _ = flipV.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = flipV.assertIsSelected()
+        assertEquals(-1.5f, draft.transformFor(TextureSlot.BASE_COLOR).scaleV, 1e-4f)
+
+        // Tap Flip H again -> scaleU becomes +2f and chip unselects
+        val _ = flipH.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = flipH.assertIsNotSelected()
+        assertEquals(2f, draft.transformFor(TextureSlot.BASE_COLOR).scaleU, 1e-4f)
     }
 }

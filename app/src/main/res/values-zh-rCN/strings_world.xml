@@ -2325,6 +2325,10 @@
     <string name="world_build_studio_flag_physical">物理</string>
     <string name="world_build_studio_flag_shadows">阴影</string>
     <string name="world_build_studio_flag_temporary">临时</string>
+    <string name="world_build_studio_flip_h">水平翻转</string>
+    <string name="world_build_studio_flip_h_cd">水平翻转纹理</string>
+    <string name="world_build_studio_flip_v">垂直翻转</string>
+    <string name="world_build_studio_flip_v_cd">垂直翻转纹理</string>
     <string name="world_build_studio_fullbright">全亮</string>
     <string name="world_build_studio_glossiness">光泽度</string>
     <string name="world_build_studio_glow">发光</string>
