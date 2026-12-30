@@ -161,6 +161,10 @@ data class FilamentEngineArenaBudget(
         /**
          * Resolves the Filament native arena budget for [deviceTier], [workload], and optional
          * runtime memory signals.
+         *
+         * When [isSoftwareOpenGlEs] is `true`, routes to the compact constrained arena profile
+         * for [workload] so software OpenGL ES renderers (SwiftShader / llvmpipe) do not reserve
+         * ~80 MiB default native arenas. Hardware OpenGL ES and Vulkan callers pass `false`.
          */
         fun resolve(
             deviceTier: DeviceTier,
@@ -168,8 +172,10 @@ data class FilamentEngineArenaBudget(
             isLowRamDevice: Boolean = false,
             totalDeviceRamBytes: Long = 0L,
             maxHeapBytes: Long = 0L,
+            isSoftwareOpenGlEs: Boolean = false,
         ): FilamentEngineArenaBudget {
-            val constrained = deviceTier == DeviceTier.CONSTRAINED ||
+            val constrained = isSoftwareOpenGlEs ||
+                deviceTier == DeviceTier.CONSTRAINED ||
                 isConstrainedMemory(
                     isLowRamDevice = isLowRamDevice,
                     totalDeviceRamBytes = totalDeviceRamBytes,
@@ -273,8 +279,22 @@ data class FilamentEngineAsyncTuning(
         )
 
         /**
+         * Async tuning for software OpenGL ES renderers (SwiftShader / llvmpipe / Android emulator).
+         * Disables Filament's async resource-creation thread pool and caps the JobSystem to a
+         * single worker thread to prevent concurrent native/ART memory spikes.
+         */
+        val SOFTWARE_GLES: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning(
+            asynchronousMode = FilamentAsynchronousMode.NONE,
+            asynchronousFrameBudgetNanos = BUDGET_CONSTRAINED_OR_PLANET_NS,
+            jobSystemThreadCount = JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD,
+        )
+
+        /**
          * Resolves tier-, memory-, and workload-aware async and JobSystem tuning for
          * Filament `Engine.Config`.
+         *
+         * When [isSoftwareOpenGlEs] is `true`, returns [SOFTWARE_GLES] regardless of tier or
+         * workload. Hardware OpenGL ES and Vulkan callers pass `false`.
          */
         fun resolve(
             deviceTier: DeviceTier,
@@ -282,7 +302,11 @@ data class FilamentEngineAsyncTuning(
             isLowRamDevice: Boolean = false,
             totalDeviceRamBytes: Long = 0L,
             maxHeapBytes: Long = 0L,
+            isSoftwareOpenGlEs: Boolean = false,
         ): FilamentEngineAsyncTuning {
+            if (isSoftwareOpenGlEs) {
+                return SOFTWARE_GLES
+            }
             val constrained = deviceTier == DeviceTier.CONSTRAINED ||
                 FilamentEngineArenaBudget.isConstrainedMemory(
                     isLowRamDevice = isLowRamDevice,
