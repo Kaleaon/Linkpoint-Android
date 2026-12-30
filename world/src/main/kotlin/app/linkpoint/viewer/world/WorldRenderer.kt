@@ -358,6 +358,7 @@ class WorldRenderer(
     internal val fadedLightsScratch = ArrayList<FadedNearbyLight>()
     internal val nearbyLightsScratch = ArrayList<NearbyLight>()
     internal val lightSpecsScratch = ArrayList<FilamentLightSpec>()
+    internal val exposureLights = ExposureLightSnapshot()
     internal val projectorInputsScratch = HashMap<Long, Triple<Quat, Vec3, LightImageParams>>()
     internal val residentProjectorTexturesScratch = HashMap<UUID, GpuTexture>()
     internal val projectorCandidatesScratch = ArrayList<ProjectorCandidate>()

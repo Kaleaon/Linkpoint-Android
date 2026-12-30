@@ -6,11 +6,14 @@ import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
+import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
 import app.linkpoint.core.scene.BounceLight
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.ExposureLightSnapshot
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.viewer.world.gles.GlesLightUniform
 import app.linkpoint.viewer.world.gles.GlesParticleDepthSource
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesProgram
@@ -26,6 +29,8 @@ import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.gles.shouldDrawGlesGodRays
 import app.linkpoint.viewer.world.gles.shouldRunGlesShaderWarmup
 import app.linkpoint.viewer.world.gles.shouldUseGlesGodRaysDepthOcclusion
+import app.linkpoint.viewer.world.gles.syncGlesAdaptiveExposureFrame
+import app.linkpoint.viewer.world.gles.syncGlesBounceLight
 import app.linkpoint.viewer.world.gles.syncGlesInteriorLighting
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
@@ -675,5 +680,140 @@ class GlesRenderPassPolicyTest {
         )
         assertEquals(1.5f, staticEv, 1e-5f)
         assertEquals(0f, controller.ev, 1e-6f)
+    }
+
+    @Test
+    fun `Filament and GLES frame-cadence exposure helpers adapt to shaded probe SH and bright local lights without waiting for env sync`() {
+        val brightDayLighting = Lighting().apply {
+            ambient = floatArrayOf(0.35f, 0.38f, 0.45f)
+            lightColor = floatArrayOf(0.9f, 0.85f, 0.75f)
+            sky = floatArrayOf(0.36f, 0.56f, 0.86f)
+        }
+        val darkRoomSh = FloatArray(27).apply {
+            this[0] = 0.05f
+            this[1] = 0.05f
+            this[2] = 0.05f
+        }
+        val defaultSky = Env.normalizeSky(emptyMap())
+        val filamentExposure = AdaptiveExposure()
+        val glesExposure = AdaptiveExposure()
+        val dt = 1f / 60f
+
+        // Entering a shaded probe-enclosed room under bright noon sky lifts EV smoothly at 60 Hz.
+        var filamentEv = 0f
+        var glesEv = 0f
+        repeat(90) {
+            filamentEv = updateAdaptiveExposureForSky(
+                adaptiveExposure = filamentExposure,
+                enabled = true,
+                lighting = brightDayLighting,
+                dtSeconds = dt,
+                sky = defaultSky,
+                look = CinematicLookSettings.DEFAULT,
+                probeShIrradiance = darkRoomSh,
+                localProbeAmbiance = 0.05f,
+                localLightsLuminance = 0f,
+            )
+            glesEv = syncGlesAdaptiveExposureFrame(
+                lighting = brightDayLighting,
+                adaptiveExposure = glesExposure,
+                adaptiveExposureEnabled = true,
+                dtSeconds = dt,
+                sky = defaultSky,
+                look = CinematicLookSettings.DEFAULT,
+                probeShIrradiance = null,
+                localProbeAmbiance = 0.05f,
+                activeLights = emptyList(),
+            )
+        }
+        assertTrue("Filament EV should lift inside shaded probe room, got $filamentEv", filamentEv > 0.35f)
+        assertTrue("GLES EV should lift via localProbeAmbiance fallback, got $glesEv", glesEv > 0.35f)
+
+        // Approaching bright budgeted local lights in a dark night scene lowers EV smoothly on both backends.
+        val nightLighting = Lighting().apply {
+            ambient = floatArrayOf(0.01f, 0.01f, 0.02f)
+            lightColor = floatArrayOf(0.02f, 0.02f, 0.03f)
+            sky = floatArrayOf(0.01f, 0.02f, 0.05f)
+        }
+        val filamentNight = AdaptiveExposure()
+        val glesNight = AdaptiveExposure()
+        val lightSnapshot = ExposureLightSnapshot().apply {
+            add(x = 1.5f, y = 0f, z = 0f, colorR = 1f, colorG = 1f, colorB = 1f, intensity = 1f, radius = 10f, falloff = 0.5f)
+            add(x = 2.0f, y = 0.5f, z = 0f, colorR = 1f, colorG = 0.95f, colorB = 0.85f, intensity = 1f, radius = 10f, falloff = 0.5f)
+        }
+        val glesLights = listOf(
+            GlesLightUniform(x = 1.5f, y = 0f, z = 0f, radius = 10f, r = 1f, g = 1f, b = 1f, intensity = 1f, falloff = 0.5f),
+            GlesLightUniform(x = 2.0f, y = 0.5f, z = 0f, radius = 10f, r = 1f, g = 0.95f, b = 0.85f, intensity = 1f, falloff = 0.5f),
+        )
+        var filNightEv = 0f
+        var glesNightEv = 0f
+        repeat(60) {
+            val localLum = lightSnapshot.estimateLuminance(0f, 0f, 0f, 1f, 0f, 0f)
+            filNightEv = updateAdaptiveExposureForSky(
+                adaptiveExposure = filamentNight,
+                enabled = true,
+                lighting = nightLighting,
+                dtSeconds = dt,
+                sky = defaultSky,
+                look = CinematicLookSettings.DEFAULT,
+                localLightsLuminance = localLum,
+            )
+            glesNightEv = syncGlesAdaptiveExposureFrame(
+                lighting = nightLighting,
+                adaptiveExposure = glesNight,
+                adaptiveExposureEnabled = true,
+                dtSeconds = dt,
+                sky = defaultSky,
+                look = CinematicLookSettings.DEFAULT,
+                activeLights = glesLights,
+                cameraX = 0f,
+                cameraY = 0f,
+                cameraZ = 0f,
+                cameraForwardX = 1f,
+                cameraForwardY = 0f,
+                cameraForwardZ = 0f,
+            )
+        }
+        assertTrue("Bright local lights in dark night scene must lower Filament EV, got $filNightEv", filNightEv < -0.3f)
+        assertEquals("Filament and GLES local-light metering should match", filNightEv, glesNightEv, 1e-4f)
+    }
+
+    @Test
+    fun `syncGlesBounceLight and syncGlesAdaptiveExposureFrame remain decoupled and preserve Phototools override`() {
+        val lighting = Lighting().apply {
+            ambient = floatArrayOf(0.05f, 0.05f, 0.06f)
+            lightColor = floatArrayOf(0.9f, 0.85f, 0.75f)
+            sky = floatArrayOf(0.36f, 0.56f, 0.86f)
+        }
+        val bounce = BounceLight()
+        val exposure = AdaptiveExposure()
+
+        // BounceLight updates Lighting.ambient without touching AdaptiveExposure.
+        syncGlesBounceLight(lighting, bounce, BOUNCE_LIGHT_TINT, dtSeconds = 1f)
+        assertTrue("Bounce tint should lift dark ambient", lighting.ambient[2] > 0.06f)
+        assertEquals("Bounce sync must not step AdaptiveExposure", 0f, exposure.ev, 1e-6f)
+
+        val ambientAfterBounce = lighting.ambient.copyOf()
+        val eepV2Sky = Env.normalizeSky(
+            mapOf(
+                "sky_version" to 2,
+                "hdr_min" to -2.0,
+                "hdr_max" to 3.0,
+                "hdr_offset" to 1.25,
+            ),
+        )
+        val phototoolsOverrideLook = CinematicLookSettings(exposureEv = 0.75f)
+        // Phototools manual exposure override disables EEP v2 static offset while adaptive exposure is off.
+        val overrideEv = syncGlesAdaptiveExposureFrame(
+            lighting = lighting,
+            adaptiveExposure = exposure,
+            adaptiveExposureEnabled = false,
+            dtSeconds = 1f / 60f,
+            sky = eepV2Sky,
+            look = phototoolsOverrideLook,
+        )
+        assertEquals(0f, overrideEv, 1e-6f)
+        assertEquals(0f, exposure.ev, 1e-6f)
+        assertEquals("Per-frame exposure helper must not mutate Lighting.ambient", ambientAfterBounce[0], lighting.ambient[0], 1e-6f)
     }
 }

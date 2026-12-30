@@ -19,11 +19,12 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.FilamentCameraExposurePlan
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterRenderLayers
-import app.linkpoint.core.scene.exposureLuminanceProxy
+import app.linkpoint.core.scene.localSceneLuminanceProxy
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
@@ -121,7 +122,7 @@ internal fun applyDirectionalSunLight(
     return target
 }
 
-/** Update [adaptiveExposure] with EEP v2 exposure bounds and return the new EV compensation. */
+/** Update [adaptiveExposure] with local probe SH, nearby lights, sky fallback, and EEP v2 bounds. */
 internal fun updateAdaptiveExposureForSky(
     adaptiveExposure: AdaptiveExposure,
     enabled: Boolean,
@@ -129,6 +130,9 @@ internal fun updateAdaptiveExposureForSky(
     dtSeconds: Float,
     sky: Sky,
     look: CinematicLookSettings,
+    probeShIrradiance: FloatArray? = null,
+    localProbeAmbiance: Float = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+    localLightsLuminance: Float = 0f,
 ): Float {
     if (!enabled) {
         adaptiveExposure.reset()
@@ -136,7 +140,13 @@ internal fun updateAdaptiveExposureForSky(
     }
     val b = FilamentRenderPolicy.resolveEepCameraExposureBounds(sky, look)
     return adaptiveExposure.update(
-        exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
+        localSceneLuminanceProxy(
+            ambient = lighting.ambient,
+            lightColor = lighting.lightColor,
+            probeShIrradiance = probeShIrradiance,
+            localProbeAmbiance = localProbeAmbiance,
+            localLightsLuminance = localLightsLuminance,
+        ),
         dtSeconds,
         b.minEv,
         b.maxEv,

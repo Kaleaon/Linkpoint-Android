@@ -6,8 +6,10 @@ import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.BounceLight
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.RenderTierPolicy
-import app.linkpoint.core.scene.exposureLuminanceProxy
+import app.linkpoint.core.scene.localLightExposureContribution
+import app.linkpoint.core.scene.localSceneLuminanceProxy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.Materials
@@ -193,10 +195,95 @@ internal fun resolveGlesAdaptiveExposureEnabled(
 )
 
 /**
+ * Pure-Kotlin helper updating the shared [BounceLight] controller onto OpenGL ES [Lighting.ambient]
+ * on the 500 ms environment sync cadence without altering [AdaptiveExposure].
+ */
+internal fun syncGlesBounceLight(
+    lighting: Lighting,
+    bounceLight: BounceLight,
+    bounceLightLevel: Int,
+    dtSeconds: Float,
+) {
+    val tintedAmbient = bounceLight.update(
+        level = bounceLightLevel,
+        ambient = lighting.ambient,
+        lightColor = lighting.lightColor,
+        skyColor = lighting.sky,
+        dtSeconds = dtSeconds,
+    )
+    lighting.ambient = tintedAmbient
+}
+
+/**
+ * Pure-Kotlin frame-cadence helper stepping [AdaptiveExposure] for OpenGL ES from optional local
+ * probe band-0 SH, smoothed [localProbeAmbiance], nearby budgeted [activeLights], and the global
+ * EEP sky proxy while preserving EEP v2 bounds, Phototools exposure overrides, and controller reset.
+ */
+internal fun syncGlesAdaptiveExposureFrame(
+    lighting: Lighting,
+    adaptiveExposure: AdaptiveExposure,
+    adaptiveExposureEnabled: Boolean,
+    dtSeconds: Float,
+    sky: Sky? = null,
+    look: CinematicLookSettings = CinematicLookSettings.DEFAULT,
+    probeShIrradiance: FloatArray? = null,
+    localProbeAmbiance: Float = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+    activeLights: List<GlesLightUniform> = emptyList(),
+    cameraX: Float = 0f,
+    cameraY: Float = 0f,
+    cameraZ: Float = 0f,
+    cameraForwardX: Float = 1f,
+    cameraForwardY: Float = 0f,
+    cameraForwardZ: Float = 0f,
+): Float {
+    val bounds = FilamentRenderPolicy.resolveEepCameraExposureBounds(sky, look)
+    if (!adaptiveExposureEnabled) {
+        adaptiveExposure.reset()
+        return if (bounds.active) {
+            bounds.offsetEv.coerceIn(bounds.minEv, bounds.maxEv)
+        } else {
+            0f
+        }
+    }
+    var localLightsLuminance = 0f
+    for (i in 0 until activeLights.size) {
+        val light = activeLights[i]
+        localLightsLuminance += localLightExposureContribution(
+            cameraX = cameraX,
+            cameraY = cameraY,
+            cameraZ = cameraZ,
+            cameraForwardX = cameraForwardX,
+            cameraForwardY = cameraForwardY,
+            cameraForwardZ = cameraForwardZ,
+            lightX = light.x,
+            lightY = light.y,
+            lightZ = light.z,
+            colorR = light.r,
+            colorG = light.g,
+            colorB = light.b,
+            intensity = light.intensity,
+            radius = light.radius,
+            falloff = light.falloff,
+        )
+    }
+    return adaptiveExposure.update(
+        luminanceProxy = localSceneLuminanceProxy(
+            ambient = lighting.ambient,
+            lightColor = lighting.lightColor,
+            probeShIrradiance = probeShIrradiance,
+            localProbeAmbiance = localProbeAmbiance,
+            localLightsLuminance = localLightsLuminance,
+        ),
+        dtSeconds = dtSeconds,
+        minEv = bounds.minEv,
+        maxEv = bounds.maxEv,
+        evOffset = bounds.offsetEv,
+    )
+}
+
+/**
  * Pure-Kotlin helper synchronizing the shared [BounceLight] and [AdaptiveExposure] controllers
  * onto OpenGL ES [Lighting.ambient] and returning the quantized EV offset for [GlesPostBloomPass].
- * Mirrors Filament's `WorldRenderer.syncEnvironment()` so both backends respond identically to
- * `bounceLightLevel`, `adaptiveExposureEnabled`, and EEP v2 camera exposure bounds/offsets.
  */
 internal fun syncGlesInteriorLighting(
     lighting: Lighting,
@@ -207,32 +294,39 @@ internal fun syncGlesInteriorLighting(
     dtSeconds: Float,
     sky: Sky? = null,
     look: CinematicLookSettings = CinematicLookSettings.DEFAULT,
+    probeShIrradiance: FloatArray? = null,
+    localProbeAmbiance: Float = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+    activeLights: List<GlesLightUniform> = emptyList(),
+    cameraX: Float = 0f,
+    cameraY: Float = 0f,
+    cameraZ: Float = 0f,
+    cameraForwardX: Float = 1f,
+    cameraForwardY: Float = 0f,
+    cameraForwardZ: Float = 0f,
 ): Float {
-    val tintedAmbient = bounceLight.update(
-        level = bounceLightLevel,
-        ambient = lighting.ambient,
-        lightColor = lighting.lightColor,
-        skyColor = lighting.sky,
+    syncGlesBounceLight(
+        lighting = lighting,
+        bounceLight = bounceLight,
+        bounceLightLevel = bounceLightLevel,
         dtSeconds = dtSeconds,
     )
-    lighting.ambient = tintedAmbient
-    val bounds = FilamentRenderPolicy.resolveEepCameraExposureBounds(sky, look)
-    return if (adaptiveExposureEnabled) {
-        adaptiveExposure.update(
-            luminanceProxy = exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
-            dtSeconds = dtSeconds,
-            minEv = bounds.minEv,
-            maxEv = bounds.maxEv,
-            evOffset = bounds.offsetEv,
-        )
-    } else {
-        adaptiveExposure.reset()
-        if (bounds.active) {
-            bounds.offsetEv.coerceIn(bounds.minEv, bounds.maxEv)
-        } else {
-            0f
-        }
-    }
+    return syncGlesAdaptiveExposureFrame(
+        lighting = lighting,
+        adaptiveExposure = adaptiveExposure,
+        adaptiveExposureEnabled = adaptiveExposureEnabled,
+        dtSeconds = dtSeconds,
+        sky = sky,
+        look = look,
+        probeShIrradiance = probeShIrradiance,
+        localProbeAmbiance = localProbeAmbiance,
+        activeLights = activeLights,
+        cameraX = cameraX,
+        cameraY = cameraY,
+        cameraZ = cameraZ,
+        cameraForwardX = cameraForwardX,
+        cameraForwardY = cameraForwardY,
+        cameraForwardZ = cameraForwardZ,
+    )
 }
 
 /**

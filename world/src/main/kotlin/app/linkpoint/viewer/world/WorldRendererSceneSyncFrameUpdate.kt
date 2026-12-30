@@ -405,6 +405,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             }
         }
         syncEnvironment(now)
+        syncAdaptiveExposureFrame(dt, pose)
         val waterH = session.region.value?.waterHeight ?: 20f
         if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting)) {
             materials.refog(lighting)

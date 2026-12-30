@@ -10,7 +10,6 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
-import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
@@ -350,12 +349,9 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         gpuOverloaded = framePacing.isGpuOverloaded,
     )
     val currentLook = cinematicLook
-    val currentPhototoolsExposureOverride = CinematicLook.hasPhototoolsExposureOverride(currentLook)
     val envSynced =
         nowNanos - lastEnvSyncNanos > 500_000_000L ||
-            currentBounceLevel != lastSyncedBounceLightLevel ||
-            currentAdaptiveExposure != lastSyncedAdaptiveExposureEnabled ||
-            currentPhototoolsExposureOverride != lastSyncedPhototoolsExposureOverride
+            currentBounceLevel != lastSyncedBounceLightLevel
     if (envSynced) {
         val interiorDt = if (lastInteriorSyncNanos == 0L) {
             1f
@@ -365,20 +361,14 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         lastEnvSyncNanos = nowNanos
         lastInteriorSyncNanos = nowNanos
         lastSyncedBounceLightLevel = currentBounceLevel
-        lastSyncedAdaptiveExposureEnabled = currentAdaptiveExposure
-        lastSyncedPhototoolsExposureOverride = currentPhototoolsExposureOverride
         latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
         envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
         lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
-        adaptiveExposureEv = syncGlesInteriorLighting(
+        syncGlesBounceLight(
             lighting = lighting,
             bounceLight = bounceLight,
-            adaptiveExposure = adaptiveExposure,
             bounceLightLevel = currentBounceLevel,
-            adaptiveExposureEnabled = currentAdaptiveExposure,
             dtSeconds = interiorDt,
-            sky = latestEnvSample.sky,
-            look = currentLook,
         )
     }
     val dynamicIblFlag = dynamicSkyIbl
@@ -688,6 +678,23 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             cameraForward = activeForward,
             nowNanos = lightNowNanos,
             allowPendingProjectorRetry = shouldRunSceneSync,
+        )
+        adaptiveExposureEv = syncGlesAdaptiveExposureFrame(
+            lighting = lighting,
+            adaptiveExposure = adaptiveExposure,
+            adaptiveExposureEnabled = currentAdaptiveExposure,
+            dtSeconds = dt,
+            sky = latestEnvSample.sky,
+            look = currentLook,
+            probeShIrradiance = null,
+            localProbeAmbiance = localProbeAmbiance.currentAmbiance,
+            activeLights = activeLights,
+            cameraX = activePose.eye.x,
+            cameraY = activePose.eye.y,
+            cameraZ = activePose.eye.z,
+            cameraForwardX = activeForward.x,
+            cameraForwardY = activeForward.y,
+            cameraForwardZ = activeForward.z,
         )
     }
     frameSyncPhaseNs += (System.nanoTime() - syncStartNs).coerceAtLeast(0L)

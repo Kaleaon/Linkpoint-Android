@@ -1400,6 +1400,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 lightFader.reset()
                 lightSyncGate.invalidate()
                 lastBudgetedLightCount = 0
+                exposureLights.clear()
                 if (previousRegion != 0L) {
                     freezeFrameEnabled = false
                     evictInactiveCachesOnRegionChange()
@@ -1413,6 +1414,7 @@ internal class WorldRendererAvatarEffectsDelegate(
             ) {
                 lightSyncGate.invalidate()
                 lastBudgetedLightCount = 0
+                exposureLights.clear()
                 if (stats.lights != 0) {
                     stats = stats.copy(lights = 0)
                 }
@@ -1573,9 +1575,21 @@ internal class WorldRendererAvatarEffectsDelegate(
             )
             val nearby = nearbyLightsScratch
             nearby.clear()
+            exposureLights.clear()
             for (i in 0 until faded.size) {
                 val f = faded[i]
                 nearby += NearbyLight(f.localId, f.position, f.params, f.distance, f.rotation, f.lightImage)
+                exposureLights.add(
+                    x = f.position.x,
+                    y = f.position.y,
+                    z = f.position.z,
+                    colorR = f.params.colorR,
+                    colorG = f.params.colorG,
+                    colorB = f.params.colorB,
+                    intensity = f.params.intensity * f.visibility,
+                    radius = f.params.radius,
+                    falloff = f.params.falloff,
+                )
             }
             val specs = lightSpecsScratch
             resolveFilamentLightsInto(nearby, specs)

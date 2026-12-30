@@ -5,11 +5,17 @@ import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
 import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
 import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
 import app.linkpoint.core.scene.BounceLight
+import app.linkpoint.core.scene.ExposureLightSnapshot
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
+import app.linkpoint.core.scene.MAX_EXPOSURE_LUMINANCE
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.core.scene.exposureLuminanceProxy
+import app.linkpoint.core.scene.localLightExposureContribution
+import app.linkpoint.core.scene.localSceneLuminanceProxy
 import app.linkpoint.core.scene.luminance709
+import app.linkpoint.core.scene.probeShBand0LuminanceOrNaN
 import app.linkpoint.core.scene.resolveBounceLight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -229,5 +235,244 @@ class InteriorLightTest {
             "Disallowed governor optional post-FX budget disables adaptive exposure",
             FilamentRenderPolicy.resolveAdaptiveExposureEnabled(allowOptionalPostFx = false),
         )
+    }
+
+    @Test
+    fun localSceneLuminanceProxyFallsBackToSkyWhenOutdoorsOrProbeShMissing() {
+        val skyOnly = exposureLuminanceProxy(daylightAmbient, daylightSun)
+        // Outdoors (ambiance = 1f) with no probe SH and no local lights matches exposureLuminanceProxy.
+        assertEquals(
+            skyOnly,
+            localSceneLuminanceProxy(
+                ambient = daylightAmbient,
+                lightColor = daylightSun,
+                probeShIrradiance = null,
+                localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+                localLightsLuminance = 0f,
+            ),
+            1e-6f,
+        )
+        // Without probe SH inside an enclosing probe, scales sky irradiance by localProbeAmbiance.
+        val scaledFallback = localSceneLuminanceProxy(
+            ambient = daylightAmbient,
+            lightColor = daylightSun,
+            probeShIrradiance = null,
+            localProbeAmbiance = 0.25f,
+            localLightsLuminance = 0f,
+        )
+        assertEquals(skyOnly * 0.25f, scaledFallback, 1e-6f)
+    }
+
+    @Test
+    fun localSceneLuminanceProxyBlendsProbeShBand0ByLocalProbeAmbiance() {
+        val skyOnly = exposureLuminanceProxy(daylightAmbient, daylightSun)
+        val darkRoomSh = FloatArray(27).apply {
+            this[0] = 0.06f
+            this[1] = 0.06f
+            this[2] = 0.06f
+        }
+        assertEquals(0.06f, probeShBand0LuminanceOrNaN(darkRoomSh), 1e-5f)
+
+        // Fully enclosed room (ambiance = 0f) uses probe SH band-0 luminance.
+        val enclosed = localSceneLuminanceProxy(
+            ambient = daylightAmbient,
+            lightColor = daylightSun,
+            probeShIrradiance = darkRoomSh,
+            localProbeAmbiance = 0f,
+        )
+        assertEquals(0.06f, enclosed, 1e-5f)
+
+        // Semi-open interior (ambiance = 0.4f) blends 40% sky + 60% probe SH.
+        val semiOpen = localSceneLuminanceProxy(
+            ambient = daylightAmbient,
+            lightColor = daylightSun,
+            probeShIrradiance = darkRoomSh,
+            localProbeAmbiance = 0.4f,
+        )
+        assertEquals(skyOnly * 0.4f + 0.06f * 0.6f, semiOpen, 1e-5f)
+        assertTrue("Shaded interior should be darker than outdoor sky", enclosed < semiOpen && semiOpen < skyOnly)
+    }
+
+    @Test
+    fun localLightExposureContributionRespectsDistanceRadiusFalloffAndForwardView() {
+        val aheadNear = localLightExposureContribution(
+            cameraX = 0f,
+            cameraY = 0f,
+            cameraZ = 0f,
+            cameraForwardX = 1f,
+            cameraForwardY = 0f,
+            cameraForwardZ = 0f,
+            lightX = 2f,
+            lightY = 0f,
+            lightZ = 0f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+            radius = 10f,
+            falloff = 0.75f,
+        )
+        val aheadFar = localLightExposureContribution(
+            cameraX = 0f,
+            cameraY = 0f,
+            cameraZ = 0f,
+            cameraForwardX = 1f,
+            cameraForwardY = 0f,
+            cameraForwardZ = 0f,
+            lightX = 10f,
+            lightY = 0f,
+            lightZ = 0f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+            radius = 10f,
+            falloff = 0.75f,
+        )
+        val behindNear = localLightExposureContribution(
+            cameraX = 0f,
+            cameraY = 0f,
+            cameraZ = 0f,
+            cameraForwardX = 1f,
+            cameraForwardY = 0f,
+            cameraForwardZ = 0f,
+            lightX = -2f,
+            lightY = 0f,
+            lightZ = 0f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+            radius = 10f,
+            falloff = 0.75f,
+        )
+        val outsideRange = localLightExposureContribution(
+            cameraX = 0f,
+            cameraY = 0f,
+            cameraZ = 0f,
+            cameraForwardX = 1f,
+            cameraForwardY = 0f,
+            cameraForwardZ = 0f,
+            lightX = 20f,
+            lightY = 0f,
+            lightZ = 0f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+            radius = 10f,
+            falloff = 0.75f,
+        )
+        val zeroDistance = localLightExposureContribution(
+            cameraX = 5f,
+            cameraY = 5f,
+            cameraZ = 5f,
+            cameraForwardX = 1f,
+            cameraForwardY = 0f,
+            cameraForwardZ = 0f,
+            lightX = 5f,
+            lightY = 5f,
+            lightZ = 5f,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            intensity = 1f,
+            radius = 10f,
+            falloff = 0.75f,
+        )
+
+        assertTrue("Near forward light must contribute meaningful luminance", aheadNear > 0.5f)
+        assertTrue("Closer light must contribute more than distant light", aheadNear > aheadFar)
+        assertTrue("Distant in-range light must still contribute > 0", aheadFar > 0f)
+        assertTrue("Light ahead of camera must weigh higher than light behind camera", aheadNear > behindNear)
+        assertTrue("Light behind camera still contributes bounce/ambient illumination", behindNear > 0f)
+        assertEquals("Light beyond effective range (1.5 * radius) must contribute 0", 0f, outsideRange, 1e-6f)
+        assertTrue("Zero-distance light must be finite and >= near light", zeroDistance.isFinite() && zeroDistance >= aheadNear)
+    }
+
+    @Test
+    fun localSceneLuminanceAndSnapshotGuardNanInfinityAndNegativeRadiance() {
+        val allNanSh = FloatArray(27) { Float.NaN }
+        assertTrue("All-NaN probe SH should return NaN sentinel", probeShBand0LuminanceOrNaN(allNanSh).isNaN())
+        assertTrue("Short SH array should return NaN sentinel", probeShBand0LuminanceOrNaN(FloatArray(2)).isNaN())
+
+        val skyOnly = exposureLuminanceProxy(daylightAmbient, daylightSun)
+        val nanFallback = localSceneLuminanceProxy(
+            ambient = daylightAmbient,
+            lightColor = daylightSun,
+            probeShIrradiance = allNanSh,
+            localProbeAmbiance = Float.NaN,
+            localLightsLuminance = Float.NaN,
+        )
+        assertEquals("NaN inputs must fall back cleanly to sky proxy", skyOnly, nanFallback, 1e-6f)
+
+        val negativeAndInf = localSceneLuminanceProxy(
+            ambient = floatArrayOf(Float.NaN, -1f, Float.POSITIVE_INFINITY),
+            lightColor = floatArrayOf(Float.NEGATIVE_INFINITY, Float.NaN, -2f),
+            probeShIrradiance = floatArrayOf(-5f, Float.POSITIVE_INFINITY, 0.2f),
+            localProbeAmbiance = -3f,
+            localLightsLuminance = Float.POSITIVE_INFINITY,
+        )
+        assertTrue("Sanitized proxy must be finite and non-negative", negativeAndInf.isFinite() && negativeAndInf in 0f..MAX_EXPOSURE_LUMINANCE)
+
+        val snapshot = ExposureLightSnapshot(capacity = 4)
+        snapshot.add(Float.NaN, 0f, 0f, 1f, 1f, 1f, 1f, 10f)
+        snapshot.add(0f, 0f, 0f, 1f, 1f, 1f, Float.POSITIVE_INFINITY, 10f)
+        snapshot.add(0f, 0f, 0f, 1f, 1f, 1f, -1f, 10f)
+        snapshot.add(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)
+        assertEquals("Invalid lights must be ignored by ExposureLightSnapshot", 0, snapshot.size)
+
+        snapshot.add(2f, 0f, 0f, 1f, 1f, 1f, 1f, 10f, 0.5f)
+        assertEquals(1, snapshot.size)
+        val lum = snapshot.estimateLuminance(0f, 0f, 0f, 1f, 0f, 0f)
+        assertTrue("Valid light snapshot should produce finite positive luminance", lum.isFinite() && lum > 0f)
+        val nanCamLum = snapshot.estimateLuminance(Float.NaN, 0f, 0f, Float.NaN, 0f, 0f)
+        assertEquals("Non-finite camera coordinates must safely return 0", 0f, nanCamLum, 1e-6f)
+        snapshot.clear()
+        assertEquals(0, snapshot.size)
+        assertEquals(0f, snapshot.estimateLuminance(0f, 0f, 0f, 1f, 0f, 0f), 1e-6f)
+    }
+
+    @Test
+    fun frameCadenceSmoothingAdaptsSmoothlyAcrossShadedProbeAndExit() {
+        val exposure = AdaptiveExposure()
+        val darkRoomSh = FloatArray(27).apply {
+            this[0] = 0.05f
+            this[1] = 0.05f
+            this[2] = 0.05f
+        }
+        val dt = 1f / 60f
+
+        // Enter shaded interior under bright noon sky: EV rises smoothly without large single-frame pops.
+        var previousEv = exposure.ev
+        var maxStepUp = 0f
+        repeat(120) {
+            val proxy = localSceneLuminanceProxy(
+                ambient = daylightAmbient,
+                lightColor = daylightSun,
+                probeShIrradiance = darkRoomSh,
+                localProbeAmbiance = 0.05f,
+            )
+            val _ = exposure.update(proxy, dt)
+            val step = exposure.ev - previousEv
+            assertTrue("EV should rise monotonically into dark probe", step >= 0f)
+            if (step > maxStepUp) maxStepUp = step
+            previousEv = exposure.ev
+        }
+        assertTrue("After 2s in shaded interior, EV should be significantly lifted", exposure.ev > 0.4f)
+        assertTrue("Per-frame EV delta at 60 Hz should stay smooth (< 0.05 EV/frame)", maxStepUp < 0.05f)
+
+        // Exit back outdoors: EV drops faster (TAU_DOWN = 0.6s) and smoothly converges toward daylight baseline.
+        val peakIndoorEv = exposure.ev
+        repeat(60) {
+            val proxy = localSceneLuminanceProxy(
+                ambient = daylightAmbient,
+                lightColor = daylightSun,
+                probeShIrradiance = null,
+                localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+            )
+            val _ = exposure.update(proxy, dt)
+        }
+        assertTrue("Exiting to bright daylight should lower EV significantly within 1s", exposure.ev < peakIndoorEv - 0.5f)
     }
 }
