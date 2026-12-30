@@ -2974,7 +2974,6 @@ class LookTokenAndControlContractTest {
             "InventoryGridAndRecents.kt" to 2,
             "LocalTextureSketchpadDialog.kt" to 1,
             "LoginHeaderAndBanners.kt" to 1,
-            "PeopleRadarListSections.kt" to 1,
             "RootOrbitalShell.kt" to 1,
             "SpatialPinSheets.kt" to 1,
             "StargateCommandShell.kt" to 1,
@@ -10025,6 +10024,69 @@ class LookTokenAndControlContractTest {
             "Hardcoded WCAG AA contrast literal violations:\n" + violations.joinToString("\n"),
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun radarCardBorderStyleDelegatesUnselectedToCardBorderAndDifferentiatesHighContrastSelection() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            if (pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT) continue
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val lp = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, lp)
+
+            val unselected = resolveRadarCardBorderStyle(look, cs, isSelected = false)
+            assertEquals(
+                "${pack.key}: unselected radar card must delegate border to look.cardBorder",
+                look.cardBorder,
+                unselected.border,
+            )
+            assertNull(unselected.borderColor)
+            assertNull(unselected.accentBarColor)
+
+            val selected = resolveRadarCardBorderStyle(look, cs, isSelected = true)
+            assertNotNull("${pack.key}: selected radar card must produce a border", selected.border)
+            assertEquals(
+                "${pack.key}: selected radar card width must match look.emphasisBorderWidth()",
+                look.emphasisBorderWidth(),
+                selected.border!!.width,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcLp = buildLinkpointExtraColors(palette, pack, highContrast = true)
+            val hcLook = LookResolver.resolve(pack, hcCs, hcLp, highContrast = true)
+
+            val hcUnselected = resolveRadarCardBorderStyle(hcLook, hcCs, isSelected = false)
+            val hcSelected = resolveRadarCardBorderStyle(hcLook, hcCs, isSelected = true)
+            assertEquals(
+                "${pack.key}: High Contrast unselected radar card must delegate to look.cardBorder",
+                hcLook.cardBorder,
+                hcUnselected.border,
+            )
+            val hcSelectedBorder = requireNotNull(hcSelected.border) {
+                "${pack.key}: High Contrast selected radar card must produce a border"
+            }
+            assertEquals(
+                "${pack.key}: High Contrast selected radar card width must step above controlBorderWidth",
+                hcLook.controlBorderWidth + 1.dp,
+                hcSelectedBorder.width,
+            )
+            hcUnselected.border?.let { unselectedBorder ->
+                assertTrue(
+                    "${pack.key}: High Contrast selected width (${hcSelectedBorder.width}) must exceed unselected width (${unselectedBorder.width})",
+                    hcSelectedBorder.width > unselectedBorder.width,
+                )
+            }
+            val selectedBrush = requireNotNull(hcSelectedBorder.brush as? androidx.compose.ui.graphics.SolidColor) {
+                "${pack.key}: High Contrast selected border brush must be SolidColor"
+            }
+            assertMinContrast(
+                "${pack.key} High Contrast selected radar border vs cardContrastSurface",
+                selectedBrush.value,
+                hcLook.cardContrastSurface,
+                LookResolver.HIGH_CONTRAST_CHROME_FLOOR,
+            )
+        }
     }
 
     private fun extractFunctionBody(source: String, signaturePrefix: String): String {
