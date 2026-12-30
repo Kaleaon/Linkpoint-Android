@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -15,8 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -37,6 +40,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -980,6 +984,86 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsSelected()
+    }
+
+    @Test
+    fun stargateWireframeChevronTrapezoidsMirrorInRtlAndClampTipInsets() {
+        assertTrue(computeStargateWireframeChevronTrapezoids(widthPx = 0f, heightPx = 48f, isRtl = false).isEmpty())
+        assertTrue(computeStargateWireframeChevronTrapezoids(widthPx = 4f, heightPx = 48f, isRtl = true).isEmpty())
+        assertTrue(computeStargateWireframeChevronTrapezoids(widthPx = 72f, heightPx = 2f, isRtl = false).isEmpty())
+        assertTrue(computeStargateWireframeChevronTrapezoids(widthPx = 72f, heightPx = 48f, isRtl = false, count = 0).isEmpty())
+
+        val width = 72f
+        val height = 48f
+        val ltr = computeStargateWireframeChevronTrapezoids(widthPx = width, heightPx = height, isRtl = false)
+        val rtl = computeStargateWireframeChevronTrapezoids(widthPx = width, heightPx = height, isRtl = true)
+
+        assertEquals(7, ltr.size)
+        assertEquals(7, rtl.size)
+        assertEquals(2f, ltr.first().left, 0.01f)
+        assertEquals(width - 2f, ltr.last().right, 0.01f)
+        assertEquals(width - 2f, rtl.first().right, 0.01f)
+        assertEquals(2f, rtl.last().left, 0.01f)
+
+        for (i in ltr.indices) {
+            val lSeg = ltr[i]
+            val rSeg = rtl[i]
+            assertEquals(i, lSeg.logicalIndex)
+            assertEquals(i, rSeg.logicalIndex)
+            assertEquals(lSeg.width, rSeg.width, 0.01f)
+            assertEquals("RTL segment $i must mirror LTR horizontally", width - lSeg.right, rSeg.left, 0.01f)
+            assertTrue("Expected positive trapezoid tip inset for segment $i", lSeg.tipInset > 0f)
+            assertTrue(
+                "Expected trapezoid tip inset (${lSeg.tipInset}) <= 25% of width (${lSeg.width})",
+                lSeg.tipInset <= lSeg.width * 0.25f + 0.001f,
+            )
+            assertTrue(
+                "Expected non-inverted trapezoid top edge for segment $i",
+                lSeg.left + lSeg.tipInset < lSeg.right - lSeg.tipInset,
+            )
+            if (i < ltr.lastIndex) {
+                assertTrue("Expected LTR segment $i to precede ${i + 1}", lSeg.right <= ltr[i + 1].left + 0.01f)
+                assertTrue("Expected RTL segment $i to sit right of ${i + 1}", rSeg.left >= rtl[i + 1].right - 0.01f)
+            }
+        }
+        // Active chevron (index 2) shifts from left half in LTR to right half in RTL.
+        assertTrue("Active LTR chevron must sit in left half", ltr[2].left + ltr[2].width * 0.5f < width * 0.5f)
+        assertTrue("Active RTL chevron must sit in right half", rtl[2].left + rtl[2].width * 0.5f > width * 0.5f)
+
+        // Narrow positive canvas width still clamps tipInset <= 25% of segment width without inverting paths.
+        val narrow = computeStargateWireframeChevronTrapezoids(widthPx = 14f, heightPx = 48f, isRtl = false)
+        assertEquals(7, narrow.size)
+        for (seg in narrow) {
+            assertTrue("Expected positive narrow segment width", seg.width > 0f)
+            assertTrue("Expected positive narrow tip inset", seg.tipInset > 0f)
+            assertTrue("Expected narrow tip inset <= 25% of width", seg.tipInset <= seg.width * 0.25f + 0.001f)
+            assertTrue("Expected non-inverted narrow trapezoid", seg.left + seg.tipInset < seg.right - seg.tipInset)
+        }
+
+        // Compose LayoutWireframePreview in both LTR and RTL without errors.
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("stargate_sg1"),
+                    layout = LayoutPacks.STARGATE,
+                ) {
+                    LayoutWireframePreview(
+                        chrome = NavChrome.STARGATE_COMMAND,
+                        selected = true,
+                        modifier = Modifier
+                            .size(width = 72.dp, height = 48.dp)
+                            .testTag("stargate_wireframe_preview"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_wireframe_preview").assertIsDisplayed()
+
+        composeRule.runOnIdle { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_wireframe_preview").assertIsDisplayed()
     }
 
     @Test
