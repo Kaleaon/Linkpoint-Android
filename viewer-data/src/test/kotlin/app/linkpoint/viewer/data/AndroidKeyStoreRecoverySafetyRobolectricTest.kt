@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.security.keystore.KeyPermanentlyInvalidatedException
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,6 +15,9 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class AndroidKeyStoreRecoverySafetyRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 
