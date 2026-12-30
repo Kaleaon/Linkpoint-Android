@@ -181,10 +181,6 @@ def fetch_workflow_runs_by_status(repo: str, status: str) -> list[dict]:
     return runs
 
 
-def fetch_queued_workflow_runs(repo: str) -> list[dict]:
-    return fetch_workflow_runs_by_status(repo, "queued")
-
-
 def fetch_candidate_workflow_runs(
     repo: str,
     *,

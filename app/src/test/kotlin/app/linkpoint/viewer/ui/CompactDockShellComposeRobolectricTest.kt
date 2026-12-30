@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
@@ -76,6 +77,8 @@ import kotlin.math.sqrt
  */
 @RunWith(RobolectricTestRunner::class)
 class CompactDockShellComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -118,6 +121,9 @@ class CompactDockShellComposeRobolectricTest {
                 onLogout = {},
                 selectedDestination = selected,
                 onSelectDestination = onSelect,
+                // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                 layout = LocalLinkpointLayout.current,
                 look = resolvedLook,
                 packGeometry = LpLayoutModel.geometryFor("compact"),

@@ -22,10 +22,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class PersonalSystemFolderLookupTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")

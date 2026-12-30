@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.UiSourceRootManifest
 import java.io.File
 
 /**
@@ -302,7 +303,7 @@ object ResponsiveTwoPaneMovableScanner {
      * responsive branches, and missing explicit `layoutKey` arguments on movable two-pane containers.
      */
     fun scanUiSource(fileName: String, source: String): List<String> {
-        if (fileName in EXCLUDED_INFRA_FILES) return emptyList()
+        if (fileName.substringAfterLast('/') in EXCLUDED_INFRA_FILES) return emptyList()
         val code = stripComments(source)
         val violations = mutableListOf<String>()
         val layoutTrailingRanges = findMovableTwoPaneLayoutTrailingLambdaRanges(code)
@@ -488,7 +489,7 @@ object ResponsiveTwoPaneMovableScanner {
      * usage that does not delegate header folding to `MovableFoldableHeaderList`.
      */
     fun scanFoldableSearchHeaderSource(fileName: String, source: String): List<String> {
-        if (fileName in EXCLUDED_INFRA_FILES) return emptyList()
+        if (fileName.substringAfterLast('/') in EXCLUDED_INFRA_FILES) return emptyList()
         val code = stripComments(source)
         if (!FOLD_SEARCH_HEADER_CALL_RE.containsMatchIn(code)) return emptyList()
         return if (FOLDABLE_HEADER_CONTAINER_RE.containsMatchIn(code)) {
@@ -523,21 +524,17 @@ object ResponsiveTwoPaneMovableScanner {
     }
 
     fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
-        val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
-        require(uiDir.isDirectory) { "Missing UI source directory: ${uiDir.absolutePath}" }
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val violations = mutableListOf<String>()
 
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.name }
-            .forEach { file ->
-                val source = file.readText()
-                violations += scanUiSource(file.name, source)
-                violations += scanFoldableSearchHeaderSource(file.name, source)
-                if (file.name == "Root.kt" || file.name == "RootDestinationRouting.kt") {
-                    violations += scanRootLoginSplit(source)
-                }
+        for ((repoRelPath, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)) {
+            val source = file.readText()
+            violations += scanUiSource(repoRelPath, source)
+            violations += scanFoldableSearchHeaderSource(repoRelPath, source)
+            if (file.name == "Root.kt" || file.name == "RootDestinationRouting.kt") {
+                violations += scanRootLoginSplit(source)
             }
+        }
 
         return ScanReport(violations = violations)
     }

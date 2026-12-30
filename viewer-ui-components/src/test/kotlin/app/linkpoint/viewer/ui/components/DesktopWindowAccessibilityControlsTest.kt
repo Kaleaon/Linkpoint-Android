@@ -1,14 +1,19 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class DesktopWindowAccessibilityControlsTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun stepDesktopFloaterRectPreservesShadedYOnHeightResizeAndClampsHeightBounds() {

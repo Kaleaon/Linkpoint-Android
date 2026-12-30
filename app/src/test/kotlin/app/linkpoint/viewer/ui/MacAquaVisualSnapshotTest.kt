@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -139,8 +140,8 @@ object MacAquaVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned `1.0f` font
  *   scale (except the `1.5x` accessibility scaling test), UTC timezone, reduced motion, and
  *   native graphics (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
- * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) matching
- *   [MetroVisualSnapshotTest] and [PipBoyVisualSnapshotTest].
+ * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) for phone/tablet captures
+ *   and the strict 0.2% desktop threshold (`changeThreshold = 0.002f`) for `1440x900` captures.
  *
  * Local commands:
  * - Record / update ONLY Mac Aqua golden PNGs under `app/src/test/snapshots/`:
@@ -151,6 +152,8 @@ object MacAquaVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MacAquaVisualSnapshotTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

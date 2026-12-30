@@ -26,11 +26,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.Executors
 
 class ParcelFlagsAndCapabilityUpdateTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val selfId = UUID.fromString("11111111-1111-1111-1111-111111111111")
 
     @Test

@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -94,6 +95,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
@@ -102,6 +104,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveBevel3DColors
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
@@ -121,6 +124,8 @@ import android.view.KeyEvent as AndroidKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 class DesktopCameraHudComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1238,11 +1243,14 @@ class DesktopCameraHudComposeRobolectricTest {
                 isSharpBevel = false,
                 flatOverlayChrome = look.flatOverlayChrome,
                 isChamfer = look.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+                chamferMode = look.chamferMode,
             )
+            val expectedPanelShape = if (pack == LayoutPacks.CYBERPUNK) cyberpunkChamferShape(6.dp) else CutCornerShape(6.dp)
+            val expectedButtonShape = if (pack == LayoutPacks.CYBERPUNK) cyberpunkChamferShape(4.dp) else CutCornerShape(4.dp)
             assertEquals("${pack.key} Camera HUD panelRadius must be 6.dp", 6.dp, hudChrome.panelRadius)
             assertEquals("${pack.key} Camera HUD buttonRadius must be 4.dp", 4.dp, hudChrome.buttonRadius)
-            assertEquals("${pack.key} Camera HUD panelShape must be CutCornerShape(6.dp)", CutCornerShape(6.dp), hudChrome.panelShape)
-            assertEquals("${pack.key} Camera HUD buttonShape must be CutCornerShape(4.dp)", CutCornerShape(4.dp), hudChrome.buttonShape)
+            assertEquals("${pack.key} Camera HUD panelShape mismatch", expectedPanelShape, hudChrome.panelShape)
+            assertEquals("${pack.key} Camera HUD buttonShape mismatch", expectedButtonShape, hudChrome.buttonShape)
             assertEquals(
                 "${pack.key} resolveDesktopCameraHudButtonShape must match hudChrome.buttonShape",
                 hudChrome.buttonShape,
@@ -1277,6 +1285,7 @@ class DesktopCameraHudComposeRobolectricTest {
             desktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.STARGATE),
             isChamfer = LayoutPacks.STARGATE.look.card == CardStyle.CHAMFER,
+            chamferMode = LayoutPacks.STARGATE.chamferMode,
         )
         assertEquals(CutCornerShape(6.dp), stargateHud.panelShape)
         assertEquals(CutCornerShape(4.dp), stargateHud.buttonShape)
@@ -1285,9 +1294,10 @@ class DesktopCameraHudComposeRobolectricTest {
             desktopAdaptation = CanonicalLayoutPacks.CYBERPUNK.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(CanonicalLayoutPacks.CYBERPUNK),
             isChamfer = CanonicalLayoutPacks.CYBERPUNK.look.card == CardStyle.CHAMFER,
+            chamferMode = CanonicalLayoutPacks.CYBERPUNK.chamferMode,
         )
-        assertEquals(CutCornerShape(10.dp), cyberpunkHud.panelShape)
-        assertEquals(CutCornerShape(8.dp), cyberpunkHud.buttonShape)
+        assertEquals(cyberpunkChamferShape(10.dp), cyberpunkHud.panelShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkHud.buttonShape)
 
         val win95Hud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = LayoutPacks.WIN95.desktopAdaptation,
@@ -2187,6 +2197,108 @@ class DesktopCameraHudComposeRobolectricTest {
                 "$tag width must scale from 1.0x (${icons100[tag]}) to 1.40x (${icons140[tag]})",
                 icons100.getValue(tag) < icons140.getValue(tag),
             )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudRendersStargateChevronAccentAndDividerOnlyForStargatePack() {
+        // Deterministic chevron active index mapping across all CameraMode entries
+        val mappedIndices = CameraMode.entries.associateWith { resolveStargateCameraHudChevronActiveIndex(it) }
+        assertEquals(CameraMode.entries.size, mappedIndices.values.toSet().size)
+        for ((mode, index) in mappedIndices) {
+            assertTrue("Chevron index for $mode must be in 0..6, got $index", index in 0..6)
+        }
+
+        // Verify WCAG AA non-text contrast across Stargate palettes (dark, light, high-contrast)
+        val stargatePalettes = listOf(
+            Palettes.byKey("stargate_atlantis"),
+            Palettes.byKey("stargate_sg1"),
+            Palettes.byKey("stargate_destiny"),
+            Palettes.ALL.first { it.light },
+        )
+        for (palette in stargatePalettes) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+            val look = LookResolver.resolve(LayoutPacks.STARGATE, cs, extra, palette.effects, palette.desktopAdaptation)
+            val tactical = stargateTacticalColors(cs, surfaceBackground = look.viewportOverlaySurface)
+            val bg = look.viewportOverlaySurface.copy(alpha = 1f)
+            assertTrue(
+                "Stargate divider contrast for ${palette.key} must satisfy WCAG AA chrome (>= 3.0)",
+                ColorContrast.contrastRatio(tactical.divider, bg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate active chevron contrast for ${palette.key} must satisfy WCAG AA chrome (>= 3.0)",
+                ColorContrast.contrastRatio(tactical.chevronActive, bg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        var currentPack by mutableStateOf(LayoutPacks.STARGATE)
+        var currentPalette by mutableStateOf(Palettes.byKey("stargate_atlantis"))
+        var currentMode by mutableStateOf(CameraMode.ORBIT)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = currentPalette, layout = currentPack) {
+                DesktopCameraHud(
+                    camMode = currentMode,
+                    onAction = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        for (palette in stargatePalettes) {
+            composeRule.runOnUiThread { currentPalette = palette }
+            composeRule.waitForIdle()
+
+            val hudBounds = composeRule.onNodeWithTag("desktop_camera_hud")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val chevronNode = composeRule.onNodeWithTag("desktop_camera_hud_stargate_chevron_accent", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val chevronBounds = chevronNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Chevron accent height must stay compact (~4.dp) for ${palette.key}, got ${chevronBounds.height}",
+                chevronBounds.height in 3.dp..5.dp,
+            )
+            assertTrue(
+                "Chevron accent must stay within HUD width bounds for ${palette.key}",
+                chevronBounds.left >= hudBounds.left && chevronBounds.right <= hudBounds.right,
+            )
+            assertNull(
+                "Chevron accent must remain purely decorative with no TalkBack contentDescription",
+                chevronNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_stargate_divider")
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_camera_hud_header_divider")
+                .assertDoesNotExist()
+        }
+
+        // Switching camera mode keeps chevron accent and divider displayed
+        composeRule.runOnUiThread { currentMode = CameraMode.MOUSELOOK }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_stargate_chevron_accent", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_stargate_divider")
+            .assertIsDisplayed()
+
+        // Non-Stargate packs must omit Stargate chevron accent and divider
+        val nonStargatePacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.POLISHED,
+            LayoutPacks.LCARS,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.WIN95,
+            LayoutPacks.CYBERPUNK,
+        )
+        for (pack in nonStargatePacks) {
+            composeRule.runOnUiThread { currentPack = pack }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_camera_hud_stargate_chevron_accent", useUnmergedTree = true)
+                .assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_camera_hud_stargate_divider")
+                .assertDoesNotExist()
         }
     }
 

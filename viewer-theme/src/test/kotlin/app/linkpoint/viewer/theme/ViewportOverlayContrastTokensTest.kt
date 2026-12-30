@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -13,6 +15,8 @@ import org.junit.Test
  * and `#FFFFFF` scenes.
  */
 class ViewportOverlayContrastTokensTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun assertDualLayerSceneContrast(
         label: String,

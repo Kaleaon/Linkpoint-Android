@@ -19,8 +19,8 @@ class UiErrorMappingGuardrailTest {
 
     @Test
     fun viewerUiHasNoClassSimpleNameOrUnallowlistedRawThrowableMessageLeaks() {
-        val uiDir = UiErrorMappingScanner.resolveUiDir()
-        val report = UiErrorMappingScanner.scanDirectory(uiDir)
+        val uiDirs = UiErrorMappingScanner.resolveUiDirs()
+        val report = UiErrorMappingScanner.scanDirectories(uiDirs)
         assertTrue(report.formatFailures(), report.isClean)
     }
 
@@ -53,6 +53,7 @@ class UiErrorMappingGuardrailTest {
             "ProfileExtrasActionsAndPortrait.kt",
             "ProfileExtrasSupport.kt",
             "ProfileScreen.kt",
+            "EepEditorDialog.kt",
         )
         val stillAllowlisted = migratedFiles.intersect(UiErrorMappingScanner.LEGACY_RAW_MESSAGE_ALLOWLIST.keys)
         assertTrue(

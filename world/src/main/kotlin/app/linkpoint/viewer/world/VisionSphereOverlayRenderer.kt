@@ -135,6 +135,7 @@ internal class VisionSphereOverlayRenderer(
     fun unbindAllSceneDepthConsumers(host: WorldRenderer) {
         host.bindParticleSceneDepthMap(null)
         host.bindGodRaysSceneDepthMap(null)
+        host.godRaysPass.unbindSceneDepth()
         bindSceneDepthMap(null)
     }
 
