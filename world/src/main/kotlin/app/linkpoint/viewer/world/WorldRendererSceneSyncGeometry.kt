@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.*
+import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.scene.*
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_EYES_FALLBACK
@@ -48,8 +49,19 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
             batterySaver = effectiveBatterySaver,
             resolveAssetFaces = ::cpuFacesForPick,
         )
+        val powerPolicy = currentPowerLoadPolicy()
+        val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
+            deviceTier = deviceTier,
+            presetLevel = currentGraphicsPreset().level,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = powerPolicy.thermalThrottling,
+            conserveMode = powerPolicy.conserveMode,
+        )
         when (result) {
-            SharedWaterPrimSyncCache.ReconcileResult.Throttled -> return
+            SharedWaterPrimSyncCache.ReconcileResult.Throttled -> {
+                waterPrimRenderer.setEffectsEnabled(waterPrimEffectsEnabled)
+                return
+            }
 
             is SharedWaterPrimSyncCache.ReconcileResult.Updated -> {
                 val entries = ArrayList<WaterPrimRenderer.Entry>(result.waterEntries.size)
@@ -65,7 +77,16 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
                 waterHiddenLocalIds = result.hiddenLocalIds
                 environmentRenderer.setRegionWaterDisplacers(result.displacers)
                 val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
-                waterPrimRenderer.sync(entries, result.displacers, sample, camPos, elapsedSeconds, pixelAngle, lighting)
+                waterPrimRenderer.sync(
+                    entries = entries,
+                    displacers = result.displacers,
+                    sample = sample,
+                    camera = camPos,
+                    timeSeconds = elapsedSeconds,
+                    pixelAngle = pixelAngle,
+                    light = lighting,
+                    effectsEnabled = waterPrimEffectsEnabled,
+                )
             }
         }
     }

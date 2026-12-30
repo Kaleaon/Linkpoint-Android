@@ -618,9 +618,13 @@
     <string name="hud_visibility_voice_captions_summary">음성 세션 중 화면에 표시되는 실시간 음성 자막</string>
     <string name="hud_visibility_voice_captions_title">음성 실시간 자막</string>
     <string name="land_watchdog_action_calendar">캘린더</string>
+    <string name="land_watchdog_action_calendar_cd">%1$s 일정을 캘린더로 내보내기</string>
     <string name="land_watchdog_action_delete">삭제</string>
+    <string name="land_watchdog_action_delete_cd">%1$s 삭제</string>
     <string name="land_watchdog_action_edit">편집</string>
+    <string name="land_watchdog_action_edit_cd">%1$s 편집</string>
     <string name="land_watchdog_action_teleport">텔레포트</string>
+    <string name="land_watchdog_action_teleport_cd">%1$s(으)로 텔레포트</string>
     <string name="land_watchdog_add_lease">임대 추가</string>
     <string name="land_watchdog_add_lease_title">임대 계약 추가</string>
     <string name="land_watchdog_confirm_subtitle">48시간, 24시간, 2시간 전 오프라인 갱신 알림으로 이 임대 박스를 추적합니다.</string>
@@ -658,6 +662,7 @@
     <string name="land_watchdog_stage_48h">48시간 전</string>
     <string name="land_watchdog_stages_summary">48시간, 24시간, 2시간 전 만료 알림을 자동으로 예약합니다.</string>
     <string name="land_watchdog_track_lease">임대 추적</string>
+    <string name="land_watchdog_urgent_badge">긴급</string>
     <string name="my_land_action_map">지도</string>
     <string name="my_land_action_refresh">새로고침</string>
     <string name="my_land_action_retry">다시 시도</string>
@@ -684,6 +689,9 @@
     <string name="my_land_tier_percent_used">%1$s%% 사용</string>
     <string name="my_land_tier_used_of_total">%2$s m² 중 %1$s m² 사용</string>
     <string name="offline_build_asset_picker_textures_only">오프라인 탐색은 로컬 텍스처만 지원합니다.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">식물 오브젝트는 편집 가능한 메시로 변환할 수 없습니다.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">지원되지 않는 메시 지오메트리</string>
+    <string name="offline_build_sub_object_unsupported_loading">편집 가능한 메시로 변환하기 전에 메시 또는 스컬프트 지오메트리 로드가 완료되어야 합니다.</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
     <string name="outfits_avatar_health_open_button">열기</string>
@@ -1819,6 +1827,7 @@
     <plurals name="world_build_array_status_cleaned_partial">
         <item quantity="other">일부 생성된 프림 %1$d개를 삭제했습니다.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">생성된 배열을 커밋하지 못했습니다.</string>
     <string name="world_build_array_status_failed">배열 생성에 실패했습니다.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="other">프림 %1$d개를 생성했습니다.</item>
@@ -1864,12 +1873,39 @@
     <string name="world_build_edit_kind_transform">변환</string>
     <string name="world_build_foliage_grass">풀</string>
     <string name="world_build_foliage_grass_catalog_hint">6종의 풀 또는 무작위</string>
+    <string name="world_build_foliage_grass_species_0">잔디 0</string>
+    <string name="world_build_foliage_grass_species_1">잔디 1</string>
+    <string name="world_build_foliage_grass_species_2">잔디 2</string>
+    <string name="world_build_foliage_grass_species_3">잔디 3</string>
+    <string name="world_build_foliage_grass_species_4">잔디 4</string>
+    <string name="world_build_foliage_grass_species_5">덤불 1</string>
     <string name="world_build_foliage_rez_grass">풀 생성 (%1$s)</string>
     <string name="world_build_foliage_rez_tree">나무 생성 (%1$s)</string>
     <string name="world_build_foliage_species_label">종류</string>
     <string name="world_build_foliage_species_random">무작위</string>
     <string name="world_build_foliage_tree">나무</string>
     <string name="world_build_foliage_tree_catalog_hint">21종의 나무 또는 무작위</string>
+    <string name="world_build_foliage_tree_species_0">소나무 1</string>
+    <string name="world_build_foliage_tree_species_1">참나무</string>
+    <string name="world_build_foliage_tree_species_10">플루메리아</string>
+    <string name="world_build_foliage_tree_species_11">겨울 소나무 1</string>
+    <string name="world_build_foliage_tree_species_12">겨울 사시나무</string>
+    <string name="world_build_foliage_tree_species_13">겨울 소나무 2</string>
+    <string name="world_build_foliage_tree_species_14">유칼립투스</string>
+    <string name="world_build_foliage_tree_species_15">고사리</string>
+    <string name="world_build_foliage_tree_species_16">거머리말</string>
+    <string name="world_build_foliage_tree_species_17">바다칼풀</string>
+    <string name="world_build_foliage_tree_species_18">다시마 1</string>
+    <string name="world_build_foliage_tree_species_19">해변 풀 1</string>
+    <string name="world_build_foliage_tree_species_2">열대 관목 1</string>
+    <string name="world_build_foliage_tree_species_20">다시마 2</string>
+    <string name="world_build_foliage_tree_species_3">야자수 1</string>
+    <string name="world_build_foliage_tree_species_4">층층나무</string>
+    <string name="world_build_foliage_tree_species_5">열대 관목 2</string>
+    <string name="world_build_foliage_tree_species_6">야자수 2</string>
+    <string name="world_build_foliage_tree_species_7">사이프러스 1</string>
+    <string name="world_build_foliage_tree_species_8">사이프러스 2</string>
+    <string name="world_build_foliage_tree_species_9">소나무 2</string>
     <string name="world_build_import_oxp_linkset">링크셋 가져오기 (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">아이템을 인벤토리로 이동</string>
     <string name="world_build_redo_kind_applied">%1$s 편집을 다시 실행함</string>
@@ -1902,6 +1938,9 @@
     <string name="world_build_rez_studio_plan_budget_label">목표 예산: %1$d LI (%2$d 남음)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">참고 추정치(~%1$d LI)가 목표 예산(%2$d LI)을 %3$d LI 초과합니다.</string>
     <string name="world_build_rez_studio_plan_cancel_button">취소</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="other">레즈가 취소되었습니다. 프림 %1$d개가 저장되었습니다. 레즈 재개를 눌러 프림이나 업로드 수수료를 중복하지 않고 계속하세요.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">레즈가 취소되었습니다. 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
     </plurals>
@@ -1967,6 +2006,9 @@
         <item quantity="other">업로드나 프림 생성 전에 레즈가 중단되었습니다. 참조된 번들 자산 데이터 %1$d개가 없습니다. 자산을 포함해 플랜을 다시 내보내거나 번들 자산 업로드를 끄세요.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 시간이 초과되었습니다.</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="other">레즈에 실패했습니다(%2$s). 프림 %1$d개가 저장되었습니다. 레즈 재개를 눌러 프림이나 업로드 수수료를 중복하지 않고 계속하세요.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
     </plurals>
@@ -1983,6 +2025,9 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">PBR 재질 업로드(%1$d / %2$d) 전에 연결이 끊어졌습니다.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">텍스처 업로드 %1$d/%2$d 전에 연결이 끊어졌습니다.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">레즈 중 연결이 끊어졌습니다.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="other">연결이 끊어졌습니다(%2$s). 프림 %1$d개가 저장되었습니다. 다시 연결한 뒤 레즈 재개를 눌러 프림이나 업로드 수수료를 중복하지 않고 계속하세요.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">연결이 끊어졌습니다 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
     </plurals>
@@ -2033,6 +2078,7 @@
     <plurals name="world_build_rez_studio_plan_removed_prims_count">
         <item quantity="other">마지막 동기화 이후 이 계획에서 프림 %1$d개가 제거되었습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">레즈 재개</string>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
     <string name="world_build_rez_studio_plan_section_external_import">가져온 프로젝트 ID</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
