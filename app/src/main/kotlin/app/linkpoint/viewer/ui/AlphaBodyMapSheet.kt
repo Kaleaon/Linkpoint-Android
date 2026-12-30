@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -919,11 +921,14 @@ internal fun AlphaBodyMapSheet(
                     )
                 }
                 saveError?.let { err ->
+                    val errorTarget = remember { BringIntoViewRequester() }
+                    LaunchedEffect(err) { errorTarget.bringIntoView() }
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.error,
                         modifier = Modifier
+                            .bringIntoViewRequester(errorTarget)
                             .linkpointAssertiveAlert(err)
                             .testTag("alpha_body_map_error"),
                     )

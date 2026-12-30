@@ -1,8 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -12,6 +19,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryItem
@@ -25,6 +35,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -294,6 +305,9 @@ class RegionRestartEvacuationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("region_restart_countdown_banner").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("region_restart_banner_headline")
             .assertTextContains("Caledon Oxbridge is restarting")
+        val _ = composeRule.onNodeWithTag("region_restart_banner_message")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         val _ = composeRule.onNodeWithTag("region_restart_banner_countdown")
             .assertIsDisplayed()
             .assertTextContains("02:05")
@@ -318,5 +332,144 @@ class RegionRestartEvacuationComposeRobolectricTest {
         assertEquals(1, teleportHomeCount)
         assertEquals(1, stayCount)
         assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun stickyRestartBannerWithoutRawMessageExposesAssertiveLiveRegionOnHeadline() {
+        val nowMs = AtomicLong(2_000_000L)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                RegionRestartCountdownBanner(
+                    restartState = RegionRestartState(
+                        regionName = "Caledon Oxbridge",
+                        restartAtMs = 2_000_000L + 60_000L,
+                        rawMessage = "",
+                        notificationId = "alert:banner:2",
+                        updatedAtMs = 2_000_000L,
+                    ),
+                    isConnected = true,
+                    onTeleportHome = {},
+                    onStay = {},
+                    onDismiss = {},
+                    nowMsProvider = { nowMs.get() },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("region_restart_banner_headline")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("region_restart_banner_countdown")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+    }
+
+    @Test
+    fun notificationCenterTeleportHomeOmitsSelectedSemanticsWithAndWithoutLandmarks() {
+        val landmarksState = androidx.compose.runtime.mutableStateOf<List<RegionRestartLandmarkOption>>(emptyList())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                NotificationRegionRestartEvacuationSection(
+                    item = sampleRestartRecord("alert:notif:selected"),
+                    restartState = RegionRestartState(
+                        regionName = "Caledon Oxbridge",
+                        restartAtMs = 5_000_000L + 90_000L,
+                        rawMessage = "Region will restart in 90 seconds.",
+                        notificationId = "alert:notif:selected",
+                        updatedAtMs = 5_000_000L,
+                    ),
+                    landmarks = landmarksState.value,
+                    isConnected = true,
+                    onTeleportToLandmark = {},
+                    onTeleportHome = {},
+                    onStay = {},
+                    onDismiss = {},
+                    nowMsProvider = { 5_000_000L },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("notif_region_restart_teleport_home")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+
+        landmarksState.value = listOf(
+            RegionRestartLandmarkOption(
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Bay City Harbor",
+                isFavorite = true,
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("notif_region_restart_teleport_home")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+    }
+
+    @Test
+    fun notificationCenterRegionTitleWrapsWithoutTruncationAt2xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        NotificationRegionRestartEvacuationSection(
+                            item = sampleRestartRecord("alert:notif:wrap"),
+                            restartState = RegionRestartState(
+                                regionName = "Caledon Oxbridge University North Quadrant",
+                                restartAtMs = 5_000_000L + 90_000L,
+                                rawMessage = "Region will restart in 90 seconds.",
+                                notificationId = "alert:notif:wrap",
+                                updatedAtMs = 5_000_000L,
+                            ),
+                            landmarks = emptyList(),
+                            isConnected = true,
+                            onTeleportToLandmark = {},
+                            onTeleportHome = {},
+                            onStay = {},
+                            onDismiss = {},
+                            nowMsProvider = { 5_000_000L },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val titleNode = composeRule.onNodeWithTag("notif_region_restart_region_title")
+            .assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val getTextLayout = titleNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Expected GetTextLayoutResult on region title", getTextLayout != null)
+        val _ = getTextLayout?.invoke(layouts)
+        assertTrue("Expected at least one TextLayoutResult for region title", layouts.isNotEmpty())
+        assertTrue(
+            "Expected region title not to clamp maxLines to 1",
+            layouts.all { it.layoutInput.maxLines == Int.MAX_VALUE },
+        )
+        assertTrue(
+            "Expected region title not to use TextOverflow.Ellipsis",
+            layouts.all { it.layoutInput.overflow != TextOverflow.Ellipsis },
+        )
+        assertFalse(
+            "Expected region title to wrap without truncation at 2.0x font scale",
+            layouts.any { layout ->
+                layout.didOverflowHeight ||
+                    (0 until layout.lineCount).any { line ->
+                        layout.isLineEllipsized(line) ||
+                            (layout.getLineRight(line) - layout.getLineLeft(line)) > layout.size.width + 1f
+                    }
+            },
+        )
+        val _ = composeRule.onNodeWithTag("notif_region_restart_countdown").assertIsDisplayed()
     }
 }

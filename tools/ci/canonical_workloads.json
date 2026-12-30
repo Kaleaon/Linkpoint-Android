@@ -125,6 +125,34 @@
       "bomAppearanceMode": "wearable_baked_visual_params",
       "terseUpdateIntervalMs": 500,
       "harnessDeltaNotes": "Both harnesses populate 11 total avatars (1 local + 10 remote, exceeding RenderTierPolicy.CONSTRAINED_MAX_NON_IMPOSTOR_AVATARS=8) alongside 120 root objects (144 total prims: 12 3-prim linksets with 1 mesh child each, 28 standalone meshes including 8 rigged Animesh, 12 sculpts, 68 prims), 8 glTF PBR materials, 4 BoM wearables, and 24 textures spanning 256px, 512px, and 1024px."
+    },
+    {
+      "id": "region-crossing",
+      "description": "Multi-region seamless border-crossing workload with 3 adjacent regions, region-disjoint textures, and child-circuit handoff budgets",
+      "regionCount": 3,
+      "rootPrimCount": 29,
+      "totalPrimCount": 31,
+      "linksetCount": 1,
+      "primsPerLinkset": 3,
+      "meshCount": 4,
+      "rootMeshCount": 4,
+      "staticMeshVariantCount": 2,
+      "riggedMeshVariantCount": 0,
+      "sculptCount": 0,
+      "pbrMaterialCount": 0,
+      "textureBudgetPerRegion": 28,
+      "textureDimensions": [256, 512],
+      "animeshCount": 0,
+      "particleEmitterCount": 4,
+      "remoteAvatarCount": 0,
+      "opensimAccountCount": 2,
+      "bomWearableCount": 0,
+      "bomAppearanceMode": "none",
+      "terseUpdateIntervalMs": 500,
+      "transitionMode": "border-crossing",
+      "crossingCycles": 2,
+      "crossingBudgetMs": 12000,
+      "harnessDeltaNotes": "OpenSim provisions 2 baseline accounts across 3 adjacent regions (Test Isle, Neighbour Isle, Churn Isle) and flies across east/west borders; loopback binds distinct per-region UDP ports and delivers EnableSimulator and CrossedRegion over EventQueueGet with 28 region-disjoint textures and 29 root objects (31 total prims including 1 3-prim linkset) per region."
     }
   ]
 }

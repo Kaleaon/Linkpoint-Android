@@ -115,7 +115,7 @@
     <string name="bedtime_wind_down_custom_apply">بدء</string>
     <string name="bedtime_wind_down_custom_label">مخصص</string>
     <string name="bedtime_wind_down_custom_minutes_hint">الدقائق (1–480)</string>
-    <string name="bedtime_wind_down_extend_15m">+15 د</string>
+    <string name="bedtime_wind_down_extend_15m">&#x2066;+15&#x2069; د</string>
     <string name="bedtime_wind_down_fade_duration_label">مدة التلاشي</string>
     <string name="bedtime_wind_down_fade_seconds_value">%1$d ث</string>
     <string name="bedtime_wind_down_fading_in_minutes">متبقي · يتلاشى خلال %1$d د</string>
@@ -192,12 +192,10 @@
         <item quantity="many">استبدال %1$d عنصرًا</item>
         <item quantity="other">استبدال %1$d عنصر</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">استبدال على %1$s (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">إرفاق \'%1$s\' الآن</string>
     <string name="conflict_resolver_cap_ready_subtitle">لديك الآن %1$d / %2$d ملحقًا مُرتدى. جاهز لإرفاق \'%3$s\'.</string>
     <string name="conflict_resolver_cap_subtitle">يسمح Second Life بما يصل إلى %1$d ملحقًا مُرتدى. افصل عنصرًا أدناه لإفساح المجال لـ \'%2$s\'.</string>
     <string name="conflict_resolver_cap_title">تم بلوغ حد الملحقات (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">مقفل بواسطة RLVa</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="zero">سيؤدي ارتداء \'%1$s\' إلى استبدال %2$d عنصر على %3$s</item>
         <item quantity="one">سيؤدي ارتداء \'%1$s\' إلى استبدال عنصر واحد (%2$d) على %3$s</item>
@@ -207,7 +205,7 @@
         <item quantity="other">سيؤدي ارتداء \'%1$s\' إلى استبدال %2$d عنصر على %3$s</item>
     </plurals>
     <string name="conflict_resolver_slot_title">تعارض الموضع: %1$s</string>
-    <string name="contact_sheet_action_confirm_upload_sl">تأكيد الرفع (L$%1$d)</string>
+    <string name="contact_sheet_action_confirm_upload_sl">تأكيد الرفع (&#x2066;L$%1$d&#x2069;)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="zero">حفظ %1$d إطار</item>
         <item quantity="one">حفظ إطار واحد (%1$d)</item>
@@ -220,7 +218,6 @@
     <string name="contact_sheet_action_saving_frames">جارٍ حفظ الإطارات…</string>
     <string name="contact_sheet_action_saving_sheet">جارٍ الحفظ…</string>
     <string name="contact_sheet_action_upload_sl">رفع إلى SL</string>
-    <string name="contact_sheet_close_cd">إغلاق لوحة الصور المصغّرة</string>
     <string name="contact_sheet_empty_slot">فارغ</string>
     <string name="contact_sheet_grid_2x2">شبكة 2×2</string>
     <string name="contact_sheet_grid_3x2">عرض 3×2</string>
@@ -745,7 +742,6 @@
     <string name="document_audio_previous_paragraph_cd">الفقرة السابقة</string>
     <string name="document_audio_resume_action">استئناف</string>
     <string name="document_audio_speed_cd">سرعة التشغيل %1$s. انقر للتغيير.</string>
-    <string name="document_audio_stop_action">إيقاف</string>
     <string name="document_audio_stop_cd">إيقاف القارئ الصوتي</string>
     <string name="document_audio_tts_language_missing_notice">بيانات الصوت للغة \"%1$s\" غير مثبتة على هذا الجهاز. سيتم استخدام الصوت الافتراضي إن كان متاحًا.</string>
     <string name="document_audio_tts_unavailable_notice">لا يتوفر محرك تحويل النص إلى كلام على هذا الجهاز. فعّل خدمات الكلام في إعدادات Android للاستماع إلى المستندات.</string>
@@ -1079,7 +1075,6 @@
     <string name="group_mute_option_15m">تأجيل 15 دقيقة</string>
     <string name="group_mute_option_1h">تأجيل ساعة واحدة</string>
     <string name="group_mute_option_indefinite">كتم إلى أجل غير مسمى</string>
-    <string name="group_mute_option_rules">قواعد الإشعارات…</string>
     <string name="group_mute_option_unmute">إلغاء الكتم</string>
     <string name="group_mute_option_until_relog">كتم حتى إعادة تسجيل الدخول</string>
     <string name="group_mute_status_indefinite">مكتوم</string>
@@ -1844,7 +1839,6 @@
         <item quantity="many">%1$d عنصراً</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">فتح المجلد في المخزون</string>
     <string name="inventory_hygiene_jump_to_item_cd">الانتقال إلى العنصر في المخزون</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="zero">إبقاء · بدون روابط (%1$d)</item>
@@ -2460,7 +2454,7 @@
     <string name="lsl_bridge_status_unavailable_timeout">غير متاح — انتهت مهلة المصافحة</string>
     <string name="media_action_pause">إيقاف مؤقت</string>
     <string name="media_action_play">تشغيل</string>
-    <string name="media_action_sleep_timer_extend_15m">+15 د</string>
+    <string name="media_action_sleep_timer_extend_15m">&#x2066;+15&#x2069; د</string>
     <string name="media_action_stop">إيقاف</string>
     <string name="media_default_title">صوت القطعة</string>
     <string name="media_notification_channel">صوت القطعة</string>
@@ -2720,7 +2714,14 @@
     <string name="outfits_arc_unavailable">تعقيد الأفاتار غير متاح حتى يكتمل تحميل مشهد المنطقة.</string>
     <string name="outfits_arc_unlimited">غير محدود</string>
     <string name="outfits_arc_within_limit">ضمن الحد %1$s</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d ملحقًا</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="zero">%1$d / %2$d ملحق</item>
+        <item quantity="one">%1$d / %2$d ملحق</item>
+        <item quantity="two">%1$d / %2$d ملحقان</item>
+        <item quantity="few">%1$d / %2$d ملحقات</item>
+        <item quantity="many">%1$d / %2$d ملحقًا</item>
+        <item quantity="other">%1$d / %2$d ملحق</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">تم بلوغ الحد</string>
     <string name="outfits_attachment_budget_percent">ممتلئ بنسبة %1$d%%</string>
     <string name="outfits_attachments_view_list">قائمة</string>
@@ -2785,7 +2786,6 @@
     <string name="outfits_favorites_empty_title">لا توجد ملابس مفضلة بعد</string>
     <string name="outfits_favorites_filter_label">تصفية الملبوسات المفضلة</string>
     <string name="outfits_favorites_filter_placeholder">تصفية الملابس المفضلة…</string>
-    <string name="outfits_favorites_loading">جارٍ تحميل الملابس المفضلة…</string>
     <string name="outfits_favorites_remove_failed">تعذّرت إزالة \"%1$s\" من المفضلة.</string>
     <string name="outfits_favorites_removed_notice">تمت إزالة \"%1$s\" من المفضلة</string>
     <string name="outfits_favorites_sort_cd">فرز الملابس المفضلة: %1$s</string>
@@ -2950,7 +2950,6 @@
     <string name="outfits_search_clear_cd">مسح بحث الأزياء</string>
     <string name="outfits_search_placeholder">البحث في الأزياء والعناصر المرتداة…</string>
     <string name="outfits_slot_empty_region_hint">جميع المواضع في هذه المنطقة متاحة.</string>
-    <string name="outfits_slot_free_badge">متاح</string>
     <string name="outfits_slot_move_to_free">نقل إلى موضع متاح</string>
     <string name="outfits_slot_occupied_count">المستخدم %1$d / %2$d</string>
     <string name="outfits_slot_region_arms_hands">الذراعان واليدان</string>
@@ -3059,7 +3058,6 @@
     <string name="phototools_turnaround_retake_step">جارٍ إعادة التقاط %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">تم حظر الدوران حول الشخصية بسبب قفل كاميرا RLVa (@camunlock=n أو وضع المنظور الأول الإجباري).</string>
     <string name="phototools_turnaround_status_cancelled">تم إلغاء الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>
-    <string name="phototools_turnaround_status_composing">جارٍ تركيب لوحة الصور المصغّرة…</string>
     <string name="phototools_turnaround_status_failed">فشل الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="zero">لوحة الصور المصغّرة جاهزة (%1$d زاوية)</item>
@@ -3119,8 +3117,6 @@
     <string name="pip_announcement_exited">تم الخروج من وضع صورة داخل صورة</string>
     <string name="pocket_mode_distance_m">%1$d م</string>
     <string name="pocket_mode_hold_to_talk">اضغط للتحدث</string>
-    <string name="pocket_mode_menu_disable">استئناف العالم ثلاثي الأبعاد</string>
-    <string name="pocket_mode_menu_enable">وضع الجيب (إيقاف 3D)</string>
     <string name="pocket_mode_mic_muted">الميكروفون مكتوم</string>
     <string name="pocket_mode_mute_mic">كتم الميكروفون</string>
     <string name="pocket_mode_nearby_empty">لا يوجد مقيمون بالقرب منك في %1$s</string>
