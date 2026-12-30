@@ -27,7 +27,6 @@ import app.linkpoint.viewer.world.AvatarSilhouetteBindingLogic
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.isClassicAvatarSkinFace
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
-import app.linkpoint.viewer.world.isPbrDiffuseTransmissionSubsurfaceFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
 import app.linkpoint.viewer.world.resolveRlvaClassicAvatarTextureId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveMediaId
@@ -1258,7 +1257,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             !isJelly &&
                 !isTransparent &&
                 resolvedFaceMat.diffuseTransmissionSubsurface &&
-                isPbrDiffuseTransmissionSubsurfaceFace(
+                isGlesPbrDiffuseTransmissionSubsurfaceFace(
                     pbr = pbr,
                     hud = false,
                     fullbright = fullbright,
