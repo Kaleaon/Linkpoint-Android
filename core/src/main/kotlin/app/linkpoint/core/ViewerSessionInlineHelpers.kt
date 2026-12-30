@@ -118,6 +118,12 @@ internal fun ViewerSession.createAvatarHealthCoordinator(): AvatarHealthCoordina
     logSystem = ::system,
     followCamObjectIdsProvider = ::activeFollowCamObjectIds,
     clearFollowCam = ::clearFollowCamState,
+    inventoryStateProvider = { _inventory.value },
+    fetchInventoryFolders = ::fetchInventoryFolders,
+    saveCurrentOutfit = ::saveCurrentOutfitResult,
+    wearOutfitFolder = { folderId, replace, includeGestures ->
+        wearOutfitFolderResult(folderId = folderId, replace = replace, includeGestures = includeGestures)
+    },
 )
 
 @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
