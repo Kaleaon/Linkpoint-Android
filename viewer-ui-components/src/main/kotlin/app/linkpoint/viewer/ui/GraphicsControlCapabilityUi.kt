@@ -8,19 +8,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.world.FrameRateCap
-import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AvatarQualityResolution
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendLabels(
@@ -62,6 +70,7 @@ fun GraphicsCapabilityBadgeKey.localizedLabel(): String = when (this) {
     GraphicsCapabilityBadgeKey.BATTERY_SAVER -> viewerStringResource("settings_graphics_badge_battery_saver", "Battery Saver")
     GraphicsCapabilityBadgeKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_badge_thermal_limit", "Thermal limit")
     GraphicsCapabilityBadgeKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_badge_constrained_tier", "Constrained tier")
+    GraphicsCapabilityBadgeKey.HIGH_END_TIER -> viewerStringResource("settings_graphics_badge_high_end_tier", "High-End tier")
     GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2 -> viewerStringResource("settings_graphics_badge_vulkan_below_1_2", "Vulkan < 1.2")
     GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED -> viewerStringResource("settings_graphics_badge_governor_balanced", "Governor: Balanced")
     GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE -> viewerStringResource("settings_graphics_badge_governor_conserve", "Governor: Conserve")
@@ -85,16 +94,22 @@ fun GovernorDegradationPriority.summaryRes(): Int = when (this) {
 fun BackendCapabilityBadge(
     label: String,
     modifier: Modifier = Modifier,
+    mergeSemantics: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val surfaceModifier = if (mergeSemantics) {
+        modifier.semantics(mergeDescendants = true) {}
+    } else {
+        modifier
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.extraSmall,
         containerColor = cs.surfaceVariant,
         contentColor = cs.onSurfaceVariant,
         borderColor = cs.outlineVariant,
-        modifier = modifier,
+        modifier = surfaceModifier,
     ) {
         Text(
             text = label,
@@ -113,12 +128,39 @@ fun FrameRateCap.labelRes(): Int = when (this) {
     FrameRateCap.FPS_60 -> ViewerResourceBridge.stringResByName("frame_rate_cap_60", "60 FPS")
 }
 
+/**
+ * Resolved avatar quality state for settings UIs, combining [SharedAvatarQualityPolicy.resolve]
+ * with the requested avatar LOD and effective world draw distance so controls can display
+ * accurate governor badges, active readouts, and ceiling summaries without mutating preferences.
+ */
+data class AvatarQualityUiState(
+    val resolution: AvatarQualityResolution,
+    val requestedAvatarLodFactor: Float,
+    val effectiveWorldDrawDistanceMeters: Float,
+    val worldDrawDistanceScaledDown: Boolean,
+)
+
+@Composable
+fun rememberActiveGovernorBudgetTier(host: ViewerHost): AdaptiveFrameGovernor.BudgetTier? {
+    val initialTier = remember(host) {
+        resolveActiveGovernorBudgetTier(host.latestWorldStats.value)
+    }
+    val tierFlow = remember(host) {
+        host.latestWorldStats
+            .map(::resolveActiveGovernorBudgetTier)
+            .distinctUntilChanged()
+    }
+    val activeGovernorTier by tierFlow.collectAsStateWithLifecycle(initialValue = initialTier)
+    return activeGovernorTier
+}
+
 @Composable
 fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabilities {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val activeGovernorTier = rememberActiveGovernorBudgetTier(host)
     val backendLabels = rememberRenderBackendLabels()
     val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
         batterySaverEnabled = batterySaver,
@@ -130,6 +172,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
         deviceTier,
         effectiveBatterySaver,
         thermalProtectionActive,
+        activeGovernorTier,
         backendLabels,
     ) {
         resolveGraphicsControlCapabilities(
@@ -138,6 +181,91 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
             batterySaverEnabled = effectiveBatterySaver,
             labels = backendLabels,
             thermalProtectionActive = thermalProtectionActive,
+            governorBudgetTier = activeGovernorTier,
+        )
+    }
+}
+
+@Composable
+fun rememberActiveGovernorBudgetSnapshot(
+    host: ViewerHost,
+    controlCap: GraphicsControlCapabilities,
+): AdaptiveFrameGovernor.BudgetSnapshot {
+    val governorDegradationPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
+    return remember(
+        controlCap.governorBudgetTier,
+        controlCap.tierPolicy.tier,
+        governorDegradationPriority,
+    ) {
+        AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = controlCap.governorBudgetTier ?: AdaptiveFrameGovernor.BudgetTier.FULL,
+            deviceTier = controlCap.tierPolicy.tier,
+            degradationPriority = governorDegradationPriority,
+        )
+    }
+}
+
+@Composable
+fun rememberAvatarQualityUiState(
+    host: ViewerHost,
+    controlCap: GraphicsControlCapabilities,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+): AvatarQualityUiState {
+    val worldLodFactor by host.lodFactor.collectAsStateWithLifecycle()
+    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
+    val worldPbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
+    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val worldDrawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaMaxAvatarDistanceMeters = remember(rlvaEnabled, rlvaRestrictions) {
+        if (rlvaEnabled) host.session.rlva.maxAvatarVisibleDistanceMeters() else null
+    }
+    return remember(
+        controlCap.tierPolicy,
+        controlCap.batterySaverEnabled,
+        controlCap.thermalProtectionActive,
+        budget,
+        worldLodFactor,
+        avatarLodFactor,
+        worldPbrMaterialsEnabled,
+        avatarPbrMaterialsMode,
+        worldDrawDistanceMeters,
+        avatarDrawDistanceMeters,
+        rlvaMaxAvatarDistanceMeters,
+        maxAttachmentsPerAvatar,
+    ) {
+        val effectiveWorldDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+            userDrawDistanceMeters = worldDrawDistanceMeters,
+            drawDistanceScale = budget.drawDistanceScale,
+        )
+        val clampedUserAvatarLod = RenderSettingBounds.clampAvatarLodFactor(avatarLodFactor)
+        val requestedAvatarLod = if (clampedUserAvatarLod <= RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) {
+            RenderSettingBounds.clampLodFactor(worldLodFactor)
+        } else {
+            clampedUserAvatarLod
+        }
+        val resolution = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = controlCap.tierPolicy,
+            budget = budget,
+            worldLodFactor = worldLodFactor,
+            userAvatarLodFactor = avatarLodFactor,
+            worldPbrMaterialsEnabled = worldPbrMaterialsEnabled,
+            userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
+            worldDrawDistanceMeters = effectiveWorldDrawDistance,
+            userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
+            rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            batterySaverEnabled = controlCap.batterySaverEnabled,
+            thermalProtectionActive = controlCap.thermalProtectionActive,
+        )
+        AvatarQualityUiState(
+            resolution = resolution,
+            requestedAvatarLodFactor = requestedAvatarLod,
+            effectiveWorldDrawDistanceMeters = effectiveWorldDrawDistance,
+            worldDrawDistanceScaledDown = effectiveWorldDrawDistance < worldDrawDistanceMeters - 0.5f,
         )
     }
 }
@@ -147,15 +275,15 @@ fun pbrMaterialsSummaryText(
     summaryKey: PbrMaterialsSummaryKey,
     vulkanVersionLabel: String,
 ): String = when (summaryKey) {
-    PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> viewerStringResource("settings_graphics_pbr_materials_summary_vulkan_below_1_2", "Auto-disabled on %1\$s (requires Vulkan 1.2+) — using standard non-PBR materials and terrain",
+    PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> viewerStringResource(
+        "settings_graphics_pbr_materials_summary_vulkan_below_1_2",
+        "Auto-disabled on %1\$s (requires Vulkan 1.2+) — using standard non-PBR materials and terrain",
         vulkanVersionLabel,
     )
 
-    PbrMaterialsSummaryKey.ENABLED -> viewerStringResource("settings_graphics_pbr_materials_summary_on", "Active — renders glTF 2.0 PBR materials and PBR terrain layers",
-    )
+    PbrMaterialsSummaryKey.ENABLED -> viewerStringResource("settings_graphics_pbr_materials_summary_on", "Active — renders glTF 2.0 PBR materials and PBR terrain layers")
 
-    PbrMaterialsSummaryKey.DISABLED -> viewerStringResource("settings_graphics_pbr_materials_summary_off", "Off — uses standard legacy diffuse materials and terrain",
-    )
+    PbrMaterialsSummaryKey.DISABLED -> viewerStringResource("settings_graphics_pbr_materials_summary_off", "Off — uses standard legacy diffuse materials and terrain")
 }
 
 @Composable
@@ -170,7 +298,9 @@ fun dynamicResolutionSummaryText(
 
     DynamicResolutionSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_dynamic_res_summary_thermal", "Managed by thermal protection — 3D render scale reduced to keep device temperatures safe")
 
-    DynamicResolutionSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_dynamic_res_summary_constrained", "Locked on (%1\$d%%–%2\$d%% render scale) on budget and low-RAM devices to keep framerates smooth",
+    DynamicResolutionSummaryKey.CONSTRAINED_TIER -> viewerStringResource(
+        "settings_graphics_dynamic_res_summary_constrained",
+        "Locked on (%1\$d%%–%2\$d%% render scale) on budget and low-RAM devices to keep framerates smooth",
         controlCap.dynamicResolutionMinScalePercent,
         controlCap.dynamicResolutionMaxScalePercent,
     )

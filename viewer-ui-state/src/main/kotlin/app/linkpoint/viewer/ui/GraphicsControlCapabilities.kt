@@ -19,6 +19,7 @@ enum class GraphicsCapabilityBadgeKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
+    HIGH_END_TIER,
     VULKAN_BELOW_1_2,
     GOVERNOR_BALANCED,
     GOVERNOR_CONSERVE,
@@ -564,8 +565,10 @@ fun resolveGraphicsControlCapabilities(
 
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
 
-        !tierPolicy.allowHeavyPostAndAa || tierPolicy.maxShadowType != app.linkpoint.core.scene.FilamentShadowType.PCSS ->
-            GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+
+        tierPolicy.maxShadowType != app.linkpoint.core.scene.FilamentShadowType.PCSS ->
+            GraphicsCapabilityBadgeKey.HIGH_END_TIER
 
         else -> null
     }

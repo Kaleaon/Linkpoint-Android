@@ -1747,6 +1747,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Distanza di disegno avatar</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Come il mondo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distanza per gli avatar remoti e i loro allegati senza ridurre la distanza di disegno del mondo. Il tuo avatar resta sempre visibile.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distanza di disegno del mondo, il regolatore dei fotogrammi o RLVa stanno attualmente limitando la distanza attiva degli avatar remoti.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 metri</string>
     <string name="settings_graphics_avatar_lod_label">Dettaglio mesh avatar (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Come il mondo</string>
@@ -1784,6 +1785,7 @@
     <string name="settings_graphics_badge_filament_only">Solo Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regolatore: Bilanciato</string>
     <string name="settings_graphics_badge_governor_conserve">Regolatore: Risparmio</string>
+    <string name="settings_graphics_badge_high_end_tier">Fascia alta</string>
     <string name="settings_graphics_badge_thermal_limit">Limite termico</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Risparmio batteria (30 FPS)"</string>

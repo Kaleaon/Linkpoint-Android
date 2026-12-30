@@ -1667,6 +1667,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">化身绘制距离</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">与世界一致</string>
     <string name="settings_graphics_avatar_draw_distance_summary">限制远处化身及其附着物的显示距离，而不降低世界绘制距离。您自己的化身始终可见。</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">当前世界视距、帧率调控器或 RLVa 正在限制远程化身的实际可见距离。</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 米</string>
     <string name="settings_graphics_avatar_lod_label">化身网格细节 (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">与世界一致</string>
@@ -1704,6 +1705,7 @@
     <string name="settings_graphics_badge_filament_only">仅限 Filament</string>
     <string name="settings_graphics_badge_governor_balanced">调控器：均衡</string>
     <string name="settings_graphics_badge_governor_conserve">调控器：节能</string>
+    <string name="settings_graphics_badge_high_end_tier">高端档位</string>
     <string name="settings_graphics_badge_thermal_limit">温度限制</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 省电模式 (30 FPS)"</string>

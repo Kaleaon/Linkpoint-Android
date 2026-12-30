@@ -72,4 +72,35 @@ class GraphicsPromotedCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermal.softShadowPcssBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermal.effectsBudgetBadgeKey)
     }
+
+    @Test
+    fun softShadowPcssBadgeKeyReturnsHighEndTierOnStandardAndConstrainedTierOnConstrained() {
+        val filamentStatus = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.OPENGL_ES,
+        )
+
+        val standard = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(standard.softShadowPcssEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.HIGH_END_TIER, standard.softShadowPcssBadgeKey)
+
+        val constrained = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(constrained.softShadowPcssEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrained.softShadowPcssBadgeKey)
+
+        val highEnd = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(highEnd.softShadowPcssEnabled)
+        assertNull(highEnd.softShadowPcssBadgeKey)
+    }
 }

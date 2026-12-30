@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -40,7 +41,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Live state snapshot for a pinned toggle control, including runtime policy overrides. */
@@ -49,6 +54,12 @@ data class QuickPrefsToggleState(
     val enabled: Boolean = true,
     val summary: String? = null,
     val badgeLabel: String? = null,
+)
+
+/** Live governor override state for a pinned slider control when scaled down at runtime. */
+data class QuickPrefsSliderGovernorState(
+    val badgeLabel: String? = null,
+    val effectiveValueLabel: String? = null,
 )
 
 /** Option metadata for a pinned segmented-choice control. */
@@ -73,6 +84,7 @@ sealed interface QuickPrefsControlSpec {
         val writeValue: (ViewerHost, Float) -> Unit,
         val valueFormatter: (Float, Locale) -> String,
         val rangeFormatter: (Float, Float, Locale) -> String,
+        val readGovernorState: (@Composable (ViewerHost, GraphicsControlCapabilities, AdaptiveFrameGovernor.BudgetSnapshot, Locale) -> QuickPrefsSliderGovernorState)? = null,
     ) : QuickPrefsControlSpec
 
     data class SegmentedChoice(
@@ -160,6 +172,25 @@ object QuickPrefsCatalog {
                     "${LocaleFormatters.formatInteger(min.roundToInt(), locale)}–" +
                         "${LocaleFormatters.formatInteger(max.roundToInt(), locale)} m"
                 },
+                readGovernorState = { host, controlCap, budget, locale ->
+                    val target by host.drawDistanceMeters.collectAsStateWithLifecycle()
+                    val effective = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                        userDrawDistanceMeters = target,
+                        drawDistanceScale = budget.drawDistanceScale,
+                    )
+                    val scaledDown = effective < target - 0.5f
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(scaledDown)?.localizedLabel()
+                    QuickPrefsSliderGovernorState(
+                        badgeLabel = badgeLabel,
+                        effectiveValueLabel = badgeLabel?.let {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                "${LocaleFormatters.formatInteger(target.roundToInt(), locale)} m",
+                                "${LocaleFormatters.formatInteger(effective.roundToInt(), locale)} m",
+                            )
+                        },
+                    )
+                },
             ),
         ),
         catalogEntry(
@@ -181,6 +212,27 @@ object QuickPrefsCatalog {
                 rangeFormatter = { min, max, locale ->
                     "${LocaleFormatters.formatInteger((min / 1_000f).roundToInt(), locale)}k–" +
                         "${LocaleFormatters.formatInteger((max / 1_000f).roundToInt(), locale)}k ARC"
+                },
+                readGovernorState = { host, controlCap, budget, locale ->
+                    val target by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+                    val effective = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+                        userMaxAvatarComplexity = target,
+                        avatarComplexityScale = budget.avatarComplexityScale,
+                        deviceTier = controlCap.tierPolicy.tier,
+                    )
+                    val scaledDown = (target > 0 && effective in 1 until target) ||
+                        (target <= 0 && effective > 0)
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(scaledDown)?.localizedLabel()
+                    QuickPrefsSliderGovernorState(
+                        badgeLabel = badgeLabel,
+                        effectiveValueLabel = badgeLabel?.let {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                "${LocaleFormatters.formatInteger((target / 1_000f).roundToInt(), locale)}k ARC",
+                                "${LocaleFormatters.formatInteger((effective / 1_000f).roundToInt(), locale)}k ARC",
+                            )
+                        },
+                    )
                 },
             ),
         ),
@@ -207,6 +259,33 @@ object QuickPrefsCatalog {
                     }
                 },
                 rangeFormatter = { _, _, _ -> "Auto–Unlimited" },
+                readGovernorState = { host, controlCap, budget, locale ->
+                    val target by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+                    val crowdBudget = SharedCrowdBudgetPolicy.resolve(
+                        tierPolicy = controlCap.tierPolicy,
+                        budget = budget,
+                        userMaxNonImpostorAvatars = target,
+                    )
+                    val effective = crowdBudget.maxNonImpostorAvatars
+                    val capped = effective in 1 until RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
+                        (target <= 0 || effective < target)
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(capped)?.localizedLabel()
+                    val targetLabel = when (RenderSettingBounds.clampMaxNonImpostorAvatars(target)) {
+                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> "Auto"
+                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> "Unlimited"
+                        else -> LocaleFormatters.formatInteger(target, locale)
+                    }
+                    QuickPrefsSliderGovernorState(
+                        badgeLabel = badgeLabel,
+                        effectiveValueLabel = badgeLabel?.let {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                targetLabel,
+                                LocaleFormatters.formatInteger(effective, locale),
+                            )
+                        },
+                    )
+                },
             ),
         ),
         catalogEntry(
@@ -270,6 +349,25 @@ object QuickPrefsCatalog {
                     "${LocaleFormatters.formatDecimal(min, decimals = 1, locale = locale)}–" +
                         LocaleFormatters.formatDecimal(max, decimals = 1, template = "%sx", locale = locale)
                 },
+                readGovernorState = { host, controlCap, budget, locale ->
+                    val target by host.lodFactor.collectAsStateWithLifecycle()
+                    val effective = WorldRenderOptimization.resolveEffectiveLodFactor(
+                        userLodFactor = target,
+                        lodScaleMultiplier = budget.lodScaleMultiplier,
+                    )
+                    val scaledDown = effective < target - 0.01f
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(scaledDown)?.localizedLabel()
+                    QuickPrefsSliderGovernorState(
+                        badgeLabel = badgeLabel,
+                        effectiveValueLabel = badgeLabel?.let {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                LocaleFormatters.formatMultiplier(target, locale = locale),
+                                LocaleFormatters.formatMultiplier(effective, locale = locale),
+                            )
+                        },
+                    )
+                },
             ),
         ),
         catalogEntry(
@@ -289,6 +387,25 @@ object QuickPrefsCatalog {
                 rangeFormatter = { min, max, locale ->
                     "${LocaleFormatters.formatInteger(min.roundToInt(), locale)}–" +
                         LocaleFormatters.formatInteger(max.roundToInt(), locale)
+                },
+                readGovernorState = { host, controlCap, budget, locale ->
+                    val target by host.maxDrawnObjects.collectAsStateWithLifecycle()
+                    val effective = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+                        userMaxDrawnObjects = target,
+                        drawnObjectsScale = budget.drawnObjectsScale,
+                    )
+                    val scaledDown = effective < target
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(scaledDown)?.localizedLabel()
+                    QuickPrefsSliderGovernorState(
+                        badgeLabel = badgeLabel,
+                        effectiveValueLabel = badgeLabel?.let {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                LocaleFormatters.formatInteger(target, locale),
+                                LocaleFormatters.formatInteger(effective, locale),
+                            )
+                        },
+                    )
                 },
             ),
         ),
@@ -846,6 +963,8 @@ internal fun PinnedQuickPrefsSection(
 
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
+    val controlCap = rememberGraphicsControlCapabilities(host)
+    val activeGovernorBudget = rememberActiveGovernorBudgetSnapshot(host, controlCap)
 
     Column(
         modifier = modifier
@@ -898,6 +1017,12 @@ internal fun PinnedQuickPrefsSection(
                     val rawValue = spec.readValue(host).coerceIn(bounds.min, bounds.max)
                     val activeLocale = LocalConfiguration.current.locales.get(0)
                         ?: LocaleFormatters.defaultLocale()
+                    val governorState = spec.readGovernorState?.invoke(
+                        host,
+                        controlCap,
+                        activeGovernorBudget,
+                        activeLocale,
+                    )
                     ThemedLabeledSlider(
                         label = label,
                         value = rawValue,
@@ -913,7 +1038,22 @@ internal fun PinnedQuickPrefsSection(
                         valueRange = bounds.min..bounds.max,
                         unit = spec.unit,
                         precisionStep = bounds.step,
-                        valueFormatter = { value -> spec.valueFormatter(value, activeLocale) },
+                        valueFormatter = { value ->
+                            if (abs(value - rawValue) < 1e-4f && governorState?.effectiveValueLabel != null) {
+                                governorState.effectiveValueLabel
+                            } else {
+                                spec.valueFormatter(value, activeLocale)
+                            }
+                        },
+                        titleAccessory = governorState?.badgeLabel?.let { badgeLabel ->
+                            {
+                                BackendCapabilityBadge(
+                                    label = badgeLabel,
+                                    modifier = Modifier.testTag("quick_prefs_pinned_${pinned.prefKey}_governor_badge"),
+                                    mergeSemantics = true,
+                                )
+                            }
+                        },
                         sliderModifier = Modifier.testTag("quick_prefs_pinned_${pinned.prefKey}"),
                     )
                 }

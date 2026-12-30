@@ -99,6 +99,8 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -134,6 +136,7 @@ fun QuickPrefsDrawer(
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val controlCap = rememberGraphicsControlCapabilities(host)
+    val activeGovernorBudget = rememberActiveGovernorBudgetSnapshot(host, controlCap)
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val avatarNameplateMode by host.avatarNameplateMode.collectAsStateWithLifecycle()
@@ -538,13 +541,43 @@ fun QuickPrefsDrawer(
                         QuickPrefsLayoutSettings.SECTION_GRAPHICS_PERF -> {
                             // Graphics & Performance Sliders (Draw Distance stays pinned; advanced controls collapse)
                             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
+                            val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                                userDrawDistanceMeters = drawDistance,
+                                drawDistanceScale = activeGovernorBudget.drawDistanceScale,
+                            )
+                            val drawDistanceScaledDown = effectiveDrawDistance < drawDistance - 0.5f
+                            val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
+                            val drawDistanceEffectiveLabel = if (drawDistanceBadgeLabel != null) {
+                                stringResource(
+                                    R.string.settings_graphics_slider_effective_value,
+                                    "${drawDistance.roundToInt()} m",
+                                    "${effectiveDrawDistance.roundToInt()} m",
+                                )
+                            } else {
+                                null
+                            }
                             ThemedLabeledSlider(
                                 label = stringResource(R.string.settings_graphics_draw_distance_label),
                                 value = drawDistance,
                                 onValueChange = { host.setDrawDistanceMeters(it) },
                                 valueRange = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS..RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
                                 unit = SliderValueUnit.METERS,
-                                valueFormatter = { "${it.roundToInt()} m" },
+                                valueFormatter = { value ->
+                                    if (abs(value - drawDistance) < 0.5f && drawDistanceEffectiveLabel != null) {
+                                        drawDistanceEffectiveLabel
+                                    } else {
+                                        "${value.roundToInt()} m"
+                                    }
+                                },
+                                titleAccessory = drawDistanceBadgeLabel?.let { badgeLabel ->
+                                    {
+                                        BackendCapabilityBadge(
+                                            label = badgeLabel,
+                                            modifier = Modifier.testTag("quick_prefs_draw_distance_governor_badge"),
+                                            mergeSemantics = true,
+                                        )
+                                    }
+                                },
                                 sliderModifier = Modifier.testTag("quick_prefs_draw_distance"),
                             )
                             ThemedAccordionSection(
@@ -555,13 +588,46 @@ fun QuickPrefsDrawer(
                                 onToggle = { graphicsAdvancedExpanded = !graphicsAdvancedExpanded },
                                 modifier = Modifier.testTag("quick_prefs_accordion_graphics_advanced"),
                             ) {
+                                val effectiveMaxComplexity = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+                                    userMaxAvatarComplexity = maxComplexity,
+                                    avatarComplexityScale = activeGovernorBudget.avatarComplexityScale,
+                                    deviceTier = controlCap.tierPolicy.tier,
+                                )
+                                val maxComplexityScaledDown =
+                                    (maxComplexity > 0 && effectiveMaxComplexity in 1 until maxComplexity) ||
+                                        (maxComplexity <= 0 && effectiveMaxComplexity > 0)
+                                val maxComplexityBadgeLabel = controlCap.sliderGovernorBadgeKey(maxComplexityScaledDown)?.localizedLabel()
+                                val maxComplexityEffectiveLabel = if (maxComplexityBadgeLabel != null) {
+                                    stringResource(
+                                        R.string.settings_graphics_slider_effective_value,
+                                        "${(maxComplexity / 1_000f).roundToInt()}k ARC",
+                                        "${(effectiveMaxComplexity / 1_000f).roundToInt()}k ARC",
+                                    )
+                                } else {
+                                    null
+                                }
                                 ThemedLabeledSlider(
                                     label = stringResource(R.string.world_quick_prefs_max_avatar_complexity_label),
                                     value = maxComplexity.toFloat(),
                                     onValueChange = { host.setMaxAvatarComplexity((it / 5_000f).roundToInt() * 5_000) },
                                     valueRange = 20_000f..350_000f,
                                     unit = SliderValueUnit.INTEGER,
-                                    valueFormatter = { "${(it / 1_000f).roundToInt()}k ARC" },
+                                    valueFormatter = { value ->
+                                        if (abs(value - maxComplexity.toFloat()) < 1f && maxComplexityEffectiveLabel != null) {
+                                            maxComplexityEffectiveLabel
+                                        } else {
+                                            "${(value / 1_000f).roundToInt()}k ARC"
+                                        }
+                                    },
+                                    titleAccessory = maxComplexityBadgeLabel?.let { badgeLabel ->
+                                        {
+                                            BackendCapabilityBadge(
+                                                label = badgeLabel,
+                                                modifier = Modifier.testTag("quick_prefs_max_complexity_governor_badge"),
+                                                mergeSemantics = true,
+                                            )
+                                        }
+                                    },
                                     sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
                                 )
                                 ThemedCard(
