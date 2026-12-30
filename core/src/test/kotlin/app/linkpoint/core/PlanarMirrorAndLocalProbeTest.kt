@@ -1098,56 +1098,66 @@ class PlanarMirrorAndLocalProbeTest {
         val batteryPower = FilamentPowerLoadPolicy(batterySaverEnabled = true)
         val conservePower = FilamentPowerLoadPolicy(conserveMode = true)
 
-        // HIGH_END with High (4), High-Ultra (5), Ultra (6) -> 256x256, 9 mips, SH mip 7.
-        for (preset in 4..6) {
-            val spec = FilamentRenderPolicy.resolveLocalProbeResolution(
+        // HIGH_END with HIGH/ULTRA effectsBudgetTier -> 256x256, 9 mips, SH mip 7 regardless of presetLevel.
+        for (effectsTier in listOf(EffectsQualityTier.HIGH, EffectsQualityTier.ULTRA)) {
+            val lowPresetSpec = FilamentRenderPolicy.resolveLocalProbeResolution(
                 deviceTier = DeviceTier.HIGH_END,
-                presetLevel = preset,
+                presetLevel = 0,
                 powerPolicy = normalPower,
                 moderateLoad = false,
+                effectsBudgetTier = effectsTier,
             )
-            assertEquals("HIGH_END preset $preset size", 256, spec.size)
-            assertEquals("HIGH_END preset $preset mips", 9, spec.mipLevels)
-            assertEquals("HIGH_END preset $preset SH readback mip", 7, spec.shReadbackMipLevel)
+            val ultraPresetSpec = FilamentRenderPolicy.resolveLocalProbeResolution(
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = 6,
+                powerPolicy = normalPower,
+                moderateLoad = false,
+                effectsBudgetTier = effectsTier,
+            )
+            assertEquals("HIGH_END $effectsTier must ignore presetLevel", ultraPresetSpec, lowPresetSpec)
+            assertEquals("HIGH_END $effectsTier size", 256, lowPresetSpec.size)
+            assertEquals("HIGH_END $effectsTier mips", 9, lowPresetSpec.mipLevels)
+            assertEquals("HIGH_END $effectsTier SH readback mip", 7, lowPresetSpec.shReadbackMipLevel)
         }
 
-        // HIGH_END with Medium (2) / Mid-High (3) -> 128x128, 8 mips, SH mip 6.
-        for (preset in 2..3) {
+        // HIGH_END with MEDIUM effectsBudgetTier -> 128x128, 8 mips, SH mip 6 regardless of presetLevel.
+        for (preset in listOf(0, 6)) {
             val spec = FilamentRenderPolicy.resolveLocalProbeResolution(
                 deviceTier = DeviceTier.HIGH_END,
                 presetLevel = preset,
                 powerPolicy = normalPower,
                 moderateLoad = false,
+                effectsBudgetTier = EffectsQualityTier.MEDIUM,
             )
             assertEquals(128, spec.size)
             assertEquals(8, spec.mipLevels)
             assertEquals(6, spec.shReadbackMipLevel)
         }
 
-        // STANDARD with Medium (2) through Ultra (6) -> capped at 128x128, 8 mips, SH mip 6.
-        for (preset in 2..6) {
+        // STANDARD with MEDIUM..ULTRA effectsBudgetTier -> capped at 128x128, 8 mips, SH mip 6.
+        for (effectsTier in listOf(EffectsQualityTier.MEDIUM, EffectsQualityTier.HIGH, EffectsQualityTier.ULTRA)) {
             val spec = FilamentRenderPolicy.resolveLocalProbeResolution(
                 deviceTier = DeviceTier.STANDARD,
-                presetLevel = preset,
+                presetLevel = 0,
                 powerPolicy = normalPower,
                 moderateLoad = false,
+                effectsBudgetTier = effectsTier,
             )
-            assertEquals("STANDARD preset $preset size", 128, spec.size)
-            assertEquals("STANDARD preset $preset mips", 8, spec.mipLevels)
-            assertEquals("STANDARD preset $preset SH readback mip", 6, spec.shReadbackMipLevel)
+            assertEquals("STANDARD $effectsTier size", 128, spec.size)
+            assertEquals("STANDARD $effectsTier mips", 8, spec.mipLevels)
+            assertEquals("STANDARD $effectsTier SH readback mip", 6, spec.shReadbackMipLevel)
         }
 
-        // Low presets (0, 1), moderate load, CONSTRAINED tier, or constrained power states -> 64x64, 7 mips, SH mip 5.
+        // LOW effectsBudgetTier, moderate load, CONSTRAINED tier, or constrained power states -> 64x64, 7 mips, SH mip 5.
         val lowCases = listOf(
-            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 0, powerPolicy = normalPower),
-            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 1, powerPolicy = normalPower),
-            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.STANDARD, presetLevel = 1, powerPolicy = normalPower),
-            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = normalPower, moderateLoad = true),
-            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.STANDARD, presetLevel = 4, powerPolicy = normalPower, moderateLoad = true),
-            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.CONSTRAINED, presetLevel = 6, powerPolicy = normalPower),
-            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = thermalPower),
-            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = batteryPower),
-            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = conservePower),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = normalPower, effectsBudgetTier = EffectsQualityTier.LOW),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.STANDARD, presetLevel = 6, powerPolicy = normalPower, effectsBudgetTier = EffectsQualityTier.LOW),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = normalPower, moderateLoad = true, effectsBudgetTier = EffectsQualityTier.ULTRA),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.STANDARD, presetLevel = 4, powerPolicy = normalPower, moderateLoad = true, effectsBudgetTier = EffectsQualityTier.ULTRA),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.CONSTRAINED, presetLevel = 6, powerPolicy = normalPower, effectsBudgetTier = EffectsQualityTier.ULTRA),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = thermalPower, effectsBudgetTier = EffectsQualityTier.ULTRA),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = batteryPower, effectsBudgetTier = EffectsQualityTier.ULTRA),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = conservePower, effectsBudgetTier = EffectsQualityTier.ULTRA),
         )
         for (spec in lowCases) {
             assertEquals(64, spec.size)
