@@ -3295,6 +3295,7 @@ required_common_verification_tasks = %w[
   :viewer-theme:compileDebugUnitTestKotlin
   :viewer-theme:compileReleaseKotlin
   :viewer-ui-state:compileDebugUnitTestKotlin
+  :viewer-ui-state:compileDebugTestFixturesKotlin
   :viewer-ui-components:compileDebugUnitTestKotlin
   :feature-build-studio:compileDebugUnitTestKotlin
   :feature-settings:compileDebugUnitTestKotlin
