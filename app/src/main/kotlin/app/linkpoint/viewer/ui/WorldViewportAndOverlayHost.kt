@@ -240,7 +240,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 keypadActive = keypadActive,
             )
             WorldRadialAndCaptureOverlays(boxScope = this)
-            if (hudLoupeActive) {
+            if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode) {
                 HudPrecisionLoupeOverlay(
                     snapshotBitmap = hudLoupeSnapshotBitmap,
                     reticleX = hudLoupeX,

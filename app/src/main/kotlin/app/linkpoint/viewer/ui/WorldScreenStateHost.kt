@@ -1138,6 +1138,7 @@ internal class WorldScreenState(
     }
 
     fun enterHud2dEditLayoutMode() {
+        clearHudLoupeSession()
         applyOverlayState(currentOverlayState().enterHud2dEditLayoutMode(), nextPick = null)
     }
 
