@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
+import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -87,6 +89,7 @@ fun AccessibleModalOverlayHost(
     softKeyRight: SoftKeyAction? = null,
     onBackOverride: (() -> Boolean)? = null,
     applySafeAreaPadding: Boolean = false,
+    blurBackdrop: Boolean = scrimColor.alpha > 0f,
     content: @Composable BoxScope.(headerFocusRequester: FocusRequester, dismissOverlay: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -117,6 +120,7 @@ fun AccessibleModalOverlayHost(
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val hostDensity = LocalDensity.current
 
+    RegisterBackdropBlurOverlay(enabled = blurBackdrop)
     // ui-audio-primitive: AccessibleModalOverlayHost hosts themed modal Dialog with overlay audio
     Dialog(
         onDismissRequest = {
@@ -139,11 +143,13 @@ fun AccessibleModalOverlayHost(
             right = resolvedSoftKeyRight,
         )
         SyncDialogWindowSystemBars()
+        SyncDialogWindowDimBehind(dimBehind = false)
         val dialogBackOwner = LocalView.current.findViewTreeOnBackPressedDispatcherOwner()
         val dialogBackDispatcher = dialogBackOwner?.onBackPressedDispatcher
         val providedLocals = listOfNotNull(
             LocalDensity provides hostDensity,
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+            LocalInsideModalWindow provides true,
             dialogBackOwner?.let { LocalOnBackPressedDispatcherOwner provides it },
         ).toTypedArray()
         CompositionLocalProvider(*providedLocals) {
