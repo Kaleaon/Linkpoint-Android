@@ -22,10 +22,10 @@ import app.linkpoint.core.script.ScriptLintQuickFixKind
 import app.linkpoint.core.script.ScriptLintReason
 import app.linkpoint.core.script.ScriptLintSeverity
 import app.linkpoint.core.script.ScriptOfflineLinter
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 enum class LslEditorDismissAction {
     DISMISS,

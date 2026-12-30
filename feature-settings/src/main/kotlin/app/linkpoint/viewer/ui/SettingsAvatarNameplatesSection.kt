@@ -25,6 +25,7 @@ import app.linkpoint.viewer.avatarNameplateBriefSeconds
 import app.linkpoint.viewer.avatarNameplateMode
 import app.linkpoint.viewer.colorizeContactSetNameplates
 import app.linkpoint.viewer.highlightFriendsNameplates
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.setAvatarGroupTitleMode
 import app.linkpoint.viewer.setAvatarNameplateBriefSeconds
 import app.linkpoint.viewer.setAvatarNameplateMode
@@ -40,9 +41,8 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 
 const val SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY = "settings_avatar_nameplates_panel"
 
