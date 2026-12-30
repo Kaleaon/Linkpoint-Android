@@ -1228,6 +1228,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.runOnIdle { palette = targetPalette }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent").assertIsDisplayed()
             val tactical = requireNotNull(expectedTactical)
             val bitmap = captureRootBitmap(requireNotNull(rootView))
             assertStargateTacticalFramePixels(
@@ -1239,6 +1240,75 @@ class StargateTacticalFramingComposeRobolectricTest {
                 chamferSize = LayoutPacks.STARGATE.cornerMedium.coerceAtLeast(6.dp),
                 label = "appearance_live_preview_card (${targetPalette.key})",
             )
+        }
+    }
+
+    @Test
+    fun appearanceLivePreviewCardShowsStargateChevronTelemetryOnlyForStargatePack() {
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var palette by mutableStateOf(stargatePalettes.first())
+        var highContrast by mutableStateOf(false)
+        var fontScale by mutableFloatStateOf(1f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                LocalHighContrastEnabled provides highContrast,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = layout,
+                    highContrastOverride = highContrast,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        LiveDesignPreviewCard(
+                            activeLayout = layout,
+                            activePalette = palette,
+                            crtEffectsEnabled = false,
+                            glassEffectsEnabled = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in stargatePalettes) {
+            composeRule.runOnIdle {
+                layout = LayoutPacks.STARGATE
+                palette = targetPalette
+                highContrast = false
+                fontScale = 1f
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(6.dp)
+                .assertWidthIsAtLeast(1.dp)
+        }
+
+        // Verify Stargate chevron telemetry remains displayed in high contrast and at 2.0x font scale.
+        composeRule.runOnIdle {
+            layout = LayoutPacks.STARGATE
+            palette = stargatePalettes.first()
+            highContrast = true
+            fontScale = 2.0f
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(6.dp)
+
+        // Non-Stargate layout packs must not render the Stargate chevron telemetry accent.
+        for (nonStargatePack in listOf(LayoutPacks.DEFAULT, LayoutPacks.CYBERPUNK, LayoutPacks.WINAMP)) {
+            composeRule.runOnIdle {
+                layout = nonStargatePack
+                palette = Palettes.ALL.first()
+                highContrast = false
+                fontScale = 1f
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent").assertDoesNotExist()
         }
     }
 
