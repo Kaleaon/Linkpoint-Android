@@ -50,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SwitchControlStyle
 
@@ -201,7 +202,7 @@ private fun SkinSwitchIndicatorContent(
                 Box(
                     modifier = Modifier
                         .size(width = 48.dp, height = 22.dp)
-                        .border(2.dp, cs.onSurface, RectangleShape)
+                        .border(resolveSkinControlBorderWidth(resolved, 2.dp), cs.onSurface, RectangleShape)
                         .padding(3.dp),
                 ) {
                     Box(
@@ -293,7 +294,7 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 48.dp, height = 24.dp)
                     .clip(shape)
                     .background(stargateSwitchColors.trackFill)
-                    .border(1.25.dp, stargateSwitchColors.border, shape)
+                    .border(resolveSkinControlBorderWidth(resolved, 1.25.dp), stargateSwitchColors.border, shape)
                     .padding(3.dp)
                     .testTag("skin_switch_stargate"),
             ) {
@@ -376,6 +377,7 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.AQUA_GEL -> {
             val pillShape = resolved.controlTrackShape
+            val aquaPolicy = MacAquaAccessibilityPolicy.from(resolved, glassEnabled = glassEnabled)
             val aquaColors = resolveMacAquaSwitchColors(
                 resolved = resolved,
                 colorScheme = cs,
@@ -383,6 +385,7 @@ private fun SkinSwitchIndicatorContent(
                 switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
                 checked = checked,
                 glassEnabled = glassEnabled,
+                policy = aquaPolicy,
             )
             Box(
                 modifier = modifier
@@ -399,7 +402,7 @@ private fun SkinSwitchIndicatorContent(
                             Modifier
                                 .clip(pillShape)
                                 .background(aquaColors.uncheckedTrackFill)
-                                .border(1.dp, aquaColors.uncheckedTrackBorder, pillShape)
+                                .border(resolveSkinControlBorderWidth(resolved), aquaColors.uncheckedTrackBorder, pillShape)
                         },
                     )
                     .padding(3.dp)
@@ -411,7 +414,7 @@ private fun SkinSwitchIndicatorContent(
                         .size(20.dp)
                         .clip(CircleShape)
                         .then(
-                            if (glassEnabled) {
+                            if (aquaPolicy.allowGelSpecular) {
                                 Modifier
                                     .background(
                                         Brush.verticalGradient(
@@ -421,11 +424,11 @@ private fun SkinSwitchIndicatorContent(
                                             ),
                                         ),
                                     )
-                                    .border(0.75.dp, aquaColors.thumbBorder, CircleShape)
+                                    .border(resolveSkinControlBorderWidth(resolved, 0.75.dp), aquaColors.thumbBorder, CircleShape)
                             } else {
                                 Modifier
                                     .background(aquaColors.thumbTopFill)
-                                    .border(1.dp, aquaColors.thumbBorder, CircleShape)
+                                    .border(resolveSkinControlBorderWidth(resolved), aquaColors.thumbBorder, CircleShape)
                             },
                         ),
                 )
@@ -451,9 +454,9 @@ private fun SkinSwitchIndicatorContent(
             val thumbModifier = if (colors.useGloss) {
                 Modifier
                     .background(Brush.verticalGradient(listOf(colors.thumbTopFill, colors.thumbBottomFill)))
-                    .border(0.75.dp, colors.thumbBorder, thumbShape)
+                    .border(resolveSkinControlBorderWidth(resolved, 0.75.dp), colors.thumbBorder, thumbShape)
             } else {
-                Modifier.background(colors.thumbTopFill).border(1.dp, colors.thumbBorder, thumbShape)
+                Modifier.background(colors.thumbTopFill).border(resolveSkinControlBorderWidth(resolved), colors.thumbBorder, thumbShape)
             }
             Box(
                 modifier = modifier.alpha(disabledAlpha).size(width = 48.dp, height = 26.dp).then(trackModifier).padding(3.dp).testTag("skin_switch_aero"),
@@ -485,7 +488,7 @@ private fun SkinSwitchIndicatorContent(
                         .size(14.dp)
                         .clip(CircleShape)
                         .background(colors.thumbFill)
-                        .border(resolveXmbControlBorderWidth(resolved), colors.thumbBorder, CircleShape),
+                        .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.thumbBorder, CircleShape),
                 )
             }
         }
@@ -538,7 +541,7 @@ private fun SkinSwitchIndicatorContent(
                         .size(16.dp)
                         .clip(resolved.controlThumbShape)
                         .background(thumbBg)
-                        .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
+                        .border(resolveSkinControlBorderWidth(resolved), resolved.controlBorder, resolved.controlThumbShape),
                 )
             }
         }
@@ -739,7 +742,7 @@ private fun SkinSwitchIndicatorContent(
                         .size(18.dp)
                         .clip(resolved.controlThumbShape)
                         .background(colors.thumbFill)
-                        .border(1.dp, colors.thumbBorder, resolved.controlThumbShape),
+                        .border(resolveSkinControlBorderWidth(resolved), colors.thumbBorder, resolved.controlThumbShape),
                 )
             }
         }
@@ -778,7 +781,7 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 52.dp, height = 28.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(if (checked) 1.5.dp else resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .border(resolveSkinControlBorderWidth(resolved, if (checked) 1.5.dp else 1.dp), if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
                     .padding(horizontal = LocalLinkpointDensity.current.hudChipIconGap, vertical = 3.dp)
                     .testTag("skin_switch_m3_expressive"),
             ) {
@@ -859,13 +862,13 @@ private fun FrostedGlassSwitchIndicator(
         Modifier
             .clip(pillShape)
             .background(colors.trackTint)
-            .border(1.5.dp, colors.trackBorderColor, pillShape)
+            .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.trackBorderColor, pillShape)
     }
     val thumbModifier = Modifier
         .size(20.dp)
         .clip(CircleShape)
         .background(colors.thumbFillColor)
-        .border(1.dp, colors.thumbBorderColor, CircleShape)
+        .border(resolveSkinControlBorderWidth(resolved), colors.thumbBorderColor, CircleShape)
     Box(
         modifier = modifier
             .alpha(disabledAlpha)

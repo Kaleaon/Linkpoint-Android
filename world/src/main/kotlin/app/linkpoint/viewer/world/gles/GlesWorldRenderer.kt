@@ -881,8 +881,6 @@ class GlesWorldRenderer(
         deviceTier = deviceTier,
     )
 
-    internal fun currentBudgetSnapshot(): AdaptiveFrameGovernor.BudgetSnapshot = currentBudget
-
     internal fun appliedRenderScalePercent(): Int = (appliedRenderScale * 100f).roundToInt().coerceIn(50, 100)
 
     internal val bgPrepWorker = BackgroundFramePrepWorker(

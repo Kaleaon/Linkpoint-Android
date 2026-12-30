@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
@@ -48,6 +49,9 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -1829,6 +1833,175 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
         assertEquals(1, dismissCalls)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), sounds)
+    }
+
+    @Test
+    fun geometryPopoverUsesThemedSectionTitleAndHeaderTrackingAcrossTerminalAndStandardPacks() {
+        var activeLayout by mutableStateOf(LayoutPacks.TERMINAL)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = activeLayout,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    DesktopWindowGeometryPopover(
+                        panelId = "terminal_geo",
+                        windowTitle = "Chat",
+                        rect = LpRect(40, 40, 360, 280),
+                        viewport = LpViewport(1280, 800),
+                        onFocus = {},
+                        onRectChange = {},
+                        onReset = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun requireTextLayout(node: SemanticsNode, label: String): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            val action = node.config[SemanticsActions.GetTextLayoutResult].action
+            assertTrue("Expected GetTextLayoutResult action on $label", action?.invoke(layouts) == true)
+            assertTrue("Expected TextLayoutResult on $label", layouts.isNotEmpty())
+            return layouts.first()
+        }
+
+        // Terminal pack: uppercase title with 1.2.sp tracking + Move/Resize ThemedSectionTitle headings.
+        val terminalPopoverBounds = composeRule.onNodeWithTag("floater_geometry_popover_terminal_geo")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Terminal geometry popover width must stay within 240..320dp, was ${terminalPopoverBounds.width}",
+            terminalPopoverBounds.width in 240.dp..320.dp,
+        )
+        val terminalTitleInteraction = composeRule.onNodeWithTag("floater_geometry_popover_title_terminal_geo")
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .assertTextEquals("CHAT WINDOW CONTROLS")
+        val terminalTitleLayout = requireTextLayout(
+            terminalTitleInteraction.fetchSemanticsNode(),
+            "floater_geometry_popover_title_terminal_geo",
+        )
+        assertEquals(
+            LayoutPacks.TERMINAL.headerLetterSpacing.sp,
+            terminalTitleLayout.layoutInput.style.letterSpacing,
+        )
+        assertEquals(1, terminalTitleLayout.lineCount)
+        assertFalse(
+            "Terminal geometry popover title must not be ellipsized",
+            terminalTitleLayout.isLineEllipsized(0),
+        )
+        assertFalse(
+            "Terminal geometry popover title must not overflow height",
+            terminalTitleLayout.didOverflowHeight,
+        )
+        val terminalTitleBounds = terminalTitleInteraction.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Terminal geometry popover title must fit within popover bounds",
+            terminalTitleBounds.right <= terminalPopoverBounds.right + 1.dp,
+        )
+
+        for (expectedHeading in listOf("MOVE", "RESIZE")) {
+            val headingInteraction = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasText(expectedHeading) and
+                    hasAnyAncestor(hasTestTag("floater_geometry_popover_terminal_geo")),
+            ).assertIsDisplayed()
+            val semanticsNode = headingInteraction.fetchSemanticsNode()
+            val spokenTexts = semanticsNode.config.getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+            assertEquals(listOf(expectedHeading), spokenTexts)
+            assertFalse(
+                "Decorative Terminal prompt must not be spoken in $expectedHeading heading",
+                spokenTexts.any { it.contains(">") },
+            )
+            val headingLayout = requireTextLayout(semanticsNode, expectedHeading)
+            assertEquals(
+                LayoutPacks.TERMINAL.headerLetterSpacing.sp,
+                headingLayout.layoutInput.style.letterSpacing,
+            )
+            assertEquals(1, headingLayout.lineCount)
+            assertFalse(
+                "Terminal $expectedHeading heading must not be ellipsized",
+                headingLayout.isLineEllipsized(0),
+            )
+            assertFalse(
+                "Terminal $expectedHeading heading must not overflow height",
+                headingLayout.didOverflowHeight,
+            )
+            val headingBounds = headingInteraction.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Terminal $expectedHeading heading must fit within popover bounds",
+                headingBounds.right <= terminalPopoverBounds.right + 1.dp,
+            )
+        }
+
+        // Non-Terminal pack: preserves pack-specific casing, tracking, heading semantics, and popover bounds.
+        composeRule.runOnIdle { activeLayout = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+
+        val polishedPopoverBounds = composeRule.onNodeWithTag("floater_geometry_popover_terminal_geo")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Polished geometry popover width must stay within 240..320dp, was ${polishedPopoverBounds.width}",
+            polishedPopoverBounds.width in 240.dp..320.dp,
+        )
+        val polishedTitleInteraction = composeRule.onNodeWithTag("floater_geometry_popover_title_terminal_geo")
+            .assertIsDisplayed()
+            .assertTextEquals("Chat window controls")
+        val polishedTitleLayout = requireTextLayout(
+            polishedTitleInteraction.fetchSemanticsNode(),
+            "floater_geometry_popover_title_terminal_geo",
+        )
+        assertEquals(
+            LayoutPacks.POLISHED.headerLetterSpacing.sp,
+            polishedTitleLayout.layoutInput.style.letterSpacing,
+        )
+        assertEquals(1, polishedTitleLayout.lineCount)
+        assertFalse(
+            "Polished geometry popover title must not be ellipsized",
+            polishedTitleLayout.isLineEllipsized(0),
+        )
+        assertFalse(
+            "Polished geometry popover title must not overflow height",
+            polishedTitleLayout.didOverflowHeight,
+        )
+        val polishedTitleBounds = polishedTitleInteraction.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Polished geometry popover title must fit within popover bounds",
+            polishedTitleBounds.right <= polishedPopoverBounds.right + 1.dp,
+        )
+
+        for (expectedHeading in listOf("Move", "Resize")) {
+            val headingInteraction = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasText(expectedHeading) and
+                    hasAnyAncestor(hasTestTag("floater_geometry_popover_terminal_geo")),
+            ).assertIsDisplayed()
+            val headingLayout = requireTextLayout(headingInteraction.fetchSemanticsNode(), expectedHeading)
+            assertEquals(
+                LayoutPacks.POLISHED.headerLetterSpacing.sp,
+                headingLayout.layoutInput.style.letterSpacing,
+            )
+            assertEquals(1, headingLayout.lineCount)
+            assertFalse(
+                "Polished $expectedHeading heading must not be ellipsized",
+                headingLayout.isLineEllipsized(0),
+            )
+            assertFalse(
+                "Polished $expectedHeading heading must not overflow height",
+                headingLayout.didOverflowHeight,
+            )
+            val headingBounds = headingInteraction.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Polished $expectedHeading heading must fit within popover bounds",
+                headingBounds.right <= polishedPopoverBounds.right + 1.dp,
+            )
+        }
     }
 
     @Test

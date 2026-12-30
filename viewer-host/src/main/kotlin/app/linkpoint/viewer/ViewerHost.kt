@@ -578,6 +578,7 @@ class ViewerHost private constructor(
     internal val _pocketModeEnabled get() = notificationsDomain._pocketModeEnabled
     internal val griefPanicShieldController get() = notificationsDomain.griefPanicShieldController
     internal val safeArrivalOverrideController get() = notificationsDomain.safeArrivalOverrideController
+    internal val progressiveDrawDistanceController get() = graphicsCameraDomain.progressiveDrawDistanceController
     internal fun companionHttpClientsFor(grid: Grid, gridPolicy: EndpointPolicy): Pair<Http, Http> = notificationsDomain.companionHttpClientsFor(grid, gridPolicy)
     fun syncForegroundService(statusOverride: String? = null, foregroundEligible: Boolean = appInForeground.value, autoReconnectActive: Boolean = isAutoReconnectActive()) = notificationsDomain.syncForegroundService(statusOverride, foregroundEligible, autoReconnectActive)
     internal fun registerExactAlarmPermissionReceiver() = notificationsDomain.registerExactAlarmPermissionReceiver()

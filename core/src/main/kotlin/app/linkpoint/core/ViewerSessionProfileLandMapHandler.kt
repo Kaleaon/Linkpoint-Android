@@ -515,6 +515,18 @@ internal fun ViewerSession.enrichResolvedLandmarksFromBlocks(blocks: List<MapBlo
     }
 }
 
+/** Result of a non-preempting background Region Tracker `MapNameRequest` lookup. */
+sealed interface RegionTrackerLookupResult {
+    /** Simulator returned a matching [MapBlockInfo] (which may be online or access=254 offline). */
+    data class Found(val block: MapBlockInfo) : RegionTrackerLookupResult
+
+    /** Simulator finished replying with no matching block for the tracked region name. */
+    data object NotFound : RegionTrackerLookupResult
+
+    /** Yielded because a World Map search or teleport lookup was busy, preempted, or session disconnected. */
+    data object Yielded : RegionTrackerLookupResult
+}
+
 /**
  * Live partial-name World Map region search (`MapNameRequest` -> accumulated `MapBlockReply`).
  * Accumulates all online matching [MapBlockInfo] entries until the `(0, 0, "")` sentinel
@@ -528,8 +540,9 @@ internal suspend fun ViewerSession.searchRegionsByNameImpl(query: String, timeou
     val search = RegionNameSearchWait(query = trimmed)
     synchronized(mapSearchLock) {
         activeRegionSearch?.let { previous ->
+            previous.preempted = true
             val snapshot = sortRegionSearchResults(previous.results.values, previous.query)
-            previous.done.complete(snapshot)
+            val _ = previous.done.complete(snapshot)
         }
         activeRegionSearch = search
     }
@@ -539,6 +552,54 @@ internal suspend fun ViewerSession.searchRegionsByNameImpl(query: String, timeou
             ?: synchronized(mapSearchLock) {
                 sortRegionSearchResults(search.results.values, search.query)
             }
+    } finally {
+        synchronized(mapSearchLock) {
+            if (activeRegionSearch === search) {
+                activeRegionSearch = null
+            }
+        }
+    }
+}
+
+/**
+ * Background Region Tracker lookup over `MapNameRequest` -> `MapBlockReply` that yields whenever
+ * an active World Map search ([activeRegionSearch]) or teleport lookup ([pendingMapNameTarget])
+ * is in flight so user-initiated map actions are never cancelled or corrupted.
+ */
+internal suspend fun ViewerSession.queryTrackedRegionByNameIfIdleImpl(
+    regionName: String,
+    timeoutMs: Long = 5_000L,
+): RegionTrackerLookupResult {
+    if (_state.value != ConnectionState.CONNECTED) return RegionTrackerLookupResult.Yielded
+    val activeCircuit = circuit ?: return RegionTrackerLookupResult.Yielded
+    val trimmed = regionName.trim()
+    if (trimmed.isEmpty()) return RegionTrackerLookupResult.NotFound
+    val search = RegionNameSearchWait(query = trimmed, includeOffline = true)
+    val installed = synchronized(mapSearchLock) {
+        if (pendingMapNameTarget != null || activeRegionSearch != null) {
+            false
+        } else {
+            activeRegionSearch = search
+            true
+        }
+    }
+    if (!installed) return RegionTrackerLookupResult.Yielded
+    return try {
+        activeCircuit.send(Messages.mapNameRequest(agentId, sessionId, trimmed))
+        val blocks = withTimeoutOrNull(timeoutMs) { search.done.await() }
+            ?: synchronized(mapSearchLock) {
+                sortRegionSearchResults(search.results.values, search.query)
+            }
+        if (search.preempted || pendingMapNameTarget != null || _state.value != ConnectionState.CONNECTED) {
+            RegionTrackerLookupResult.Yielded
+        } else {
+            val exact = blocks.firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+            if (exact != null) {
+                RegionTrackerLookupResult.Found(exact)
+            } else {
+                RegionTrackerLookupResult.NotFound
+            }
+        }
     } finally {
         synchronized(mapSearchLock) {
             if (activeRegionSearch === search) {
