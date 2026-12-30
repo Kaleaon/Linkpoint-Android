@@ -4825,14 +4825,10 @@ class UiSemanticTokenGuardrailTest {
     private val enforceMinWidthFalseRegex = Regex("""\benforceMinWidth\s*=\s*false\b""")
 
     /**
-     * Narrow ratcheted allowlist for UI preview / decorative hairline surfaces that intentionally
-     * opt out of the High Contrast `controlBorderWidth` (`2.dp`) floor via
-     * `enforceMinWidth = false`. Interactive rows, cards, banners, and controls must not opt out.
+     * Empty ratcheted allowlist: no UI file under `viewer/ui/` may opt out of the High Contrast
+     * `controlBorderWidth` (`2.dp`) floor via `enforceMinWidth = false`.
      */
-    private val enforceMinWidthFalseAllowlist = mapOf(
-        "AppearanceLivePreviewCard.kt" to 1,
-        "DeveloperSettingsScreen.kt" to 1,
-    )
+    private val enforceMinWidthFalseAllowlist: Map<String, Int> = emptyMap()
 
     private fun countEnforceMinWidthFalseCalls(lines: List<String>): List<Pair<Int, String>> {
         val hits = mutableListOf<Pair<Int, String>>()
@@ -4870,6 +4866,10 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun enforceMinWidthFalseGuardrailFlagsUnexemptedCallsAndAllowsExemptPreviews() {
+        assertTrue(
+            "enforceMinWidthFalseAllowlist must remain empty",
+            enforceMinWidthFalseAllowlist.isEmpty(),
+        )
         val offendingFiles = listOf(
             "SampleRow.kt" to listOf(
                 "ThemedSurface(",
@@ -4890,22 +4890,24 @@ class UiSemanticTokenGuardrailTest {
             itemLabel = "enforceMinWidth = false",
             hitCounter = { _, lines -> countEnforceMinWidthFalseCalls(lines) },
         )
-        assertEquals(1, violations.size)
+        assertEquals(3, violations.size)
         assertTrue(
             "Expected SampleRow.kt violation, got: $violations",
-            violations.first().startsWith("SampleRow.kt:2"),
+            violations[0].startsWith("SampleRow.kt:2"),
+        )
+        assertTrue(
+            "Expected AppearanceLivePreviewCard.kt violation, got: $violations",
+            violations[1].startsWith("AppearanceLivePreviewCard.kt:1"),
+        )
+        assertTrue(
+            "Expected DeveloperSettingsScreen.kt violation, got: $violations",
+            violations[2].startsWith("DeveloperSettingsScreen.kt:1"),
         )
 
         val cleanFiles = listOf(
             "SampleRow.kt" to listOf(
                 "// enforceMinWidth = false in comment is ignored",
                 "ThemedSurface(border = look.borderStroke(color = cs.outlineVariant)) {}",
-            ),
-            "AppearanceLivePreviewCard.kt" to listOf(
-                "previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
-            ),
-            "DeveloperSettingsScreen.kt" to listOf(
-                "LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
             ),
         )
         assertEquals(

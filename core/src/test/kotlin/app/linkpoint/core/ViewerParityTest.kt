@@ -775,8 +775,16 @@ class ViewerParityTest {
                     )
                     session.scene.putForTest(
                         SimObject(
+                            localId = 1L,
+                            fullId = west.agent,
+                            pcode = PCode.AVATAR,
+                        ),
+                    )
+                    session.scene.putForTest(
+                        SimObject(
                             localId = 102L,
                             fullId = wornCollarFullId,
+                            parentId = 1L,
                             attachmentPoint = 1, // chest attachment
                             pcode = PCode.PRIM,
                         ),
