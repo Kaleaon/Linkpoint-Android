@@ -35,6 +35,7 @@ class FrostedCalibrationGuardrailTest {
             "app/linkpoint/viewer/ui/PrivacyShieldBanner.kt" to "PrivacyShieldScreenshotBanner",
             "app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt" to "LiveDesignPreviewCard",
             "app/linkpoint/viewer/ui/MoreScreens.kt" to "MoreProfileCard",
+            "app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt" to "AdaptiveSplitCockpitPane",
         )
         val violations = FrostedCalibrationScanner.scanGuardedOuterColorSchemeCaptures(
             mainRoot = appMainRoot,
