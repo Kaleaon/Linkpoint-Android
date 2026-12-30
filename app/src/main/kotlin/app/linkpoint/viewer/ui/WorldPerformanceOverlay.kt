@@ -537,6 +537,9 @@ internal fun WorldPerformanceMonitorOverlay(
                             gpuTextureEvictedBytes = stats.gpuTextureEvictedBytes,
                             j2kDecodeMegapixelsPerSec = stats.j2kDecodeMegapixelsPerSec,
                             j2kDecodeMegabytesPerSec = stats.j2kDecodeMegabytesPerSec,
+                            pboStagingBytes = stats.pboStagingBytes,
+                            pboUploadCount = stats.pboUploadCount,
+                            pboCpuFallbackCount = stats.pboCpuFallbackCount,
                             bodyTextStyle = bodyTextStyle,
                             rowSpacing = (2f * clampedScale).dp,
                             onOpenTextureConsole = onOpenTextureConsole,
@@ -664,6 +667,9 @@ private fun PerfOverlayAssetSection(
     gpuTextureEvictedBytes: Long = 0L,
     j2kDecodeMegapixelsPerSec: Float? = null,
     j2kDecodeMegabytesPerSec: Float? = null,
+    pboStagingBytes: Long = 0L,
+    pboUploadCount: Long = 0L,
+    pboCpuFallbackCount: Long = 0L,
     bodyTextStyle: TextStyle,
     rowSpacing: Dp,
     onOpenTextureConsole: (() -> Unit)? = null,
@@ -705,6 +711,17 @@ private fun PerfOverlayAssetSection(
     } else {
         "—"
     }
+    val clampedPboStagingBytes = pboStagingBytes.coerceAtLeast(0L)
+    val clampedPboUploadCount = pboUploadCount.coerceAtLeast(0L)
+    val clampedPboCpuFallbackCount = pboCpuFallbackCount.coerceAtLeast(0L)
+    val hasPboActivity = clampedPboStagingBytes > 0L || clampedPboUploadCount > 0L || clampedPboCpuFallbackCount > 0L
+    val pboStagingMbText = if (hasPboActivity) {
+        LocaleFormatters.formatDecimal(clampedPboStagingBytes / (1024f * 1024f), decimals = 2)
+    } else {
+        "—"
+    }
+    val pboUploadsText = if (hasPboActivity) LocaleFormatters.formatInteger(clampedPboUploadCount) else "—"
+    val pboFallbacksText = if (hasPboActivity) LocaleFormatters.formatInteger(clampedPboCpuFallbackCount) else "—"
 
     Column(
         modifier = Modifier.testTag("world_perf_overlay_asset_section"),
@@ -781,6 +798,17 @@ private fun PerfOverlayAssetSection(
             style = bodyTextStyle,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_asset_rates_row"),
+        )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_asset_pbo,
+                pboStagingMbText,
+                pboUploadsText,
+                pboFallbacksText,
+            ),
+            style = bodyTextStyle,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_asset_pbo_row"),
         )
         if (onOpenTextureConsole != null) {
             val openConsoleCd = stringResource(R.string.world_perf_overlay_open_texture_console_cd)

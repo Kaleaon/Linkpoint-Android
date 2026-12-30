@@ -1791,7 +1791,6 @@
     <string name="world_build_array_param_count">개수</string>
     <string name="world_build_array_param_grid_x">열 (X)</string>
     <string name="world_build_array_param_grid_y">행 (Y)</string>
-    <string name="world_build_array_param_grid_z">층 (Z)</string>
     <string name="world_build_array_param_offset_x">오프셋 X</string>
     <string name="world_build_array_param_offset_y">오프셋 Y</string>
     <string name="world_build_array_param_offset_z">오프셋 Z</string>
@@ -1800,7 +1799,6 @@
     <string name="world_build_array_param_rot_step_z">회전 단계 Z</string>
     <string name="world_build_array_param_spacing_x">간격 X</string>
     <string name="world_build_array_param_spacing_y">간격 Y</string>
-    <string name="world_build_array_param_spacing_z">간격 Z</string>
     <string name="world_build_array_param_span_angle">스팬 각도</string>
     <string name="world_build_array_param_steps">계단 수</string>
     <string name="world_build_array_param_total_sweep">총 회전각</string>
@@ -4028,7 +4026,6 @@
     <string name="world_map_landmarks_resolving">좌표 확인 중…</string>
     <string name="world_map_landmarks_teleport">텔레포트</string>
     <string name="world_map_landmarks_unresolved">좌표 대기 중 — 랜드마크를 사용하려면 텔레포트를 탭하세요</string>
-    <string name="world_map_legend_button_cd">지도 범례 및 레이어</string>
     <string name="world_map_legend_layer_adult_events">성인 이벤트</string>
     <string name="world_map_legend_layer_general_events">일반 이벤트</string>
     <string name="world_map_legend_layer_infohubs">인포허브 및 텔레허브</string>
@@ -4038,15 +4035,11 @@
     <string name="world_map_legend_layer_photo_memories">사진 추억</string>
     <string name="world_map_legend_reset">초기화</string>
     <string name="world_map_legend_title">지도 범례 및 레이어</string>
-    <string name="world_map_mini_bookmark">의논하기</string>
-    <string name="world_map_mini_home">텔레포트 홈</string>
     <string name="world_map_mini_north">₢ 킹</string>
-    <string name="world_map_mini_recenter">더 많은 정보</string>
     <plurals name="world_map_mini_status">
         <item quantity="other">Minimap · 북쪽 위 · %1$d 인근 주민</item>
     </plurals>
     <string name="world_map_mini_status_north_up">미니맵 · 북쪽 위</string>
-    <string name="world_map_mini_title">소형 지도 · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · 탐색 활성</string>
     <string name="world_map_no_regions_found">\"%1$s\"와 일치하는 온라인 지구가 없습니다.</string>
     <string name="world_map_offline_water">따로 잇기/물</string>
@@ -4574,7 +4567,6 @@
     <string name="world_phototools_dof_rack_set_b">B 설정</string>
     <string name="world_phototools_dof_rack_set_b_value">B 설정 · %1$.1f m</string>
     <string name="world_phototools_dof_rack_title">랙 포커스 이동</string>
-    <string name="world_phototools_dof_reticle_cd">%1$.1f미터 지점의 초점 조준선</string>
     <string name="world_phototools_dof_tap_focus">탭 초점</string>
     <string name="world_phototools_dof_tap_focus_prompt">초점을 맞출 대상을 탭하세요</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">지점 A로 지정할 대상을 탭하세요</string>
@@ -4650,9 +4642,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2D 스튜디오 조명 궤도 패드</string>
     <string name="world_phototools_studio_light_orbit_readout">방위각 %1$d° · 고도 %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">필</string>
-    <string name="world_phototools_studio_light_placement_front">프론트</string>
     <string name="world_phototools_studio_light_placement_key">키</string>
-    <string name="world_phototools_studio_light_placement_overhead">오버헤드</string>
     <string name="world_phototools_studio_light_preset_butterfly">버터플라이</string>
     <string name="world_phototools_studio_light_preset_neon_rim">네온 림</string>
     <string name="world_phototools_studio_light_preset_rembrandt">렘브란트</string>
@@ -5130,7 +5120,7 @@
     <string name="world_script_debug_chat_type_whisper">속삭이기</string>
     <string name="world_script_debug_clear_on_close">닫을 때 지우기</string>
     <string name="world_script_debug_command_input_cd">LSL 채널 명령 입력</string>
-    <string name="world_script_debug_command_placeholder">채널 %1$d 명령...</string>
+    <string name="world_script_debug_command_placeholder">채널 %1$d 명령…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">클립보드에 복사됨</string>
     <string name="world_script_debug_copy_line_cd">오류 줄 복사</string>
@@ -5166,7 +5156,6 @@
     <string name="world_script_debug_tag_error">[오류]</string>
     <string name="world_script_debug_tag_object">[오브젝트]</string>
     <string name="world_script_debug_tag_owner_say">[소유자]</string>
-    <string name="world_script_debug_title">스크립트 디버그</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d바이트</item>
     </plurals>
@@ -5239,14 +5228,12 @@
     <string name="world_soft_key_move">이동</string>
     <string name="world_sound_3d_ambient_summary">거리 감쇠 및 정전력 스테레오 패닝; 하이브리드 엔진이 짧은 효과음과 10–30초 환경 루프를 재생합니다.</string>
     <string name="world_sound_3d_volume_label">3D 오브젝트 및 환경음 볼륨</string>
-    <string name="world_sound_bookmark_delete_cd">%1$s 삭제</string>
     <string name="world_sound_bookmark_dialog_add_title">스트림 북마크</string>
     <string name="world_sound_bookmark_dialog_rename_title">북마크 이름 변경</string>
     <string name="world_sound_bookmark_label_field">북마크 이름</string>
     <string name="world_sound_bookmark_label_placeholder">클럽 네온 DJ 라디오</string>
     <string name="world_sound_bookmark_more_cd">%1$s 추가 작업</string>
     <string name="world_sound_bookmark_play_cd">%1$s 재생</string>
-    <string name="world_sound_bookmark_rename_cd">%1$s 이름 변경</string>
     <string name="world_sound_bookmark_save_action">저장</string>
     <string name="world_sound_bookmark_stream">스트림 북마크</string>
     <string name="world_sound_bookmarks_empty">저장된 스트림이 없습니다. 현재 구획 스트림이나 사용자 지정 URL을 저장해 언제든 다시 재생하세요.</string>
@@ -5390,9 +5377,7 @@
     <string name="world_sound_track_copy_cd">%1$s 복사</string>
     <string name="world_sound_track_more_cd">%1$s 추가 작업</string>
     <string name="world_sound_track_search">트랙 검색</string>
-    <string name="world_sound_track_search_cd">%1$s 검색</string>
     <string name="world_sound_track_share">트랙 공유</string>
-    <string name="world_sound_track_share_cd">%1$s 공유</string>
     <string name="world_sound_track_share_chooser">트랙 공유</string>
     <string name="world_sound_underwater_rolloff_factor">수중 감쇠</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
@@ -5531,7 +5516,6 @@
     <string name="world_tools_snapshot">스냅샷</string>
     <string name="world_tools_stats">통계 정보</string>
     <string name="world_tools_stats_on">통계 · ON</string>
-    <string name="world_tools_teleports">텔레포트</string>
     <string name="world_tools_terrain_sculpt">지형 조각</string>
     <string name="world_tools_visual_comfort">시각 보호</string>
     <string name="world_tools_visual_comfort_active">시각 보호 · %1$s</string>

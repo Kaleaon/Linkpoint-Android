@@ -396,8 +396,13 @@ class AppLanguageAndPickerContractTest {
         assertTrue(pickerSrc.contains("displayLocale = activeLocale"))
         assertTrue(pickerSrc.contains("secondaryLabel = language.localizedSubtitle(activeLocale)"))
 
-        val moreSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val moreSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreHubTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MetroMoreTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt",
+        ).joinToString("\n") { readAppFile(it) }
         assertTrue(moreSrc.contains("LocalConfiguration.current"))
         assertTrue(moreSrc.contains("AppLocaleController.resolveSystemLocale("))
         assertTrue(moreSrc.contains("AppLanguages.systemDefaultNativeName(systemLocale)"))
