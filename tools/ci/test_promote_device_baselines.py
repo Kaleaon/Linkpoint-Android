@@ -425,6 +425,15 @@ def _build_valid_opensim_workload_candidate(
             "median": 28.4,
             "p95": 41.2,
         },
+        "region-crossing::borderCrossingAvgDurationMs": {
+            "suite": "region-crossing",
+            "metric": "borderCrossingAvgDurationMs",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 215.0,
+            "p95": 295.0,
+        },
     }
     digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
     return {
@@ -504,6 +513,12 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         guardrails_text = re.sub(
             r'^([A-Z0-9_]*STRICT[A-Z0-9_]*)="\$\{\1:-1\}"$',
             r'\1="${\1:-0}"',
+            guardrails_text,
+            flags=re.MULTILINE,
+        )
+        guardrails_text = re.sub(
+            r'(if kind == "jvm":\n\s+commit = data\.get\("commit"\) if isinstance\(data\.get\("commit"\), dict\) else \{\}\n\s+return any\(bool\(str\(commit\.get\(k\) or ""\)\.strip\(\)\) for k in )\("workflow", "runId", "benchmarksSha256"\)(\))',
+            r'\1("workflow", "runId")\2',
             guardrails_text,
             flags=re.MULTILINE,
         )
@@ -1560,8 +1575,20 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
         guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
         self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn(
+            'if kind == "jvm":\n'
+            '        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}\n'
+            '        return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId", "benchmarksSha256"))',
+            guardrails,
+        )
         self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
-        self.assertEqual(ratchets, ["check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1"])
+        self.assertEqual(
+            ratchets,
+            [
+                "check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1",
+                "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256",
+            ],
+        )
         self.assertEqual(
             (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
             original_macro,
@@ -1715,7 +1742,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         )
 
         self.assertEqual(len(validated), 11)
-        self.assertEqual(len(ratchets), 12)
+        self.assertEqual(len(ratchets), 13)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
         self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
         self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())

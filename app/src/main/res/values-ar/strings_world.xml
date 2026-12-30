@@ -658,9 +658,13 @@
     <string name="hud_visibility_voice_captions_summary">ترجمة نصية مباشرة للكلام على الشاشة أثناء الجلسات الصوتية</string>
     <string name="hud_visibility_voice_captions_title">الترجمة الصوتية المباشرة</string>
     <string name="land_watchdog_action_calendar">التقويم</string>
+    <string name="land_watchdog_action_calendar_cd">تصدير %1$s إلى التقويم</string>
     <string name="land_watchdog_action_delete">حذف</string>
+    <string name="land_watchdog_action_delete_cd">حذف %1$s</string>
     <string name="land_watchdog_action_edit">تعديل</string>
+    <string name="land_watchdog_action_edit_cd">تعديل %1$s</string>
     <string name="land_watchdog_action_teleport">انتقال فوري</string>
+    <string name="land_watchdog_action_teleport_cd">انتقال فوري إلى %1$s</string>
     <string name="land_watchdog_add_lease">إضافة إيجار</string>
     <string name="land_watchdog_add_lease_title">إضافة عقد إيجار</string>
     <string name="land_watchdog_confirm_subtitle">تتبع صندوق الإيجار هذا مع تذكيرات تجديد دون اتصال قبل 48 ساعة و24 ساعة وساعتين.</string>
@@ -698,6 +702,7 @@
     <string name="land_watchdog_stage_48h">قبل 48 ساعة</string>
     <string name="land_watchdog_stages_summary">يجدول تذكيرات الانتهاء تلقائيًا قبل 48 ساعة و24 ساعة وساعتين.</string>
     <string name="land_watchdog_track_lease">تتبع الإيجار</string>
+    <string name="land_watchdog_urgent_badge">عاجل</string>
     <string name="my_land_action_map">الخريطة</string>
     <string name="my_land_action_refresh">تحديث</string>
     <string name="my_land_action_retry">إعادة المحاولة</string>
