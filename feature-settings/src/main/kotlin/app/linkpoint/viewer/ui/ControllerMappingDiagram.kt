@@ -477,7 +477,7 @@ fun VisualGameControllerPanel(
                         .fillMaxWidth()
                         .clip(LocalLinkpointLook.current.cardShape)
                         .background(cs.surfaceContainerLow)
-                        .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.large),
+                        .themedBorder(color = cs.outlineVariant, shape = LocalLinkpointLook.current.cardShape),
                 ) {
                     ControllerSilhouetteBackdrop(
                         modifier = Modifier
