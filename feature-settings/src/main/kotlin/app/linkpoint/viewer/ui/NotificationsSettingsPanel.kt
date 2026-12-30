@@ -39,8 +39,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.friendPresenceLocalChat
-import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
@@ -61,7 +62,6 @@ import app.linkpoint.viewer.data.radarAlertChatRange
 import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
-import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.radarAlertToast
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
@@ -128,10 +128,25 @@ fun NotificationsSettingsPanel(
     val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
     val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
     val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
-    val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val notificationToneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
     val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
-    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
+    val radarChimeState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.RADAR_ALERT,
+        settings = audioSettings,
+        notificationToneUris = notificationToneUris,
+    )
+    val friendOnlineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_ONLINE,
+        settings = audioSettings,
+        notificationToneUris = notificationToneUris,
+    )
+    val friendOfflineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_OFFLINE,
+        settings = audioSettings,
+        notificationToneUris = notificationToneUris,
+    )
     val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
@@ -457,7 +472,8 @@ fun NotificationsSettingsPanel(
         )
         ThemedSwitchRow(
             title = viewerStringResource("radar_alert_sound_title", "Foreground chime"),
-            checked = radarAlertSound,
+            summary = uiSoundSuppressionSummary(radarChimeState),
+            checked = radarChimeState.perEventEnabled,
             onCheckedChange = { host.setRadarAlertSound(it) },
             modifier = Modifier.testTag("settings_radar_alert_sound_toggle"),
         )
@@ -472,11 +488,12 @@ fun NotificationsSettingsPanel(
         FriendPresenceAlertsSubsection(
             toastEnabled = friendPresenceToast,
             localChatEnabled = friendPresenceLocalChat,
-            soundEnabled = friendPresenceSound,
+            soundEnabled = friendOnlineState.perEventEnabled || friendOfflineState.perEventEnabled,
             onToastChange = host::setFriendPresenceToast,
             onLocalChatChange = host::setFriendPresenceLocalChat,
             onSoundChange = host::setFriendPresenceSound,
             testTagPrefix = "settings_friend_presence",
+            soundSummary = friendPresenceSoundSuppressionSummary(friendOnlineState, friendOfflineState),
         )
     }
 }

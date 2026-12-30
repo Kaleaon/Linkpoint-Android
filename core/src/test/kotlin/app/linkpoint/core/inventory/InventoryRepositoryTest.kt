@@ -1,5 +1,6 @@
 package app.linkpoint.core.inventory
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -12,12 +13,15 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryRepositoryTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private lateinit var udpDataSource: UdpInventoryDataSource
 

@@ -242,6 +242,7 @@ class WorldRenderer(
     // owns every world skybox transition (initial flat -> cubemap -> uninstalled flat).
 
     internal val drawn = HashMap<Long, Drawn>()
+    internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, Drawn>()
     internal val ownedDrawnGeometryTracker = OwnedDrawnGeometryTracker()
     internal val staticInstancePool = StaticInstancePool(this)
     internal val preparedStaticCandidateCache = PreparedStaticCandidateCache<CachedPreparedStaticCandidate>()
@@ -700,6 +701,7 @@ class WorldRenderer(
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
     internal val terrain = createTerrainRenderer()
+    internal val neighborTerrains = HashMap<Long, TerrainRenderer>()
 
     internal fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
         textureFetcherRef.maxDimension
@@ -754,6 +756,7 @@ class WorldRenderer(
                 dynamicResDirty = true
                 forceSync = true
                 terrain.setVisible(value.showTerrain)
+                setNeighborTerrainsVisible(value.showTerrain && value.isolatedLocalId == null)
                 environmentRenderer.setLayerVisibility(
                     showSky = value.showSky,
                     showWater = value.showWater,

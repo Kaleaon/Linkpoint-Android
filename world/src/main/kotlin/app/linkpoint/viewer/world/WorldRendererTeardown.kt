@@ -48,6 +48,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             }
             for (d in drawn.values) destroyDrawn(d)
             drawn.clear()
+            destroyAllNeighborObjects()
             ownedDrawnGeometryTracker.clear()
             preparedStaticCandidateCache.clear()
             staticInstancePool.destroyAll()
@@ -80,7 +81,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             }
             beaconMaterial = null
             beaconUsesCustomFilamat = false
-            clearParcelOverlayRenderables()
+            clearParcelOverlayRenderables(resetSyncState = true)
             for (avId in avatarSilhouetteOverlays.keys.toList()) destroyAvatarSilhouetteOverlay(avId)
             for (avId in loadingAvatarSilhouetteMaterials.keys.toList()) destroyLoadingAvatarSilhouetteMaterial(avId)
             avatarRevealCoordinator.clear()
@@ -115,6 +116,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             bindWaterRefractionMap(null)
             bindParticleSceneDepthMap(null)
             terrain.destroy()
+            destroyAllNeighborTerrains()
             environmentRenderer.destroy()
             visionSphereOverlay.destroy()
             weatherRenderer.destroy()
@@ -251,6 +253,7 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     teardownAbandoned = true
     secondaryViews.abandonAll()
     drawn.clear()
+    clearNeighborRenderablesCpuOnly()
     ownedDrawnGeometryTracker.clear()
     preparedStaticCandidateCache.clear()
     readyAttachmentsVersion++

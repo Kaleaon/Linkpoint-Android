@@ -25,12 +25,14 @@ import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfil
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.dispatchGuardedHudGrabDown
 import app.linkpoint.viewer.world.isHudEditAllowedForTouch
+import app.linkpoint.viewer.world.isParcelOverlayActive
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
+import app.linkpoint.viewer.world.trimParcelOverlayResources
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -394,6 +396,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
 internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     pendingGpuCacheFlush.clear()
     drawn.clear()
+    neighborDrawn.clear()
     ownedDrawnGeometryTracker.clear()
     frameCounters.reset()
     lastPostPassTelemetry.reset()
@@ -1001,6 +1004,18 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             if (aggressive || !renderDebugFilter.hasActiveRenderMetadataGeometry) {
                 renderMetadataOverlayRenderer.clearGpuResources()
             }
+            val parcelOverlayActive = isParcelOverlayActive(
+                showPropertyLines = showPropertyLines,
+                showLandOwners = showLandOwners,
+                banLineMode = banLineMode,
+                filter = renderDebugFilter,
+            )
+            val _ = trimParcelOverlayResources(
+                tier = trimTier,
+                fromStoppedHandler = fromStoppedHandler,
+                parcelOverlayActive = parcelOverlayActive,
+                clearOverlay = { parcelOverlayRenderer.clearGpuResources() },
+            )
         },
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
@@ -1363,6 +1378,9 @@ internal fun GlesWorldRenderer.collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
     for (d in drawn.values) {
         active.addAll(d.faces)
     }
+    for (d in neighborDrawn.values) {
+        active.addAll(d.faces)
+    }
     waterPrimRenderer.collectActiveMeshBuffers(active)
     return active
 }
@@ -1377,6 +1395,9 @@ internal fun GlesWorldRenderer.collectActiveTextureIds(): Set<UUID> {
         for (id in d.appliedOcclusionIds) if (id != null) active += id
         for (id in d.appliedSpecularIds) if (id != null) active += id
         for (id in d.appliedSpecularColorIds) if (id != null) active += id
+    }
+    for (d in neighborDrawn.values) {
+        for (id in d.appliedTextureIds) if (id != null) active += id
     }
     envPasses?.collectActiveTextures(active)
     hudPass?.collectActiveTextures(active)
@@ -1547,6 +1568,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         pendingTextureIndex.clear()
         for (d in drawn.values) d.destroy()
         drawn.clear()
+        destroyAllNeighborDrawnObjects()
         ownedDrawnGeometryTracker.clear()
         frameCounters.reset()
         lastPostPassTelemetry.reset()

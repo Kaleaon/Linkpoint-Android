@@ -65,7 +65,6 @@ import app.linkpoint.viewer.data.disableCameraConstraints
 import app.linkpoint.viewer.data.displayNameFormat
 import app.linkpoint.viewer.data.exportSettingsBackup
 import app.linkpoint.viewer.data.friendPresenceLocalChat
-import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.gamepadRumbleEnabled
 import app.linkpoint.viewer.data.handheldGyroEnabled
@@ -79,6 +78,7 @@ import app.linkpoint.viewer.data.isChatTranslationFollowingAppLanguage
 import app.linkpoint.viewer.data.keypadModeOverride
 import app.linkpoint.viewer.data.lindenSalesMinThreshold
 import app.linkpoint.viewer.data.loadAvatarOverrideRecords
+import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadCameraBookmarks
 import app.linkpoint.viewer.data.loadCameraRails
 import app.linkpoint.viewer.data.loadChatAiOptOutThreadIds
@@ -120,7 +120,6 @@ import app.linkpoint.viewer.data.radarAlertChatRange
 import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
-import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.radarAlertToast
 import app.linkpoint.viewer.data.radialPieMenuEnabled
 import app.linkpoint.viewer.data.reduceMotionEnabled
@@ -272,11 +271,15 @@ class ViewerHostSettingsBackupController(
         host.showChatTimestampSeconds.value = prefs.showChatTimestampSeconds
         host.showImsInLocalChat.value = prefs.showImsInLocalChat
         host.showGroupChatInLocalChat.value = prefs.showGroupChatInLocalChat
+        val reloadedBuildGrid = prefs.loadBuildGridSettings()
+        host.buildGridSettings.value = reloadedBuildGrid
         host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
             renderFriendsOnly = prefs.renderFriendsOnly,
             showPropertyLines = prefs.showPropertyLines,
             showLandOwners = prefs.showLandOwners,
             banLineMode = prefs.banLineMode,
+            showLightRadius = reloadedBuildGrid.showLightRadius,
+            showHiddenSelection = reloadedBuildGrid.showHiddenSelection,
         )
         host.syncPrivacyShieldFromPrefs()
         host.vramBudgetMb.value = prefs.vramBudgetMb
@@ -425,10 +428,10 @@ class ViewerHostSettingsBackupController(
         host.radarAlertRegion.value = prefs.radarAlertRegion
         host.radarAlertLocalChat.value = prefs.radarAlertLocalChat
         host.radarAlertToast.value = prefs.radarAlertToast
-        host.radarAlertSound.value = prefs.radarAlertSound
+        host.radarAlertSound.value = host.audioSettings.value.radarAlertSoundOn
         host.friendPresenceToast.value = prefs.friendPresenceToast
         host.friendPresenceLocalChat.value = prefs.friendPresenceLocalChat
-        host.friendPresenceSound.value = prefs.friendPresenceSound
+        host.friendPresenceSound.value = host.audioSettings.value.friendPresenceSoundOn
         host.notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
         host.notifyMissedVoiceCalls.value = prefs.notifyMissedVoiceCalls
         host.notifyAppUpdates.value = prefs.notifyAppUpdates

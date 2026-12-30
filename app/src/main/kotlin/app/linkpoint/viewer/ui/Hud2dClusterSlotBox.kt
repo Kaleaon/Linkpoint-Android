@@ -160,6 +160,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     defaultModeModifier: Modifier = Modifier,
     trailingDrawerClearanceDp: Dp = 0.dp,
     imeBottomInsetDp: Dp = 0.dp,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
     resolvedBoundsOverride: HudRect? = null,
     resolvedSnappedPositionOverride: Hud2dClusterPosition? = null,
     dragPreviewContext: WorldHudSlotLayout.Hud2dDragPreviewContext? = null,
@@ -212,6 +214,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
         layoutSettings,
         trailingDrawerClearanceDp,
         imeBottomInsetDp,
+        sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp,
     ) {
         WorldHudSlotLayout.compute2dSafeArea(
             viewportWidthDp = viewportWidthDp.value,
@@ -219,6 +223,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
             layoutSettings = layoutSettings,
             trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
             imeBottomInsetDp = imeBottomInsetDp.value,
+            sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
+            sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
         )
     }
     val effectivePos = customPosition ?: WorldHudSlotLayout.defaultClusterPosition(

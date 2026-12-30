@@ -2263,4 +2263,61 @@ class WearDataLayerBridgeTest {
         assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
         assertEquals("dracula", dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY))
     }
+
+    @Test
+    fun `privacy policy and outfit mapper redact saved outfits when canOpenInventory is false`() {
+        val unrestrictedPolicy = WearCompanionPrivacyPolicy.resolve(privacyShieldActive = false)
+        assertFalse(unrestrictedPolicy.hideInventory)
+
+        val shieldPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = true,
+            canOpenInventory = true,
+        )
+        assertTrue(shieldPolicy.hideInventory)
+
+        val showInvPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = false,
+            canShowNames = true,
+            canShowLocation = true,
+            canShowNearby = true,
+            canOpenInventory = false,
+        )
+        assertTrue(showInvPolicy.hideInventory)
+        assertFalse(showInvPolicy.privacyShieldActive)
+        assertFalse(showInvPolicy.hideNames)
+        assertFalse(showInvPolicy.hideLocation)
+        assertFalse(showInvPolicy.hideNearby)
+
+        val folder1 = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val parentId = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
+        val outfitsSnap = OutfitsInventorySnapshot(
+            activeBaseOutfitId = folder1,
+            activeOutfitTitle = "Restricted Outfit",
+            savedOutfitFolders = listOf(
+                InventoryFolder(id = folder1, parentId = parentId, name = "Restricted Outfit", typeDefault = 47, version = 1),
+            ),
+        )
+        val redacted = WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = ConnectionState.CONNECTED,
+            snapshot = outfitsSnap,
+            privacyPolicy = showInvPolicy,
+        )
+        assertTrue(redacted.connected)
+        assertNull(redacted.activeOutfitId)
+        assertNull(redacted.activeOutfitTitle)
+        assertTrue(redacted.outfits.isEmpty())
+        val json = redacted.toJsonString()
+        assertFalse(json.contains("Restricted Outfit"))
+        assertFalse(json.contains(folder1.toString()))
+
+        val visible = WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = ConnectionState.CONNECTED,
+            snapshot = outfitsSnap,
+            privacyPolicy = unrestrictedPolicy,
+        )
+        assertTrue(visible.connected)
+        assertEquals(folder1.toString(), visible.activeOutfitId)
+        assertEquals("Restricted Outfit", visible.activeOutfitTitle)
+        assertEquals(1, visible.outfits.size)
+    }
 }

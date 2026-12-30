@@ -160,12 +160,12 @@ fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = B
     ),
 )
 
-internal data class SkeuomorphFillSheenColors(
+data class SkeuomorphFillSheenColors(
     val topHighlightColor: Color,
     val bottomShadowColor: Color,
 )
 
-internal fun resolveSkeuomorphFillSheenColors(
+fun resolveSkeuomorphFillSheenColors(
     isLight: Boolean,
     scrim: Color,
     surfaceContainerLowest: Color,
@@ -189,7 +189,7 @@ internal fun resolveSkeuomorphFillSheenColors(
     )
 }
 
-internal fun skeuomorphFillSheenBrush(
+fun skeuomorphFillSheenBrush(
     isLight: Boolean,
     scrim: Color,
     surfaceContainerLowest: Color,
@@ -213,14 +213,14 @@ internal fun skeuomorphFillSheenBrush(
     )
 }
 
-internal const val SKEUOMORPH_LINEAR_PROGRESS_TAG = "skin_progress_linear_skeuomorph"
+const val SKEUOMORPH_LINEAR_PROGRESS_TAG = "skin_progress_linear_skeuomorph"
 
-internal data class SkeuomorphProgressFillBounds(
+data class SkeuomorphProgressFillBounds(
     val leftPx: Float,
     val widthPx: Float,
 )
 
-internal fun resolveSkeuomorphLinearProgressFillBounds(
+fun resolveSkeuomorphLinearProgressFillBounds(
     trackWidthPx: Float,
     clampedProgress: Float?,
     indeterminatePhase: Float,

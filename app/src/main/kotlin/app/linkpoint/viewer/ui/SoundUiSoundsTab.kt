@@ -72,7 +72,9 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +133,7 @@ internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.INVENTORY_UNPACKED -> R.string.sound_ui_event_inventory_unpacked
     UiSoundEffect.TELEPORT -> R.string.sound_ui_event_teleport
     UiSoundEffect.SNAPSHOT_SHUTTER -> R.string.sound_ui_event_snapshot_shutter
+    UiSoundEffect.RADAR_ALERT -> R.string.sound_ui_event_radar_alert
     UiSoundEffect.ALERT -> R.string.sound_ui_event_alert
     UiSoundEffect.KEYWORD_ALERT -> R.string.sound_ui_event_keyword_alert
     UiSoundEffect.HEALTH_REDUCTION -> R.string.world_combat_damage_alert_sound_label
@@ -247,6 +250,9 @@ internal fun SoundUiSoundsTabContent(
                         text = stringResource(R.string.sound_ui_filter_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("sound_ui_sounds_empty"),
                     )
                 }
             }
@@ -363,7 +369,9 @@ internal fun MoneyThresholdCard(
                         text = formattedValue,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.testTag("sound_ui_money_threshold_value"),
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("sound_ui_money_threshold_value"),
                     )
                     ThemedIconButton(
                         onClick = { onChangeThreshold(threshold + 1) },
@@ -445,31 +453,51 @@ private fun UiSoundEventCard(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .audioClickable(onClick = onToggleExpand)
-                    .testTag("sound_ui_event_header_$tagSuffix"),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .linkpointExpandableSemantics(
+                            expanded = expanded,
+                            role = Role.Button,
+                        )
+                        .themedAudioClickable(
+                            role = Role.Button,
+                            onClick = onToggleExpand,
+                        )
+                        .testTag("sound_ui_event_header_$tagSuffix"),
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = eventTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = sourceSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("sound_ui_event_source_$tagSuffix"),
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        Text(
+                            text = eventTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = sourceSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("sound_ui_event_source_$tagSuffix"),
+                        )
+                    }
+                    Icon(
+                        imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 ThemedIconButton(

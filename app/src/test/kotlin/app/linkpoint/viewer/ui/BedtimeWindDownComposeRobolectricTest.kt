@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SleepTimerPostFadeAction
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
 import app.linkpoint.viewer.ui.components.BedtimeWindDownSheetContent
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
@@ -55,6 +57,8 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class BedtimeWindDownComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -257,7 +261,7 @@ class BedtimeWindDownComposeRobolectricTest {
                             onOpenSleepTimer = { sheetOpen = true },
                         )
                         if (sheetOpen) {
-                            BedtimeWindDownSheetContent(
+                            BedtimeWindDownSheet(
                                 sleepTimerState = timerState,
                                 audioSettings = settings,
                                 onStartPreset = { minutes ->
@@ -274,6 +278,7 @@ class BedtimeWindDownComposeRobolectricTest {
                                 onPostFadeActionChange = {},
                                 onExtend15m = {},
                                 onCancelTimer = {},
+                                onDismiss = { sheetOpen = false },
                             )
                         }
                     }
@@ -289,8 +294,10 @@ class BedtimeWindDownComposeRobolectricTest {
             "Skeuomorph sleep timer chip must stay within 320dp viewport: $inactiveBounds",
             inactiveBounds.right <= 321.dp,
         )
+        emittedSounds.clear()
         chipNode.performClick()
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), emittedSounds)
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), emittedSounds)
 
         emittedSounds.clear()
         composeRule.onNodeWithTag("bedtime_preset_45m").assertIsDisplayed().performClick()
@@ -395,17 +402,32 @@ class BedtimeWindDownComposeRobolectricTest {
         composeRule.onAllNodesWithTag("skin_radio_skeuomorph", useUnmergedTree = true).assertCountEquals(3)
 
         emittedSounds.clear()
-        composeRule.onNodeWithTag("bedtime_action_away").performScrollTo().performClick()
-        assertEquals(SleepTimerPostFadeAction.PAUSE_AND_AWAY, selectedAction)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), emittedSounds)
-        composeRule.onNodeWithTag("bedtime_action_away").assertIsSelected()
-
-        composeRule.onNodeWithTag("bedtime_action_disconnect").performScrollTo().performClick()
-        assertEquals(SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT, selectedAction)
-        composeRule.onNodeWithTag("bedtime_action_disconnect").assertIsSelected()
-
         composeRule.onNodeWithTag("bedtime_action_pause").performScrollTo().performClick()
         assertEquals(SleepTimerPostFadeAction.PAUSE_STREAM, selectedAction)
+        assertEquals(emptyList<UiInteractionSound>(), emittedSounds)
+        composeRule.onNodeWithTag("bedtime_action_pause").assertIsSelected()
+
+        emittedSounds.clear()
+        composeRule.onNodeWithTag("bedtime_action_away").performScrollTo().performClick()
+        assertEquals(SleepTimerPostFadeAction.PAUSE_AND_AWAY, selectedAction)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), emittedSounds)
+        composeRule.onNodeWithTag("bedtime_action_away").assertIsSelected()
+
+        emittedSounds.clear()
+        composeRule.onNodeWithTag("bedtime_action_away").performScrollTo().performClick()
+        assertEquals(SleepTimerPostFadeAction.PAUSE_AND_AWAY, selectedAction)
+        assertEquals(emptyList<UiInteractionSound>(), emittedSounds)
+
+        emittedSounds.clear()
+        composeRule.onNodeWithTag("bedtime_action_disconnect").performScrollTo().performClick()
+        assertEquals(SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT, selectedAction)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), emittedSounds)
+        composeRule.onNodeWithTag("bedtime_action_disconnect").assertIsSelected()
+
+        emittedSounds.clear()
+        composeRule.onNodeWithTag("bedtime_action_pause").performScrollTo().performClick()
+        assertEquals(SleepTimerPostFadeAction.PAUSE_STREAM, selectedAction)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), emittedSounds)
         composeRule.onNodeWithTag("bedtime_action_pause").assertIsSelected()
     }
 

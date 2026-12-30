@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -115,6 +116,8 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class ResponsiveShellBreakpointsAndFocusRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -152,6 +155,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         selectedDestination = selected,
         onSelectDestination = onSelect,
         destinationBadges = destinationBadges,
+        // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+        // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+        navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
     )

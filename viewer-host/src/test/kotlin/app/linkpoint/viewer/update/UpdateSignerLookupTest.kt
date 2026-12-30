@@ -3,7 +3,9 @@ package app.linkpoint.viewer.update
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertFalse
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -11,6 +13,8 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class UpdateSignerLookupTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `returns false when downloaded apk file does not exist`() {

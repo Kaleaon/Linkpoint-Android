@@ -346,7 +346,23 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
         }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-        syncLights(dt, shouldSyncNow, regionHandleForFrame, now)
+        val lookSnap = cinematicLook
+        val powerPolicy = currentPowerLoadPolicy()
+        val effectsBudget = resolveEffectsBudget()
+        val remainingWorldLocalLights = syncStudioLight(
+            state = lookSnap.studioLight,
+            pose = pose,
+            maxFilamentLocalLights = effectsBudget.maxFilamentLocalLights,
+            powerPolicy = powerPolicy,
+        )
+        syncLights(
+            dt = dt,
+            shouldSyncNow = shouldSyncNow,
+            regionHandle = regionHandleForFrame,
+            nowNanos = now,
+            effectsBudget = effectsBudget,
+            maxWorldLocalLights = remainingWorldLocalLights,
+        )
         val region = session.region.value
         if (region != null && region.handle != 0L) {
             val maxTerrainChunksPerFrame = FilamentTerrainChunkController.resolveMaxChunksPerFrame(
@@ -361,23 +377,6 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 batterySaverEnabled = effectiveBatterySaver,
                 shadowsEnabled = shadowsSupported && sunShadowsEnabled(effectiveShadowDetail),
             )
-            val terrainUpdate = terrain.update(
-                h = session.heightmap,
-                info = region.terrain,
-                gridX = region.gridX,
-                gridY = region.gridY,
-                nowNanos = now,
-                camX = camPos[0],
-                camY = camPos[1],
-                camZ = camPos[2],
-                effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
-                budgetTier = currentBudget.tier,
-                maxChunksPerFrame = maxTerrainChunksPerFrame,
-                shadowRadiusMeters = terrainShadowRadiusMeters,
-            )
-            if (terrainUpdate.shadowDirty) {
-                projectorShadowSceneMotionDirty = true
-            }
             val terrainPowerPolicy = currentPowerLoadPolicy()
             val terrainPbrEnabled = resolveTerrainPbrEnabled(
                 pbrMaterialsEnabled = pbrMaterialsEnabled,
@@ -386,13 +385,15 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 thermalThrottling = terrainPowerPolicy.thermalThrottling,
                 gpuOverloaded = terrainPowerPolicy.gpuOverloaded,
             )
-            terrain.updateDetail(
-                region.terrain,
-                textureCapabilityUrl = session.capabilities.value["GetTexture"],
-                pbrEnabled = terrainPbrEnabled,
+            syncMultiRegionTerrain(
+                region = region,
                 nowNanos = now,
-                rlvaCameraTextureOverride = rlvaCameraTextureOverride,
+                maxTerrainChunksPerFrame = maxTerrainChunksPerFrame,
+                terrainShadowRadiusMeters = terrainShadowRadiusMeters,
+                terrainPbrEnabled = terrainPbrEnabled,
             )
+        } else if (neighborTerrains.isNotEmpty()) {
+            destroyAllNeighborTerrains()
         }
         val enclosingProbe = enclosingLocalProbeObj
         if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
@@ -464,6 +465,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 colorB = causticsTintScratch[2],
                 frozen = frozen,
             )
+            updateNeighborTerrainsUnderwaterCaustics(
+                strength = if (renderDebugFilter.showTerrain) effectiveStrength else 0f,
+                timeSeconds = causticsTime,
+                colorR = causticsTintScratch[0],
+                colorG = causticsTintScratch[1],
+                colorB = causticsTintScratch[2],
+                frozen = frozen,
+            )
             materials.updateUnderwaterCaustics(
                 strength = effectiveStrength,
                 timeSeconds = causticsTime,
@@ -474,6 +483,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
         } else {
             terrain.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
+            updateNeighborTerrainsUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
             materials.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
         }
         if (!frozen) {
@@ -493,11 +503,9 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             glowEnabled = glowOn,
         )
         latestAuroraFrame = auroraFrame
-        val lookSnap = cinematicLook
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null && !studioOverride
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val powerPolicy = currentPowerLoadPolicy()
         val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val effectiveAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
             rawStrength = auroraFrame.auroraStrength,
@@ -519,14 +527,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             effectiveAuroraStrength = effectiveAuroraStrength,
             effectiveGodRaysStrength = effectiveGodRaysStrength,
         )
-        val effectsBudget = resolveEffectsBudget()
         syncStudioBackdrop(lookSnap.studioBackdrop)
-        syncStudioLight(
-            state = lookSnap.studioLight,
-            pose = pose,
-            maxFilamentLocalLights = effectsBudget.maxFilamentLocalLights,
-            powerPolicy = powerPolicy,
-        )
 
         if (!frozen) {
             val wSettings = weatherSettings

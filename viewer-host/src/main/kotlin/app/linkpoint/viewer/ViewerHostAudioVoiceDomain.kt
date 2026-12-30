@@ -654,9 +654,9 @@ internal class ViewerHostAudioVoiceDomainImpl(
     /** Filament GPU-timed dynamic resolution scaling toggle. */
     override val dynamicResolutionEnabled = MutableStateFlow(prefs.dynamicResolutionEnabled)
 
-    override val radarAlertSound = MutableStateFlow(prefs.radarAlertSound)
+    override val radarAlertSound = MutableStateFlow(audioSettings.value.radarAlertSoundOn)
 
-    override val friendPresenceSound = MutableStateFlow(prefs.friendPresenceSound)
+    override val friendPresenceSound = MutableStateFlow(audioSettings.value.friendPresenceSoundOn)
 
     override val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
 
@@ -1032,6 +1032,12 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
             }
             audioSettings.value = n
+            if (radarAlertSound.value != n.radarAlertSoundOn) {
+                radarAlertSound.value = n.radarAlertSoundOn
+            }
+            if (friendPresenceSound.value != n.friendPresenceSoundOn) {
+                friendPresenceSound.value = n.friendPresenceSoundOn
+            }
             if (lindenSalesMinThreshold.value != n.moneyChangeSoundThreshold) {
                 lindenSalesMinThreshold.value = n.moneyChangeSoundThreshold
             }
@@ -1170,15 +1176,16 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     override fun setRadarAlertSound(on: Boolean) {
         with(host) {
-            prefs.radarAlertSound = on
-            radarAlertSound.value = on
+            setAudio { it.withEffectMuted(UiSoundEffect.RADAR_ALERT, !on) }
         }
     }
 
     override fun setFriendPresenceSound(on: Boolean) {
         with(host) {
-            prefs.friendPresenceSound = on
-            friendPresenceSound.value = on
+            setAudio {
+                it.withEffectMuted(UiSoundEffect.FRIEND_ONLINE, !on)
+                    .withEffectMuted(UiSoundEffect.FRIEND_OFFLINE, !on)
+            }
         }
     }
 

@@ -7,16 +7,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -34,17 +38,22 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -74,6 +83,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class PipBoyInventoryParityComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -566,5 +577,367 @@ class PipBoyInventoryParityComposeRobolectricTest {
             "Status label in stacked rail cell must not collapse to zero height",
             statusBounds.height <= 0.dp,
         )
+    }
+
+    private fun testInventoryUiState(): InventoryUiState = InventoryUiState(
+        initialLayoutMode = InventoryLayoutMode.LIST,
+        onPersistLayoutMode = {},
+        initialRecentsStripCollapsed = false,
+        onPersistRecentsStripCollapsed = {},
+        getLastFailedRefreshFolderId = { null },
+        setLastFailedRefreshFolderId = {},
+        getNotecardEditorMode = { null },
+        setNotecardEditorMode = {},
+        getLinkManagerRequest = { null },
+        setLinkManagerRequest = {},
+    )
+
+    @Test
+    fun pipBoyMultiWindowShowsCrossPaneBulkActionsAndTargetBannerAndClearsOnClose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryPaneCoordinator.clear()
+        host.inventoryUndoCoordinator.clear()
+        host.inventoryNavigation.reset()
+        host.session.rlva.clearAll()
+        host.setRlvaEnabled(false)
+
+        val stashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000520")
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                gearFolderId to InventoryFolder(gearFolderId, rootId, "Gear Locker", -1, 1),
+                stashFolderId to InventoryFolder(stashFolderId, rootId, "Vault Stash", -1, 1),
+            ),
+            items = linkedMapOf(
+                gearFolderId to listOf(materialItem, gestureItem),
+                stashFolderId to emptyList(),
+            ),
+            loaded = setOf(rootId, gearFolderId, stashFolderId),
+        )
+        setSessionInventory(host.session, inv)
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        host.inventoryNavigation.navigateToAllPath(listOf(gearFolderId), recordHistory = false)
+        val _ = host.inventoryPaneCoordinator.updatePane(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID) {
+            it.copy(path = listOf(stashFolderId), currentFolderId = stashFolderId)
+        }
+
+        var showSecondary by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                Column(modifier = Modifier.requiredSize(width = 400.dp, height = 860.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("pipboy_primary_pane"),
+                    ) {
+                        InventoryScreen(
+                            host = host,
+                            instanceId = InventoryMultiPaneCoordinator.PRIMARY_INSTANCE_ID,
+                        )
+                    }
+                    if (showSecondary) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag("pipboy_secondary_pane"),
+                        ) {
+                            InventoryScreen(
+                                host = host,
+                                instanceId = InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val inPrimary = hasAnyAncestor(hasTestTag("pipboy_primary_pane"))
+        val inSecondary = hasAnyAncestor(hasTestTag("pipboy_secondary_pane"))
+        val expectedSecondaryBannerText = app.getString(R.string.inventory_target_folder_banner, "Vault Stash")
+
+        // Both mounted Pip-Boy panes initially display target folder banners.
+        composeRule.onAllNodesWithTag("inventory_target_folder_banner").assertCountEquals(2)
+        val _ = composeRule.onNode(inSecondary and hasText(expectedSecondaryBannerText), useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Long-press an item in pane 1 to enter multi-select mode.
+        val _ = composeRule.onNode(inPrimary and hasText(materialItem.name), useUnmergedTree = true)
+            .performTouchInput { longClick() }
+        composeRule.waitForIdle()
+
+        // Pane 1 shows cross-pane Move, Copy, and Link buttons with >= 48dp touch targets.
+        val _ = composeRule.onNode(inPrimary and hasTestTag("inventory_bulk_move_to_other_pane"))
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNode(inPrimary and hasTestTag("inventory_bulk_copy_to_other_pane"))
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNode(inPrimary and hasTestTag("inventory_bulk_link_to_other_pane"))
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Pane 2 retains its target folder banner naming its active folder.
+        val _ = composeRule.onNode(inSecondary and hasTestTag("inventory_target_folder_banner"))
+            .assertIsDisplayed()
+        val _ = composeRule.onNode(inSecondary and hasText(expectedSecondaryBannerText), useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Clearing selection removes the cross-pane bulk buttons from pane 1.
+        val _ = composeRule.onNode(inPrimary and hasTestTag("inventory_multi_select_close"))
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("inventory_bulk_move_to_other_pane").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("inventory_bulk_copy_to_other_pane").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("inventory_bulk_link_to_other_pane").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("inventory_target_folder_banner").assertCountEquals(2)
+
+        // Closing the second Pip-Boy window removes the target banner from pane 1.
+        composeRule.runOnIdle { showSecondary = false }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("inventory_target_folder_banner").assertCountEquals(0)
+    }
+
+    @Test
+    fun pipBoyCrossPaneBulkButtonsInvokeMoveCopyAndLinkCallbacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val stashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000521")
+        val stashFolder = InventoryFolder(stashFolderId, rootId, "Vault Stash", -1, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                gearFolderId to InventoryFolder(gearFolderId, rootId, "Gear Locker", -1, 1),
+                stashFolderId to stashFolder,
+            ),
+            items = linkedMapOf(
+                gearFolderId to listOf(materialItem),
+                stashFolderId to emptyList(),
+            ),
+            loaded = setOf(rootId, gearFolderId, stashFolderId),
+        )
+        val targetPane = InventoryOtherPaneTarget(
+            instanceId = InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID,
+            displayLabel = "Vault Stash",
+            folder = stashFolder,
+        )
+        val uiState = testInventoryUiState().apply {
+            selectionState = InventorySelectionState(
+                isMultiSelectMode = true,
+                selectedIds = setOf(materialItem.id),
+            )
+        }
+        val selectedTargets = listOf(InventoryTarget.Item(materialItem))
+        val filterState = InventoryFilterState(tab = InventoryTab.ALL)
+        val visible = InventoryVisibleEntries(
+            isGlobalSearch = false,
+            folders = emptyList(),
+            items = listOf(materialItem),
+            isRecentView = false,
+            unloadedFolderCount = 0,
+        )
+        val movedTargets = mutableListOf<InventoryOtherPaneTarget>()
+        val copiedTargets = mutableListOf<InventoryOtherPaneTarget>()
+        val linkedTargets = mutableListOf<InventoryOtherPaneTarget>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryTerminalBody(
+                    host = host,
+                    ctx = app,
+                    uiState = uiState,
+                    enableCrossPaneDrag = false,
+                    inv = inv,
+                    crawlProgress = InventoryCrawlProgress(),
+                    activeOutfitOperationFolderId = null,
+                    isOutfitSwapBusy = false,
+                    isOutfitMutationBusy = false,
+                    isConnected = true,
+                    uiScope = rememberCoroutineScope(),
+                    snack = remember { SnackbarHostState() },
+                    listState = rememberLazyListState(),
+                    gridState = rememberLazyGridState(),
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    path = listOf(rootId, gearFolderId),
+                    libraryPath = emptyList(),
+                    onPathChange = {},
+                    onLibraryPathChange = {},
+                    filterQuery = "",
+                    onFilterQueryChange = {},
+                    nowEpochSec = 0L,
+                    isLibraryTab = false,
+                    filterState = filterState,
+                    hasActiveSearch = false,
+                    libraryRoot = null,
+                    activePath = listOf(rootId, gearFolderId),
+                    libraryMissing = false,
+                    current = gearFolderId,
+                    currentFolder = inv.folders[gearFolderId],
+                    visible = visible,
+                    tabContext = InventoryActionLogic.resolveTabFolderContext(
+                        state = inv,
+                        tab = InventoryTab.ALL,
+                        allTabFolderId = gearFolderId,
+                        visible = visible,
+                    ),
+                    folders = emptyList(),
+                    items = listOf(materialItem),
+                    totalCount = 1,
+                    indexedCount = 1,
+                    isLoaded = true,
+                    inventoryClipboard = emptyList(),
+                    selectedTargets = selectedTargets,
+                    bulkCaps = InventoryBulkCapabilities(canMove = true),
+                    activeSubView = "all",
+                    clearActiveSelection = {},
+                    clearSearchAndFilters = {},
+                    onPasteClipboard = {},
+                    onPasteClipboardAsLink = {},
+                    onClearClipboard = {},
+                    triggerManualRefresh = {},
+                    onRetryInventoryLoad = {},
+                    triggerUnloadedFoldersRefresh = {},
+                    runBulkOperation = { _, _, _ -> },
+                    handlePrimaryItemTap = {},
+                    showOutfitNotice = {},
+                    showOutfitError = {},
+                    otherPaneTarget = targetPane,
+                    isTargetForOtherPane = false,
+                    currentFolderDisplayName = "Gear Locker",
+                    onMoveSelectionToOtherPane = { movedTargets += it },
+                    onCopySelectionToOtherPane = { copiedTargets += it },
+                    onLinkSelectionToOtherPane = { linkedTargets += it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_bulk_move_to_other_pane")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("inventory_bulk_copy_to_other_pane")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("inventory_bulk_link_to_other_pane")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(targetPane), movedTargets)
+        assertEquals(listOf(targetPane), copiedTargets)
+        assertEquals(listOf(targetPane), linkedTargets)
+    }
+
+    @Test
+    fun pipBoyCompactViewportReportsTargetBannerHeightAndResetsWhenHidden() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val inv = sampleState()
+        val uiState = testInventoryUiState()
+        val filterState = InventoryFilterState(tab = InventoryTab.ALL)
+        val visible = InventoryVisibleEntries(
+            isGlobalSearch = false,
+            folders = emptyList(),
+            items = listOf(materialItem),
+            isRecentView = false,
+            unloadedFolderCount = 0,
+        )
+        var isTargetForOtherPane by mutableStateOf(true)
+        var reportedHeight by mutableStateOf((-1).dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                Column(modifier = Modifier.requiredSize(width = 360.dp, height = 340.dp)) {
+                    InventoryContentListSection(
+                        host = host,
+                        uiState = uiState,
+                        enableCrossPaneDrag = false,
+                        inv = inv,
+                        wornWearables = emptyMap(),
+                        wornAttachmentIds = emptySet(),
+                        isOutfitMutationBusy = false,
+                        listState = rememberLazyListState(),
+                        gridState = rememberLazyGridState(),
+                        path = listOf(rootId, gearFolderId),
+                        libraryPath = emptyList(),
+                        onPathChange = {},
+                        onLibraryPathChange = {},
+                        filterQuery = "",
+                        onFilterQueryChange = {},
+                        nowEpochSec = 0L,
+                        isLibraryTab = false,
+                        filterState = filterState,
+                        libraryRoot = null,
+                        clearActiveSelection = {},
+                        clearSearchAndFilters = {},
+                        onRetryInventoryLoad = {},
+                        selectedTargets = emptyList(),
+                        bulkCaps = InventoryBulkCapabilities(),
+                        runBulkOperation = { _, _, _ -> },
+                        visible = visible,
+                        folders = emptyList(),
+                        items = listOf(materialItem),
+                        handlePrimaryItemTap = {},
+                        isTargetForOtherPane = isTargetForOtherPane,
+                        currentFolderName = "Vault Stash",
+                        onBulkActionBarHeightChanged = { reportedHeight = it },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bannerBounds = composeRule.onNodeWithTag("inventory_target_folder_banner")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected target banner height ($reportedHeight) to be reported > 0.dp",
+            reportedHeight > 0.dp,
+        )
+        assertTrue(
+            "Expected reported height ($reportedHeight) to match measured banner height (${bannerBounds.height})",
+            kotlin.math.abs((reportedHeight - bannerBounds.height).value) <= 1f,
+        )
+
+        // Verify compact inspector budget reserves the reported banner height without clipping.
+        val budgetWithBanner = computePipBoyCompactInspectorBudget(
+            availableHeight = 340.dp,
+            reservedSiblingHeight = reportedHeight,
+        )
+        assertTrue(
+            "Reserved target banner height must leave >= 120.dp for list",
+            340.dp - reportedHeight - budgetWithBanner.maxDockHeight >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        // Hiding the target banner resets the reported bottom height back to 0.dp.
+        composeRule.runOnIdle { isTargetForOtherPane = false }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("inventory_target_folder_banner").assertCountEquals(0)
+        assertEquals(0.dp, reportedHeight)
     }
 }

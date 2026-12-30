@@ -239,7 +239,7 @@ internal fun createViewerHostCompanionSessionManager(runtime: ViewerHostRuntime,
             },
             loginAction = { grid, profile, password, mfaHash, gridPolicy ->
                 with(runtime.host) {
-                    val (compCapHttp, _) = companionHttpClientsFor(grid, gridPolicy)
+                    val compCapHttp = companionCapabilityHttpFor(grid, gridPolicy)
                     val req = LoginRequest(
                         grid = grid,
                         username = profile.residentName,
