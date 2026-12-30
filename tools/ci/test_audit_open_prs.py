@@ -11144,6 +11144,77 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", pr_audit_text)
         self.assertIn("--close-automated-duplicates", pr_audit_text)
 
+        # Verify pr-audit.yml run script handles both default_branch scripts that lack
+        # --close-automated-duplicates (during PR bootstrap) and scripts that support it.
+        wf_doc = json.loads(
+            subprocess.run(
+                [
+                    "ruby",
+                    "-ryaml",
+                    "-rjson",
+                    "-e",
+                    (
+                        'doc = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                        "permitted_classes: [Symbol], aliases: true); "
+                        "puts JSON.generate(doc)"
+                    ),
+                    str(repo_root / ".github" / "workflows" / "pr-audit.yml"),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        )
+        run_script = str(wf_doc["jobs"]["audit-open-prs"]["steps"][-1]["run"])
+        for supports_flag in (False, True):
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_path = Path(tmpdir)
+                tools_ci = tmp_path / "tools" / "ci"
+                tools_ci.mkdir(parents=True)
+                script_body = (
+                    "# --close-automated-duplicates supported\n" if supports_flag else "# legacy main script\n"
+                )
+                (tools_ci / "audit_open_prs.py").write_text(script_body, encoding="utf-8")
+                log_file = tmp_path / "argv.json"
+                stub_bin = tmp_path / "bin"
+                stub_bin.mkdir()
+                stub_py = stub_bin / "python3"
+                stub_py.write_text(
+                    f"#!{sys.executable}\n"
+                    "import json, sys\n"
+                    f"with open({str(log_file)!r}, 'w', encoding='utf-8') as fh:\n"
+                    "    json.dump(sys.argv[1:], fh)\n",
+                    encoding="utf-8",
+                )
+                stub_py.chmod(0o755)
+                proc = subprocess.run(
+                    ["bash", "-c", run_script],
+                    cwd=str(tmp_path),
+                    env={
+                        "PATH": f"{stub_bin}:{audit.os.environ.get('PATH', '/usr/bin:/bin')}",
+                        "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                        "GITHUB_EVENT_NAME": "pull_request",
+                        "MAX_BRANCH_UPDATES": "10",
+                        "BRANCH_UPDATE_COOLDOWN_HOURS": "2",
+                        "UNKNOWN_MERGEABLE_RECHECK_MAX": "15",
+                        "INPUT_PR_NUMBER": "7481",
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                recorded_argv = json.loads(log_file.read_text(encoding="utf-8"))
+                self.assertIn("--max-branch-updates", recorded_argv)
+                self.assertEqual(
+                    recorded_argv[recorded_argv.index("--max-branch-updates") + 1],
+                    "0",
+                )
+                if supports_flag:
+                    self.assertIn("--close-automated-duplicates", recorded_argv)
+                else:
+                    self.assertNotIn("--close-automated-duplicates", recorded_argv)
+
         reusable_verify_text = (repo_root / ".github" / "workflows" / "reusable-verify.yml").read_text(
             encoding="utf-8"
         )

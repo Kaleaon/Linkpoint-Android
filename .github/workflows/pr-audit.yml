@@ -173,8 +173,10 @@ jobs:
             --app-credential-status "${APP_CREDENTIAL_STATUS}"
             --branch-update-token-status "${BRANCH_UPDATE_TOKEN_SLOT_STATUS}"
             --pr-automation-token-status "${PR_AUTOMATION_TOKEN_SLOT_STATUS}"
-            --close-automated-duplicates
           )
+          if [ -f tools/ci/audit_open_prs.py ] && grep -Fq -- '--close-automated-duplicates' tools/ci/audit_open_prs.py; then
+            ARGS+=(--close-automated-duplicates)
+          fi
           if [ "${GITHUB_EVENT_NAME:-}" = "schedule" ]; then
             ARGS+=(
               --auto-recover-stalled-max "${AUTO_RECOVER_STALLED_MAX}"
