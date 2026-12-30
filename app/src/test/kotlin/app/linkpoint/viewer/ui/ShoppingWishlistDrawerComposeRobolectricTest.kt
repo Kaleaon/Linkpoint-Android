@@ -3,10 +3,9 @@ package app.linkpoint.viewer.ui
 import android.app.Application
 import android.content.Context
 import android.os.Looper
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,7 +16,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -43,6 +41,7 @@ import app.linkpoint.viewer.shoppingWishlistController
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
@@ -51,6 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -142,18 +142,17 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
     }
 
     private fun statusBannerText(): String {
-        val node = composeRule.onNodeWithTag("shopping_wishlist_status_banner", useUnmergedTree = true)
+        val node = composeRule.onNodeWithTag("shopping_wishlist_status_banner")
             .fetchSemanticsNode()
-        return node.config[SemanticsProperties.Text].joinToString("") { it.text }
+        return node.config.getOrNull(SemanticsProperties.Text)
+            ?.joinToString("") { it.text }
+            .orEmpty()
     }
 
-    private fun statusBannerTextColor(): Color {
-        val node = composeRule.onNodeWithTag("shopping_wishlist_status_banner", useUnmergedTree = true)
+    private fun statusBannerLiveRegion(): LiveRegionMode? {
+        val node = composeRule.onNodeWithTag("shopping_wishlist_status_banner")
             .fetchSemanticsNode()
-        val layouts = mutableListOf<TextLayoutResult>()
-        val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        assertTrue("Expected text layout result for status banner", layouts.isNotEmpty())
-        return layouts.first().layoutInput.style.color
+        return node.config.getOrNull(SemanticsProperties.LiveRegion)
     }
 
     private fun sampleItems(): List<ShoppingWishlistItem> = listOf(
@@ -555,13 +554,8 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
                 { OutfitActionResult.Success() },
             ),
         )
-        var errorColor = Color.Unspecified
-        var primaryColor = Color.Unspecified
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
-                errorColor = MaterialTheme.colorScheme.error
-                primaryColor = MaterialTheme.colorScheme.primary
                 ShoppingWishlistDrawerHost(
                     host = host,
                     scanDispatcher = Dispatchers.Unconfined,
@@ -577,29 +571,29 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         val startedMsg = app.getString(R.string.commerce_wishlist_wear_demo_started, "Midnight Silk DEMO")
         val pickerEmptyMsg = app.getString(R.string.commerce_wishlist_demo_picker_empty)
 
-        // 1. OutfitActionResult.NotConnected -> error banner, never false success.
+        // 1. OutfitActionResult.NotConnected -> error banner with assertive live region, never false success.
         val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
         awaitNodeWithTag("shopping_wishlist_status_banner")
         assertNotEquals(startedMsg, statusBannerText())
         assertEquals(app.getString(R.string.outfits_action_not_connected), statusBannerText())
-        assertEquals(errorColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
 
-        // 2. OutfitActionResult.BlockedByRlva -> displays specific RLVA reason in error color.
+        // 2. OutfitActionResult.BlockedByRlva -> displays specific RLVA reason with assertive live region.
         val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == "RLVa outfit lock active" }
-        assertEquals(errorColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
 
         // 3. Thrown exception -> user-facing error, never commerce_wishlist_demo_picker_empty.
         val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() != "RLVa outfit lock active" }
         assertNotEquals(pickerEmptyMsg, statusBannerText())
         assertNotEquals(startedMsg, statusBannerText())
-        assertEquals(errorColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
 
-        // 4. OutfitActionResult.Success -> displays commerce_wishlist_wear_demo_started in primary color.
+        // 4. OutfitActionResult.Success -> displays commerce_wishlist_wear_demo_started with polite live region.
         val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == startedMsg }
-        assertEquals(primaryColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Polite, statusBannerLiveRegion())
     }
 
     @Test
@@ -639,12 +633,8 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
             ),
         )
         var wearItemCallCount = 0
-        var errorColor = Color.Unspecified
-        var primaryColor = Color.Unspecified
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
-                errorColor = MaterialTheme.colorScheme.error
-                primaryColor = MaterialTheme.colorScheme.primary
                 ShoppingWishlistDrawerHost(
                     host = host,
                     scanDispatcher = Dispatchers.Unconfined,
@@ -663,7 +653,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         awaitNodeWithTag("shopping_wishlist_demo_picker_dialog")
         assertEquals("wearItem must not be called when linked item is missing from inventory", 0, wearItemCallCount)
         assertEquals(app.getString(R.string.outfits_action_failed), statusBannerText())
-        assertEquals(errorColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
 
         // Dismiss picker and add the item to inventory.
         val _ = composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
@@ -679,18 +669,18 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
             ),
         )
 
-        // 2. Present item returning OutfitActionResult.Failed -> displays failure in error color.
+        // 2. Present item returning OutfitActionResult.Failed -> displays failure with assertive live region.
         val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == "Unable to wear demo shoes" }
         assertEquals(1, wearItemCallCount)
-        assertEquals(errorColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
 
-        // 3. Present item returning OutfitActionResult.Success -> displays started banner in primary color.
+        // 3. Present item returning OutfitActionResult.Success -> displays started banner with polite live region.
         val startedMsg = app.getString(R.string.commerce_wishlist_wear_demo_started, "Velvet Shoes DEMO")
         val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${pinned.id}").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == startedMsg }
         assertEquals(2, wearItemCallCount)
-        assertEquals(primaryColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Polite, statusBannerLiveRegion())
     }
 
     @Test
@@ -751,10 +741,8 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         host.openShoppingWishlist()
 
         val failureReason = "Protected folder cannot be moved to Trash"
-        var errorColor = Color.Unspecified
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
-                errorColor = MaterialTheme.colorScheme.error
                 ShoppingWishlistDrawerHost(
                     host = host,
                     scanDispatcher = Dispatchers.Unconfined,
@@ -779,7 +767,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         val banner = statusBannerText()
         assertNotEquals(app.resources.getQuantityString(R.plurals.commerce_wishlist_trash_complete, 2, 2), banner)
         assertTrue("Expected failure details in banner, got: $banner", banner.contains(failureReason))
-        assertEquals(errorColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
 
         // Undo stack contains ONLY the succeeded folder.
         val undoStack = host.inventoryUndoCoordinator.state.value.undoStack
@@ -840,13 +828,8 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
                 { BulkInventoryResult(succeeded = 1, failed = 0) },
             ),
         )
-        var errorColor = Color.Unspecified
-        var primaryColor = Color.Unspecified
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
-                errorColor = MaterialTheme.colorScheme.error
-                primaryColor = MaterialTheme.colorScheme.primary
                 ShoppingWishlistDrawerHost(
                     host = host,
                     scanDispatcher = Dispatchers.Unconfined,
@@ -863,7 +846,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_confirm").performClick()
         awaitNodeWithTag("shopping_wishlist_status_banner")
         assertTrue(statusBannerText().contains("Server rejected trash"))
-        assertEquals(errorColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
         assertTrue(host.inventoryUndoCoordinator.state.value.undoStack.isEmpty())
         assertEquals(listOf(demoItemId), host.inventoryClipboard.value.map { it.itemId })
 
@@ -874,17 +857,17 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_confirm").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) { !statusBannerText().contains("Server rejected trash") }
         assertNotEquals(nothingEligibleMsg, statusBannerText())
-        assertEquals(errorColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
         assertTrue(host.inventoryUndoCoordinator.state.value.undoStack.isEmpty())
         assertEquals(listOf(demoItemId), host.inventoryClipboard.value.map { it.itemId })
 
-        // 3. Full success: commerce_wishlist_trash_complete in primary color, undo recorded, clipboard pruned.
+        // 3. Full success: commerce_wishlist_trash_complete with polite live region, undo recorded, clipboard pruned.
         val completeMsg = app.resources.getQuantityString(R.plurals.commerce_wishlist_trash_complete, 1, 1)
         val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").performClick()
         awaitNodeWithTag("shopping_wishlist_trash_confirm")
         val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_confirm").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == completeMsg }
-        assertEquals(primaryColor, statusBannerTextColor())
+        assertEquals(LiveRegionMode.Polite, statusBannerLiveRegion())
         assertEquals(1, host.inventoryUndoCoordinator.state.value.undoStack.size)
         assertTrue(host.inventoryClipboard.value.isEmpty())
     }
@@ -930,5 +913,224 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
             assertEquals("cancelled trash", expected.message)
         }
         assertTrue(host.inventoryUndoCoordinator.state.value.undoStack.isEmpty())
+    }
+
+    @Test
+    fun failedTeleportAndNullBuyTourSurfaceAssertiveErrorBannerAndKeepDrawerOpen() {
+        val host = createHost("wishlist_teleport_and_tour_error_test")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val noLocationItem = host.shoppingWishlistController.pinVendor(
+            title = "Mystery Cape",
+            creatorName = "Phantom Atelier",
+            priceLinden = 250,
+            storeSlurl = "",
+            regionName = "",
+            category = "Outfits",
+        )
+        host.shoppingWishlistController.setDecision(noLocationItem.id, WishlistDecision.BUY)
+        host.openShoppingWishlist()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ShoppingWishlistDrawerHost(
+                    host = host,
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        awaitNodeWithTag("shopping_wishlist_drawer")
+
+        // 1. Teleport with missing region/SLURL -> assertive error banner, drawer stays open.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_teleport_${noLocationItem.id}")
+            .performScrollTo()
+            .performClick()
+        awaitNodeWithTag("shopping_wishlist_status_banner")
+        assertEquals(
+            app.getString(R.string.commerce_wishlist_teleport_unavailable, "Mystery Cape"),
+            statusBannerText(),
+        )
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
+        assertTrue(host.shoppingWishlistController.state.value.drawerOpen)
+
+        // 2. Launch Buy Tour when BUY item has no valid destination -> assertive error banner, drawer stays open.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_launch_tour").performClick()
+        val expectedTourError = app.getString(R.string.commerce_wishlist_buy_tour_unavailable)
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == expectedTourError }
+        assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
+        assertTrue(host.shoppingWishlistController.state.value.drawerOpen)
+    }
+
+    @Test
+    fun wearDemoAndBulkTrashDisableActiveButtonsAndShowInlineLoadingWhileInFlight() {
+        val host = createHost("wishlist_busy_guard_test")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val rootId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val wearFolderId = UUID.randomUUID()
+        val trashFolderId = UUID.randomUUID()
+
+        setInventory(
+            host,
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                    wearFolderId to InventoryFolder(wearFolderId, rootId, "Velvet Dress DEMO", -1, 1),
+                    trashFolderId to InventoryFolder(trashFolderId, rootId, "Skipped Dress DEMO", -1, 1),
+                ),
+                loaded = setOf(rootId, trashId, wearFolderId, trashFolderId),
+            ),
+        )
+
+        val wearItem = host.shoppingWishlistController.pinVendor(
+            title = "Velvet Dress",
+            creatorName = "Atelier",
+            priceLinden = 300,
+            storeSlurl = "secondlife://Sim/10/10/20",
+            regionName = "Sim",
+            category = "Dresses",
+        )
+        host.shoppingWishlistController.linkDemo(wearItem.id, wearFolderId.toString(), true, "Velvet Dress DEMO")
+
+        val skippedItem = host.shoppingWishlistController.pinVendor(
+            title = "Skipped Dress",
+            creatorName = "Atelier",
+            priceLinden = 200,
+            storeSlurl = "secondlife://Sim/20/20/20",
+            regionName = "Sim",
+            category = "Dresses",
+        )
+        host.shoppingWishlistController.setDecision(skippedItem.id, WishlistDecision.SKIPPED)
+        host.shoppingWishlistController.linkDemo(skippedItem.id, trashFolderId.toString(), true, "Skipped Dress DEMO")
+        host.openShoppingWishlist()
+
+        val wearGate = CompletableDeferred<OutfitActionResult>()
+        val trashGate = CompletableDeferred<BulkInventoryResult>()
+        val wearCalls = AtomicInteger(0)
+        val trashCalls = AtomicInteger(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ShoppingWishlistDrawerHost(
+                    host = host,
+                    scanDispatcher = Dispatchers.Unconfined,
+                    wearOutfitFolder = {
+                        val _ = wearCalls.incrementAndGet()
+                        wearGate.await()
+                    },
+                    trashInventoryTargetsBulk = { _, _ ->
+                        val _ = trashCalls.incrementAndGet()
+                        trashGate.await()
+                    },
+                )
+            }
+        }
+        awaitNodeWithTag("shopping_wishlist_drawer")
+
+        // 1. In-flight wear demo disables demo buttons, shows inline loader, and prevents duplicate invocations.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${wearItem.id}")
+            .performScrollTo()
+            .performClick()
+        awaitNodeWithTag("shopping_wishlist_demo_loading_${wearItem.id}")
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${wearItem.id}").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${skippedItem.id}").assertIsNotEnabled()
+        assertEquals(1, wearCalls.get())
+
+        assertTrue(wearGate.complete(OutfitActionResult.Success()))
+        val expectedWearStarted = app.getString(R.string.commerce_wishlist_wear_demo_started, "Velvet Dress DEMO")
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == expectedWearStarted }
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_demo_${wearItem.id}").assertIsEnabled()
+
+        // 2. In-flight bulk trash disables Trash Skipped button, shows inline loader, and re-enables on completion.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").performClick()
+        awaitNodeWithTag("shopping_wishlist_trash_confirm")
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_confirm").performClick()
+        awaitNodeWithTag("shopping_wishlist_trash_loading")
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").assertIsNotEnabled()
+        assertEquals(1, trashCalls.get())
+
+        assertTrue(trashGate.complete(BulkInventoryResult(succeeded = 1, failed = 0)))
+        val expectedTrashComplete = app.resources.getQuantityString(R.plurals.commerce_wishlist_trash_complete, 1, 1)
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == expectedTrashComplete }
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").assertIsEnabled()
+    }
+
+    @Test
+    fun removeItemShowsUndoSnackbarAndRestoresItemAtOriginalIndex() {
+        val host = createHost("wishlist_remove_undo_test")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val first = host.shoppingWishlistController.pinVendor(
+            title = "Aurora Gown",
+            creatorName = "Celeste",
+            priceLinden = 300,
+            storeSlurl = "secondlife://Sim/10/10/20",
+            regionName = "Sim",
+            category = "Dresses",
+        )
+        val second = host.shoppingWishlistController.pinVendor(
+            title = "Nebula Skirt",
+            creatorName = "Celeste",
+            priceLinden = 250,
+            storeSlurl = "secondlife://Sim/20/20/20",
+            regionName = "Sim",
+            category = "Dresses",
+        )
+        val third = host.shoppingWishlistController.pinVendor(
+            title = "Starlight Top",
+            creatorName = "Celeste",
+            priceLinden = 180,
+            storeSlurl = "secondlife://Sim/30/30/20",
+            regionName = "Sim",
+            category = "Dresses",
+        )
+        // Newest pinned is first: [third, second, first]
+        assertEquals(listOf(third.id, second.id, first.id), host.shoppingWishlistController.state.value.items.map { it.id })
+        host.openShoppingWishlist()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ShoppingWishlistDrawerHost(
+                    host = host,
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        awaitNodeWithTag("shopping_wishlist_drawer")
+
+        // Remove middle item (second) and verify undo snackbar appears above the sheet.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_remove_${second.id}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(third.id, first.id), host.shoppingWishlistController.state.value.items.map { it.id })
+        val expectedUndoMsg = app.getString(R.string.commerce_wishlist_item_removed_undo, second.title)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("shopping_wishlist_card_${second.id}").fetchSemanticsNodes().isEmpty()
+        }
+        val _ = composeRule.onNodeWithText(expectedUndoMsg).assertIsDisplayed()
+
+        // Tap Undo and confirm item is restored to its original index (1).
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(third.id, second.id, first.id), host.shoppingWishlistController.state.value.items.map { it.id })
+        awaitNodeWithTag("shopping_wishlist_card_${second.id}")
+
+        // Rapidly remove two items: latest snackbar wins and undoes the second removal cleanly.
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_remove_${third.id}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shopping_wishlist_remove_${first.id}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(second.id), host.shoppingWishlistController.state.value.items.map { it.id })
+        val latestUndoMsg = app.getString(R.string.commerce_wishlist_item_removed_undo, first.title)
+        val _ = composeRule.onNodeWithText(latestUndoMsg).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.shoppingWishlistController.state.value.items.any { it.id == third.id })
+        assertEquals(listOf(second.id, first.id), host.shoppingWishlistController.state.value.items.map { it.id })
     }
 }

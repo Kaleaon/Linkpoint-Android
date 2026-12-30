@@ -15,25 +15,28 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
-import app.linkpoint.viewer.ui.components.StargateTacticalColors
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 
-/** Renders pack-specific edge divider rules shared by [DesktopMenuBar] and [DesktopTaskbar]. */
+internal fun usesFullBleedFrostedBarDivider(
+    useFrostedGlass: Boolean,
+    useFrostedCapsuleChrome: Boolean,
+): Boolean = useFrostedGlass && !useFrostedCapsuleChrome
+
+/** Renders pack-specific viewport edge divider rules shared by [DesktopMenuBar] and [DesktopTaskbar]. */
 @Composable
-internal fun DesktopBarPackEdgeDividers(
+internal fun DesktopBarViewportDividers(
     state: ShellChromeState,
-    barContainerColor: Color,
-    chromeRuleWidth: Dp,
+    tagPrefix: String,
     lcarsSweepColors: LcarsDesktopSweepColors?,
     lcarsEndCapShape: Shape,
-    stargateColors: StargateTacticalColors?,
+    stargateDividerColor: Color?,
     isArtDeco: Boolean,
     isCyberpunk: Boolean,
-    tagPrefix: String,
+    showFullBleedFrostedDivider: Boolean,
+    chromeRuleWidth: Dp,
+    barContainerColor: Color,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     if (lcarsSweepColors != null) {
         LcarsSweepBar(
             height = 6.dp,
@@ -46,24 +49,30 @@ internal fun DesktopBarPackEdgeDividers(
             },
         )
     }
-    if (stargateColors != null) {
+    if (stargateDividerColor != null) {
         ThemedHorizontalDivider(
             thickness = chromeRuleWidth,
-            color = stargateColors.divider,
+            color = stargateDividerColor,
             modifier = Modifier.testTag("${tagPrefix}_stargate_divider"),
         )
     }
     if (isArtDeco) {
         ArtDecoRuleHeaderDivider(
             modifier = Modifier.testTag("${tagPrefix}_art_deco_divider"),
-            metallic = lp.metallic,
-            fallbackAccent = cs.primary,
+            metallic = LocalLinkpoint.current.metallic,
+            fallbackAccent = MaterialTheme.colorScheme.primary,
             showSteppedTicks = true,
             surfaceBackground = barContainerColor,
         )
     }
     if (isCyberpunk) {
         DesktopCyberpunkBarRule(state, barContainerColor, "${tagPrefix}_cyberpunk_divider")
+    }
+    if (showFullBleedFrostedDivider) {
+        ThemedHorizontalDivider(
+            thickness = chromeRuleWidth,
+            modifier = Modifier.testTag("${tagPrefix}_frosted_divider"),
+        )
     }
 }
 
