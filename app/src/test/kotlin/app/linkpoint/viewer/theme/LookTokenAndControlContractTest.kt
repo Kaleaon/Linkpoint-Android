@@ -3400,11 +3400,28 @@ class LookTokenAndControlContractTest {
                     val expectsShader = style.containerColor != Color.Transparent &&
                         style.containerColor.alpha >= 0.7f &&
                         isShaderTreatment
+                    val stargateTacticalFrameOwnsBorder =
+                        role == ThemedSurfaceRole.VIEWPORT_OVERLAY &&
+                            look.toolPanelChrome.frameOwnsOuterBorder &&
+                            look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME
                     if (role == ThemedSurfaceRole.VIEWPORT_OVERLAY) {
                         assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) default containerColor", look.viewportOverlaySurface, style.containerColor)
                         assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) default border", look.viewportOverlayBorder, style.border)
                         if (!expectsShader) {
-                            assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) non-shader default surfaceBorder", look.viewportOverlayBorder, surfacePolicy.surfaceBorder)
+                            if (stargateTacticalFrameOwnsBorder) {
+                                assertNull("$tag ThemedSurface(VIEWPORT_OVERLAY) Stargate tactical frame suppresses flat surfaceBorder", surfacePolicy.surfaceBorder)
+                                val (_, optOutPolicy) = resolveThemedSurfacePolicy(
+                                    look = look,
+                                    colorScheme = scheme,
+                                    glassEnabled = true,
+                                    role = role,
+                                    shadowElevation = 6.dp,
+                                    allowTacticalFrame = false,
+                                )
+                                assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) allowTacticalFrame=false restores default surfaceBorder", look.viewportOverlayBorder, optOutPolicy.surfaceBorder)
+                            } else {
+                                assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) non-shader default surfaceBorder", look.viewportOverlayBorder, surfacePolicy.surfaceBorder)
+                            }
                         }
                     }
                     assertEquals("$tag ThemedSurface($role) useShaderBackdrop", expectsShader, surfacePolicy.useShaderBackdrop)
@@ -3430,7 +3447,8 @@ class LookTokenAndControlContractTest {
                         val suppressesSolidSurfaceBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                             (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
-                            LookResolver.isSharpBevel(look)
+                            LookResolver.isSharpBevel(look) ||
+                            stargateTacticalFrameOwnsBorder
                         if (suppressesSolidSurfaceBorder) {
                             assertNull("$tag ${pack.look.card} ThemedSurface($role) suppresses 4-sided solid caller border", explicitSurfacePolicy.surfaceBorder)
                         } else {
@@ -3461,7 +3479,8 @@ class LookTokenAndControlContractTest {
                     val suppressesSolidFallbackBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                         ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                         (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
-                        LookResolver.isSharpBevel(look)
+                        LookResolver.isSharpBevel(look) ||
+                        stargateTacticalFrameOwnsBorder
                     if (suppressesSolidFallbackBorder) {
                         assertNull("$tag ${pack.look.card} ThemedSurface($role) glassEnabled=false suppresses 4-sided solid caller border", fallbackSurfacePolicy.surfaceBorder)
                     } else {
@@ -7512,6 +7531,23 @@ class LookTokenAndControlContractTest {
             assertNull("$tag Metro ThemedCard with SolidColor border must omit 4-sided border", cardWithSolidBorder.surfaceBorder)
 
             for (flatRole in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
+                val (restingStyle, restingPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = flatRole,
+                    useDefaultBorder = true,
+                )
+                val directRestingStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = flatRole,
+                    useDefaultBorder = true,
+                )
+                assertNull("$tag Metro $flatRole resting style.border must be null", restingStyle.border)
+                assertNull("$tag Metro $flatRole resting surfaceBorder must be null", restingPolicy.surfaceBorder)
+                assertNull("$tag Metro $flatRole direct resting style.border must be null", directRestingStyle.border)
+
                 val (policyColorStyle, policyColorBackdrop) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = cs,
@@ -7542,12 +7578,12 @@ class LookTokenAndControlContractTest {
                     border = solidBorder,
                     useDefaultBorder = true,
                 )
-                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) style.border", policyColorStyle.border)
-                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) surfaceBorder", policyColorBackdrop.surfaceBorder)
-                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(border) style.border", policySolidStyle.border)
-                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(border) surfaceBorder", policySolidBackdrop.surfaceBorder)
-                assertNull("$tag Metro $flatRole resolveThemedSurfaceStyle(borderColor) border", directColorStyle.border)
-                assertNull("$tag Metro $flatRole resolveThemedSurfaceStyle(border) border", directSolidStyle.border)
+                assertNotNull("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) style.border", policyColorStyle.border)
+                assertEquals("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) surfaceBorder", policyColorStyle.border, policyColorBackdrop.surfaceBorder)
+                assertNotNull("$tag Metro $flatRole resolveThemedSurfacePolicy(border) style.border", policySolidStyle.border)
+                assertEquals("$tag Metro $flatRole resolveThemedSurfacePolicy(border) surfaceBorder", policySolidStyle.border, policySolidBackdrop.surfaceBorder)
+                assertNotNull("$tag Metro $flatRole resolveThemedSurfaceStyle(borderColor) border", directColorStyle.border)
+                assertNotNull("$tag Metro $flatRole resolveThemedSurfaceStyle(border) border", directSolidStyle.border)
 
                 // Opt-out flags preserve explicit borders on CARD and TILE
                 val (_, noDefaultBorderPolicy) = resolveThemedSurfacePolicy(
@@ -7930,66 +7966,80 @@ class LookTokenAndControlContractTest {
                 cardOptOutRouting.surfaceBorder,
             )
 
-            // 2. resolveThemedSurfacePolicy & resolveThemedSurfaceStyle suppress CARD and TILE, preserve BADGE and PANEL
-            for (suppressedRole in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
+            // 2. resolveThemedSurfacePolicy & resolveThemedSurfaceStyle keep resting CARD/TILE borderless
+            //    while preserving explicit caller borders (contrast-clamped) across CARD, TILE, BADGE, and PANEL
+            for (flatRole in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
+                val (restingStyle, restingPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    role = flatRole,
+                )
+                assertNull("$tag Metro $flatRole resting style border must be null", restingStyle.border)
+                assertNull("$tag Metro $flatRole resting policy surfaceBorder must be null", restingPolicy.surfaceBorder)
+
                 val (solidStyle, solidPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
-                    role = suppressedRole,
+                    role = flatRole,
                     border = solidBorder,
                 )
-                assertNull("$tag Metro $suppressedRole style(SolidColor border) must be null", solidStyle.border)
-                assertNull("$tag Metro $suppressedRole policy(SolidColor border) must be null", solidPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole style(SolidColor border) must preserve border", solidBorder, solidStyle.border)
+                assertEquals("$tag Metro $flatRole policy(SolidColor border) must preserve border", solidBorder, solidPolicy.surfaceBorder)
 
                 val directSolidStyle = resolveThemedSurfaceStyle(
                     look = look,
                     colorScheme = scheme,
-                    role = suppressedRole,
+                    role = flatRole,
                     border = solidBorder,
                 )
-                assertNull("$tag Metro direct resolveThemedSurfaceStyle($suppressedRole, SolidColor) must be null", directSolidStyle.border)
+                assertEquals("$tag Metro direct resolveThemedSurfaceStyle($flatRole, SolidColor) must preserve border", solidBorder, directSolidStyle.border)
 
                 val directBorderColorStyle = resolveThemedSurfaceStyle(
                     look = look,
                     colorScheme = scheme,
-                    role = suppressedRole,
+                    role = flatRole,
                     borderColor = scheme.error,
                 )
-                assertNull("$tag Metro direct resolveThemedSurfaceStyle($suppressedRole, borderColor) must be null", directBorderColorStyle.border)
+                assertEquals(
+                    "$tag Metro direct resolveThemedSurfaceStyle($flatRole, borderColor) must preserve borderColor",
+                    look.borderStroke(scheme.error),
+                    directBorderColorStyle.border,
+                )
 
                 val (gradStyle, gradPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
-                    role = suppressedRole,
+                    role = flatRole,
                     border = gradientBorder,
                 )
-                assertEquals("$tag Metro $suppressedRole must preserve gradient border in style", gradientBorder, gradStyle.border)
-                assertEquals("$tag Metro $suppressedRole must preserve gradient border in policy", gradientBorder, gradPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole must preserve gradient border in style", gradientBorder, gradStyle.border)
+                assertEquals("$tag Metro $flatRole must preserve gradient border in policy", gradientBorder, gradPolicy.surfaceBorder)
 
                 val (optOutDefaultStyle, optOutDefaultPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
-                    role = suppressedRole,
+                    role = flatRole,
                     border = solidBorder,
                     useDefaultBorder = false,
                 )
-                assertEquals("$tag Metro $suppressedRole(useDefaultBorder=false) must preserve border", solidBorder, optOutDefaultStyle.border)
-                assertEquals("$tag Metro $suppressedRole(useDefaultBorder=false) policy must preserve border", solidBorder, optOutDefaultPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole(useDefaultBorder=false) must preserve border", solidBorder, optOutDefaultStyle.border)
+                assertEquals("$tag Metro $flatRole(useDefaultBorder=false) policy must preserve border", solidBorder, optOutDefaultPolicy.surfaceBorder)
 
                 val (optOutRoutingStyle, optOutRoutingPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
-                    role = suppressedRole,
+                    role = flatRole,
                     borderColor = scheme.error,
                     allowRuleBorderRouting = false,
                 )
                 val expectedErrorStroke = look.borderStroke(scheme.error)
-                assertEquals("$tag Metro $suppressedRole(allowRuleBorderRouting=false) must preserve borderColor", expectedErrorStroke, optOutRoutingStyle.border)
-                assertEquals("$tag Metro $suppressedRole(allowRuleBorderRouting=false) policy must preserve borderColor", expectedErrorStroke, optOutRoutingPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole(allowRuleBorderRouting=false) must preserve borderColor", expectedErrorStroke, optOutRoutingStyle.border)
+                assertEquals("$tag Metro $flatRole(allowRuleBorderRouting=false) policy must preserve borderColor", expectedErrorStroke, optOutRoutingPolicy.surfaceBorder)
             }
 
             for (preservedRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
@@ -10020,6 +10070,83 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun terminalCrtResolvesPrimaryChipAndUnfocusedInputBordersAcrossAllPalettes() {
+        val terminalCrtPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        for (pack in terminalCrtPacks) {
+            for (highContrast in listOf(false, true)) {
+                val expectedChromeFloor = if (highContrast) {
+                    LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+                } else {
+                    ColorContrast.WCAG_AA_CHROME
+                }
+                for (palette in Palettes.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val look = LookResolver.resolve(
+                        layout = pack,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(ChromeProfile.TERMINAL_CRT, look.chromeProfile)
+                    val expectedChipBorder = ColorContrast.ensureMinContrast(
+                        cs.primary,
+                        look.chipInactiveContainer,
+                        expectedChromeFloor,
+                    )
+                    val expectedInputUnfocusedBorder = ColorContrast.ensureMinContrast(
+                        cs.primary,
+                        look.inputContainer,
+                        expectedChromeFloor,
+                    )
+                    val tag = "${pack.key}/${palette.key}/hc=$highContrast"
+                    assertEquals(
+                        "$tag chipBorderColor must resolve from colorScheme.primary",
+                        expectedChipBorder,
+                        look.chipBorderColor,
+                    )
+                    assertEquals(
+                        "$tag inputUnfocusedBorder must resolve from colorScheme.primary",
+                        expectedInputUnfocusedBorder,
+                        look.inputUnfocusedBorder,
+                    )
+                    assertTrue(
+                        "$tag chipBorderColor contrast must meet $expectedChromeFloor",
+                        ColorContrast.contrastRatio(look.chipBorderColor, look.chipInactiveContainer) >= expectedChromeFloor - 0.01,
+                    )
+                    assertTrue(
+                        "$tag inputUnfocusedBorder contrast must meet $expectedChromeFloor",
+                        ColorContrast.contrastRatio(look.inputUnfocusedBorder, look.inputContainer) >= expectedChromeFloor - 0.01,
+                    )
+                }
+            }
+        }
+
+        // Non-terminal CardStyle.BOX layout (Brutalist) stays on outlineVariant rather than primary.
+        val palette = Palettes.ALL.first()
+        val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+        val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra)
+        assertEquals(ChromeProfile.BRUTALIST, brutalistLook.chromeProfile)
+        assertEquals(
+            ColorContrast.ensureMinContrast(
+                brutalistCs.outlineVariant,
+                brutalistLook.chipInactiveContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            ),
+            brutalistLook.chipBorderColor,
+        )
+        assertEquals(
+            ColorContrast.ensureMinContrast(
+                brutalistCs.outlineVariant,
+                brutalistLook.inputContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            ),
+            brutalistLook.inputUnfocusedBorder,
+        )
+    }
+
+    @Test
     fun lookAwareContrastResolversDoNotHardcodeWcagAaLiterals() {
         val repoRoot = resolveRepoRoot()
         val guardedBlocks = listOf(
@@ -10057,6 +10184,82 @@ class LookTokenAndControlContractTest {
         assertTrue(
             "Hardcoded WCAG AA contrast literal violations:\n" + violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveThemedChipAccentLookEnforcesLookTextFloorInStandardAndHighContrast() {
+        val failures = mutableListOf<String>()
+        val sampledPacks = listOf(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        for (palette in Palettes.ALL) {
+            for (pack in sampledPacks) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, palette.effects, highContrast = highContrast)
+                    val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else ColorContrast.WCAG_AA_TEXT
+                    assertEquals(expectedFloor, look.textFloor, 0.001)
+
+                    for ((accentName, accent) in listOf("secondary" to cs.secondary, "tertiary" to cs.tertiary)) {
+                        val accentLook = resolveThemedChipAccentLook(
+                            look = look,
+                            colorScheme = cs,
+                            accent = accent,
+                        )
+                        val opaqueAccent = accent.copy(alpha = 1f)
+                        val maxPossible = maxOf(
+                            ColorContrast.contrastRatio(Color.White, opaqueAccent),
+                            ColorContrast.contrastRatio(Color.Black, opaqueAccent),
+                        )
+                        val actual = ColorContrast.contrastRatio(accentLook.chipActiveContent, opaqueAccent)
+                        val targetFloor = minOf(look.textFloor, maxPossible - 0.01)
+                        if (actual + 0.01 < targetFloor) {
+                            failures += "${palette.key}/${pack.key}/hc=$highContrast/$accentName: " +
+                                "ratio=${"%.2f".format(actual)} < target=${"%.2f".format(targetFloor)} " +
+                                "(textFloor=${look.textFloor}, maxPossible=${"%.2f".format(maxPossible)})"
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "resolveThemedChipAccentLook textFloor violations (${failures.size}):\n" +
+                failures.take(30).joinToString("\n"),
+            failures.isEmpty(),
+        )
+
+        // Direct regression check: mid-dark accent where a 5.0:1 preferred foreground passes 4.5:1
+        // in standard mode but must be re-calibrated to >= 7.0:1 in High Contrast mode.
+        val palette = Palettes.ALL.first { !it.light }
+        val pack = LayoutPacks.TERMINAL
+        val accent = Color(0xFF002B36)
+        val mediumInk = Color(0xFF7D9BA3)
+        val mediumRatio = ColorContrast.contrastRatio(mediumInk, accent)
+        assertTrue(
+            "Expected fixture ink to pass 4.5:1 and fail 7.0:1, got $mediumRatio",
+            mediumRatio >= ColorContrast.WCAG_AA_TEXT && mediumRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+        )
+
+        val stdCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(palette, pack, stdCs, highContrast = false)
+        val stdLook = LookResolver.resolve(pack, stdCs, stdExtra, palette.effects, highContrast = false)
+            .copy(chipActiveContent = mediumInk)
+        val stdAccentLook = resolveThemedChipAccentLook(stdLook, stdCs, accent)
+        assertEquals(
+            "Standard mode (4.5:1 floor) should keep preferred foreground meeting 4.5:1",
+            mediumInk,
+            stdAccentLook.chipActiveContent,
+        )
+
+        val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+        val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, palette.effects, highContrast = true)
+            .copy(chipActiveContent = mediumInk)
+        val hcAccentLook = resolveThemedChipAccentLook(hcLook, hcCs, accent)
+        val hcRatio = ColorContrast.contrastRatio(hcAccentLook.chipActiveContent, accent)
+        assertTrue(
+            "High Contrast mode (7.0:1 floor) must calibrate foreground to >= 7.0:1, got $hcRatio",
+            hcRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
     }
 

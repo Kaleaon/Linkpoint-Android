@@ -1045,7 +1045,6 @@ private fun InstantMessageInboxCard(
         borderColor = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else null,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(LocalLinkpointLook.current.cardShape)
             .semantics { role = Role.Button }
             .testTag("alt_monitor_im_${item.id}"),
     ) {

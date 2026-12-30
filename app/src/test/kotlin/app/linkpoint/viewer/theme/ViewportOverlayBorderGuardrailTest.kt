@@ -259,21 +259,35 @@ class ViewportOverlayBorderGuardrailTest {
         val extra = buildLinkpointExtraColors(palette, pack)
         val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
 
-        val cardStyle = resolveThemedSurfaceStyle(
+        val restingCardStyle = resolveThemedSurfaceStyle(
+            look = look,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.CARD,
+        )
+        assertNull("Metro resting CARD role must remain borderless", restingCardStyle.border)
+
+        val restingTileStyle = resolveThemedSurfaceStyle(
+            look = look,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.TILE,
+        )
+        assertNull("Metro resting TILE role must remain borderless", restingTileStyle.border)
+
+        val explicitCardStyle = resolveThemedSurfaceStyle(
             look = look,
             colorScheme = cs,
             role = ThemedSurfaceRole.CARD,
             borderColor = cs.primary,
         )
-        assertNull("Metro CARD role must continue suppressing flat borders", cardStyle.border)
+        assertNotNull("Metro CARD role must preserve explicit caller border", explicitCardStyle.border)
 
-        val tileStyle = resolveThemedSurfaceStyle(
+        val explicitTileStyle = resolveThemedSurfaceStyle(
             look = look,
             colorScheme = cs,
             role = ThemedSurfaceRole.TILE,
             borderColor = cs.primary,
         )
-        assertNull("Metro TILE role must continue suppressing flat borders", tileStyle.border)
+        assertNotNull("Metro TILE role must preserve explicit caller border", explicitTileStyle.border)
 
         val overlayStyle = resolveThemedSurfaceStyle(
             look = look,

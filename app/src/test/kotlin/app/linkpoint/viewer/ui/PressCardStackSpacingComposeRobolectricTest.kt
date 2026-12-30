@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -66,16 +67,23 @@ import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardIncidentDetail
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.DanceDeckState
 import app.linkpoint.core.tools.LslBridgeConfig
 import app.linkpoint.core.tools.LslBridgeConnectionState
 import app.linkpoint.core.tools.LslBridgeStatusSnapshot
+import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.core.tools.SyncedGroupDanceState
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.BeatClockSnapshot
+import app.linkpoint.viewer.data.OfflineInventoryItem
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.ScheduledGroupNotice
+import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -87,6 +95,9 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.world.HudStableKey
+import app.linkpoint.viewer.world.HudTapMacro
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -1534,6 +1545,303 @@ class PressCardStackSpacingComposeRobolectricTest {
         assertTrue(
             "Expected non-Press AppearanceLayoutsDisplayToggles to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
             abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun aoDanceDeckStacksCardsFlushOnPressAndPreservesListSpacingOnDefault() {
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
+        val pressLook = LookResolver.resolve(LayoutPacks.PRESS, scheme, extra)
+        val pressCardStyle = resolveThemedSurfaceStyle(
+            look = pressLook,
+            colorScheme = scheme,
+            role = ThemedSurfaceRole.CARD,
+            shape = null,
+            containerColor = scheme.surfaceContainer,
+            contentColor = null,
+            border = null,
+            borderColor = null,
+            useDefaultBorder = true,
+            tonalElevation = null,
+            shadowElevation = null,
+        )
+        assertEquals(RectangleShape, pressLook.cardShape)
+        assertEquals(RectangleShape, pressCardStyle.shape)
+
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = activePack) {
+                AoDanceDeckPane(
+                    beatClock = BeatClockSnapshot(bpm = 124f, beatCount = 4L, beatInBar = 1),
+                    danceDeck = DanceDeckState(),
+                    syncedDance = SyncedGroupDanceState(),
+                    activePreviewAnimId = null,
+                    onTapTempo = {},
+                    onClearManualTempo = {},
+                    onSelectBarInterval = {},
+                    onTogglePlayback = {},
+                    onStartSyncedGroup = {},
+                    onOpenInviteNearby = {},
+                    onAcceptSyncInvite = {},
+                    onDeclineSyncInvite = {},
+                    onLeaveSyncedGroup = {},
+                    onAddDance = {},
+                    onPlayDanceNow = {},
+                    onTogglePreviewDance = { _, _ -> },
+                    onMoveDance = { _, _ -> },
+                    onRemoveDance = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressClock = composeRule.onNodeWithTag("ao_dance_beat_clock_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressSync = composeRule.onNodeWithTag("ao_dance_sync_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressSync.top.value - pressClock.bottom.value
+        assertTrue("Expected 0dp gap between Dance Deck cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultClock = composeRule.onNodeWithTag("ao_dance_beat_clock_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultSync = composeRule.onNodeWithTag("ao_dance_sync_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultSync.top.value - defaultClock.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press Dance Deck cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun offlineNotecardSlurlsStackCardsFlushOnPressAndPreserveListSpacingOnDefault() {
+        val notecard = OpenedOfflineNotecard(
+            entry = OfflineInventorySearchEntry(
+                item = OfflineInventoryItem(
+                    id = "notecard-1",
+                    parentId = "folder-1",
+                    name = "Club Destinations",
+                    assetType = 7,
+                ),
+                folderPath = "Notecards",
+                inOutfitFolder = false,
+                isNotecardCached = true,
+            ),
+            bodyText = "Saved landmarks for tonight's live set.",
+            slurls = listOf(
+                SlurlDestination(region = "Ahern", x = 128, y = 128, z = 25),
+                SlurlDestination(region = "Caledon", x = 64, y = 192, z = 30),
+            ),
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                OfflineNotecardReaderSheet(
+                    notecard = notecard,
+                    onCopyText = { _, _, _ -> },
+                    onConnectAndTeleport = {},
+                    onSaveAsOutboxDraft = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressCard0 = composeRule.onNodeWithTag("offline_notecard_slurl_card_0").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressCard1 = composeRule.onNodeWithTag("offline_notecard_slurl_card_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressCard1.top.value - pressCard0.bottom.value
+        assertTrue("Expected 0dp gap between offline notecard SLURL cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultCard0 = composeRule.onNodeWithTag("offline_notecard_slurl_card_0").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultCard1 = composeRule.onNodeWithTag("offline_notecard_slurl_card_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultCard1.top.value - defaultCard0.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press offline notecard SLURL cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun groupScheduledNoticesStackCardsFlushOnPressWithHeadingSeparationAndPreserveListSpacingOnDefault() {
+        val notices = listOf(
+            ScheduledGroupNotice(
+                id = "notice-1",
+                accountScope = "agni:aria",
+                groupId = UUID.fromString("00000000-0000-4000-8000-000000000801").toString(),
+                groupName = "Builders Guild",
+                subject = "Opening Night",
+                body = "Doors open at 7 PM SLT.",
+                scheduledAtMs = 1_700_000_200_000L,
+                status = ScheduledNoticeStatus.PENDING,
+            ),
+            ScheduledGroupNotice(
+                id = "notice-2",
+                accountScope = "agni:aria",
+                groupId = UUID.fromString("00000000-0000-4000-8000-000000000801").toString(),
+                groupName = "Builders Guild",
+                subject = "Workshop Reminder",
+                body = "Bring your mesh templates.",
+                scheduledAtMs = 1_700_000_300_000L,
+                status = ScheduledNoticeStatus.PENDING,
+            ),
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ScheduledNoticesQueueCard(
+                    scheduledNotices = notices,
+                    isConnected = true,
+                    onSendNow = {},
+                    onCancelNotice = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressHeading = composeRule.onNodeWithTag("group_scheduled_notices_heading").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressCard1 = composeRule.onNodeWithTag("group_scheduled_notice_card_notice-1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressCard2 = composeRule.onNodeWithTag("group_scheduled_notice_card_notice-2").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val headingGap = pressCard1.top.value - pressHeading.bottom.value
+        assertTrue("Expected readable separation (>= 5dp) below scheduled notices heading on Press, actual=$headingGap dp", headingGap >= 5f)
+        val pressGap = pressCard2.top.value - pressCard1.bottom.value
+        assertTrue("Expected 0dp gap between scheduled notice cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultCard1 = composeRule.onNodeWithTag("group_scheduled_notice_card_notice-1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultCard2 = composeRule.onNodeWithTag("group_scheduled_notice_card_notice-2").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultCard2.top.value - defaultCard1.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press scheduled notice cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun wornHudMacrosStackCardsFlushOnPressAndPreserveListSpacingOnDefault() {
+        val macros = listOf(
+            HudTapMacro(
+                id = "macro-1",
+                label = "Toggle Glow",
+                hudKey = HudStableKey.ObjectUuid(UUID.fromString("00000000-0000-4000-8000-000000000901")),
+                hudLabel = "Cyber HUD",
+            ),
+            HudTapMacro(
+                id = "macro-2",
+                label = "Pose Stand",
+                hudKey = HudStableKey.ObjectUuid(UUID.fromString("00000000-0000-4000-8000-000000000901")),
+                hudLabel = "Cyber HUD",
+            ),
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                WornHudPanel(
+                    wornHuds = emptyList(),
+                    visibleHudIds = emptyList(),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1200,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { false },
+                    statusMessage = null,
+                    statusIsError = false,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
+                    hudTapMacros = macros,
+                    includePanelChrome = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressMacro1 = composeRule.onNodeWithTag("world_hud_macro_row_macro-1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressMacro2 = composeRule.onNodeWithTag("world_hud_macro_row_macro-2").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressMacro2.top.value - pressMacro1.bottom.value
+        assertTrue("Expected 0dp gap between HUD macro cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultMacro1 = composeRule.onNodeWithTag("world_hud_macro_row_macro-1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultMacro2 = composeRule.onNodeWithTag("world_hud_macro_row_macro-2").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultMacro2.top.value - defaultMacro1.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press HUD macro cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun radarAlertsSheetStacksSectionsFlushOnPressWithHeadingSeparationAndPreservesSectionSpacingOnDefault() {
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                RadarPresenceAlertsBottomSheet(
+                    chatRangeEnabled = true,
+                    onChatRangeChange = {},
+                    drawDistanceEnabled = false,
+                    onDrawDistanceChange = {},
+                    regionEnabled = true,
+                    onRegionChange = {},
+                    localChatEnabled = true,
+                    onLocalChatChange = {},
+                    toastEnabled = true,
+                    onToastChange = {},
+                    soundEnabled = false,
+                    onSoundChange = {},
+                    backgroundEnabled = false,
+                    onBackgroundChange = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressZonesHeading = composeRule.onNodeWithTag("radar_alerts_zones_heading").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressZonesCard = composeRule.onNodeWithTag("radar_alerts_zones_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressZonesSection = composeRule.onNodeWithTag("radar_alerts_zones_section").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressDeliverySection = composeRule.onNodeWithTag("radar_alerts_delivery_section").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressDeliveryHeading = composeRule.onNodeWithTag("radar_alerts_delivery_heading").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressDeliveryCard = composeRule.onNodeWithTag("radar_alerts_delivery_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val zonesHeadingGap = pressZonesCard.top.value - pressZonesHeading.bottom.value
+        assertTrue("Expected readable separation (>= 5dp) below Zones heading on Press, actual=$zonesHeadingGap dp", zonesHeadingGap >= 5f)
+        val deliveryHeadingGap = pressDeliveryCard.top.value - pressDeliveryHeading.bottom.value
+        assertTrue("Expected readable separation (>= 5dp) below Delivery heading on Press, actual=$deliveryHeadingGap dp", deliveryHeadingGap >= 5f)
+        val pressSectionGap = pressDeliverySection.top.value - pressZonesSection.bottom.value
+        assertTrue("Expected 0dp sectionCardStackSpacing gap between Radar Alerts sections on Press, actual=$pressSectionGap dp", abs(pressSectionGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultZonesSection = composeRule.onNodeWithTag("radar_alerts_zones_section").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultDeliverySection = composeRule.onNodeWithTag("radar_alerts_delivery_section").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultSectionGap = defaultDeliverySection.top.value - defaultZonesSection.bottom.value
+        val expectedSectionSpacing = LookResolver.densityTokensFor(LayoutPacks.DEFAULT).sectionSpacing.value
+        assertTrue(
+            "Expected non-Press Radar Alerts sections to retain ~$expectedSectionSpacing dp sectionSpacing, actual=$defaultSectionGap dp",
+            abs(defaultSectionGap - expectedSectionSpacing) <= 1.5f,
         )
     }
 }

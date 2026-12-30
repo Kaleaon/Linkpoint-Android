@@ -1,7 +1,0 @@
-# Shrinking allowlist of legacy production Kotlin files in app/src/main/kotlin/
-# that still call .collectAsState(...) instead of .collectAsStateWithLifecycle(...).
-# Do NOT add new files or increase site budgets here; migrate files to
-# androidx.lifecycle.compose.collectAsStateWithLifecycle and remove entries once
-# they reach 0 calls.
-#
-# Format: <repo-relative-path> <max_collect_as_state_calls>
