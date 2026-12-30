@@ -176,8 +176,6 @@ class GlesTextureCache(
     internal val textureFetcher: TextureFetcher
         get() = fetcher
 
-    internal fun peekUncompressedPoolTexture(id: UUID): TextureData? = sharedPool?.peekTexture(id)?.data?.takeIf { !it.pixelFormat.isCompressed }
-
     /**
      * Peek a lossless `RGBA8` level-0 pixel buffer for [id] from [sharedPool], falling back to
      * [SharedTextureEntry.currentFilamentPrepared] when `SharedTextureStreamer` stripped raw

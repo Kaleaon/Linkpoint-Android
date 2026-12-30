@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
@@ -33,6 +34,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -249,6 +251,7 @@ fun DesktopWindowGeometryPopover(
     shaded: Boolean = false,
     headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ) {
+    val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val offsetYPx = with(density) { 48.dp.roundToPx() }
@@ -321,6 +324,7 @@ fun DesktopWindowGeometryPopover(
                     text = if (look.uppercaseLabels) popoverTitle.uppercase() else popoverTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    letterSpacing = pack.headerLetterSpacing.sp,
                     color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -332,10 +336,8 @@ fun DesktopWindowGeometryPopover(
                         .testTag("floater_geometry_popover_title_$panelId"),
                 )
 
-                Text(
-                    text = moveSectionLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                ThemedSectionTitle(
+                    title = moveSectionLabel,
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -402,10 +404,8 @@ fun DesktopWindowGeometryPopover(
                     }
                 }
 
-                Text(
-                    text = resizeSectionLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                ThemedSectionTitle(
+                    title = resizeSectionLabel,
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
