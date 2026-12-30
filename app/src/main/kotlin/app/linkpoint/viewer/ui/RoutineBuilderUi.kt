@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -116,6 +119,7 @@ internal fun RoutineBuilderSheet(
     availableHudMacros: List<HudTapMacro> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (QuickRoutine) -> Unit,
+    inventoryLockedByRlva: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     var name by remember(initialRoutine) { mutableStateOf(initialRoutine?.name.orEmpty()) }
@@ -326,7 +330,15 @@ internal fun RoutineBuilderSheet(
             // Parameter inputs for selected step kind
             when (selectedStepKind) {
                 AutomationStepKind.OUTFIT -> {
-                    if (availableOutfits.isNotEmpty()) {
+                    if (inventoryLockedByRlva) {
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.world_rlva_inventory_locked_message),
+                            tone = StatusBadgeTone.WARNING,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("routine_outfit_picker_rlva_locked"),
+                        )
+                    } else if (availableOutfits.isNotEmpty()) {
                         ThemedFlowActionRow(
                             horizontalSpacing = 6.dp,
                         ) {
@@ -401,6 +413,15 @@ internal fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.LANDMARK -> {
+                    if (inventoryLockedByRlva) {
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.world_rlva_inventory_locked_message),
+                            tone = StatusBadgeTone.WARNING,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("routine_landmark_picker_rlva_locked"),
+                        )
+                    }
                     ThemedFlowActionRow(
                         horizontalSpacing = 6.dp,
                     ) {
@@ -422,19 +443,21 @@ internal fun RoutineBuilderSheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("routine_landmark_pick_home"),
                         )
-                        availableLandmarks.forEachIndexed { idx, landmark ->
-                            ThemedChip(
-                                selected = !isHomeTeleportSelected &&
-                                    textParam.equals(landmark.destination, ignoreCase = true),
-                                onClick = {
-                                    isHomeTeleportSelected = false
-                                    textParam = landmark.destination
-                                },
-                                label = { Text(landmark.label) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("routine_landmark_pick_$idx"),
-                            )
+                        if (!inventoryLockedByRlva) {
+                            availableLandmarks.forEachIndexed { idx, landmark ->
+                                ThemedChip(
+                                    selected = !isHomeTeleportSelected &&
+                                        textParam.equals(landmark.destination, ignoreCase = true),
+                                    onClick = {
+                                        isHomeTeleportSelected = false
+                                        textParam = landmark.destination
+                                    },
+                                    label = { Text(landmark.label) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("routine_landmark_pick_$idx"),
+                                )
+                            }
                         }
                     }
                     ThemedTextField(

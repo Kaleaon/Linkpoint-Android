@@ -19,6 +19,9 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
     crowdFrozen: Boolean = false,
     animeshCullRadiusLookup: ((Long) -> Float?)? = null,
     secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
+    ownAvatarId: UUID? = null,
+    maxAvatarDistanceMeters: Float? = null,
+    isolatedLocalId: Long? = null,
 ) {
     val attachRoot = scene.attachmentRoot(o)
     val ownerAvatar = attachRoot?.let { scene.get(it.parentId) }?.takeIf { it.isAvatar }
@@ -27,9 +30,21 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
     val pos = ownerAvatar?.let { scene.interpolatedWorldTransform(it, nowNanos)?.first }
         ?: scene.interpolatedWorldTransform(o, nowNanos)?.first
         ?: o.position
-    val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
+    val isOwnerSelf = ownerAvatar != null && ownAvatarId != null && ownerAvatar.fullId == ownAvatarId
+    val isOwnerIsolated = ownerAvatar != null && isolatedLocalId != null &&
+        (ownerAvatar.localId == isolatedLocalId || o.localId == isolatedLocalId)
+    val effectiveMaxSkinDistanceMeters = if (isWorldAnimesh) {
+        maxSkinDistanceMeters
+    } else {
+        resolveEffectiveAvatarMaxSkinDistanceMeters(
+            maxSkinDistanceMeters = maxSkinDistanceMeters,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isAvatarDistanceExempt = isOwnerSelf || isOwnerIsolated,
+        )
+    }
+    val maxSkinDistSq = effectiveMaxSkinDistanceMeters * effectiveMaxSkinDistanceMeters
     val camDistSq = distanceSquared(pos, cameraPos)
-    val beyondSkinDistance = cameraPos != null && camDistSq > maxSkinDistSq
+    val beyondSkinDistance = !isOwnerSelf && cameraPos != null && camDistSq > maxSkinDistSq
     val inMainFrustum: Boolean
     val inSecondaryPass: Boolean
     if (frustumCuller != null) {
@@ -189,12 +204,20 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
     gpuMorphTargetsSupported: Boolean = false,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
+    maxAvatarDistanceMeters: Float? = null,
+    isolatedLocalId: Long? = null,
 ) {
     val rawWt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
     val appState = scene.avatarAppearance(o.fullId)
     val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
+    val isIsolated = isolatedLocalId != null && o.localId == isolatedLocalId
     val (pos, rot) = applySpatialOffset(o.fullId, rawWt.first, rawWt.second, isSelf = isSelf)
-    val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
+    val effectiveMaxSkinDistanceMeters = resolveEffectiveAvatarMaxSkinDistanceMeters(
+        maxSkinDistanceMeters = maxSkinDistanceMeters,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+        isAvatarDistanceExempt = isSelf || isIsolated,
+    )
+    val maxSkinDistSq = effectiveMaxSkinDistanceMeters * effectiveMaxSkinDistanceMeters
     val structuralVer = scene.structuralVersion
     val settingsVer = complexitySettingsCounter.get()
     val poserOverridesVer = if (isSelf) selfPoserOverridesCounter.get() else Long.MIN_VALUE
@@ -312,8 +335,10 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
         val motion = resolveSeatedMotion(o, rawMotion, activeAnimIds)
         val vpBytes = appState?.visualParams ?: SharedAvatarPoseCoordinator.EMPTY_BYTES
         val morph = VisualParams.decode(vpBytes)
+        val initialCamDistSq = distanceSquared(pos, cameraPos)
+        val initialBeyondSkinDistance = !isSelf && cameraPos != null && initialCamDistSq > maxSkinDistSq
         val player = AnimationPlayer()
-        val allowCustomAnims = !report.isJellyDoll && isVisibleInAnyPass
+        val allowCustomAnims = !report.isJellyDoll && isVisibleInAnyPass && !initialBeyondSkinDistance
         val overrides = avatarJointOverrides[o.localId].orEmpty()
         val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
         val pelvisOffsetZ = avatarPelvisOffsets[o.localId] ?: 0f
@@ -344,8 +369,6 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             useWorkspaceAnim = useWorkspaceAnim,
             pelvisOffsetZ = pelvisOffsetZ,
         )
-        val initialCamDistSq = distanceSquared(pos, cameraPos)
-        val initialBeyondSkinDistance = !isSelf && cameraPos != null && initialCamDistSq > maxSkinDistSq
         val initialWithinMorphDistance = isSelf || cameraPos == null ||
             RenderTierPolicy.allowsAvatarVertexMorphAtDistance(
                 distanceMeters = sqrt(initialCamDistSq),

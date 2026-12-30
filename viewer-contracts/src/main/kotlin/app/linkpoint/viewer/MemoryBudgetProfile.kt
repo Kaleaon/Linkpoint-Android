@@ -31,7 +31,7 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
  *   intermediate 448 MiB effective-heap tier between 4 GiB constrained and 8 GiB+ high-end tiers.
  * - On constrained heaps (`< 512 MiB`) or constrained physical RAM (`isLowRamDevice == true` or
  *   `totalDeviceRamBytes <= 4 GiB`, even when `android:largeHeap="true"` grants a 512 MiB heap),
- *   cumulative byte-capped JVM heap caches (all 22 caches including `AnimFetcher`,
+ *   cumulative byte-capped JVM heap caches (all 23 caches including `AnimFetcher`,
  *   `LegacyMaterialFetcher`, `BackgroundAssetCacheEngine`, `LocalTextureRegistry`, and
  *   `LocalMeshRegistry`) are bounded to `<= 55%` of the
  *   effective heap ceiling (targeting 52%) and off-heap native/GPU pools scale down proportionally
@@ -112,35 +112,46 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Sum of all 22 independent JVM-heap-resident caches.
+     * Structured breakdown of all 23 independent JVM-heap-resident cache byte budgets.
+     *
+     * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
+     * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
+     */
+    val jvmHeapCacheBreakdownBytes: Map<String, Long>
+        get() = linkedMapOf(
+            "textureDecodedCacheBytes" to textureDecodedCacheBytes,
+            "textureMipCacheBytes" to textureMipCacheBytes,
+            "textureStagedRawBytes" to textureStagedRawBytes,
+            "meshRawCacheBytes" to meshRawCacheBytes,
+            "meshDecodedCacheBytes" to meshDecodedCacheBytes,
+            "meshPhysicsCacheBytes" to meshPhysicsCacheBytes,
+            "materialCacheBytes" to materialCacheBytes,
+            "sculptCacheBytes" to sculptCacheBytes,
+            "animCacheBytes" to animCacheBytes,
+            "legacyMaterialCacheBytes" to legacyMaterialCacheBytes,
+            "backgroundPendingWriteBytes" to backgroundPendingWriteBytes,
+            "soundRawCacheBytes" to soundRawCacheBytes,
+            "settingsAssetCacheBytes" to settingsAssetCacheBytes,
+            "soundPcmCacheBytes" to soundPcmCacheBytes,
+            "coilMemoryCacheBytes" to coilMemoryCacheBytes,
+            "mapTileCacheBytes" to mapTileCacheBytes,
+            "localTextureCacheBytes" to localTextureCacheBytes,
+            "localMeshCacheBytes" to localMeshCacheBytes,
+            "sharedTexturePoolBytes" to sharedTexturePoolBytes,
+            "sharedGeometryPoolBytes" to sharedGeometryPoolBytes,
+            "splitSpecularPackCacheBytes" to splitSpecularPackCacheBytes,
+            "splitTransmissionThicknessPackCacheBytes" to splitTransmissionThicknessPackCacheBytes,
+            "ormRepackPackCacheBytes" to ormRepackPackCacheBytes,
+        )
+
+    /**
+     * Sum of all 23 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
      */
     val totalJvmHeapCacheBytes: Long
-        get() = textureDecodedCacheBytes +
-            textureMipCacheBytes +
-            textureStagedRawBytes +
-            meshRawCacheBytes +
-            meshDecodedCacheBytes +
-            meshPhysicsCacheBytes +
-            materialCacheBytes +
-            sculptCacheBytes +
-            animCacheBytes +
-            legacyMaterialCacheBytes +
-            backgroundPendingWriteBytes +
-            soundRawCacheBytes +
-            settingsAssetCacheBytes +
-            soundPcmCacheBytes +
-            coilMemoryCacheBytes +
-            mapTileCacheBytes +
-            localTextureCacheBytes +
-            localMeshCacheBytes +
-            sharedTexturePoolBytes +
-            sharedGeometryPoolBytes +
-            splitSpecularPackCacheBytes +
-            splitTransmissionThicknessPackCacheBytes +
-            ormRepackPackCacheBytes
+        get() = jvmHeapCacheBreakdownBytes.values.sum()
 
     /** Sum of off-heap native direct-buffer staging pools. */
     val totalNativeStagingPoolBytes: Long
