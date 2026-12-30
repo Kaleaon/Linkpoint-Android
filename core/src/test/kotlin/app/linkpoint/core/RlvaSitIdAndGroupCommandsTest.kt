@@ -592,8 +592,8 @@ class RlvaSitIdAndGroupCommandsTest {
                 }
                 // Follow-up command on the async worker must still execute after timeout elapses.
                 sim.sendOwnerSay(collarId, "Collar", "@setgroup:Builders Brewery=force")
-                sim.signal.awaitCondition(2_000L, "Subsequent @setgroup=force after timeout") {
-                    session.activeGroupId.value == groupA
+                val _ = session.activeGroupId.awaitState(2_000L, "Subsequent @setgroup=force after timeout") {
+                    it == groupA
                 }
             } finally {
                 session.logout()
