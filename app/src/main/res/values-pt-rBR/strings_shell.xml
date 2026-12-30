@@ -2135,8 +2135,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_tp_back">TP anterior</string>
     <string name="shell_root_tp_forward">TP Avançar</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
-    <string name="shell_root_voice_status_cd">Controles de voz</string>
     <string name="shell_saf_open_destination_failed">Não foi possível abrir o arquivo de destino</string>
     <string name="shell_script_debug_clipboard_label">Depuração de script</string>
     <string name="shell_side_pane_hide">Ocultar painel lateral</string>
@@ -2241,10 +2239,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regiões que você teletransporta ou chega aparecem aqui.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Procurem na região ou coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Mostre tudo (%1$s)</string>
-    <string name="shell_topbar_account_hub">Central da conta (%1$s)</string>
     <string name="shell_topbar_notifications_count">Notificações (%1$d)</string>
-    <string name="shell_topbar_teleport_back">Teletransportar de volta</string>
-    <string name="shell_topbar_teleport_forward">Teletransportar adiante</string>
     <string name="shell_undo_action">Desfazer</string>
     <string name="shell_update_available_body">Você está na v%1$s. A nova versão é baixada dos lançamentos do projeto no GitHub e instalada sobre esta — suas configurações são mantidas.</string>
     <string name="shell_update_available_title">Atualizar disponível</string>
@@ -2302,8 +2297,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_action_pin">Fixar</string>
     <string name="split_detail_action_rez">Materializar</string>
     <string name="split_detail_action_unpin">Desafixar</string>
-    <string name="split_detail_chat_no_messages">Nenhuma mensagem recente nesta conversa.</string>
-    <string name="split_detail_chat_reply_hint">Responder à conversa…</string>
     <string name="split_detail_empty_inventory">Selecione um item do inventário para inspecionar permissões e ações.</string>
     <string name="split_detail_empty_mute_list">Selecione um residente, objeto ou som bloqueado para inspecionar regras de silenciamento.</string>
     <string name="split_detail_empty_objects">Selecione um objeto próximo para inspecionar detalhes e ações.</string>
