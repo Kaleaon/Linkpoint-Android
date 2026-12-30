@@ -131,7 +131,9 @@
     "app.linkpoint.viewer.world.DevicePowerState"
   ],
   "desktop_chrome_adaptive_height_files": [
+    "DesktopCameraHud.kt",
     "DesktopChrome.kt",
+    "DesktopOverflowStrip.kt",
     "LcarsSplitFrameSections.kt",
     "RootLcarsShell.kt",
     "ShellBookBottomDockChrome.kt",

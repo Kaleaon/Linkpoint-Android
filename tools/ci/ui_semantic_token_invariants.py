@@ -30,15 +30,24 @@ UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
 DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
     "app/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+    "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
+    "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
 )
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
-THEME_KOTLIN_REL_PATHS = (THEME_KOTLIN_REL_PATH, VIEWER_THEME_KOTLIN_REL_PATH)
+VIEWER_UI_COMPONENTS_THEME_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme")
+THEME_KOTLIN_REL_PATHS = (
+    THEME_KOTLIN_REL_PATH,
+    VIEWER_THEME_KOTLIN_REL_PATH,
+    VIEWER_UI_COMPONENTS_THEME_KOTLIN_REL_PATH,
+)
 WIDGETS_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/widgets")
 CORE_MAIN_KOTLIN_REL_PATH = Path("core/src/main/kotlin")
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
@@ -241,7 +250,11 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             {"app.linkpoint.viewer.world.DevicePowerState"}
         ),
         desktop_chrome_adaptive_height_files=(
+            "DesktopCameraHud.kt",
             "DesktopChrome.kt",
+            "DesktopOverflowStrip.kt",
+            "LcarsSplitFrameSections.kt",
+            "RootLcarsShell.kt",
             "ShellBookBottomDockChrome.kt",
             "ShellChromePrimitives.kt",
             "ShellCyberpunkTelemetry.kt",
@@ -263,6 +276,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "DesignPackShells.kt",
                 "PeopleScreens.kt",
                 "PipBoyConsoleShell.kt",
+                "components/ThemedHudChrome.kt",
                 "components/ThemedSegmentedSubViewBar.kt",
             }
         ),
@@ -310,10 +324,10 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "WorldRadialPieMenu.kt",
                 "WorldViewportLabelsAndReticle.kt",
                 "components/LiquidGlassShaders.kt",
+                "components/RetroBevelAndSurfaceModifiers.kt",
                 "components/SkinRadioControl.kt",
                 "components/SkinSliderControl.kt",
                 "components/SkinSwitchControl.kt",
-                "components/ThemedSurfacesAndCards.kt",
             }
         ),
         non_spacing_inline_exemption_allowlists={
@@ -322,7 +336,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                     "CameraTextureCaptureDialog.kt",
                     "EepCameraLightingCaptureDialog.kt",
                     "LocalTextureSketchpadDialog.kt",
-                    "QuickPrefsDrawer.kt",
+                    "SharedFeaturePrimitives.kt",
                     "components/AccessibleControlDefaults.kt",
                     "qr/QrPairingSheet.kt",
                 }
@@ -935,7 +949,9 @@ _NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
 
 _RAW_COLOR_BLACK_RE = re.compile(r"\bColor\.Black\b")
 _LCARS_CONTEXT_HEADER_RE = re.compile(
-    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsCheckboxColors|resolveLcarsCheckboxColors|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b|\blook\.lcars\b"
+    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsFloaterElbowRail|LcarsCheckboxColors|resolveLcarsCheckboxColors|LcarsSwitchColors|LcarsRadioColors|LcarsSliderColors|showLcarsSweep|lcarsSweepColors|resolveLcarsDesktopSweepColors|lcarsLeadingCapWidth|FloaterElbowBadgeLayout|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b"
+    r"|\b(?:chrome\.(?:elbowBadge|showElbowBar)|(?:hudChrome|menuBarChrome|taskbarChrome)\.showElbowBar)\b"
+    r"|\b(?:look|resolved|resolvedLook|LocalLinkpointLook\.current)\.lcars\b"
 )
 _LCARS_SHAPE_CONTEXT_HEADER_RE = _LCARS_CONTEXT_HEADER_RE
 _LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE = re.compile(r"\bchrome\.(?:elbowBadge|showElbowBar)\b")

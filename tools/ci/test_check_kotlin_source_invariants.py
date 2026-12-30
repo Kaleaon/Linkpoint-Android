@@ -3559,6 +3559,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
                 "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
             ),
         )
         for rel_root in manifest.ui_kotlin_source_roots:
@@ -5640,6 +5641,92 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertTrue(any("UnlistedNew.kt:10:" in v for v in violations), msg=f"Missing unlisted failure: {violations}")
         # StaleClean.kt has 0 hits, must fail with stale entry message.
         self.assertTrue(any("StaleClean.kt:1: stale test_allowlist entry" in v for v in violations), msg=f"Missing stale failure: {violations}")
+
+    def test_viewer_ui_components_theme_directory_is_scanned(self) -> None:
+        from ui_semantic_token_invariants import (
+            THEME_KOTLIN_REL_PATHS,
+            VIEWER_UI_COMPONENTS_THEME_KOTLIN_REL_PATH,
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+        )
+
+        self.assertIn(VIEWER_UI_COMPONENTS_THEME_KOTLIN_REL_PATH, THEME_KOTLIN_REL_PATHS)
+        theme_src = (
+            "package app.linkpoint.viewer.theme\n"
+            "fun SampleTheme() {\n"
+            "    if (resolvedLook.lcars.showElbowBar) {\n"
+            "        val pad = PaddingValues(12.dp)\n"
+            "    }\n"
+            "    val weight = FontWeight.Black\n"
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            theme_dir = root / VIEWER_UI_COMPONENTS_THEME_KOTLIN_REL_PATH
+            theme_dir.mkdir(parents=True, exist_ok=True)
+            sample_file = theme_dir / "Theme.kt"
+            sample_file.write_text(theme_src, encoding="utf-8")
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            prefix = VIEWER_UI_COMPONENTS_THEME_KOTLIN_REL_PATH.as_posix() + "/Theme.kt"
+            self.assertTrue(
+                any(prefix in v and "hardcoded LCARS geometry dp literal" in v for v in violations),
+                msg=f"Expected LCARS geometry violation in viewer-ui-components theme dir, got: {violations}",
+            )
+            self.assertTrue(
+                any(prefix in v and "FontWeight" in v for v in violations),
+                msg=f"Expected FontWeight > 700 violation in viewer-ui-components theme dir, got: {violations}",
+            )
+
+    def test_expanded_lcars_context_header_regex_matches_all_new_accessors_and_sweep_helpers(self) -> None:
+        from ui_semantic_token_invariants import _LCARS_CONTEXT_HEADER_RE
+
+        expected_matches = [
+            "val tokens = resolved.lcars",
+            "val tokens = resolvedLook.lcars",
+            "val tokens = LocalLinkpointLook.current.lcars",
+            "LcarsFloaterElbowRail(color = cs.primary)",
+            "if (showLcarsSweep) {",
+            "val sweep = lcarsSweepColors()",
+            "val sweep = resolveLcarsDesktopSweepColors(cs, look)",
+            "if (hudChrome.showElbowBar) {",
+            "if (menuBarChrome.showElbowBar) {",
+            "if (taskbarChrome.showElbowBar) {",
+            "val colors = LcarsSwitchColors()",
+            "val colors = LcarsRadioColors()",
+            "val colors = LcarsSliderColors()",
+            "val capWidth = lcarsLeadingCapWidth(look)",
+            "val badgeLayout = FloaterElbowBadgeLayout()",
+        ]
+        for snippet in expected_matches:
+            with self.subTest(snippet=snippet):
+                self.assertIsNotNone(
+                    _LCARS_CONTEXT_HEADER_RE.search(snippet),
+                    msg=f"_LCARS_CONTEXT_HEADER_RE failed to match: {snippet}",
+                )
+
+    def test_default_ui_token_exemption_manifest_matches_repo_json(self) -> None:
+        from ui_semantic_token_invariants import (
+            DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            default_ui_token_exemption_manifest,
+            load_ui_token_exemption_manifest,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        loaded, errors = load_ui_token_exemption_manifest(repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH)
+        self.assertEqual(errors, [])
+        fallback = default_ui_token_exemption_manifest()
+        self.assertEqual(DEFAULT_UI_KOTLIN_SOURCE_ROOTS, loaded.ui_kotlin_source_roots)
+        self.assertEqual(fallback, loaded)
+        self.assertIn("DesktopCameraHud.kt", loaded.desktop_chrome_adaptive_height_files)
+        self.assertIn("DesktopOverflowStrip.kt", loaded.desktop_chrome_adaptive_height_files)
+        self.assertIn("LcarsSplitFrameSections.kt", loaded.desktop_chrome_adaptive_height_files)
+        self.assertIn("RootLcarsShell.kt", loaded.desktop_chrome_adaptive_height_files)
 
 
 if __name__ == "__main__":

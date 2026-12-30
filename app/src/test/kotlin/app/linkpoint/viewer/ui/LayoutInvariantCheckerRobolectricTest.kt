@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import app.linkpoint.core.TestTimeoutRule
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
 import org.junit.Assert.assertTrue
@@ -1382,6 +1383,7 @@ class LayoutInvariantCheckerRobolectricTest {
         )
     }
 
+    @OptIn(ExperimentalRoborazziApi::class)
     @Test
     fun captureAndAssertSurfaceInvariantsTargetsTopmostStackedDialog() {
         composeRule.setContent {
@@ -1433,6 +1435,7 @@ class LayoutInvariantCheckerRobolectricTest {
         }
     }
 
+    @OptIn(ExperimentalRoborazziApi::class)
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun captureAndAssertSurfaceInvariantsForwardsImeBottomDpAndCheckMidWordWrap() {
