@@ -136,14 +136,21 @@ class PrimGeometryNormalizerAndExportTest {
         assertEquals("Exported face count must match expected", expectedFaces.size, parsedPrims.size)
 
         for (i in expectedFaces.indices) {
-            // COLLADA parser expands vertices in triangle-index order; mirroring flips
-            // winding, so expand the expected face by its indices before comparing.
+            // ColladaDomParser deduplicates (pi, ni, ui) tuples in first-seen triangle-corner
+            // order, so mirroring's winding flip reorders the deduplicated vertex table relative
+            // to expectedFace. Expand both faces by their triangle indices so every corner's UV
+            // and triangle winding are compared directly.
             val expectedFace = expectedFaces[i]
+            val parsedPrim = parsedPrims[i]
             val expectedOrder = if (expectedFace.indices.isNotEmpty()) expectedFace.indices else IntArray(expectedFace.vertexCount) { it }
+            val actualOrder = if (parsedPrim.indices.isNotEmpty()) parsedPrim.indices else IntArray(parsedPrim.uvs.size / 2) { it }
+            assertEquals("Face $i triangle index count must match", expectedOrder.size, actualOrder.size)
             val expectedUv = FloatArray(expectedOrder.size * 2) { k ->
                 expectedFace.uvs.getOrElse(expectedOrder[k / 2] * 2 + k % 2) { 0f }
             }
-            val actualUv = parsedPrims[i].uvs
+            val actualUv = FloatArray(actualOrder.size * 2) { k ->
+                parsedPrim.uvs.getOrElse(actualOrder[k / 2] * 2 + k % 2) { 0f }
+            }
             assertEquals("Face $i UV float count must match", expectedUv.size, actualUv.size)
             for (k in expectedUv.indices) {
                 assertEquals("Face $i UV[$k] must match mirrored planar projection", expectedUv[k], actualUv[k], 1e-4f)
@@ -201,11 +208,16 @@ class PrimGeometryNormalizerAndExportTest {
         assertEquals(expectedFaces.size, parsedPrims.size)
         for (i in expectedFaces.indices) {
             val expectedFace = expectedFaces[i]
+            val parsedPrim = parsedPrims[i]
             val expectedOrder = if (expectedFace.indices.isNotEmpty()) expectedFace.indices else IntArray(expectedFace.vertexCount) { it }
+            val actualOrder = if (parsedPrim.indices.isNotEmpty()) parsedPrim.indices else IntArray(parsedPrim.positions.size / 3) { it }
+            assertEquals("Face $i triangle index count must match", expectedOrder.size, actualOrder.size)
             val expPos = FloatArray(expectedOrder.size * 3) { k ->
                 expectedFace.positions.getOrElse(expectedOrder[k / 3] * 3 + k % 3) { 0f }
             }
-            val actPos = parsedPrims[i].positions
+            val actPos = FloatArray(actualOrder.size * 3) { k ->
+                parsedPrim.positions.getOrElse(actualOrder[k / 3] * 3 + k % 3) { 0f }
+            }
             assertEquals(expPos.size, actPos.size)
             for (k in expPos.indices) {
                 assertEquals("Face $i pos[$k] must match rest-pose flexible geometry", expPos[k], actPos[k], 1e-4f)

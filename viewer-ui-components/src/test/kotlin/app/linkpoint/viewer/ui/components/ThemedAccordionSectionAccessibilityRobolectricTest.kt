@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -9,10 +11,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -24,17 +29,22 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +57,16 @@ class ThemedAccordionSectionAccessibilityRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun resetViewerResourceBridgeNamedProviders() {
+        ViewerResourceBridge.installNamedProviders(
+            stringProvider = { 0 },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+        )
+    }
 
     @Test
     fun headingRoleAndStateDescriptionCoexistAcrossDefaultLcarsMetroAndTerminalPacks() {
@@ -296,5 +316,226 @@ class ThemedAccordionSectionAccessibilityRobolectricTest {
             "Default count label must not remain when overridden, got $customDescriptions",
             "5 items" in customDescriptions,
         )
+    }
+
+    private fun subtreeModifiersForTag(tag: String): List<Modifier> {
+        val rootNode = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val rootLayout = rootNode.layoutInfo
+        val visited = LinkedHashSet<LayoutInfo>()
+        fun collectUpToRoot(start: LayoutInfo?) {
+            var current = start
+            while (current != null && visited.add(current)) {
+                if (current == rootLayout) break
+                current = current.parentInfo
+            }
+        }
+        fun walkSemantics(node: SemanticsNode) {
+            collectUpToRoot(node.layoutInfo)
+            node.children.forEach(::walkSemantics)
+        }
+        walkSemantics(rootNode)
+        val out = mutableListOf<Modifier>()
+        visited.forEach { info ->
+            info.getModifierInfo().forEach { modInfo ->
+                modInfo.modifier.foldIn(Unit) { _, element ->
+                    out += element
+                }
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun skeuomorphAccordionHeaderDepressesRoundedTactileBevelOnPressAndRestoresOnReleaseAndCancel() {
+        var expanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                ThemedAccordionSection(
+                    title = "Lighting & Shadows",
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    containerModifier = Modifier.testTag("skeuo_accordion_container"),
+                    modifier = Modifier.testTag("skeuo_accordion_header"),
+                ) {
+                    Text("Body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val header = composeRule.onNodeWithTag("skeuo_accordion_header")
+        val _ = header.assertIsDisplayed()
+        val _ = header.assertHeightIsAtLeast(48.dp)
+        val _ = header.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = header.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        val _ = header.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+
+        fun headerTactileBevel(): RoundedTactileBevelElement = subtreeModifiersForTag("skeuo_accordion_container")
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+
+        assertTrue("Skeuomorph accordion header must start raised", headerTactileBevel().raised)
+
+        val _ = header.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertFalse("Skeuomorph accordion header must depress bevel while pressed", headerTactileBevel().raised)
+
+        val _ = header.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("Skeuomorph accordion header must restore raised bevel on release", headerTactileBevel().raised)
+        assertTrue("Release must toggle expanded state", expanded)
+        val _ = header.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+
+        val _ = header.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertFalse("Skeuomorph accordion header must depress bevel on subsequent press", headerTactileBevel().raised)
+
+        val _ = header.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertTrue("Skeuomorph accordion header must restore raised bevel on cancel", headerTactileBevel().raised)
+        assertTrue("Canceled press must not toggle expanded state", expanded)
+    }
+
+    @Test
+    fun retroBevelAccordionHeadersInvertBevel3DFrameOnPressAndRestoreOnReleaseAndCancel() {
+        val sharpPacks = listOf(
+            LayoutPacks.ALL.first { it.navChrome == NavChrome.WIN95_CLASSIC },
+            LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC },
+        )
+        var activePack by mutableStateOf(sharpPacks.first())
+        var expanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = activePack,
+            ) {
+                ThemedAccordionSection(
+                    title = "Render Quality",
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    containerModifier = Modifier.testTag("retro_accordion_container"),
+                    modifier = Modifier.testTag("retro_accordion_header"),
+                ) {
+                    Text("Body")
+                }
+            }
+        }
+
+        fun headerSharpBevel(): Bevel3DFrameElement = subtreeModifiersForTag("retro_accordion_container")
+            .filterIsInstance<Bevel3DFrameElement>()
+            .single()
+
+        for (pack in sharpPacks) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                expanded = false
+            }
+            composeRule.waitForIdle()
+
+            val header = composeRule.onNodeWithTag("retro_accordion_header")
+            val _ = header.assertIsDisplayed()
+            val _ = header.assertHeightIsAtLeast(48.dp)
+            assertFalse("${pack.key} accordion header must start raised (sunken = false)", headerSharpBevel().sunken)
+
+            val _ = header.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            assertTrue("${pack.key} accordion header must sink bevel3DFrame while pressed", headerSharpBevel().sunken)
+
+            val _ = header.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertFalse("${pack.key} accordion header must restore raised bevel3DFrame on release", headerSharpBevel().sunken)
+            assertTrue("${pack.key} release must toggle expanded state", expanded)
+
+            val _ = header.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            assertTrue("${pack.key} accordion header must sink bevel3DFrame on subsequent press", headerSharpBevel().sunken)
+
+            val _ = header.performTouchInput { cancel() }
+            composeRule.waitForIdle()
+            assertFalse("${pack.key} accordion header must restore raised bevel3DFrame on cancel", headerSharpBevel().sunken)
+            assertTrue("${pack.key} canceled press must not toggle expanded state", expanded)
+        }
+    }
+
+    @Test
+    fun nonBevelAccordionPacksSkipPressCollectionAndKeepBevelRaisedWithoutRecomposition() {
+        val nonBevelPacks = listOf(LayoutPacks.DEFAULT, LayoutPacks.M3_EXPRESSIVE)
+        var activePack by mutableStateOf(nonBevelPacks.first())
+        val sharedInteractionSource = MutableInteractionSource()
+        var bevelRaisedRecompositionCount = 0
+        var lastObservedBevelRaised = false
+        var expanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = activePack,
+            ) {
+                val look = LocalLinkpointLook.current
+                lastObservedBevelRaised = rememberBevelRaised(
+                    look = look,
+                    interactionSource = sharedInteractionSource,
+                )
+                bevelRaisedRecompositionCount += 1
+
+                ThemedAccordionSection(
+                    title = "General Preferences",
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    interactionSource = sharedInteractionSource,
+                    containerModifier = Modifier.testTag("non_bevel_accordion_container"),
+                    modifier = Modifier.testTag("non_bevel_accordion_header"),
+                ) {
+                    Text("Body")
+                }
+            }
+        }
+
+        for (pack in nonBevelPacks) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                expanded = false
+            }
+            composeRule.waitForIdle()
+
+            val modifiers = subtreeModifiersForTag("non_bevel_accordion_container")
+            assertTrue(
+                "${pack.key} must not install RoundedTactileBevelElement",
+                modifiers.none { it is RoundedTactileBevelElement },
+            )
+            assertTrue(
+                "${pack.key} must not install Bevel3DFrameElement",
+                modifiers.none { it is Bevel3DFrameElement },
+            )
+            assertTrue("${pack.key} must keep bevelRaised = true", lastObservedBevelRaised)
+
+            val countBeforePress = bevelRaisedRecompositionCount
+            val press = PressInteraction.Press(Offset.Zero)
+            runBlocking {
+                sharedInteractionSource.emit(press)
+            }
+            composeRule.waitForIdle()
+            assertTrue("${pack.key} must keep bevelRaised = true while pressed", lastObservedBevelRaised)
+            assertEquals(
+                "${pack.key} must not recompose rememberBevelRaised on press",
+                countBeforePress,
+                bevelRaisedRecompositionCount,
+            )
+
+            runBlocking {
+                sharedInteractionSource.emit(PressInteraction.Release(press))
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "${pack.key} must not recompose rememberBevelRaised on release",
+                countBeforePress,
+                bevelRaisedRecompositionCount,
+            )
+        }
     }
 }

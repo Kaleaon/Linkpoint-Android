@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -33,12 +34,16 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -64,6 +69,40 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
     val composeRule = createComposeRule()
 
     private fun testApp(): TestLinkpointApp = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+    private fun setHostOnlineStatus(host: ViewerHost, online: Boolean) {
+        host.networkMonitor.setOnlineStatus(online)
+        runBlocking {
+            val _ = host.errorRecoveryManager.isOnline.first { it == online }
+        }
+    }
+
+    private fun assertTrailingEdgeAlignedToPrimarySeam(
+        label: String,
+        overlayBounds: DpRect,
+        primaryPaneBounds: DpRect,
+        layoutDirection: LayoutDirection,
+        expectedTrailingMarginDp: Float = 0f,
+        toleranceDp: Float = 1f,
+    ) {
+        if (layoutDirection == LayoutDirection.Ltr) {
+            val expectedRight = primaryPaneBounds.right.value - expectedTrailingMarginDp
+            assertEquals(
+                "LTR $label trailing edge (${overlayBounds.right}) must align with compensated primary pane seam ($expectedRight dp)",
+                expectedRight,
+                overlayBounds.right.value,
+                toleranceDp,
+            )
+        } else {
+            val expectedLeft = primaryPaneBounds.left.value + expectedTrailingMarginDp
+            assertEquals(
+                "RTL $label trailing edge (${overlayBounds.left}) must align with compensated primary pane seam ($expectedLeft dp)",
+                expectedLeft,
+                overlayBounds.left.value,
+                toleranceDp,
+            )
+        }
+    }
 
     private fun intersectionAreaDp2(a: DpRect, b: DpRect): Float {
         val left = maxOf(a.left.value, b.left.value)
@@ -163,6 +202,12 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                             viewportWidthDp = viewportWidthInt.dp,
                         ),
                     ) {
+                        val floatingStartInsetDp = LocalShellOverlayInsets.current.calculateStartPadding(direction).value
+                        val (worldWeight, dockedWeight) = resolvePostRailSplitCockpitWeights(
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                            containerWidthDp = viewportWidthInt.toFloat(),
+                            floatingStartInsetDp = floatingStartInsetDp,
+                        )
                         RootSplitCockpitContent(
                             host = app.host,
                             splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
@@ -170,8 +215,8 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                             containerOriginInWindow = Offset.Zero,
                             containerMaxWidthPx = widthPx,
                             containerMaxHeightPx = heightPx,
-                            worldWeight = SPLIT_COCKPIT_WORLD_WEIGHT,
-                            dockedWeight = SPLIT_COCKPIT_DOCKED_WEIGHT,
+                            worldWeight = worldWeight,
+                            dockedWeight = dockedWeight,
                             mountWorldViewport = true,
                             splitPaneTab = selectedTab,
                             onSelectSplitPaneTab = { selectedTab = it },
@@ -242,6 +287,152 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                 beforeCollapse + 1,
                 collapseCount,
             )
+        }
+    }
+
+    @Test
+    fun liquidGlassShell_wideHorizontal1280x800_fontScales1xTo2x_alignsTopOverlaysAndParcelAudioBarToCompensatedSeam_ltrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        val app = testApp()
+        app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/liquid-glass-compensated-seam.mp3")
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var fontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val scaledDensity = Density(baseDensity.density, fontScale)
+            val widthPx = with(scaledDensity) { 1280.dp.toPx() }
+            val heightPx = with(scaledDensity) { 800.dp.toPx() }
+            CompositionLocalProvider(
+                LocalDensity provides scaledDensity,
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = 1280.dp,
+                        ),
+                    ) {
+                        ShellBodyWithOverlayInsets(
+                            host = app.host,
+                            destination = NavDestination.WORLD,
+                            shellHeight = 800.dp,
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                            isSplitCockpitOpen = true,
+                        ) {
+                            val floatingStartInsetDp = LocalShellOverlayInsets.current.calculateStartPadding(direction).value
+                            val (worldWeight, dockedWeight) = resolvePostRailSplitCockpitWeights(
+                                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                containerWidthDp = 1280f,
+                                floatingStartInsetDp = floatingStartInsetDp,
+                            )
+                            RootSplitCockpitContent(
+                                host = app.host,
+                                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                currentPosture = WindowPostureState.FLAT,
+                                containerOriginInWindow = Offset.Zero,
+                                containerMaxWidthPx = widthPx,
+                                containerMaxHeightPx = heightPx,
+                                worldWeight = worldWeight,
+                                dockedWeight = dockedWeight,
+                                mountWorldViewport = true,
+                                splitPaneTab = SplitCockpitPane.CHAT,
+                                onSelectSplitPaneTab = {},
+                                onCollapseSplitCockpit = {},
+                                onNavigateToDestination = {},
+                                onNavigateToMoreSubscreen = {},
+                                toggleZen = {},
+                                worldViewport = { _, _, _, _ -> Box(Modifier.fillMaxSize()) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val liquidGlassPanelGapDp = LpLayoutModel.geometryFor(LayoutPacks.LIQUID_GLASS.key).panelGapDp.toFloat()
+        setHostOnlineStatus(app.host, online = false)
+        try {
+            for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+                for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                    composeRule.runOnUiThread {
+                        fontScale = scale
+                        direction = dir
+                    }
+                    composeRule.waitForIdle()
+
+                    val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    val audioBounds = composeRule.onNodeWithTag("parcel_audio_bar")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    val primaryPaneBounds = composeRule.onNodeWithTag("world_split_primary_pane")
+                        .getUnclippedBoundsInRoot()
+                    val secondaryPaneBounds = composeRule.onNodeWithTag("world_split_secondary_pane")
+                        .getUnclippedBoundsInRoot()
+
+                    assertStaysInsideLeadingPane(
+                        label = "LiquidGlass 1280x800 scale=$scale topbar",
+                        overlayBounds = topBarBounds,
+                        primaryPaneBounds = primaryPaneBounds,
+                        secondaryPaneBounds = secondaryPaneBounds,
+                        layoutDirection = dir,
+                    )
+                    assertStaysInsideLeadingPane(
+                        label = "LiquidGlass 1280x800 scale=$scale error_recovery_banner",
+                        overlayBounds = bannerBounds,
+                        primaryPaneBounds = primaryPaneBounds,
+                        secondaryPaneBounds = secondaryPaneBounds,
+                        layoutDirection = dir,
+                    )
+                    assertStaysInsideLeadingPane(
+                        label = "LiquidGlass 1280x800 scale=$scale parcel_audio_bar",
+                        overlayBounds = audioBounds,
+                        primaryPaneBounds = primaryPaneBounds,
+                        secondaryPaneBounds = secondaryPaneBounds,
+                        layoutDirection = dir,
+                    )
+
+                    assertTrailingEdgeAlignedToPrimarySeam(
+                        label = "LiquidGlass 1280x800 scale=$scale error_recovery_banner",
+                        overlayBounds = bannerBounds,
+                        primaryPaneBounds = primaryPaneBounds,
+                        layoutDirection = dir,
+                        expectedTrailingMarginDp = 0f,
+                        toleranceDp = 1f,
+                    )
+                    assertTrailingEdgeAlignedToPrimarySeam(
+                        label = "LiquidGlass 1280x800 scale=$scale parcel_audio_bar",
+                        overlayBounds = audioBounds,
+                        primaryPaneBounds = primaryPaneBounds,
+                        layoutDirection = dir,
+                        expectedTrailingMarginDp = liquidGlassPanelGapDp,
+                        toleranceDp = 1f,
+                    )
+                }
+            }
+        } finally {
+            setHostOnlineStatus(app.host, online = true)
         }
     }
 
@@ -463,6 +654,12 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                                 BoxWithConstraints(Modifier.fillMaxSize()) {
                                     val containerWidthPx = with(density) { maxWidth.toPx() }
                                     val containerHeightPx = with(density) { maxHeight.toPx() }
+                                    val floatingStartInsetDp = LocalShellOverlayInsets.current.calculateStartPadding(direction).value
+                                    val (worldWeight, dockedWeight) = resolvePostRailSplitCockpitWeights(
+                                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                        containerWidthDp = maxWidth.value,
+                                        floatingStartInsetDp = floatingStartInsetDp,
+                                    )
                                     RootSplitCockpitContent(
                                         host = app.host,
                                         splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
@@ -470,8 +667,8 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                                         containerOriginInWindow = Offset.Zero,
                                         containerMaxWidthPx = containerWidthPx,
                                         containerMaxHeightPx = containerHeightPx,
-                                        worldWeight = SPLIT_COCKPIT_WORLD_WEIGHT,
-                                        dockedWeight = SPLIT_COCKPIT_DOCKED_WEIGHT,
+                                        worldWeight = worldWeight,
+                                        dockedWeight = dockedWeight,
                                         mountWorldViewport = true,
                                         splitPaneTab = SplitCockpitPane.CHAT,
                                         onSelectSplitPaneTab = {},
@@ -517,6 +714,19 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                     primaryPaneBounds = primaryPaneBounds,
                     secondaryPaneBounds = secondaryPaneBounds,
                     layoutDirection = dir,
+                )
+                val expectedMarginDp = if (LookResolver.usesFrostedCapsuleFloaterCorners(pack)) {
+                    LpLayoutModel.geometryFor(pack.key).panelGapDp.toFloat()
+                } else {
+                    0f
+                }
+                assertTrailingEdgeAlignedToPrimarySeam(
+                    label = "${pack.key} ${viewportWidthInt}x$viewportHeightInt parcel_audio_bar",
+                    overlayBounds = audioBounds,
+                    primaryPaneBounds = primaryPaneBounds,
+                    layoutDirection = dir,
+                    expectedTrailingMarginDp = expectedMarginDp,
+                    toleranceDp = 1f,
                 )
 
                 val beforeCollapse = collapseCount
@@ -583,6 +793,12 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                                 BoxWithConstraints(Modifier.fillMaxSize()) {
                                     val containerWidthPx = with(density) { maxWidth.toPx() }
                                     val containerHeightPx = with(density) { maxHeight.toPx() }
+                                    val floatingStartInsetDp = LocalShellOverlayInsets.current.calculateStartPadding(direction).value
+                                    val (worldWeight, dockedWeight) = resolvePostRailSplitCockpitWeights(
+                                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                                        containerWidthDp = maxWidth.value,
+                                        floatingStartInsetDp = floatingStartInsetDp,
+                                    )
                                     RootSplitCockpitContent(
                                         host = app.host,
                                         splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
@@ -590,8 +806,8 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                                         containerOriginInWindow = Offset.Zero,
                                         containerMaxWidthPx = containerWidthPx,
                                         containerMaxHeightPx = containerHeightPx,
-                                        worldWeight = SPLIT_COCKPIT_WORLD_WEIGHT,
-                                        dockedWeight = SPLIT_COCKPIT_DOCKED_WEIGHT,
+                                        worldWeight = worldWeight,
+                                        dockedWeight = dockedWeight,
                                         mountWorldViewport = true,
                                         splitPaneTab = SplitCockpitPane.CHAT,
                                         onSelectSplitPaneTab = {},
@@ -640,6 +856,20 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                     assertTrue(
                         "Orbital HUD parcel_audio_bar width (${audioBounds.width}) must preserve ORBITAL_WIDE_CANOPY_MAX_WIDTH (${ORBITAL_WIDE_CANOPY_MAX_WIDTH})",
                         audioBounds.width.value <= ORBITAL_WIDE_CANOPY_MAX_WIDTH.value + 0.5f,
+                    )
+                } else {
+                    val expectedMarginDp = if (LookResolver.usesFrostedCapsuleFloaterCorners(pack)) {
+                        LpLayoutModel.geometryFor(pack.key).panelGapDp.toFloat()
+                    } else {
+                        0f
+                    }
+                    assertTrailingEdgeAlignedToPrimarySeam(
+                        label = "${pack.key} 1280x800 parcel_audio_bar",
+                        overlayBounds = audioBounds,
+                        primaryPaneBounds = primaryPaneBounds,
+                        layoutDirection = dir,
+                        expectedTrailingMarginDp = expectedMarginDp,
+                        toleranceDp = 1f,
                     )
                 }
 
