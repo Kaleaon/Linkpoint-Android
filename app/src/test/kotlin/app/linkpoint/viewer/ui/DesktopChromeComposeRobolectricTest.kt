@@ -150,6 +150,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
+import app.linkpoint.viewer.ui.components.ThemedLiquidGlassElement
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
@@ -10131,6 +10132,222 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun fullBleedFrostedDesktopBars_suppressFourSidedRimAndRenderViewportHairlines() {
+        var currentPack by mutableStateOf(LayoutPacks.POLISHED)
+        var currentPaletteKey by mutableStateOf("material_design_dark")
+        var glassEnabled by mutableStateOf(true)
+        var forceHighContrastLocal by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = currentPack,
+                glassEffectsEnabled = glassEnabled,
+            ) {
+                CompositionLocalProvider(
+                    LocalHighContrastEnabled provides (LocalHighContrastEnabled.current || forceHighContrastLocal),
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = currentPack.navChrome,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        ) {
+                            Text("Full-Bleed Frosted Desktop Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        val fullBleedFrostedPacks = listOf(
+            LayoutPacks.POLISHED to "material_design_dark",
+            LayoutPacks.PSP_XMB to "xmb_wave",
+        )
+        for ((pack, paletteKey) in fullBleedFrostedPacks) {
+            composeRule.runOnUiThread {
+                currentPack = pack
+                currentPaletteKey = paletteKey
+                glassEnabled = true
+                forceHighContrastLocal = false
+            }
+            composeRule.waitForIdle()
+
+            val menuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertFalse(
+                "${pack.key} full-bleed menu bar must suppress 4-sided frosted rim",
+                menuGlass.drawRim,
+            )
+            assertEquals(0.dp, menuGlass.cornerRadius)
+
+            val taskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertFalse(
+                "${pack.key} full-bleed taskbar must suppress 4-sided frosted rim",
+                taskbarGlass.drawRim,
+            )
+            assertEquals(0.dp, taskbarGlass.cornerRadius)
+
+            val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+            val menuDividerNode = composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider")
+            val _ = menuDividerNode.assertIsDisplayed()
+            val menuDividerBounds = menuDividerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "${pack.key} menu bar hairline divider must sit at the bottom viewport-facing edge " +
+                    "(dividerBottom=${menuDividerBounds.bottom}, menuBottom=${menuBounds.bottom})",
+                kotlin.math.abs((menuBounds.bottom - menuDividerBounds.bottom).value) <= 1f,
+            )
+
+            val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+            val taskbarDividerNode = composeRule.onNodeWithTag("desktop_taskbar_frosted_divider")
+            val _ = taskbarDividerNode.assertIsDisplayed()
+            val taskbarDividerBounds = taskbarDividerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "${pack.key} taskbar hairline divider must sit at the top viewport-facing edge " +
+                    "(dividerTop=${taskbarDividerBounds.top}, taskbarTop=${taskbarBounds.top})",
+                kotlin.math.abs((taskbarDividerBounds.top - taskbarBounds.top).value) <= 1f,
+            )
+
+            // High-contrast mode with glass enabled must keep drawRim = false while retaining viewport hairlines.
+            composeRule.runOnUiThread { forceHighContrastLocal = true }
+            composeRule.waitForIdle()
+            val hcMenuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            val hcTaskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertFalse("${pack.key} high-contrast menu bar must keep drawRim = false", hcMenuGlass.drawRim)
+            assertFalse("${pack.key} high-contrast taskbar must keep drawRim = false", hcTaskbarGlass.drawRim)
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertIsDisplayed()
+
+            // When glass effects are disabled, both bars skip themedLiquidGlass and the frosted hairline dividers.
+            composeRule.runOnUiThread {
+                forceHighContrastLocal = false
+                glassEnabled = false
+            }
+            composeRule.waitForIdle()
+            val fallbackMenuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+            val fallbackTaskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+            assertTrue(
+                "${pack.key} menu bar must skip themedLiquidGlass when glassEnabled = false",
+                fallbackMenuGlass.isEmpty(),
+            )
+            assertTrue(
+                "${pack.key} taskbar must skip themedLiquidGlass when glassEnabled = false",
+                fallbackTaskbarGlass.isEmpty(),
+            )
+            composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun frostedCapsuleDesktopBars_retainFourSidedRimAndOmitFullBleedHairlines() {
+        var currentPack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var currentPaletteKey by mutableStateOf("liquid_glass")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = currentPack,
+                glassEffectsEnabled = true,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Capsule Frosted Desktop Body")
+                    }
+                }
+            }
+        }
+
+        val capsuleFrostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS to "liquid_glass",
+            LayoutPacks.ORBITAL to "orbital_dark",
+        )
+        for ((pack, paletteKey) in capsuleFrostedPacks) {
+            composeRule.runOnUiThread {
+                currentPack = pack
+                currentPaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val menuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertTrue(
+                "${pack.key} floating capsule menu bar must retain 4-sided frosted rim",
+                menuGlass.drawRim,
+            )
+
+            val taskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+            assertTrue(
+                "${pack.key} floating capsule taskbar must retain 4-sided frosted rim",
+                taskbarGlass.drawRim,
+            )
+
+            composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertDoesNotExist()
         }
     }
 
