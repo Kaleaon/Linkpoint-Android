@@ -475,7 +475,7 @@ internal fun DofTapFocusReticleOverlay(
                             ),
                         ) {
                             Icon(
-                                imageVector = LinkpointIcons.Action.TargetFocus,
+                                imageVector = LinkpointIcons.World.FocusCamera,
                                 contentDescription = null,
                                 modifier = Modifier.size(14.dp),
                             )
