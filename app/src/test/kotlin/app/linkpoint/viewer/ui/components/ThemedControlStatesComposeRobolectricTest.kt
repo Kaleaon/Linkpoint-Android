@@ -3606,11 +3606,12 @@ class ThemedControlStatesComposeRobolectricTest {
             assertEquals("$ctx frosted active label", expectedFrostedFg, frosted.labelColor)
             assertEquals("$ctx frosted active leadingIcon", expectedFrostedFg, frosted.leadingIconContentColor)
             assertEquals("$ctx frosted active trailingIcon", expectedFrostedFg, frosted.trailingIconContentColor)
-            val frostedBg = frostedSurface.containerColor.compositeOver(capturedSurfaceBg)
-            assertTrue(
-                "$ctx frosted active assist contrast >= 4.5:1",
-                ColorContrast.contrastRatio(frosted.labelColor, frostedBg) >= ColorContrast.WCAG_AA_TEXT,
-            )
+            for (frostedBg in frostedSurface.compositeEnvelope) {
+                assertTrue(
+                    "$ctx frosted active assist contrast >= 4.5:1 against $frostedBg",
+                    ColorContrast.contrastRatio(frosted.labelColor, frostedBg) >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
 
             // Nested Frosted Inset active assist colors
             val expectedNestedContainer = look.chipActiveContainer.copy(alpha = 0.88f)
