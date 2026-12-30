@@ -13,15 +13,16 @@
       "teleport-churn": "bd1ed4609fa718591dc3b121e17a5fd7c14e21adf4dbd3ad8320bd35a0ceaf69"
     },
     "pendingCalibration": {
-      "targetManifestSha256": "fc033788b8b275ec337c10d2dec7b086a9d49937104486addb98064de72a8590",
+      "targetManifestSha256": "9623c5c0da042f7a704f2adad4dc590f49dd1085857fc68623f38cda6d047307",
       "targetTierFingerprints": {
         "sparse-baseline": "1de1b8a346df691c902201b2fcb26cbb94c32a5cb1073ded8b1781fc519999f1",
         "dense-pbr": "e7adb288ab33fd8094fc9a23bc3adfee577d6f0779d628d9d33a3c9596ca66fa",
         "crowded-avatars": "85221f43f6eeb266af8437086a0c9317864e37a0008f2308da09e0af74d1746b",
         "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c",
-        "heavy-combined": "8b21dd0d5581e13d717bf130c279fe7cf71bddffe7037ac207d2b83d0f523919"
+        "heavy-combined": "8b21dd0d5581e13d717bf130c279fe7cf71bddffe7037ac207d2b83d0f523919",
+        "region-crossing": "5c9f8c0f3a99259738a9886c250bc6499a18cc08f3de2935affa34210c46d5af"
       },
-      "reason": "Pending measured baseline recalibration after enabling particle emitters (commit d7b18d6bc4), adding textureDimensions, and adding heavy-combined tier in tools/ci/canonical_workloads.json."
+      "reason": "Pending measured baseline recalibration after enabling particle emitters (commit d7b18d6bc4), adding textureDimensions, heavy-combined, and region-crossing tiers in tools/ci/canonical_workloads.json."
     }
   },
   "defaults": {
