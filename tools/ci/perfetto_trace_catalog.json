@@ -84,6 +84,18 @@
       "metricName": "rendererEventQueuePollDurationMs",
       "tier": "subsystem",
       "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.First3DFrame",
+      "metricName": "rendererFirst3DFrameDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.SceneRezConverged",
+      "metricName": "rendererSceneRezConvergedDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
     }
   ],
   "prefixSections": [

@@ -505,8 +505,18 @@ class OxpImportCoordinator(
         var uploadedAssetsCount = 0
         var restoredItemsCount = 0
         var skippedItemsCount = 0
+        var skippedContentWarningsCount = 0
+        var overflowSkippedContentCount = 0
         var skippedUnsupportedAssetsCount = selection.skippedLegacyOnlyTextures.size
         val warnings = ArrayList<String>()
+        fun recordSkippedContentWarning(message: String) {
+            if (skippedContentWarningsCount < MAX_SKIPPED_CONTENT_WARNINGS) {
+                warnings += message
+                skippedContentWarningsCount++
+            } else {
+                overflowSkippedContentCount++
+            }
+        }
         if (!supportsLegacyMaterials && archive.legacyMaterials.isNotEmpty()) {
             warnings += if (selection.skippedLegacyOnlyTextures.isNotEmpty()) {
                 "Skipped ${selection.skippedLegacyOnlyTextures.size} legacy material texture upload(s) and legacy Blinn-Phong material settings because this region does not advertise the RenderMaterials capability."
@@ -922,7 +932,7 @@ class OxpImportCoordinator(
                             activeLabel = contentItem.name,
                         ),
                     )
-                    val invItem = if (uploadBundledAssets) {
+                    val uploadedItem = if (uploadBundledAssets) {
                         val uploaded = contentItem.assetId?.let { uploadedByOriginalId[it] }
                             ?: uploadedByOriginalId[contentItem.itemId]
                         if (
@@ -952,7 +962,11 @@ class OxpImportCoordinator(
                         } else {
                             null
                         }
-                    } else if (contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } == null) {
+                    } else {
+                        null
+                    }
+                    val targetAssetId = contentItem.assetId?.takeIf { it != Llsd.NIL_UUID }
+                    val invItem = uploadedItem ?: if (targetAssetId == null) {
                         null
                     } else {
                         val currentInventory = session.inventory.value
@@ -988,17 +1002,31 @@ class OxpImportCoordinator(
                             }
                             skippedItemsCount++
                             val detail = e.message?.takeIf { it.isNotBlank() }
-                            warnings += if (detail != null) {
+                            val message = if (detail != null) {
                                 "Skipped content item '${contentItem.name}' for prim '${prim.name}': $detail"
                             } else {
                                 "Skipped content item '${contentItem.name}' for prim '${prim.name}'."
                             }
+                            recordSkippedContentWarning(message)
                         }
                     } else {
                         skippedItemsCount++
+                        val reason = when {
+                            targetAssetId == null -> "missing asset ID"
+                            uploadBundledAssets -> "not uploaded and no copyable match found in agent inventory"
+                            else -> "no copyable match found in agent inventory"
+                        }
+                        recordSkippedContentWarning(
+                            "Skipped content item '${contentItem.name}' for prim '${prim.name}': $reason.",
+                        )
                     }
                     completedSteps++
                 }
+            }
+
+            if (overflowSkippedContentCount > 0) {
+                val noun = if (overflowSkippedContentCount == 1) "item" else "items"
+                warnings += "Skipped $overflowSkippedContentCount additional content $noun."
             }
 
             // Flush remaining batched legacy and PBR material updates before linking and deferred flags.
@@ -1476,6 +1504,7 @@ class OxpImportCoordinator(
         private const val OXP_MAX_TEXTURE_FACES = 64
         const val MAX_LINKSET_PRIMS: Int = LinksetRules.MAX_LINKSET_PRIMS
         const val MAX_LEGACY_MATERIAL_PUT_ENTRIES: Int = 255
+        const val MAX_SKIPPED_CONTENT_WARNINGS: Int = 5
     }
 }
 

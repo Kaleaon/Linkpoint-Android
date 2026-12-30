@@ -1,13 +1,18 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -24,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -39,6 +45,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -400,5 +407,229 @@ class ThemedAccordionSectionRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun headingRoleAndStateDescriptionCoexistAcrossDefaultLcarsAndMetroPacks() {
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        val packs = listOf(LayoutPacks.DEFAULT, lcarsLayout, LayoutPacks.METRO)
+        var activePack by mutableStateOf(packs.first())
+        var expanded by mutableStateOf(false)
+        var isHeading by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = activePack,
+            ) {
+                ThemedAccordionSection(
+                    title = "Atmosphere & Lighting",
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    isHeading = isHeading,
+                    modifier = Modifier.testTag("heading_accordion_header"),
+                ) {
+                    Text("Accordion Body")
+                }
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                expanded = false
+                isHeading = true
+            }
+            composeRule.waitForIdle()
+
+            val header = composeRule.onNodeWithTag("heading_accordion_header")
+            val _ = header.assertIsDisplayed()
+            val _ = header.assertHeightIsAtLeast(48.dp)
+            val _ = header.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            val _ = header.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            val _ = header.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+
+            val _ = header.performClick()
+            composeRule.waitForIdle()
+
+            val _ = header.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            val _ = header.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            val _ = header.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        }
+
+        // Nested sections can opt out via isHeading = false without losing Role.Button or StateDescription.
+        composeRule.runOnUiThread { isHeading = false }
+        composeRule.waitForIdle()
+
+        val optedOutHeader = composeRule.onNodeWithTag("heading_accordion_header")
+        val _ = optedOutHeader.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Heading))
+        val _ = optedOutHeader.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        val _ = optedOutHeader.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+    }
+
+    @Test
+    fun longTitleSummaryAccessoryAndBadgesWrapAndReflowWithoutClippingAt320dpAnd200PercentFontScale() {
+        val longTitle = "Atmosphere, Volumetric Fog & Aurora Post-Processing"
+        val dynamicSummary = "180k ARC · 60 FPS · Custom Golden Hour Environment Preset"
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first { !it.light },
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        ThemedAccordionSection(
+                            title = longTitle,
+                            summary = dynamicSummary,
+                            expanded = false,
+                            onToggle = {},
+                            activeCount = 2,
+                            count = 5,
+                            activeBadgeTestTag = "reflow_active_badge",
+                            countBadgeTestTag = "reflow_count_badge",
+                            headerAccessory = {
+                                Text(
+                                    text = "Preview",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.testTag("reflow_header_accessory"),
+                                )
+                            },
+                            modifier = Modifier.testTag("reflow_accordion_header"),
+                        ) {
+                            Text("Body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val header = composeRule.onNodeWithTag("reflow_accordion_header")
+        val _ = header.assertIsDisplayed()
+        val _ = header.assertHeightIsAtLeast(48.dp)
+        val headerBounds = header.getBoundsInRoot()
+
+        val titleNode = composeRule.onNodeWithText(longTitle, useUnmergedTree = true)
+        val _ = titleNode.assertIsDisplayed()
+        val titleLayouts = mutableListOf<TextLayoutResult>()
+        val _ = titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(titleLayouts)
+        assertEquals("Expected single title TextLayoutResult", 1, titleLayouts.size)
+        assertFalse(
+            "Accordion title must wrap without visual overflow at 200% font scale and 320.dp width",
+            titleLayouts.single().hasVisualOverflow,
+        )
+
+        val summaryNode = composeRule.onNodeWithText(dynamicSummary, useUnmergedTree = true)
+        val _ = summaryNode.assertIsDisplayed()
+        val summaryLayouts = mutableListOf<TextLayoutResult>()
+        val _ = summaryNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(summaryLayouts)
+        assertEquals("Expected single summary TextLayoutResult", 1, summaryLayouts.size)
+        assertFalse(
+            "Accordion summary must wrap without visual overflow at 200% font scale and 320.dp width",
+            summaryLayouts.single().hasVisualOverflow,
+        )
+
+        val summaryBounds = summaryNode.getBoundsInRoot()
+        for (tag in listOf("reflow_header_accessory", "reflow_active_badge", "reflow_count_badge")) {
+            val badgeNode = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+            val _ = badgeNode.assertIsDisplayed()
+            val badgeBounds = badgeNode.getBoundsInRoot()
+            assertTrue(
+                "$tag (${badgeBounds.top}) must reflow below summary (${summaryBounds.bottom}) at 200% font scale",
+                badgeBounds.top >= summaryBounds.bottom - 1.dp,
+            )
+            assertTrue(
+                "$tag right edge (${badgeBounds.right}) must stay within header right edge (${headerBounds.right})",
+                badgeBounds.right <= headerBounds.right + 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun badgesMergeDescriptiveLocalizedSemanticsAndHonorCustomOverrides() {
+        var customActiveDescription by mutableStateOf<String?>(null)
+        var customCountDescription by mutableStateOf<String?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                ThemedAccordionSection(
+                    title = "Camera & Photo",
+                    expanded = false,
+                    onToggle = {},
+                    activeCount = 2,
+                    count = 5,
+                    activeBadgeContentDescription = customActiveDescription,
+                    countBadgeContentDescription = customCountDescription,
+                    activeBadgeTestTag = "semantic_active_badge",
+                    countBadgeTestTag = "semantic_count_badge",
+                    modifier = Modifier.testTag("semantic_accordion_header"),
+                ) {
+                    Text("Body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val defaultDescriptions = composeRule.onNodeWithTag("semantic_accordion_header")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            .orEmpty()
+        assertTrue(
+            "Default active badge must merge descriptive localized label '2 active', got $defaultDescriptions",
+            "2 active" in defaultDescriptions,
+        )
+        assertTrue(
+            "Default count badge must merge descriptive localized label '5 items', got $defaultDescriptions",
+            "5 items" in defaultDescriptions,
+        )
+        assertFalse(
+            "Merged ContentDescription must not contain bare active integer '2', got $defaultDescriptions",
+            "2" in defaultDescriptions,
+        )
+        assertFalse(
+            "Merged ContentDescription must not contain bare count integer '5', got $defaultDescriptions",
+            "5" in defaultDescriptions,
+        )
+
+        // Custom overrides replace the default active and count badge descriptions.
+        composeRule.runOnUiThread {
+            customActiveDescription = "2 active tools"
+            customCountDescription = "5 tools"
+        }
+        composeRule.waitForIdle()
+
+        val customDescriptions = composeRule.onNodeWithTag("semantic_accordion_header")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            .orEmpty()
+        assertTrue(
+            "Custom active badge override must be merged, got $customDescriptions",
+            "2 active tools" in customDescriptions,
+        )
+        assertTrue(
+            "Custom count badge override must be merged, got $customDescriptions",
+            "5 tools" in customDescriptions,
+        )
+        assertFalse(
+            "Default active label must not remain when overridden, got $customDescriptions",
+            "2 active" in customDescriptions,
+        )
+        assertFalse(
+            "Default count label must not remain when overridden, got $customDescriptions",
+            "5 items" in customDescriptions,
+        )
     }
 }

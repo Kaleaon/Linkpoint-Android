@@ -2,14 +2,17 @@ package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
 import app.linkpoint.core.env.AuroraAtmosphereFrame
+import app.linkpoint.core.scene.FilamentRenderPolicy
 
 /**
  * Builds the OpenGL ES 3.0 / ES 2.0 crepuscular god rays shader pair.
  *
- * On ES 3.0, when `uUseSceneDepth > 0.5`, performs a bounded 16-step interleaved-jittered radial
- * march toward `uSunScreenPos` sampling the feedback-free half-resolution scene depth snapshot
- * (`refractDepthTex`) to occlude blocked light sources and spill shafts softly over foreground
- * silhouettes. On ES 2.0 or when `uUseSceneDepth <= 0.5`, falls back cleanly without sampling depth.
+ * On ES 3.0, when `uCompositeMode > 0.5`, upsamples the half-resolution shaft texture
+ * (`uGodRaysMap`) additively onto `sceneFbo`. Otherwise, when `uUseSceneDepth > 0.5`, performs a
+ * bounded adaptive-tap (up to 16) interleaved-jittered radial march toward `uSunScreenPos`
+ * sampling the feedback-free half-resolution scene depth snapshot (`refractDepthTex`) after an
+ * early radial distance and `verticalMask` bailout. On ES 2.0 or when `uUseSceneDepth <= 0.5`,
+ * falls back cleanly without sampling depth.
  */
 internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
     val header = if (isEs3) "#version 300 es" else "#version 100"
@@ -41,6 +44,20 @@ internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
             uniform float uUseSceneDepth;
             uniform highp float uDepthNear;
             uniform highp float uDepthFar;
+            uniform int uSampleCount;
+            uniform float uCompositeMode;
+            uniform sampler2D uGodRaysMap;
+            """.trimIndent()
+        } else {
+            ""
+        }
+    val es3CompositeEarlyOut =
+        if (isEs3) {
+            """
+            if (uCompositeMode > 0.5) {
+                fragColor = texture(uGodRaysMap, vUv);
+                return;
+            }
             """.trimIndent()
         } else {
             ""
@@ -73,18 +90,22 @@ internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
             """
             float scattered = 0.0;
             if (uUseSceneDepth > 0.5) {
-                const int NUM_SAMPLES = 16;
+                const int MAX_SAMPLES = 16;
+                int sampleCount = clamp(uSampleCount, 4, MAX_SAMPLES);
                 const float density = 0.96;
                 const float decay = 0.92;
                 vec2 toSun = uSunScreenPos - vUv;
-                vec2 stepUv = toSun * (density / float(NUM_SAMPLES));
+                vec2 stepUv = toSun * (density / float(sampleCount));
                 float jitter = interleavedGradientNoise(gl_FragCoord.xy);
                 vec2 sampleUv = vUv + stepUv * jitter;
                 highp float skyThreshold = uDepthFar * 0.92;
                 float illuminationDecay = 1.0;
                 float accum = 0.0;
                 float weightSum = 0.0;
-                for (int i = 0; i < NUM_SAMPLES; i++) {
+                for (int i = 0; i < MAX_SAMPLES; i++) {
+                    if (i >= sampleCount) {
+                        break;
+                    }
                     vec2 clampedUv = clamp(sampleUv, vec2(0.002), vec2(0.998));
                     highp float sceneDepth = texture(uSceneDepthMap, clampedUv).r;
                     highp float linearDepth = linearizeSceneDepth(sceneDepth);
@@ -151,17 +172,26 @@ internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
             $outDecl
             $es3Helpers
             void main() {
+                $es3CompositeEarlyOut
+                if (uRayStrength <= 0.004) {
+                    discard;
+                }
                 vec2 delta = vUv - uSunScreenPos;
                 vec2 aspectDelta = vec2(delta.x * uAspect, delta.y);
                 float dist = length(aspectDelta);
                 float verticalMask = smoothstep(0.0, 0.28, vUv.y + 0.15);
+                const float MAX_RADIAL_DIST = 1.5;
+                if (verticalMask <= 0.001 || dist >= MAX_RADIAL_DIST) {
+                    discard;
+                }
                 $highp float phase1 = fract(uTime * 0.013 + delta.x * 1.7 + delta.y * 0.9);
                 $highp float phase2 = fract(uTime * 0.021 - delta.x * 1.1 + delta.y * 1.9);
                 $highp float phase3 = fract(uTime * 0.007 + delta.x * 2.3 - delta.y * 0.6);
                 float shaftPattern = 0.86 + 0.14 * sin(6.2831853 * phase1) *
                     sin(6.2831853 * phase2) * sin(6.2831853 * phase3);
                 $scatterBlock
-                float intensity = clamp(scattered * verticalMask * shaftPattern * uRayStrength * 0.52, 0.0, 0.85);
+                float edgeFade = 1.0 - smoothstep(MAX_RADIAL_DIST * 0.72, MAX_RADIAL_DIST, dist);
+                float intensity = clamp(scattered * edgeFade * verticalMask * shaftPattern * uRayStrength * 0.52, 0.0, 0.85);
                 $rayColorExpr
                 $outAssign = vec4(rayCol * intensity, intensity);
             }
@@ -184,7 +214,12 @@ internal fun bindGlesGodRaysUniforms(
     sceneDepthTexId: Int,
     cameraNear: Float,
     cameraFar: Float,
+    sampleCount: Int = FilamentRenderPolicy.GOD_RAYS_SAMPLES_HIGH,
 ): Boolean {
+    val compositeLoc = program.uniform("uCompositeMode")
+    if (compositeLoc >= 0) {
+        GLES20.glUniform1f(compositeLoc, 0f)
+    }
     GLES20.glUniform2f(program.uniform("uSunScreenPos"), frame.sunScreenU, frame.sunScreenV)
     GLES20.glUniform3fv(program.uniform("uRayColor"), 1, frame.godRaysColor, 0)
     GLES20.glUniform1f(program.uniform("uRayStrength"), frame.godRaysStrength)
@@ -193,6 +228,14 @@ internal fun bindGlesGodRaysUniforms(
     val linearOutLoc = program.uniform("uLinearOutput")
     if (linearOutLoc >= 0) {
         GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
+    }
+    val sampleCountLoc = program.uniform("uSampleCount")
+    if (sampleCountLoc >= 0) {
+        val clampedSamples = sampleCount.coerceIn(
+            FilamentRenderPolicy.MIN_GOD_RAYS_SAMPLE_COUNT,
+            FilamentRenderPolicy.MAX_GOD_RAYS_SAMPLE_COUNT,
+        )
+        GLES20.glUniform1i(sampleCountLoc, clampedSamples)
     }
     val useDepth = isEs3 && sceneDepthTexId != 0
     val useDepthLoc = program.uniform("uUseSceneDepth")
@@ -217,6 +260,26 @@ internal fun bindGlesGodRaysUniforms(
         GLES20.glUniform1f(farLoc, safeFar)
     }
     return true
+}
+
+/**
+ * Binds the ES 3.0 half-resolution god-rays shaft texture on `GL_TEXTURE0` and switches
+ * [program] into lightweight additive upsample composite mode (`uCompositeMode = 1`).
+ */
+internal fun bindGlesGodRaysCompositeUniforms(
+    program: GlesProgram,
+    godRaysTexId: Int,
+) {
+    val compositeLoc = program.uniform("uCompositeMode")
+    if (compositeLoc >= 0) {
+        GLES20.glUniform1f(compositeLoc, 1f)
+    }
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, godRaysTexId)
+    val mapLoc = program.uniform("uGodRaysMap")
+    if (mapLoc >= 0) {
+        GLES20.glUniform1i(mapLoc, 0)
+    }
 }
 
 internal fun unbindGlesGodRaysDepthTexture() {

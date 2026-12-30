@@ -287,6 +287,7 @@ internal fun WorldRenderer.syncRefractionGuardBand(enabled: Boolean) {
     }
     refractionPass.setGuardBandEnabled(enabled)
     sceneDepthPass.setGuardBandEnabled(enabled)
+    godRaysPass.setGuardBandEnabled(enabled)
     refractionPassLeft?.setGuardBandEnabled(enabled)
     refractionPassRight?.setGuardBandEnabled(enabled)
 }

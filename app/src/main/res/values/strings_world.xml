@@ -1331,6 +1331,11 @@
     <string name="world_a11y_role_resident">Resident</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Active</string>
+    <string name="world_accordion_active_count_cd">%1$d active</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">Collapsed</string>
     <string name="world_action_accordion_expanded">Expanded</string>
     <plurals name="world_action_arc_label">
@@ -5717,6 +5722,18 @@
     <string name="world_tool_dock_detent_peek">Peek header</string>
     <string name="world_tool_dock_drag_handle_cd">Resize docked tool panel</string>
     <string name="world_tool_dock_expand">Expand tool panel</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="one">%1$d active tool</item>
+        <item quantity="other">%1$d active tools</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="one">%1$d destination</item>
+        <item quantity="other">%1$d destinations</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="one">%1$d tool</item>
+        <item quantity="other">%1$d tools</item>
+    </plurals>
     <string name="world_tools_animation_explorer">Animation Explorer</string>
     <string name="world_tools_ao" translatable="false">AO</string>
     <string name="world_tools_avatar_health">Avatar Health</string>

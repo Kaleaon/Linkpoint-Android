@@ -38,6 +38,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import kotlin.math.ceil
 
 const val MAC_AQUA_LINEAR_PROGRESS_TAG = "skin_progress_linear_mac_aqua"
@@ -58,8 +59,9 @@ data class MacAquaProgressColors(
  * Pure WCAG-checked color resolver for Mac OS X Aqua linear and circular progress indicators.
  *
  * Grounds the recessed track and active gel fill against [colorScheme.surface] and enforces
- * [ColorContrast.chromeFloor] (3.0:1 standard, 4.5:1 high-contrast) for borders and active fills.
- * When [glassEnabled] is `false`, returns opaque flat fills and suppresses translucent shadows.
+ * [MacAquaAccessibilityPolicy.chromeFloor] (3.0:1 standard, 4.5:1 high-contrast) for borders,
+ * active fills, and indeterminate stripes. When [highContrast] is `true` or [glassEnabled] is
+ * `false`, returns opaque flat fills and suppresses translucent shadows and gel speculars.
  */
 fun resolveMacAquaProgressColors(
     colorScheme: ColorScheme,
@@ -69,10 +71,15 @@ fun resolveMacAquaProgressColors(
     glassEnabled: Boolean,
     highContrast: Boolean,
 ): MacAquaProgressColors {
-    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val policy = MacAquaAccessibilityPolicy.from(
+        highContrast = highContrast,
+        glassEnabled = glassEnabled,
+    )
+    val chromeFloor = policy.chromeFloor
+    val allowSpecular = policy.allowGelSpecular
     val opaqueSurface = colorScheme.surface.copy(alpha = 1f)
     val opaqueTrackBase = trackColor.copy(alpha = 1f)
-    val trackFill = if (glassEnabled) {
+    val trackFill = if (allowSpecular) {
         ColorContrast.blend(opaqueTrackBase, colorScheme.surfaceContainerHighest.copy(alpha = 1f), 0.18f)
     } else {
         opaqueTrackBase
@@ -83,8 +90,8 @@ fun resolveMacAquaProgressColors(
         bg2 = opaqueSurface,
         minRatio = chromeFloor,
     )
-    val trackInnerShadow = if (glassEnabled) {
-        colorScheme.scrim.copy(alpha = if (highContrast) 0.24f else 0.16f)
+    val trackInnerShadow = if (allowSpecular) {
+        colorScheme.scrim.copy(alpha = 0.16f)
     } else {
         Color.Transparent
     }
@@ -101,6 +108,7 @@ fun resolveMacAquaProgressColors(
         specularHighlight = specularHighlight,
         minContrastRatio = chromeFloor,
         cornerRadius = 999.dp,
+        allowSpecular = allowSpecular,
     )
     val activeFlatFill = ColorContrast.ensureMinContrastAgainstBoth(
         fg = activeGel.base.copy(alpha = 1f),
@@ -113,11 +121,15 @@ fun resolveMacAquaProgressColors(
     } else {
         activeGel
     }
-    val stripeColor = if (glassEnabled) {
-        ColorContrast.blend(
-            resolvedGel.base.copy(alpha = 1f),
-            specularHighlight.copy(alpha = 1f),
-            if (highContrast) 0.42f else 0.34f,
+    val stripeColor = if (allowSpecular) {
+        ColorContrast.ensureMinContrast(
+            fg = ColorContrast.blend(
+                resolvedGel.base.copy(alpha = 1f),
+                specularHighlight.copy(alpha = 1f),
+                0.34f,
+            ),
+            bg = activeFlatFill,
+            minRatio = chromeFloor,
         )
     } else {
         ColorContrast.bestOnColor(
@@ -125,7 +137,7 @@ fun resolveMacAquaProgressColors(
             preferred = colorScheme.onPrimary,
             alternate = colorScheme.onSurface,
             minRatio = chromeFloor,
-        ).copy(alpha = 0.55f)
+        )
     }
     val activeBorder = ColorContrast.ensureMinContrastAgainstBoth(
         fg = colorScheme.primary.copy(alpha = 1f),
@@ -169,6 +181,10 @@ fun SkinMacAquaLinearProgressIndicator(
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
+    val policy = MacAquaAccessibilityPolicy.from(
+        highContrast = highContrast,
+        glassEnabled = glassEnabled,
+    )
     val colors = resolveMacAquaProgressColors(
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
@@ -180,7 +196,7 @@ fun SkinMacAquaLinearProgressIndicator(
     val gelPalette = macAquaGelColorStops(
         base = colors.activeGel.base,
         highlight = colors.activeGel.highlight,
-        glassEnabled = glassEnabled,
+        glassEnabled = policy.allowGelSpecular,
     )
 
     val stripePhase = if (clampedProgress == null && !motionCollapsed) {
@@ -238,7 +254,7 @@ fun SkinMacAquaLinearProgressIndicator(
 
             // Recessed capsule track fill + optional top inner shadow
             drawPath(path = trackPath, color = colors.trackFill)
-            if (glassEnabled && colors.trackInnerShadow.alpha > 0f) {
+            if (policy.allowGelSpecular && colors.trackInnerShadow.alpha > 0f) {
                 clipPath(trackPath) {
                     drawRect(
                         brush = Brush.verticalGradient(
@@ -424,6 +440,10 @@ fun SkinMacAquaCircularProgressIndicator(
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
+    val policy = MacAquaAccessibilityPolicy.from(
+        highContrast = highContrast,
+        glassEnabled = glassEnabled,
+    )
     val colors = resolveMacAquaProgressColors(
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
@@ -435,7 +455,7 @@ fun SkinMacAquaCircularProgressIndicator(
     val gelPalette = macAquaGelColorStops(
         base = colors.activeGel.base,
         highlight = colors.activeGel.highlight,
-        glassEnabled = glassEnabled,
+        glassEnabled = policy.allowGelSpecular,
     )
 
     val chaseRotation = if (clampedProgress == null && !motionCollapsed) {
@@ -505,7 +525,7 @@ fun SkinMacAquaCircularProgressIndicator(
             val innerRimRadius = (ringRadius - strokePx / 2f).coerceAtLeast(0f)
             if (innerRimRadius > borderPx) {
                 drawCircle(
-                    color = colors.trackBorder.copy(alpha = if (glassEnabled) 0.55f else 1f),
+                    color = colors.trackBorder.copy(alpha = if (policy.allowGelSpecular) 0.55f else 1f),
                     radius = innerRimRadius,
                     center = center,
                     style = Stroke(width = borderPx * 0.75f),

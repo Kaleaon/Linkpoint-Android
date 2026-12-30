@@ -65,6 +65,16 @@ data class CanonicalLoopbackRegion(
         get() = uncompressedPrimTextureBytes + uncompressedTerrainTextureBytes + uncompressedSculptTextureBytes
 }
 
+data class CanonicalRegionExpectedAssets(
+    val textureIds: Set<UUID>,
+    val meshIds: Set<UUID>,
+    val pbrMaterialIds: Set<UUID>,
+    val legacyMaterialIds: Set<UUID>,
+) {
+    val totalCount: Int
+        get() = textureIds.size + meshIds.size + pbrMaterialIds.size + legacyMaterialIds.size
+}
+
 data class CanonicalLoopbackScenePlan(
     val packets: List<Outgoing>,
     val dynamicTargets: List<CanonicalDynamicMotionTarget>,
@@ -220,10 +230,26 @@ class CanonicalLoopbackEngine(
         }
     }
 
+    val pbrMaterialRegionById: Map<UUID, Int> = buildMap {
+        for (region in regions) {
+            for (matId in region.pbrMaterialIds) {
+                put(matId, region.index)
+            }
+        }
+    }
+
     val legacyMaterialMaps: Map<UUID, Map<String, Any>> = buildMap {
         for (region in regions) {
             region.legacyMaterialIds.forEachIndexed { slot, matId ->
                 put(matId, CanonicalLoopbackCodec.buildLegacyMaterialMap(region.primTextureIds, slot))
+            }
+        }
+    }
+
+    val legacyMaterialRegionById: Map<UUID, Int> = buildMap {
+        for (region in regions) {
+            for (matId in region.legacyMaterialIds) {
+                put(matId, region.index)
             }
         }
     }
@@ -233,6 +259,43 @@ class CanonicalLoopbackEngine(
     fun textureRegionFor(id: UUID): Int? = textureSpecById[id]?.regionIndex
 
     fun meshRegionFor(id: UUID): Int? = meshRegionById[id]
+
+    fun pbrMaterialRegionFor(id: UUID): Int? = pbrMaterialRegionById[id]
+
+    fun legacyMaterialRegionFor(id: UUID): Int? = legacyMaterialRegionById[id]
+
+    fun expectedSceneAssetsForRegion(regionIndex: Int): CanonicalRegionExpectedAssets {
+        val region = regions[regionIndex]
+        val expectedTextures = LinkedHashSet<UUID>(
+            region.primTextureIds.size + region.terrainTextureIds.size + if (region.sculptTextureId != null) 1 else 0,
+        ).apply {
+            val _ = addAll(region.primTextureIds)
+            val _ = addAll(region.terrainTextureIds)
+            region.sculptTextureId?.let { val _ = add(it) }
+        }
+        val expectedMeshes = LinkedHashSet<UUID>().apply {
+            val usesStaticMeshes = tierSpec.linksetMeshChildCount > 0 ||
+                (
+                    tierSpec.rootMeshCount > tierSpec.animeshCount &&
+                        (tierSpec.staticMeshVariantCount > 0 || tierSpec.riggedMeshVariantCount == 0)
+                    )
+            val usesRiggedMeshes = tierSpec.animeshCount > 0 ||
+                tierSpec.remoteAvatarCount > 0 ||
+                (tierSpec.rootMeshCount > 0 && tierSpec.riggedMeshVariantCount > 0 && tierSpec.staticMeshVariantCount == 0)
+            if (usesStaticMeshes) {
+                val _ = addAll(region.staticMeshAssetIds)
+            }
+            if (usesRiggedMeshes) {
+                val _ = addAll(region.riggedMeshAssetIds)
+            }
+        }
+        return CanonicalRegionExpectedAssets(
+            textureIds = expectedTextures,
+            meshIds = expectedMeshes,
+            pbrMaterialIds = region.pbrMaterialIds.toSet(),
+            legacyMaterialIds = region.legacyMaterialIds.toSet(),
+        )
+    }
 
     fun resolveTexturePayload(id: UUID): ByteArray? {
         val spec = textureSpecById[id] ?: return null

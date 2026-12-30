@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -65,15 +66,14 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -81,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -476,7 +477,7 @@ fun VisualGameControllerPanel(
                         .fillMaxWidth()
                         .clip(LocalLinkpointLook.current.cardShape)
                         .background(cs.surfaceContainerLow)
-                        .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.large),
+                        .themedBorder(color = cs.outlineVariant, shape = LocalLinkpointLook.current.cardShape),
                 ) {
                     ControllerSilhouetteBackdrop(
                         modifier = Modifier
@@ -655,25 +656,13 @@ fun VisualGameControllerPanel(
                     KeyChord.gamepadButtonLabel(lastCode ?: 0),
                 )
             }
-            val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-            ThemedSurface(
-                shape = LocalLinkpointLook.current.tileShape,
-                containerColor = statusColors.container,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(LinkpointIcons.System.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = statusLine,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = statusColors.content,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = statusLine,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = LinkpointIcons.System.Gamepad,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = LiveRegionMode.Polite,
+            )
         }
     }
 }

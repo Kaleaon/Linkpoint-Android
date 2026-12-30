@@ -197,7 +197,7 @@ class MotionAndFrozenListAccessibilityTest {
 
     @Test
     fun effectiveMotionHelperAndSkinSwitchControlAreWiredToLocalLinkpointMotion() {
-        val componentsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.components")
+        val componentsSrc = KotlinPackageSourceLookup.readPackageSource("viewer-ui-components", "app.linkpoint.viewer.ui.components")
         assertTrue(componentsSrc.contains("fun rememberEffectiveLinkpointMotion("))
         assertTrue(componentsSrc.contains("motion.toggleSlideSpec()"))
     }

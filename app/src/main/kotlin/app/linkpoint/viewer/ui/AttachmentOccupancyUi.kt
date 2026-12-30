@@ -123,8 +123,7 @@ internal fun AttachmentBudgetMeter(
     }
 
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainerLow,
+        role = ThemedSurfaceRole.CARD,
         borderColor = if (isFull || isWarning) accentColor else null,
         modifier = modifier
             .fillMaxWidth()
@@ -201,7 +200,7 @@ internal fun AttachmentSlotsOccupancySection(
     onInspectItem: ((OccupiedAttachmentEntry) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
     var selectedHudPointId by remember { mutableStateOf<Int?>(null) }
     val expandedRegions = remember { mutableStateMapOf<AttachmentBodyRegion, Boolean>() }
 
@@ -209,7 +208,7 @@ internal fun AttachmentSlotsOccupancySection(
         modifier = modifier
             .fillMaxWidth()
             .testTag("worn_attachments_slots_section"),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         HudAnchorsGridCard(
             snapshot = snapshot,
@@ -412,10 +411,9 @@ private fun HudAnchorsGridCard(
     val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
 
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainer,
+        role = ThemedSurfaceRole.CARD,
         borderColor = null,
-        useDefaultBorder = false,
+        useDefaultBorder = look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hud_anchor_grid"),
@@ -637,8 +635,7 @@ private fun BodyRegionOccupancyCard(
     val occupiedSlots = remember(slots) { slots.filter { it.isOccupied } }
 
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainer,
+        role = ThemedSurfaceRole.CARD,
         borderColor = null,
         modifier = Modifier
             .fillMaxWidth()
@@ -744,8 +741,7 @@ private fun UnknownPointOccupancyCard(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainer,
+        role = ThemedSurfaceRole.CARD,
         borderColor = null,
         modifier = Modifier
             .fillMaxWidth()
@@ -1100,9 +1096,10 @@ internal fun AttachmentConflictResolverSheet(
                     maxCount = preview.maxAttachments,
                 )
 
+                val retryBlockReason = if (preview.add) addStackBlockReason else replaceBlockReason
                 ThemedButton(
                     onClick = onRetryAttach,
-                    enabled = canMutate && nowUnderCap && addStackBlockReason == null,
+                    enabled = canMutate && nowUnderCap && retryBlockReason == null,
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1110,6 +1107,13 @@ internal fun AttachmentConflictResolverSheet(
                         .testTag("conflict_action_retry_attach"),
                 ) {
                     Text(stringResource(R.string.conflict_resolver_action_retry_attach, preview.item.name))
+                }
+                if (retryBlockReason != null) {
+                    ThemedInlineStatusBanner(
+                        message = retryBlockReason,
+                        tone = StatusBadgeTone.ERROR,
+                        modifier = Modifier.testTag("conflict_action_retry_attach_block_reason"),
+                    )
                 }
 
                 val wornPairs = remember(currentSnapshot) {

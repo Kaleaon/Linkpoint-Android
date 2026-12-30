@@ -180,10 +180,14 @@ fun EepEditorDialog(
                 }
                 statusText = eepContext.getString(R.string.world_eep_status_loaded, item.name)
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorText = e.message ?: eepContext.getString(R.string.world_eep_error_load_settings)
+            errorText = e.toUserFacingError(
+                eepContext,
+                R.string.world_eep_error_load_settings,
+                logTag = "EepEditorDialog",
+            )
         } finally {
             working = false
         }
@@ -301,12 +305,15 @@ fun EepEditorDialog(
                 } else {
                     eepContext.getString(R.string.world_eep_status_applied_region)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                errorText = e.message ?: if (applyScope == GridApplyScope.PARCEL) {
-                    eepContext.getString(R.string.world_eep_error_parcel_denied)
+                val fallbackResId = if (applyScope == GridApplyScope.PARCEL) {
+                    R.string.world_eep_error_parcel_denied
                 } else {
-                    eepContext.getString(R.string.world_eep_error_region_estate_manager)
+                    R.string.world_eep_error_region_estate_manager
                 }
+                errorText = e.toUserFacingError(eepContext, fallbackResId, logTag = "EepEditorDialog")
             } finally {
                 working = false
             }
@@ -336,13 +343,18 @@ fun EepEditorDialog(
                     }
                 }
                 val xml = EnvironmentSerializer.toSettingsAssetXml(map)
-                val result = host.session.saveSettingsAsset(targetName.ifBlank { defaultAssetName }, xml)
+                val savedName = targetName.trim().ifBlank { defaultAssetName }
+                val _ = host.session.saveSettingsAsset(savedName, xml)
                 baselineDraft = snapshot
-                statusText = eepContext.getString(R.string.world_eep_status_saved, result.assetId.toString())
-            } catch (e: kotlinx.coroutines.CancellationException) {
+                statusText = eepContext.getString(R.string.world_eep_status_saved, savedName)
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errorText = e.message ?: eepContext.getString(R.string.world_eep_error_save_settings)
+                errorText = e.toUserFacingError(
+                    eepContext,
+                    R.string.world_eep_error_save_settings,
+                    logTag = "EepEditorDialog",
+                )
             } finally {
                 working = false
             }
@@ -350,11 +362,15 @@ fun EepEditorDialog(
     }
 
     val canDismissNow: () -> Boolean = {
-        if (draft != baselineDraft) {
-            showDiscardConfirm = true
-            false
-        } else {
-            true
+        when {
+            working -> false
+
+            draft != baselineDraft -> {
+                showDiscardConfirm = true
+                false
+            }
+
+            else -> true
         }
     }
     val requestClose: () -> Unit = {
@@ -524,7 +540,7 @@ fun EepEditorDialog(
             saveTargetIndex = saveTargetIndex,
             onSelectSaveTarget = { saveTargetIndex = it },
             working = working,
-            onDismiss = { showSaveDialog = false },
+            onDismiss = { if (!working) showSaveDialog = false },
             onConfirmSave = {
                 showSaveDialog = false
                 executeSaveToInventory()
@@ -916,7 +932,7 @@ private fun EepEditorPinnedFooter(
 }
 
 @Composable
-private fun EepSaveToInventoryDialog(
+internal fun EepSaveToInventoryDialog(
     host: ViewerHost,
     assetName: String,
     onAssetNameChange: (String) -> Unit,
@@ -929,11 +945,13 @@ private fun EepSaveToInventoryDialog(
     ThemedDialog(
         title = stringResource(R.string.world_eep_section_save_settings_asset),
         subtitle = stringResource(R.string.world_eep_editor_save_to_inventory_settings_folder),
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!working) onDismiss() },
+        canDismiss = !working,
         modifier = Modifier.testTag("eep_save_dialog"),
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = { if (!working) onDismiss() },
+                enabled = !working,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

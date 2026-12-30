@@ -23,6 +23,8 @@ class PerfettoTraceCatalogTest {
             "Linkpoint.SculptDecode" to "rendererSculptDecodeDurationMs",
             "Linkpoint.GpuMediaUpload" to "rendererGpuMediaUploadDurationMs",
             "Linkpoint.EventQueuePoll" to "rendererEventQueuePollDurationMs",
+            "Linkpoint.First3DFrame" to "rendererFirst3DFrameDurationMs",
+            "Linkpoint.SceneRezConverged" to "rendererSceneRezConvergedDurationMs",
         )
         for ((sliceName, expectedMetric) in expectedExact) {
             assertEquals(expectedMetric, PerfettoTraceCatalog.resolveMetricName(sliceName))

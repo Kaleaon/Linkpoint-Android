@@ -97,6 +97,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -310,7 +311,7 @@ internal fun RoleplayChatStrip(
                     .testTag("roleplay_dice_tray"),
             ) {
                 val isUltraCompact = rememberIsUltraCompactWidth()
-                val customDiceInputField: @Composable (Modifier) -> Unit = { fieldModifier ->
+                val customDiceInputField = rememberMovableSlot(transitionKey = isUltraCompact) { fieldModifier ->
                     ThemedTextField(
                         value = customDiceInput,
                         onValueChange = {
@@ -1016,7 +1017,7 @@ private fun PersonaEditorForm(
             )
         }
 
-        val titlerChannelField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        val titlerChannelField = rememberMovableSlot(transitionKey = isUltraCompact) { fieldModifier ->
             ThemedTextField(
                 value = titlerChannelText,
                 onValueChange = {
@@ -1035,7 +1036,7 @@ private fun PersonaEditorForm(
                     .testTag("persona_editor_titler_channel"),
             )
         }
-        val titlerCommandField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        val titlerCommandField = rememberMovableSlot(transitionKey = isUltraCompact) { fieldModifier ->
             ThemedTextField(
                 value = titlerCommand,
                 onValueChange = {

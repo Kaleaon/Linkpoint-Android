@@ -178,6 +178,7 @@ object CanonicalWorkloads {
     const val DENSE_PBR_ID: String = "dense-pbr"
     const val CROWDED_AVATARS_ID: String = "crowded-avatars"
     const val TELEPORT_CHURN_ID: String = "teleport-churn"
+    const val HEAVY_COMBINED_ID: String = "heavy-combined"
     const val EXECUTION_MODE_HEADLESS_JVM_PROTOCOL: String = "headless-jvm-protocol"
     const val EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING: String = "android-device-frame-timing"
 

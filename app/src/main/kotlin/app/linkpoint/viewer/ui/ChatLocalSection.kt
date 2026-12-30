@@ -528,7 +528,7 @@ private fun LocalChatComposerSection(
             ),
         ),
         leadingControl = {
-            val pillShape = MaterialTheme.shapes.small
+            val pillShape = LocalLinkpointLook.current.badgeShape
             val pillBg = when (range) {
                 LocalChatRange.SAY -> cs.surfaceContainerHigh
                 LocalChatRange.SHOUT -> cs.tertiaryContainer
@@ -559,7 +559,6 @@ private fun LocalChatComposerSection(
                 ThemedSurface(
                     onClick = { host.setLocalChatRange(range.next()) },
                     role = ThemedSurfaceRole.BADGE,
-                    shape = pillShape,
                     containerColor = pillBg,
                     border = LocalLinkpointLook.current.borderStroke(pillBorder),
                     modifier = Modifier

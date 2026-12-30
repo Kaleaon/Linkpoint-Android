@@ -14,17 +14,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -35,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -97,6 +104,8 @@ data class HairlineSliderTrackColors(
     val activeTrackColor: Color,
     val endTickColor: Color,
 )
+
+fun resolveSkinControlBorderWidth(resolved: ResolvedLook, baseWidth: Dp = 1.dp): Dp = resolved.controlBorderWidth.coerceAtLeast(baseWidth)
 
 fun resolveBrutalistControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
 
@@ -632,3 +641,358 @@ fun resolveSkeuomorphRadioRingBorderColor(
     containerColor = containerColor,
     clampOpaque = true,
 )
+
+const val SKEUOMORPH_CIRCULAR_PROGRESS_TAG = "skin_progress_circular_skeuomorph"
+const val SEGMENTED_BLOCKS_LINEAR_PROGRESS_TAG = "skin_progress_linear_segmented_blocks"
+const val SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG = "skin_progress_circular_segmented_blocks"
+const val SEGMENTED_PILLS_LINEAR_PROGRESS_TAG = "skin_progress_linear_segmented_pills"
+const val SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG = "skin_progress_circular_segmented_pills"
+const val CHAMFERED_HUD_LINEAR_PROGRESS_TAG = "skin_progress_linear_chamfered_hud"
+const val CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG = "skin_progress_circular_chamfered_hud"
+const val HAIRLINE_RULE_LINEAR_PROGRESS_TAG = "skin_progress_linear_hairline_rule"
+const val HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG = "skin_progress_circular_hairline_rule"
+const val SHARP_BLOCK_LINEAR_PROGRESS_TAG = "skin_progress_linear_sharp_block"
+const val SHARP_BLOCK_CIRCULAR_PROGRESS_TAG = "skin_progress_circular_sharp_block"
+const val GLASS_SPECULAR_LINEAR_PROGRESS_TAG = "skin_progress_linear_glass_specular"
+const val GLASS_SPECULAR_CIRCULAR_PROGRESS_TAG = "skin_progress_circular_glass_specular"
+const val SOFT_ROUNDED_LINEAR_PROGRESS_TAG = "skin_progress_linear_soft_rounded"
+const val SOFT_ROUNDED_CIRCULAR_PROGRESS_TAG = "skin_progress_circular_soft_rounded"
+
+@Immutable
+data class SkinProgressColors(
+    val trackFill: Color,
+    val trackBorder: Color,
+    val activeFill: Color,
+    val inactiveSegmentFill: Color,
+    val specularHighlight: Color,
+)
+
+/**
+ * Pure WCAG-checked color resolver shared across family-grouped skin-native progress indicators.
+ *
+ * Enforces [ColorContrast.chromeFloor] (3.0:1 standard, 4.5:1 high-contrast) for active fills and
+ * track borders against both the track and [colorScheme.surface]. Suppresses translucent gloss
+ * highlights when [highContrast] is `true` or [glassEnabled] is `false`.
+ */
+fun resolveSkinProgressColors(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    color: Color,
+    trackColor: Color,
+    borderColor: Color,
+    highContrast: Boolean,
+    glassEnabled: Boolean,
+): SkinProgressColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val opaqueSurface = colorScheme.surface.copy(alpha = 1f)
+    val opaqueTrack = trackColor.copy(alpha = 1f)
+    val resolvedTrackFill = if (glassEnabled && !highContrast) {
+        ColorContrast.blend(opaqueTrack, colorScheme.surfaceContainerHighest.copy(alpha = 1f), 0.16f)
+    } else {
+        opaqueTrack
+    }
+    val resolvedActiveFill = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = color.copy(alpha = 1f),
+        bg1 = resolvedTrackFill.copy(alpha = 1f),
+        bg2 = opaqueSurface,
+        minRatio = chromeFloor,
+    )
+    val resolvedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = borderColor.copy(alpha = 1f),
+        bg1 = resolvedTrackFill.copy(alpha = 1f),
+        bg2 = opaqueSurface,
+        minRatio = chromeFloor,
+    )
+    val resolvedInactiveSegment = ColorContrast.blend(
+        resolvedTrackFill.copy(alpha = 1f),
+        resolvedActiveFill,
+        if (highContrast) 0.12f else 0.16f,
+    )
+    val resolvedSpecular = if (glassEnabled && !highContrast) {
+        specularHighlight.copy(alpha = 0.34f)
+    } else {
+        Color.Transparent
+    }
+    return SkinProgressColors(
+        trackFill = resolvedTrackFill,
+        trackBorder = resolvedBorder,
+        activeFill = resolvedActiveFill,
+        inactiveSegmentFill = resolvedInactiveSegment,
+        specularHighlight = resolvedSpecular,
+    )
+}
+
+@Immutable
+data class SegmentedProgressActiveRange(
+    val startInclusive: Int,
+    val endExclusive: Int,
+) {
+    fun contains(index: Int): Boolean = index in startInclusive until endExclusive
+}
+
+/**
+ * Pure helper computing the active segment range for determinate and indeterminate segmented
+ * linear progress bars, respecting reduced-motion static fallback.
+ */
+fun resolveSegmentedProgressActiveRange(
+    segmentCount: Int,
+    clampedProgress: Float?,
+    indeterminatePhase: Float,
+    reducedMotion: Boolean,
+    windowSize: Int = 3,
+): SegmentedProgressActiveRange {
+    if (segmentCount <= 0) return SegmentedProgressActiveRange(0, 0)
+    if (clampedProgress != null) {
+        val safe = if (clampedProgress.isNaN()) 0f else clampedProgress.coerceIn(0f, 1f)
+        val filled = if (safe <= 0f) 0 else (segmentCount * safe).roundToInt().coerceIn(1, segmentCount)
+        return SegmentedProgressActiveRange(0, filled)
+    }
+    val safeWindow = windowSize.coerceIn(1, segmentCount)
+    if (reducedMotion) {
+        val start = ((segmentCount - safeWindow) / 2).coerceAtLeast(0)
+        return SegmentedProgressActiveRange(start, (start + safeWindow).coerceAtMost(segmentCount))
+    }
+    val safePhase = if (indeterminatePhase.isFinite()) indeterminatePhase.coerceIn(0f, 1f) else 0f
+    val stepCount = segmentCount + safeWindow
+    val startIdx = floor(safePhase * stepCount).toInt() - safeWindow + 1
+    val clampedStart = startIdx.coerceIn(0, segmentCount)
+    val clampedEnd = (startIdx + safeWindow).coerceIn(0, segmentCount)
+    return SegmentedProgressActiveRange(clampedStart, clampedEnd)
+}
+
+@Immutable
+data class CircularProgressArcGeometry(
+    val startAngle: Float,
+    val sweepAngle: Float,
+)
+
+/**
+ * Pure helper computing circular arc start and sweep angles for determinate and indeterminate
+ * circular progress indicators, rendering a clear static 240-degree arc under reduced motion.
+ */
+fun resolveCircularProgressArcGeometry(
+    clampedProgress: Float?,
+    chaseRotationDegrees: Float,
+    reducedMotion: Boolean,
+): CircularProgressArcGeometry = if (clampedProgress != null) {
+    val safe = if (clampedProgress.isNaN()) 0f else clampedProgress.coerceIn(0f, 1f)
+    CircularProgressArcGeometry(startAngle = -90f, sweepAngle = 360f * safe)
+} else if (reducedMotion) {
+    CircularProgressArcGeometry(startAngle = -90f, sweepAngle = 240f)
+} else {
+    val safeRotation = if (chaseRotationDegrees.isFinite()) chaseRotationDegrees else 0f
+    CircularProgressArcGeometry(startAngle = -90f + safeRotation, sweepAngle = 110f)
+}
+
+internal fun clampProgressValue(progress: (() -> Float)?): Float? = progress?.invoke()?.let { value ->
+    if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
+}
+
+internal fun progressRangeInfoFor(clampedProgress: Float?): ProgressBarRangeInfo = if (clampedProgress != null) {
+    ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
+} else {
+    ProgressBarRangeInfo.Indeterminate
+}
+
+@Composable
+internal fun rememberIndeterminateProgressPhase(
+    active: Boolean,
+    durationMillis: Int,
+    label: String,
+): Float {
+    val motion = rememberEffectiveLinkpointMotion()
+    return if (active && !motion.isMotionCollapsed) {
+        val transition = rememberInfiniteTransition(label = label)
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "${label}_phase",
+        )
+        animated
+    } else {
+        0f
+    }
+}
+
+@Composable
+internal fun rememberIndeterminateRotationDegrees(
+    active: Boolean,
+    durationMillis: Int,
+    label: String,
+): Float {
+    val motion = rememberEffectiveLinkpointMotion()
+    return if (active && !motion.isMotionCollapsed) {
+        val transition = rememberInfiniteTransition(label = label)
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "${label}_rotation",
+        )
+        animated
+    } else {
+        0f
+    }
+}
+
+internal fun buildCapsulePath(
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cornerRadiusPx: Float,
+): Path = Path().apply {
+    val r = cornerRadiusPx.coerceIn(0f, minOf(width, height) / 2f)
+    addRoundRect(
+        RoundRect(
+            rect = Rect(left, top, left + width, top + height),
+            cornerRadius = CornerRadius(r, r),
+        ),
+    )
+}
+
+/**
+ * Skin-native Skeuomorph circular progress indicator rendered inside a recessed tactile ring well
+ * with top-lit beveled arc shading for determinate progress and a chasing (or static
+ * reduced-motion) arc for indeterminate progress.
+ */
+@Composable
+internal fun SkinSkeuomorphCircularProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    strokeWidth: Dp = 4.dp,
+) {
+    val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val reducedMotion = rememberReducedMotionEnabled()
+    val clampedProgress = clampProgressValue(progress)
+    val chaseRotation = rememberIndeterminateRotationDegrees(
+        active = clampedProgress == null && !reducedMotion,
+        durationMillis = 1150,
+        label = "skeuomorph_circular_progress",
+    )
+    val colors = resolveSkinProgressColors(
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        color = color,
+        trackColor = trackColor,
+        borderColor = lp.trackOutline,
+        highContrast = highContrast,
+        glassEnabled = !highContrast,
+    )
+    val recessedLighting = resolveSkeuomorphRecessedLighting(
+        isLight = lp.isLight,
+        scrim = cs.scrim,
+        surfaceContainerLowest = cs.surfaceContainerLowest,
+        specularHighlight = lp.specularHighlight,
+        highContrast = highContrast,
+    )
+    val sheenColors = resolveSkeuomorphFillSheenColors(
+        isLight = lp.isLight,
+        scrim = cs.scrim,
+        surfaceContainerLowest = cs.surfaceContainerLowest,
+        specularHighlight = lp.specularHighlight,
+        highContrast = highContrast,
+    )
+    val strokeCap = resolveThemedCircularProgressStrokeCap(look)
+    val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(2.dp) else look.controlBorderWidth
+
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+            }
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag(SKEUOMORPH_CIRCULAR_PROGRESS_TAG),
+        ) {
+            val minDim = size.minDimension
+            if (minDim <= 0f) return@Canvas
+            val radius = minDim / 2f
+            val borderPx = borderWidth.toPx().coerceAtLeast(1f)
+            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val ringRadius = (radius - borderPx - strokePx / 2f).coerceAtLeast(1f)
+            val arcDiameter = ringRadius * 2f
+            val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
+            val arcSize = Size(arcDiameter, arcDiameter)
+
+            drawCircle(
+                color = colors.trackFill,
+                radius = ringRadius,
+                center = center,
+                style = Stroke(width = strokePx),
+            )
+            if (!highContrast) {
+                drawCircle(
+                    brush = skeuomorphRecessedWellBrush(recessedLighting),
+                    radius = ringRadius,
+                    center = center,
+                    style = Stroke(width = strokePx),
+                )
+            }
+            drawCircle(
+                color = colors.trackBorder,
+                radius = ringRadius + strokePx / 2f,
+                center = center,
+                style = Stroke(width = borderPx),
+            )
+            val innerRimRadius = (ringRadius - strokePx / 2f).coerceAtLeast(0f)
+            if (innerRimRadius > borderPx) {
+                drawCircle(
+                    color = colors.trackBorder.copy(alpha = if (highContrast) 1f else 0.6f),
+                    radius = innerRimRadius,
+                    center = center,
+                    style = Stroke(width = borderPx * 0.75f),
+                )
+            }
+
+            val arc = resolveCircularProgressArcGeometry(
+                clampedProgress = clampedProgress,
+                chaseRotationDegrees = chaseRotation,
+                reducedMotion = reducedMotion,
+            )
+            if (arc.sweepAngle > 0f) {
+                drawArc(
+                    color = colors.activeFill,
+                    startAngle = arc.startAngle,
+                    sweepAngle = arc.sweepAngle,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = strokeCap),
+                )
+                if (!highContrast) {
+                    val sheenStroke = (strokePx * 0.34f).coerceAtLeast(1f)
+                    drawArc(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(sheenColors.topHighlightColor, Color.Transparent, sheenColors.bottomShadowColor),
+                            startY = arcTopLeft.y,
+                            endY = arcTopLeft.y + arcDiameter,
+                        ),
+                        startAngle = arc.startAngle,
+                        sweepAngle = arc.sweepAngle,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = sheenStroke, cap = strokeCap),
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,2 @@
+pocket_mode_commuter_deck|overlay_catalog_foldable_book_600dp|horizontal_overflow|node#0 (child='3D rendering and scene downloads paused.', ancestor='pocket_mode_commuter_deck')
+pocket_mode_commuter_deck|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|node#0 (child='3D rendering and scene downloads paused.', ancestor='pocket_mode_commuter_deck')

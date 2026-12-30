@@ -27,11 +27,6 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return obj
 
 
-def loads_json_strict(text: str) -> Any:
-    """Parse a JSON string, raising ValueError if any object contains duplicate keys."""
-    return json.loads(text, object_pairs_hook=_reject_duplicate_keys)
-
-
 def load_json_strict(path: str) -> Any:
     """Load and parse a UTF-8 JSON file, raising ValueError on duplicate keys."""
     with open(path, encoding="utf-8") as fh:

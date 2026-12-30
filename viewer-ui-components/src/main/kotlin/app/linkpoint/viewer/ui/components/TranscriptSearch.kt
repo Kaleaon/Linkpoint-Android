@@ -537,7 +537,7 @@ fun InlineTranscriptSearchBar(
             movableContentOf<Modifier> { inputModifier ->
                 val inputCs = MaterialTheme.colorScheme
                 val inputLook = LocalLinkpointLook.current
-                val inputShape = MaterialTheme.shapes.small
+                val inputShape = inputLook.inputShape
                 val placeholderText = viewerStringResource("chat_inline_search_placeholder", "Search messages…")
                 val queryValue = currentQuery.value
                 val searchInteractionSource = remember { MutableInteractionSource() }

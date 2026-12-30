@@ -1120,6 +1120,8 @@ internal fun GestureAuthoringFailure.formatLocalized(context: Context): String =
 
     GestureAuthoringError.TRASH_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_trash_folder)
 
+    GestureAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY -> context.getString(R.string.core_notice_cannot_create_in_cof)
+
     GestureAuthoringError.CAPABILITY_UNAVAILABLE -> context.getString(R.string.world_gesture_editor_error_capability_unavailable)
 
     GestureAuthoringError.UPDATE_REQUEST_HTTP_ERROR -> context.getString(

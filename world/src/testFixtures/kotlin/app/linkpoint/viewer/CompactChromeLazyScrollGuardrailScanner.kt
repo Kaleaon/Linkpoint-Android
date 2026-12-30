@@ -177,7 +177,7 @@ object CompactChromeLazyScrollGuardrailScanner {
      * `@Composable` helpers.
      */
     fun scanUiSource(fileName: String, source: String): List<String> {
-        if (fileName in EXCLUDED_INFRA_FILES) return emptyList()
+        if (fileName.substringAfterLast('/') in EXCLUDED_INFRA_FILES) return emptyList()
         val masked = maskCommentsAndStrings(source)
         val helperBodies = indexComposableFunctions(fileName, masked)
         return scanMaskedSource(
@@ -226,7 +226,7 @@ object CompactChromeLazyScrollGuardrailScanner {
     fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
         val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val sourcesByRelativePath = LinkedHashMap<String, String>()
-        for ((relName, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+        for ((relName, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)) {
             sourcesByRelativePath[relName] = file.readText()
         }
 
