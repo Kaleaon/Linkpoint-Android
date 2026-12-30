@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.net.Http
@@ -33,12 +34,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.util.UUID
 
 class RenderMetadataOverlayBudgetAndBufferReuseTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val stubHttp = object : Http {
         override suspend fun post(

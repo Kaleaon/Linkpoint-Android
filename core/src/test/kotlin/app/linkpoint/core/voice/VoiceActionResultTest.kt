@@ -1,6 +1,7 @@
 package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.util.UUID
@@ -24,6 +26,8 @@ import java.util.UUID
  * including structured concurrency (`CancellationException` rethrow).
  */
 class VoiceActionResultTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class StubDataChannel : VoiceDataChannel {
         override var listener: VoiceDataChannelListener? = null

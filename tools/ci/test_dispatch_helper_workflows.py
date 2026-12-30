@@ -244,6 +244,56 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
                             "roborazzi-record.yml must never upload tracked snapshots on failure",
                         )
 
+    def test_app_test_shard_timings_refresh_gates_uploads_on_success(self) -> None:
+        wf = self.workflows["app-test-shard-timings-refresh.yml"]
+        expected_uploads = {
+            "run-app-unit-test-shards": (
+                "Upload shard JUnit XML reports",
+                "app-test-shard-timings-xml-shard-${{ matrix.shard_index }}-${{ github.run_attempt }}",
+            ),
+            "merge-shard-timings": (
+                "Upload candidate app test shard timings manifest",
+                "app-test-shard-timings-candidate-${{ github.run_attempt }}",
+            ),
+        }
+        for job_id, (step_name, artifact_name) in expected_uploads.items():
+            with self.subTest(job=job_id, step=step_name):
+                steps = wf["jobs"][job_id]["steps"]
+                upload_steps = [
+                    step for step in steps if str(step.get("uses") or "").startswith("actions/upload-artifact@")
+                ]
+                self.assertEqual(
+                    len(upload_steps),
+                    1,
+                    f"app-test-shard-timings-refresh.yml:{job_id} must define exactly one upload-artifact step",
+                )
+                step = upload_steps[0]
+                self.assertEqual(step.get("name"), step_name)
+                step_if = _strip_gh_expr(str(step.get("if") or ""))
+                self.assertIsNone(
+                    _RUNS_ON_FAILURE_EXPR_RE.search(step_if),
+                    f"{job_id}:{step_name} must not use !cancelled() or always(), got {step.get('if')!r}",
+                )
+                self.assertNotIn(
+                    "failure()",
+                    step_if,
+                    f"{job_id}:{step_name} must not run on failure(), got {step.get('if')!r}",
+                )
+                if job_id == "run-app-unit-test-shards":
+                    self.assertIn(
+                        "steps.app-unit-tests.outcome == 'success'",
+                        step_if,
+                        f"{job_id}:{step_name} must gate on steps.app-unit-tests.outcome == 'success'",
+                    )
+                else:
+                    self.assertIn(
+                        step_if,
+                        ("", "success()"),
+                        f"{job_id}:{step_name} must rely on implicit or explicit success(), got {step.get('if')!r}",
+                    )
+                self.assertEqual(step["with"]["name"], artifact_name)
+                self.assertEqual(step["with"]["if-no-files-found"], "error")
+
     def test_benchmark_record_inputs_and_safe_env_passing(self) -> None:
         wf = self.workflows["benchmark-record.yml"]
         jobs = wf["jobs"]

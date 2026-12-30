@@ -1789,11 +1789,14 @@
     <string name="settings_graphics_badge_filament_only">Filament uniquement</string>
     <string name="settings_graphics_badge_governor_balanced">Régulateur : Équilibré</string>
     <string name="settings_graphics_badge_governor_conserve">Régulateur : Économie</string>
+    <string name="settings_graphics_badge_hardware_limit">Limite matérielle</string>
     <string name="settings_graphics_badge_thermal_limit">Limite thermique</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Économie d\'énergie (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Actif — résolution 3D réduite (échelle 50%–72%) et cadence limitée à 30 FPS pour préserver la batterie</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Géré par le mode Jeu Android (Batterie)</string>
     <string name="settings_graphics_battery_saver_summary_off">Désactivé — réduit la résolution 3D et limite à 30 FPS pour économiser la batterie mobile</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">Géré par l\'économiseur d\'énergie du système</string>
     <string name="settings_graphics_bloom_strength_label">Intensité de la lueur Bloom</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">En pause lorsque l’économie d’énergie est active</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Désactivé sur les appareils limités lorsque le bloom est plafonné</string>
@@ -1816,6 +1819,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Géré par la protection thermique — échelle de rendu 3D réduite pour maintenir une température sûre de l\'appareil</string>
     <string name="settings_graphics_fog_density_label">Densité du brouillard atmosphérique</string>
     <string name="settings_graphics_fog_density_summary">Ajuste la brume atmosphérique selon l\'altitude et la diffusion solaire directionnelle</string>
+    <string name="settings_graphics_fps_value">%1$d i/s</string>
     <string name="settings_graphics_game_mode_badge">Mode jeu : %1$s</string>
     <string name="settings_graphics_game_mode_battery">Batterie</string>
     <string name="settings_graphics_game_mode_custom">Personnalisé</string>
@@ -1880,6 +1884,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Illimité</string>
     <string name="settings_graphics_max_objects_label">Nombre max d\'objets rendus</string>
     <string name="settings_graphics_max_objects_summary">Limite les objets visibles simultanés les plus proches de la caméra pour éviter les blocages CPU/GPU</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">Plafonné à %1$dpx sur les appareils limités pour préserver la mémoire des textures. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">Plafonné à %1$dpx par les limites matérielles du GPU. La préférence enregistrée est conservée.</string>
     <string name="settings_graphics_openxr_stereo">Mode OpenXR / stéréo binoculaire</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Moteur : %1$s · Actif (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">En pause pendant l’économie d’énergie pour éviter la double charge GPU</string>
@@ -2015,6 +2021,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">thermique</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Hz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Thermique</string>
+    <string name="settings_graphics_vsync_live_target_compact">Cible active : %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Runtime Android XR OpenXR</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / IMU stéréo</string>
     <string name="settings_graphics_xr_runtime_meta">Runtime Meta OpenXR</string>

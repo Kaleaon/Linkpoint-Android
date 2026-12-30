@@ -370,6 +370,21 @@ internal fun resolveDesktopBarBorder(
     look.panelBorder ?: look.borderStroke(fallbackColor)
 }
 
+/** Resolves the bar container fill color for [DesktopMenuBar] and [DesktopTaskbar]. */
+internal fun resolveDesktopBarContainerColor(
+    colorScheme: ColorScheme,
+    showLcarsSweep: Boolean = false,
+    isSharpBevel: Boolean = false,
+    isGlossTreatment: Boolean = false,
+    isAquaPorcelain: Boolean = false,
+    useFrostedGlass: Boolean = false,
+): Color = when {
+    showLcarsSweep -> colorScheme.background
+    isSharpBevel -> colorScheme.surface
+    isGlossTreatment || isAquaPorcelain || useFrostedGlass -> colorScheme.surfaceContainerHigh
+    else -> colorScheme.surfaceContainer
+}
+
 internal data class MacAquaMenuBarColors(
     val contentColor: Color,
     val secondaryContentColor: Color,
@@ -456,11 +471,13 @@ internal fun DesktopMenuBar(
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
-    val barContainerColor = when {
-        showLcarsSweep -> cs.background
-        isGlossTreatment || useFrostedGlass -> cs.surfaceContainerHigh
-        else -> cs.surfaceContainer
-    }
+    val barContainerColor = resolveDesktopBarContainerColor(
+        colorScheme = cs,
+        showLcarsSweep = showLcarsSweep,
+        isSharpBevel = isSharpBevel,
+        isGlossTreatment = isGlossTreatment,
+        useFrostedGlass = useFrostedGlass,
+    )
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
             colorScheme = cs,
@@ -471,11 +488,7 @@ internal fun DesktopMenuBar(
     } else {
         null
     }
-    val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
-    } else {
-        null
-    }
+    val stargateColors = if (isStargateCommand) stargateTacticalColors(cs, surfaceBackground = barContainerColor) else null
     val aquaMenuColors = if (isAquaPorcelain) {
         resolveMacAquaMenuBarColors(
             colorScheme = cs,
@@ -510,7 +523,7 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isStargateCommand) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -1430,12 +1443,14 @@ internal fun DesktopTaskbar(
         0.dp
     }
     val taskbarMinHeight = maxOf(DESKTOP_MIN_TARGET_SIZE, taskbarChrome.height)
-    val barContainerColor = when {
-        showLcarsSweep -> cs.background
-        isSharpBevel -> cs.surface
-        isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
-        else -> cs.surfaceContainer
-    }
+    val barContainerColor = resolveDesktopBarContainerColor(
+        colorScheme = cs,
+        showLcarsSweep = showLcarsSweep,
+        isSharpBevel = isSharpBevel,
+        isGlossTreatment = isGlossTreatment,
+        isAquaPorcelain = isAquaPorcelain,
+        useFrostedGlass = useFrostedGlass,
+    )
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
             colorScheme = cs,
@@ -1446,11 +1461,7 @@ internal fun DesktopTaskbar(
     } else {
         null
     }
-    val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
-    } else {
-        null
-    }
+    val stargateColors = if (isStargateCommand) stargateTacticalColors(cs, surfaceBackground = barContainerColor) else null
     val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
     val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
     val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
@@ -1468,7 +1479,7 @@ internal fun DesktopTaskbar(
         paletteOverlayBlendMode = overlayBlendMode,
         minTextContrast = state.look.textFloor,
     )
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isStargateCommand) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
