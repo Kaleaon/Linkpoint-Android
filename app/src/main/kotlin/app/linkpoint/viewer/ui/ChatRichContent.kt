@@ -498,7 +498,7 @@ internal fun LandmarkCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
-                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .clip(LocalLinkpointLook.current.badgeShape)
                                         .background(cs.surfaceContainerLow)
                                         .themedBorder(width = 1.dp, color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall)
                                         .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp)
@@ -652,7 +652,7 @@ internal fun LureCard(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .background(iconContainerColor),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -702,8 +702,6 @@ internal fun LureCard(
             }
             if (lure.text.isNotBlank()) {
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(

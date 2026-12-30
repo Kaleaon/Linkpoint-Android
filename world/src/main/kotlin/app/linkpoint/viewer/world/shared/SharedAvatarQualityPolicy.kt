@@ -17,6 +17,12 @@ data class AvatarQualityResolution(
     /** Whether secondary material maps (normal, MR/spec, occlusion, emissive, extensions) are allowed on avatar attachments. */
     val avatarSecondaryMapsAllowed: Boolean,
     /**
+     * Whether extended glTF 2.0 PBR passes (refraction, diffuse-transmission subsurface, clearcoat,
+     * sheen, anisotropy, iridescence, dispersion) are allowed on avatar body attachments.
+     * True only when both [avatarPbrEnabled] and [avatarSecondaryMapsAllowed] are true.
+     */
+    val avatarPbrExtendedPassesAllowed: Boolean = avatarPbrEnabled && avatarSecondaryMapsAllowed,
+    /**
      * Effective remote-avatar culling distance in meters, or `null` when matching world draw
      * distance with no tighter RLVa limit. Never applied to the local self avatar or isolated IDs.
      */
@@ -54,6 +60,7 @@ object SharedAvatarQualityPolicy {
         userMaxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO,
         batterySaverEnabled: Boolean = false,
         thermalProtectionActive: Boolean = false,
+        pbrAutoDisabledForVulkan: Boolean = false,
     ): AvatarQualityResolution {
         val safetyConserveActive =
             budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
@@ -67,7 +74,7 @@ object SharedAvatarQualityPolicy {
         } else {
             clampedUserLod
         }
-        val scaledAvatarLod = effectiveWorldLodFactor(requestedAvatarLod, budget.lodScaleMultiplier)
+        val scaledAvatarLod = effectiveWorldLodFactor(requestedAvatarLod, budget.avatarLodScaleMultiplier)
         val baseLodCeiling = tierPolicy.resolveEffectiveMaxAvatarLodFactor(budget.maxAvatarLodFactorCeiling)
         val effectiveLodCeiling = if (safetyConserveActive) {
             minOf(baseLodCeiling, RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR)
@@ -78,17 +85,21 @@ object SharedAvatarQualityPolicy {
         val lodClampedBySafetyCeiling = scaledAvatarLod > effectiveLodCeiling + 1e-4f
 
         // 2. Avatar PBR & secondary material maps (independent of world prims & terrain).
-        val avatarPbrEnabled = when (userAvatarPbrMaterialsMode) {
-            AvatarPbrMaterialsMode.MATCH_WORLD -> worldPbrMaterialsEnabled
-            AvatarPbrMaterialsMode.FULL -> true
-            AvatarPbrMaterialsMode.BASE_COLOR_ONLY -> true
-            AvatarPbrMaterialsMode.OFF -> false
+        val avatarPbrEnabled = if (pbrAutoDisabledForVulkan) {
+            false
+        } else {
+            when (userAvatarPbrMaterialsMode) {
+                AvatarPbrMaterialsMode.MATCH_WORLD -> worldPbrMaterialsEnabled
+                AvatarPbrMaterialsMode.FULL -> true
+                AvatarPbrMaterialsMode.BASE_COLOR_ONLY -> true
+                AvatarPbrMaterialsMode.OFF -> false
+            }
         }
         val userWantsAvatarSecondaryMaps = when (userAvatarPbrMaterialsMode) {
             AvatarPbrMaterialsMode.MATCH_WORLD -> true
             AvatarPbrMaterialsMode.FULL -> true
             AvatarPbrMaterialsMode.BASE_COLOR_ONLY -> false
-            AvatarPbrMaterialsMode.OFF -> false
+            AvatarPbrMaterialsMode.OFF -> true
         }
         val safetyAllowsSecondaryMaps =
             tierPolicy.allowSecondaryMaterialMaps &&
@@ -96,6 +107,7 @@ object SharedAvatarQualityPolicy {
                 !safetyConserveActive
         val avatarSecondaryMapsAllowed = userWantsAvatarSecondaryMaps && safetyAllowsSecondaryMaps
         val secondaryMapsClampedBySafetyCeiling = userWantsAvatarSecondaryMaps && !safetyAllowsSecondaryMaps
+        val avatarPbrExtendedPassesAllowed = avatarPbrEnabled && avatarSecondaryMapsAllowed
 
         // 3. Effective remote avatar draw distance (clamped by world draw distance & intersected with RLVa).
         val clampedWorldDraw = if (worldDrawDistanceMeters.isFinite() && worldDrawDistanceMeters > 0f) {
@@ -147,6 +159,7 @@ object SharedAvatarQualityPolicy {
             effectiveAvatarLodFactor = effectiveAvatarLodFactor,
             avatarPbrEnabled = avatarPbrEnabled,
             avatarSecondaryMapsAllowed = avatarSecondaryMapsAllowed,
+            avatarPbrExtendedPassesAllowed = avatarPbrExtendedPassesAllowed,
             effectiveAvatarDrawDistanceMeters = effectiveAvatarDrawDistanceMeters,
             maxAttachmentsPerAvatar = effectiveMaxAttachments,
             lodClampedBySafetyCeiling = lodClampedBySafetyCeiling,

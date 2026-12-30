@@ -435,6 +435,9 @@ internal class ViewerHostRuntime(
     internal var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
     @Volatile
+    internal var groupNoticeComposerStoreRef: GroupNoticeComposerStore? = null
+
+    @Volatile
     internal var groupNoticeDigestCacheStoreRef: GroupNoticeDigestCacheStore? = null
 
     @Volatile
@@ -1066,6 +1069,7 @@ internal class ViewerHostRuntime(
                     dontSendAnyLookAt = dontSendAnyLookAt.value,
                 ),
             )
+            session.setPrivatePointAtTarget(privatePointAtTarget.value)
         }
     }
 

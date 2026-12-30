@@ -906,7 +906,7 @@ private fun OfflineJournalEntryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(LocalLinkpointLook.current.cardShape)
                     .background(cs.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {

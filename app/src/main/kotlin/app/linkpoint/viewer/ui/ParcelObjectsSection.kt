@@ -76,9 +76,7 @@ internal fun ParcelObjectsSection(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
     ) {
         Column(

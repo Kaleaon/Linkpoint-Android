@@ -116,9 +116,7 @@ internal fun GridSearchScreenState.FilterControlsSection(
 
     AnimatedVisibility(visible = filtersExpanded && supportsAdvancedFilters) {
         ThemedSurface(
-            shape = MaterialTheme.shapes.medium,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("grid_search_filter_drawer"),

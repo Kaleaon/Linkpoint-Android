@@ -371,9 +371,7 @@ internal fun LindenPaymentEntryStep(state: LindenPaymentModalState) {
                     role = ThemedSurfaceRole.CARD,
                     shape = look.tileShape,
                     containerColor = cs.surfaceContainerLowest,
-                    border = look.borderStroke(
-                        if (customAmountError != null) cs.error else cs.outlineVariant,
-                    ),
+                    borderColor = if (customAmountError != null) cs.error else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)

@@ -245,7 +245,7 @@ internal fun WorldCaptureStatusBanner(
     val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
         modifier = modifier

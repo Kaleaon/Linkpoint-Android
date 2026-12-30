@@ -90,7 +90,7 @@ internal fun WorldActionSharedMediaBanner(
     ThemedClickableSurface(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         border = resolveWorldActionTileBorder(
             look = LocalLinkpointLook.current,
             borderColor = cs.primary,
@@ -405,7 +405,7 @@ internal fun WorldActionInlineDeleteConfirmDrawer(
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSurface(
         containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
     ) {
         Column(

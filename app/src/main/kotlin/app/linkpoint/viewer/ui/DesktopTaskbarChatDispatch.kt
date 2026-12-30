@@ -8,12 +8,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -30,6 +32,8 @@ internal class DesktopTaskbarChatController(
     private val onDispatch: (String) -> SlashCommandDispatchResult,
     private val validateError: (String) -> String?,
     private val onSurfaceFeedback: (String) -> Unit,
+    private val isConnected: () -> Boolean = { true },
+    private val offlineMessage: String? = null,
 ) {
     var draft: String by mutableStateOf(initialDraft)
         private set
@@ -60,10 +64,18 @@ internal class DesktopTaskbarChatController(
         val result = onDispatch(trimmed)
         when (result) {
             SlashCommandDispatchResult.Ignored -> {
-                val validationError = validateError(trimmed)
-                if (validationError != null) {
-                    errorAnnouncement = validationError
-                    onSurfaceFeedback(validationError)
+                if (!isConnected()) {
+                    val message = offlineMessage?.takeIf { it.isNotBlank() }
+                    if (message != null) {
+                        errorAnnouncement = message
+                        onSurfaceFeedback(message)
+                    }
+                } else {
+                    val validationError = validateError(trimmed)
+                    if (validationError != null) {
+                        errorAnnouncement = validationError
+                        onSurfaceFeedback(validationError)
+                    }
                 }
             }
 
@@ -99,8 +111,10 @@ internal fun rememberDesktopTaskbarChatController(
     var savedDraft by rememberSaveable { mutableStateOf("") }
     val desktop = state.desktopChrome
     val host = state.host
+    val isConnectedState = rememberUpdatedState(desktop.isConnected)
+    val offlineMessage = context.getString(R.string.quick_reply_error_offline)
 
-    val controller = remember(desktop.onSendNearbyChat, host, context, snackbarHostState, coroutineScope) {
+    val controller = remember(desktop.onSendNearbyChat, host, context, snackbarHostState, coroutineScope, offlineMessage) {
         DesktopTaskbarChatController(
             initialDraft = savedDraft,
             onDraftChanged = { savedDraft = it },
@@ -121,6 +135,8 @@ internal fun rememberDesktopTaskbarChatController(
                     }
                 }
             },
+            isConnected = { isConnectedState.value },
+            offlineMessage = offlineMessage,
         )
     }
     controller.syncSavedDraft(savedDraft)
