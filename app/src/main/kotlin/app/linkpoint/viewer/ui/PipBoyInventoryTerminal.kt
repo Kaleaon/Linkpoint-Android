@@ -312,6 +312,12 @@ internal fun PipBoyInventoryTerminalBody(
     showOutfitNotice: (String) -> Unit,
     showOutfitError: (String) -> Unit,
     quickRecentItems: List<InventoryItem> = emptyList(),
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    isTargetForOtherPane: Boolean = false,
+    currentFolderDisplayName: String? = null,
+    onMoveSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     with(uiState) {
         val inventoryHostContext = LocalInventoryHostContext.current
@@ -770,6 +776,12 @@ internal fun PipBoyInventoryTerminalBody(
                                         focusedEntryId = focusedEntryId,
                                         onFolderFocused = onPipBoyFolderFocus,
                                         leadingHeaderItems = leadingHeaderItems,
+                                        otherPaneTarget = otherPaneTarget,
+                                        isTargetForOtherPane = isTargetForOtherPane,
+                                        currentFolderName = currentFolderDisplayName,
+                                        onMoveSelectionToOtherPane = onMoveSelectionToOtherPane,
+                                        onCopySelectionToOtherPane = onCopySelectionToOtherPane,
+                                        onLinkSelectionToOtherPane = onLinkSelectionToOtherPane,
                                         onBulkActionBarHeightChanged = { bulkBarHeight = it },
                                     )
                                 }
