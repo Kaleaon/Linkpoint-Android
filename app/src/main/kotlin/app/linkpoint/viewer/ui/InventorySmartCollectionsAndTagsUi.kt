@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -172,14 +173,15 @@ internal fun InventorySmartCollectionsStrip(
 internal fun InventoryItemTagBadgesRow(
     entry: InventoryItemTagEntry?,
     modifier: Modifier = Modifier,
+    maxVisibleTags: Int = 3,
 ) {
     if (entry == null || entry.isEmpty) return
     val density = LocalLinkpointLook.current.densityTokens
     val badgeShape = LocalLinkpointLook.current.badgeShape
     val cs = MaterialTheme.colorScheme
-    val maxVisibleTags = 3
-    val visibleTags = entry.tags.take(maxVisibleTags)
-    val overflowCount = (entry.tags.size - maxVisibleTags).coerceAtLeast(0)
+    val visibleLimit = maxVisibleTags.coerceAtLeast(0)
+    val visibleTags = entry.tags.take(visibleLimit)
+    val overflowCount = (entry.tags.size - visibleLimit).coerceAtLeast(0)
     ThemedFlowActionRow(
         modifier = modifier.testTag("inventory_item_tag_badges"),
         horizontalSpacing = density.microSpacing,
@@ -192,7 +194,7 @@ internal fun InventoryItemTagBadgesRow(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
                 containerColor = cs.themedSubtleContainerTint(label.containerTone(), alpha = 0.16f),
-                borderColor = swatch.copy(alpha = 0.5f),
+                borderColor = cs.themedBorderTint(swatch, alpha = 0.5f),
                 modifier = Modifier.testTag("inventory_color_label_badge_${label.name.lowercase()}"),
             ) {
                 Row(

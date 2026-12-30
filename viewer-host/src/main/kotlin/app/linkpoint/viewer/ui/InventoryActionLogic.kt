@@ -764,6 +764,17 @@ object InventoryActionLogic {
         visible: InventoryVisibleEntries,
     ): InventoryTabFolderContext = resolveTabFolderContextImpl(state = state, tab = tab, allTabFolderId = allTabFolderId, visible = visible)
 
+    /**
+     * Resolves the effective [InventoryItemTagEntry] for [item], preferring any direct color label
+     * on an `AT_LINK` over its target's color label and merging direct and target tags without
+     * duplicates up to [InventoryItemTagEntry.MAX_TAGS_PER_ITEM].
+     */
+    fun resolveEffectiveTagEntry(
+        state: InventoryState,
+        item: InventoryItem,
+        itemTags: Map<UUID, InventoryItemTagEntry>,
+    ): InventoryItemTagEntry? = resolveEffectiveTagEntryImpl(state = state, item = item, itemTags = itemTags)
+
     /** Returns true when [item] matches [query], [filter.assetFilter], [filter.permissionFilters], [filter.dateFilter], and optional [itemTags]. */
     fun matchesFilters(
         state: InventoryState,

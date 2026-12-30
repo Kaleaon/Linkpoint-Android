@@ -213,4 +213,160 @@ class InventorySmartCollectionFilterTest {
         // Active filter count accounts for tagFilter and colorLabelFilter
         assertEquals(2, InventoryChipFilterSelection(combinedFilter).activeFilterCount)
     }
+
+    @Test
+    fun resolveEffectiveTagEntry_mergesLinkAndTargetTagsAndPrefersDirectColor() {
+        val target = testItem(name = "Base Dress")
+        val link = testItem(
+            name = "Base Dress Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            assetId = target.id,
+        )
+        val untagged = testItem(name = "Plain Hat")
+        val state = buildState(
+            mapOf(
+                outfitsFolderId to listOf(target, link, untagged),
+            ),
+        )
+        val tags = mapOf(
+            target.id to InventoryItemTagEntry(
+                tags = listOf("Formal", "Gala", "Evening", "Silk", "Long", "Couture"),
+                colorLabel = InventoryColorLabel.PURPLE,
+            ),
+            link.id to InventoryItemTagEntry(
+                tags = listOf("Favorite", "formal", "OutfitA", "Spring"),
+                colorLabel = InventoryColorLabel.RED,
+            ),
+        )
+
+        // Direct item returns its own entry unchanged
+        assertEquals(
+            InventoryItemTagEntry(
+                tags = listOf("Formal", "Gala", "Evening", "Silk", "Long", "Couture"),
+                colorLabel = InventoryColorLabel.PURPLE,
+            ),
+            InventoryActionLogic.resolveEffectiveTagEntry(state, target, tags),
+        )
+
+        // Link prefers direct color label and merges direct + target tags without case-insensitive duplicates, capped at 8
+        val resolvedLink = InventoryActionLogic.resolveEffectiveTagEntry(state, link, tags)
+        assertEquals(InventoryColorLabel.RED, resolvedLink?.colorLabel)
+        assertEquals(
+            listOf("Favorite", "formal", "OutfitA", "Spring", "Gala", "Evening", "Silk", "Long"),
+            resolvedLink?.tags,
+        )
+        assertEquals(InventoryItemTagEntry.MAX_TAGS_PER_ITEM, resolvedLink?.tags?.size)
+
+        // Filtering uses the same effective entry: target color PURPLE no longer matches link whose effective color is RED
+        val purpleFilter = InventoryFilterState(tab = InventoryTab.ALL, colorLabelFilter = InventoryColorLabel.PURPLE)
+        assertTrue(InventoryActionLogic.matchesFilters(state, target, "", purpleFilter, itemTags = tags))
+        assertFalse(InventoryActionLogic.matchesFilters(state, link, "", purpleFilter, itemTags = tags))
+
+        val redAndGalaFilter = InventoryFilterState(
+            tab = InventoryTab.ALL,
+            tagFilter = "gala",
+            colorLabelFilter = InventoryColorLabel.RED,
+        )
+        assertTrue(InventoryActionLogic.matchesFilters(state, link, "", redAndGalaFilter, itemTags = tags))
+        assertFalse(InventoryActionLogic.matchesFilters(state, target, "", redAndGalaFilter, itemTags = tags))
+
+        // Link without direct color inherits target color
+        val inheritedColorTags = mapOf(
+            target.id to InventoryItemTagEntry(tags = listOf("Gala"), colorLabel = InventoryColorLabel.BLUE),
+            link.id to InventoryItemTagEntry(tags = listOf("OutfitA"), colorLabel = null),
+        )
+        assertEquals(
+            InventoryItemTagEntry(tags = listOf("OutfitA", "Gala"), colorLabel = InventoryColorLabel.BLUE),
+            InventoryActionLogic.resolveEffectiveTagEntry(state, link, inheritedColorTags),
+        )
+
+        // Untagged item resolves to null
+        assertEquals(null, InventoryActionLogic.resolveEffectiveTagEntry(state, untagged, tags))
+    }
+
+    @Test
+    fun inboxTab_retainsTaggedAndColorLabeledReceivedFoldersAndHonorsSearchQuery() {
+        val inboxId = UUID.fromString("00000000-0000-0000-0000-000000000050")
+        val taggedBoxFolderId = UUID.fromString("00000000-0000-0000-0000-000000000051")
+        val nestedParentFolderId = UUID.fromString("00000000-0000-0000-0000-000000000052")
+        val nestedTaggedSubfolderId = UUID.fromString("00000000-0000-0000-0000-000000000053")
+        val untaggedFolderId = UUID.fromString("00000000-0000-0000-0000-000000000054")
+
+        val untaggedInnerItem = testItem(parentId = taggedBoxFolderId, name = "Unpack Me Box")
+        val untaggedNestedItem = testItem(parentId = nestedTaggedSubfolderId, name = "Bonus Texture")
+        val untaggedOtherItem = testItem(parentId = untaggedFolderId, name = "Random Flyer")
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                inboxId to InventoryFolder(id = inboxId, parentId = rootId, name = "Received Items", typeDefault = 50, version = 1),
+                taggedBoxFolderId to InventoryFolder(id = taggedBoxFolderId, parentId = inboxId, name = "Gala Dress Delivery", typeDefault = -1, version = 1),
+                nestedParentFolderId to InventoryFolder(id = nestedParentFolderId, parentId = inboxId, name = "Event Bundle", typeDefault = -1, version = 1),
+                nestedTaggedSubfolderId to InventoryFolder(id = nestedTaggedSubfolderId, parentId = nestedParentFolderId, name = "Formal Accessories", typeDefault = -1, version = 1),
+                untaggedFolderId to InventoryFolder(id = untaggedFolderId, parentId = inboxId, name = "Misc Flyers", typeDefault = -1, version = 1),
+            ),
+            items = mapOf(
+                taggedBoxFolderId to listOf(untaggedInnerItem),
+                nestedTaggedSubfolderId to listOf(untaggedNestedItem),
+                untaggedFolderId to listOf(untaggedOtherItem),
+            ),
+            loaded = setOf(rootId, inboxId, taggedBoxFolderId, nestedParentFolderId, nestedTaggedSubfolderId, untaggedFolderId),
+        )
+        val tags = mapOf(
+            taggedBoxFolderId to InventoryItemTagEntry(tags = listOf("Formal"), colorLabel = InventoryColorLabel.PURPLE),
+            nestedTaggedSubfolderId to InventoryItemTagEntry(tags = listOf("Formal"), colorLabel = InventoryColorLabel.GREEN),
+        )
+
+        // Tag filter in Inbox retains both directly tagged Received Items folder and parent of tagged subfolder
+        val tagVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = inboxId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.INBOX, tagFilter = "formal"),
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+            itemTags = tags,
+        )
+        assertEquals(
+            setOf(taggedBoxFolderId, nestedParentFolderId),
+            tagVisible.folders.map { it.id }.toSet(),
+        )
+
+        // Color filter in Inbox retains only the folder matching that color label
+        val colorVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = inboxId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.INBOX, colorLabelFilter = InventoryColorLabel.PURPLE),
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+            itemTags = tags,
+        )
+        assertEquals(listOf(taggedBoxFolderId), colorVisible.folders.map { it.id })
+
+        // Active search query narrows retained Inbox folders to matching folder names or descendant items
+        val queryVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = inboxId,
+            query = "Gala",
+            filter = InventoryFilterState(tab = InventoryTab.INBOX, tagFilter = "formal"),
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+            itemTags = tags,
+        )
+        assertEquals(listOf(taggedBoxFolderId), queryVisible.folders.map { it.id })
+
+        // Non-matching search query drops tagged Inbox folders when neither folder name nor descendants match
+        val missQueryVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = inboxId,
+            query = "Nonexistent",
+            filter = InventoryFilterState(tab = InventoryTab.INBOX, tagFilter = "formal"),
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+            itemTags = tags,
+        )
+        assertTrue(missQueryVisible.folders.isEmpty())
+    }
 }
