@@ -176,6 +176,7 @@ internal fun InventorySmartCollectionsStrip(
 internal fun InventoryItemTagBadgesRow(
     entry: InventoryItemTagEntry?,
     modifier: Modifier = Modifier,
+    maxVisibleTags: Int = 3,
     invertedOnPrimary: Boolean = false,
 ) {
     if (entry == null || entry.isEmpty) return
@@ -183,9 +184,9 @@ internal fun InventoryItemTagBadgesRow(
     val badgeShape = LocalLinkpointLook.current.badgeShape
     val dotShape = LocalLinkpointLook.current.hudStatusIndicatorShape
     val cs = MaterialTheme.colorScheme
-    val maxVisibleTags = 3
-    val visibleTags = entry.tags.take(maxVisibleTags)
-    val overflowCount = (entry.tags.size - maxVisibleTags).coerceAtLeast(0)
+    val visibleLimit = maxVisibleTags.coerceAtLeast(0)
+    val visibleTags = entry.tags.take(visibleLimit)
+    val overflowCount = (entry.tags.size - visibleLimit).coerceAtLeast(0)
     val tagContainerColor = if (invertedOnPrimary) cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f) else cs.surfaceContainerHighest
     val tagBorderColor = if (invertedOnPrimary) cs.onPrimary else null
     val tagTextColor = if (invertedOnPrimary) cs.onPrimary else cs.onSurfaceVariant

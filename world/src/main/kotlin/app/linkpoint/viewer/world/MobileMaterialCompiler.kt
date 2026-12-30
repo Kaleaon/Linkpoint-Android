@@ -587,10 +587,6 @@ object MobileMaterialCompiler {
         }
     }
 
-    internal fun clearRecordsForTest() {
-        _records.value = emptyList()
-    }
-
     fun resetForTests() {
         effectiveMaxCacheBytes = DEFAULT_MAX_CACHE_BYTES
         _records.value = emptyList()
