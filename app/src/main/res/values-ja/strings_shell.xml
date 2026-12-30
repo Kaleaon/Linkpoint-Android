@@ -1991,8 +1991,6 @@
     <string name="shell_root_tp_back">TPバック</string>
     <string name="shell_root_tp_forward">TPフォワード</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">音声(%1$s)</string>
-    <string name="shell_root_voice_status_cd">音声制御</string>
     <string name="shell_saf_open_destination_failed">宛先ファイルを開けません</string>
     <string name="shell_script_debug_clipboard_label">スクリプトデバッグ</string>
     <string name="shell_side_pane_hide">サイドパネルを隠す</string>
@@ -2093,10 +2091,7 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">ここからまたは到着する地域はここに表示されます。</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">地域検索やコーディネート…</string>
     <string name="shell_teleport_history_dropd_show_all">すべて表示 (%1$s)</string>
-    <string name="shell_topbar_account_hub">アカウントハブ (%1$s)</string>
     <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
-    <string name="shell_topbar_teleport_back">前の場所へテレポート</string>
-    <string name="shell_topbar_teleport_forward">次の場所へテレポート</string>
     <string name="shell_undo_action">ユダ</string>
     <string name="shell_update_available_body">v%1$s にインストールします。新しいビルドは、プロジェクトの GitHub リリースからダウンロードし、このバージョンにインストールします。設定は保存されます。</string>
     <string name="shell_update_available_title">更新可能</string>
@@ -2148,8 +2143,6 @@
     <string name="split_detail_action_pin">ピン留め</string>
     <string name="split_detail_action_rez">レズ</string>
     <string name="split_detail_action_unpin">ピン解除</string>
-    <string name="split_detail_chat_no_messages">このスレッドに最近のメッセージはありません。</string>
-    <string name="split_detail_chat_reply_hint">スレッドに返信…</string>
     <string name="split_detail_empty_inventory">持ち物アイテムを選択して権限と操作を確認します。</string>
     <string name="split_detail_empty_mute_list">ブロック済みの住人、オブジェクト、またはサウンドを選択してミュート設定を確認します。</string>
     <string name="split_detail_empty_objects">近くのオブジェクトを選択して詳細と操作を確認します。</string>

@@ -121,6 +121,17 @@ class ProcAndCgroupParserTests(unittest.TestCase):
             self.assertEqual(samples[0].role, "gradle-daemon")
             self.assertIn("GradleDaemon", samples[0].args)
 
+    def test_procfs_prioritizes_phase_without_dropping_other_processes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for pid in (101, 202):
+                entry = root / str(pid)
+                entry.mkdir()
+                (entry / "status").write_text("Name: python\nVmRSS: 512 kB\n", encoding="utf-8")
+            for first, second in ((101, 202), (202, 101)):
+                samples = vmb.sample_processes_procfs(root, first_pid=first)
+                self.assertEqual([sample.pid for sample in samples], [first, second])
+
     def test_parse_meminfo_extracts_total_available_and_swap(self) -> None:
         sample = (
             "MemTotal:        8192000 kB\n"
