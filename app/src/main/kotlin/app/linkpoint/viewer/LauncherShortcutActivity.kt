@@ -1,8 +1,10 @@
 package app.linkpoint.viewer
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import app.linkpoint.viewer.locale.AppLocaleController
 
 /**
  * Non-exported trampoline activity targeted by Linkpoint's static (`res/xml/shortcuts.xml`)
@@ -14,6 +16,10 @@ import android.os.Bundle
  */
 class LauncherShortcutActivity : Activity() {
     private var launchedMainUi: Boolean = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleController.wrapContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
