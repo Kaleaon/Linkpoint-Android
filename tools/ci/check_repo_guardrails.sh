@@ -726,6 +726,7 @@ PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
 OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"
+APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-0}"
 
 JVM_BENCHMARK_STRICT="$JVM_BENCHMARK_STRICT" \
 EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
@@ -736,6 +737,7 @@ THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
 PHYSICAL_THERMAL_STABILITY_STRICT="$PHYSICAL_THERMAL_STABILITY_STRICT" \
 OPENSIM_WORKLOAD_STRICT="$OPENSIM_WORKLOAD_STRICT" \
 OPENSIM_LIVE_LATENCY_STRICT="$OPENSIM_LIVE_LATENCY_STRICT" \
+APP_TEST_SHARD_TIMINGS_STRICT="$APP_TEST_SHARD_TIMINGS_STRICT" \
 python3 - "$REPO_ROOT" <<'PY'
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
@@ -918,6 +920,12 @@ def run_scanners_parallel(scanners: tuple[tuple[str, list[str]], ...]) -> None:
     sys.stderr.flush()
 
 
+shard_timings_args = ["--repo-root", repo_root_str]
+if os.environ.get("APP_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/app_test_shard_timings.json", "provenance"
+):
+    shard_timings_args.extend(["--require-provenance", "--reject-synthetic"])
+
 run_scanners_parallel(
     (
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
@@ -930,7 +938,7 @@ run_scanners_parallel(
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
-        ("check_test_shard_timings_manifest.py", ["--repo-root", repo_root_str]),
+        ("check_test_shard_timings_manifest.py", shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),

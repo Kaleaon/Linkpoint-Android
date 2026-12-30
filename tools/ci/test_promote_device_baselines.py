@@ -2075,6 +2075,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             "PHYSICAL_THERMAL_STABILITY_STRICT",
             "OPENSIM_LIVE_LATENCY_STRICT",
             "OPENSIM_WORKLOAD_STRICT",
+            "APP_TEST_SHARD_TIMINGS_STRICT",
         )
         cases = (
             (
@@ -2879,6 +2880,54 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         )
         self.assertNotEqual(proc_bad.returncode, 0)
         self.assertIn("::error::Invalid promotion scope 'unknown-scope'.", proc_bad.stdout)
+
+    def test_schedule_falls_back_to_refresh_workflow_for_app_test_shard_timings(self) -> None:
+        state = self._build_state(enabled_scopes=set())
+        refresh_wf = "app-test-shard-timings-refresh.yml"
+        refresh_wf_id = 999
+        refresh_run_id = "2099"
+        state["workflow_ids"][refresh_wf] = refresh_wf_id
+        state["latest_run_by_workflow"][refresh_wf] = refresh_run_id
+        state["runs"][refresh_run_id] = {
+            "id": int(refresh_run_id),
+            "workflow_id": refresh_wf_id,
+            "path": f".github/workflows/{refresh_wf}",
+            "repository": {"full_name": self.REPO},
+            "head_repository": {"full_name": self.REPO},
+            "head_branch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "event": "workflow_dispatch",
+            "head_sha": VALID_COMMIT_SHA,
+            "run_attempt": 2,
+        }
+        state["artifacts_by_run"][refresh_run_id] = [
+            {
+                "name": "app-test-shard-timings-candidate-2",
+                "expired": False,
+                "digest": self.VALID_DIGEST,
+                "workflow_run": {
+                    "id": int(refresh_run_id),
+                    "head_sha": VALID_COMMIT_SHA,
+                },
+            }
+        ]
+
+        proc, outputs, _ = self._run_resolve_scopes(state=state, event_name="schedule")
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(json.loads(outputs["scopes"]), ["app-test-shard-timings"])
+
+        # Reject refresh candidate when artifact digest is missing/invalid.
+        state["artifacts_by_run"][refresh_run_id][0]["digest"] = "md5:bad"
+        proc_bad, outputs_bad, _ = self._run_resolve_scopes(state=state, event_name="schedule")
+        self.assertEqual(proc_bad.returncode, 0, msg=proc_bad.stderr)
+        self.assertEqual(outputs_bad["has_scopes"], "false")
+        self.assertEqual(json.loads(outputs_bad["scopes"]), [])
+        self.assertIn(
+            "::notice::Skipping scheduled 'app-test-shard-timings' promotion",
+            proc_bad.stdout,
+        )
 
 
 def _extract_workflow_step_script(step_name: str) -> str:
@@ -3871,6 +3920,53 @@ class PromoteAppTestShardTimingsTests(unittest.TestCase):
             self.assertEqual(written["classCount"], 24)
             self.assertEqual(written["provenance"]["runId"], "52564711599")
 
+    def test_promotes_valid_manifest_and_activates_one_way_strict_ratchet(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            timings = {
+                f"app/linkpoint/viewer/Measured{idx:02d}Test": round(
+                    0.417 + (idx % 7) * 0.313 + (idx * 0.019), 3
+                )
+                for idx in range(24)
+            }
+            repo_root, artifacts_dir = self._create_repo_and_candidate(tmp, timings)
+            guardrails_path = repo_root / "tools/ci/check_repo_guardrails.sh"
+            guardrails_path.parent.mkdir(parents=True, exist_ok=True)
+            guardrails_path.write_text(
+                (REPO_ROOT / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+
+            validated, ratchets, summary = promote_device_baselines.promote_baselines(
+                repo_root=repo_root,
+                scope="app-test-shard-timings",
+                artifacts_dir=artifacts_dir,
+                dry_run=False,
+            )
+            self.assertEqual(len(validated), 1)
+            self.assertEqual(
+                ratchets,
+                ["check_repo_guardrails.sh: APP_TEST_SHARD_TIMINGS_STRICT=1"],
+            )
+            self.assertIn("APP_TEST_SHARD_TIMINGS_STRICT=1", summary)
+            updated_guardrails = guardrails_path.read_text(encoding="utf-8")
+            self.assertIn(
+                'APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-1}"',
+                updated_guardrails,
+            )
+            self.assertIn(
+                'JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-0}"',
+                updated_guardrails,
+            )
+
+            # Re-running promotion is idempotent on the one-way ratchet.
+            _, second_ratchets, _ = promote_device_baselines.promote_baselines(
+                repo_root=repo_root,
+                scope="app-test-shard-timings",
+                artifacts_dir=artifacts_dir,
+                dry_run=False,
+            )
+            self.assertEqual(second_ratchets, [])
+
     def test_rejects_synthetic_grid_and_missing_provenance_and_imbalanced_shards(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             synthetic = {
@@ -3939,7 +4035,199 @@ class PromoteAppTestShardTimingsTests(unittest.TestCase):
         )
         self.assertIn("has_verified_shard_timings_candidate", workflow_text)
         self.assertIn("app-unit-tests-shard-timings-", workflow_text)
+        self.assertIn("app-test-shard-timings-refresh.yml", workflow_text)
+        self.assertIn("app-test-shard-timings-candidate-", workflow_text)
         self.assertIn("tools/ci/app_test_shard_timings.json", workflow_text)
+
+
+class CollectCandidatesAppTestShardTimingsBehaviorTest(unittest.TestCase):
+    """Behavioral tests executing collect-candidates fallback to app-test-shard-timings-refresh.yml."""
+
+    REPO = "Kaleaon/Linkpoint-Android"
+    GITHUB_SHA = "b2c3d4e5f60718293a4b5c6d7e8f901234567890"
+    REFRESH_RUN_ID = "53000123456"
+    REFRESH_WORKFLOW_FILE = "app-test-shard-timings-refresh.yml"
+    REFRESH_WORKFLOW_NAME = "App Test Shard Timings Refresh"
+
+    def setUp(self) -> None:
+        if shutil.which("bash") is None or shutil.which("jq") is None or shutil.which("sha256sum") is None:
+            self.skipTest("bash, jq, and sha256sum are required for collect-candidates behavioral tests")
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="collect-shard-timings-test-"))
+        self.workdir = self.tmpdir / "repo"
+        self.workdir.mkdir()
+        self.bin_dir = self.tmpdir / "bin"
+        self.bin_dir.mkdir()
+        self.fake_gh = self.bin_dir / "gh"
+        self.fake_gh.write_text(_FAKE_GH_WITH_ZIP_SCRIPT, encoding="utf-8")
+        self.fake_gh.chmod(self.fake_gh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        self.script_path = self.tmpdir / "collect_candidates.sh"
+        self.script_path.write_text(
+            _extract_workflow_step_script("Download verified refresh workflow artifacts"),
+            encoding="utf-8",
+        )
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _build_refresh_state(
+        self,
+        *,
+        provenance_override: dict | None = None,
+        digest_override: str | None = None,
+    ) -> tuple[dict, dict]:
+        import base64
+
+        timings = {
+            f"app/linkpoint/viewer/Measured{idx:02d}Test": round(
+                0.417 + (idx % 7) * 0.313 + (idx * 0.019), 3
+            )
+            for idx in range(20)
+        }
+        provenance = {
+            "workflow": self.REFRESH_WORKFLOW_NAME,
+            "runId": self.REFRESH_RUN_ID,
+            "commitSha": VALID_COMMIT_SHA,
+            "shardCount": 4,
+        }
+        if provenance_override:
+            provenance.update(provenance_override)
+        manifest_doc = {
+            "schemaVersion": 1,
+            "source": "app-test-shard-timings-refresh",
+            "provenance": provenance,
+            "classCount": len(timings),
+            "totalSeconds": round(sum(timings.values()), 3),
+            "classTimingsSeconds": dict(sorted(timings.items())),
+        }
+        manifest_bytes = (json.dumps(manifest_doc, indent=2) + "\n").encode("utf-8")
+        zip_bytes, zip_sha = _make_zip_bytes(
+            {"build/reports/app_test_shard_timings.json": manifest_bytes}
+        )
+        state = {
+            "workflow_ids": {
+                "ci.yml": 101,
+                self.REFRESH_WORKFLOW_FILE: 902,
+            },
+            "latest_run_by_workflow": {
+                self.REFRESH_WORKFLOW_FILE: self.REFRESH_RUN_ID,
+            },
+            "runs": {
+                self.REFRESH_RUN_ID: {
+                    "id": int(self.REFRESH_RUN_ID),
+                    "workflow_id": 902,
+                    "name": self.REFRESH_WORKFLOW_NAME,
+                    "path": f".github/workflows/{self.REFRESH_WORKFLOW_FILE}",
+                    "repository": {"full_name": self.REPO},
+                    "head_repository": {"full_name": self.REPO},
+                    "head_branch": "main",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "event": "workflow_dispatch",
+                    "head_sha": VALID_COMMIT_SHA,
+                    "run_attempt": 1,
+                }
+            },
+            "artifacts_by_run": {
+                self.REFRESH_RUN_ID: [
+                    {
+                        "id": 8001,
+                        "name": "app-test-shard-timings-candidate-1",
+                        "expired": False,
+                        "digest": digest_override or f"sha256:{zip_sha}",
+                        "workflow_run": {
+                            "id": int(self.REFRESH_RUN_ID),
+                            "head_sha": VALID_COMMIT_SHA,
+                        },
+                    }
+                ]
+            },
+            "artifact_zips_b64": {
+                "8001": base64.b64encode(zip_bytes).decode("ascii"),
+            },
+            "compare_status": {},
+        }
+        return state, manifest_doc
+
+    def _run_collect(
+        self,
+        *,
+        state: dict,
+        explicit_run_id: str = "",
+    ) -> subprocess.CompletedProcess[str]:
+        state_file = self.tmpdir / "state.json"
+        state_file.write_text(json.dumps(state), encoding="utf-8")
+        env = os.environ.copy()
+        env.update(
+            {
+                "PATH": f"{self.bin_dir}:{env.get('PATH', '')}",
+                "FAKE_GH_STATE": str(state_file),
+                "GH_TOKEN": "fake-token",
+                "REPO": self.REPO,
+                "SCOPE": "app-test-shard-timings",
+                "GITHUB_SHA": self.GITHUB_SHA,
+                "JVM_BENCHMARK_RUN_ID": "",
+                "MACROBENCHMARK_RUN_ID": "",
+                "PSS_SOAK_RUN_ID": "",
+                "THERMAL_STABILITY_RUN_ID": "",
+                "BASELINE_PROFILE_RUN_ID": "",
+                "PHYSICAL_LAB_RUN_ID": "",
+                "OPENSIM_LATENCY_RUN_ID": "",
+                "OPENSIM_WORKLOAD_RUN_ID": "",
+                "APP_UNIT_TESTS_RUN_ID": explicit_run_id,
+            }
+        )
+        return subprocess.run(
+            ["bash", str(self.script_path)],
+            cwd=str(self.workdir),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_falls_back_to_verified_refresh_candidate_when_no_passing_ci_run_exists(self) -> None:
+        state, expected_doc = self._build_refresh_state()
+        proc = self._run_collect(state=state)
+        self.assertEqual(proc.returncode, 0, msg=f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}")
+
+        candidate = (
+            self.workdir
+            / "build/reports/promotion-candidates/app-test-shard-timings/app_test_shard_timings_candidate.json"
+        )
+        self.assertTrue(candidate.is_file())
+        self.assertEqual(json.loads(candidate.read_text(encoding="utf-8")), expected_doc)
+
+        identities = (
+            self.workdir
+            / "build/reports/promotion-candidates/verified-artifact-identities.txt"
+        ).read_text(encoding="utf-8")
+        self.assertIn(self.REFRESH_WORKFLOW_FILE, identities)
+        self.assertIn(self.REFRESH_RUN_ID, identities)
+
+    def test_accepts_explicit_refresh_run_id(self) -> None:
+        state, expected_doc = self._build_refresh_state()
+        state["latest_run_by_workflow"] = {}
+        proc = self._run_collect(state=state, explicit_run_id=self.REFRESH_RUN_ID)
+        self.assertEqual(proc.returncode, 0, msg=f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}")
+        candidate = (
+            self.workdir
+            / "build/reports/promotion-candidates/app-test-shard-timings/app_test_shard_timings_candidate.json"
+        )
+        self.assertEqual(json.loads(candidate.read_text(encoding="utf-8")), expected_doc)
+
+    def test_rejects_refresh_candidate_with_mismatched_provenance_or_digest(self) -> None:
+        bad_prov_state, _ = self._build_refresh_state(
+            provenance_override={"runId": "99999999"}
+        )
+        proc_prov = self._run_collect(state=bad_prov_state)
+        self.assertNotEqual(proc_prov.returncode, 0)
+        self.assertIn("Refresh shard timing provenance does not match verified run", proc_prov.stderr)
+
+        bad_digest_state, _ = self._build_refresh_state(
+            digest_override="sha256:" + ("0" * 64)
+        )
+        proc_digest = self._run_collect(state=bad_digest_state)
+        self.assertNotEqual(proc_digest.returncode, 0)
 
 
 if __name__ == "__main__":

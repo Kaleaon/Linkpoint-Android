@@ -947,6 +947,14 @@ def apply_ci_ratchets(
         ):
             activated.append("check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1")
 
+    if "app_test_shard_timings" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^APP_TEST_SHARD_TIMINGS_STRICT="\$\{APP_TEST_SHARD_TIMINGS_STRICT:-0\}"$',
+            'APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: APP_TEST_SHARD_TIMINGS_STRICT=1")
+
     return activated
 
 

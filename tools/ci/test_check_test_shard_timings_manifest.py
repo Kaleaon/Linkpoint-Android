@@ -224,6 +224,53 @@ class CheckTestShardTimingsManifestTest(unittest.TestCase):
             errors_flat, _ = checker.check_manifest_drift(root, reject_synthetic=True)
             self.assertTrue(any("synthetic linear step grids" in e for e in errors_flat), errors_flat)
 
+    def test_repo_guardrails_wires_one_way_strict_ratchet_for_shard_timings(self) -> None:
+        guardrails_text = (REPO_ROOT / "tools/ci/check_repo_guardrails.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertRegex(
+            guardrails_text,
+            r'(?m)^APP_TEST_SHARD_TIMINGS_STRICT="\$\{APP_TEST_SHARD_TIMINGS_STRICT:-[01]\}"$',
+        )
+        self.assertIn(
+            'APP_TEST_SHARD_TIMINGS_STRICT="$APP_TEST_SHARD_TIMINGS_STRICT"',
+            guardrails_text,
+        )
+        self.assertIn(
+            'os.environ.get("APP_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibrated_metadata(',
+            guardrails_text,
+        )
+        self.assertIn('"tools/ci/app_test_shard_timings.json", "provenance"', guardrails_text)
+        self.assertIn(
+            'shard_timings_args.extend(["--require-provenance", "--reject-synthetic"])',
+            guardrails_text,
+        )
+        self.assertIn(
+            '("check_test_shard_timings_manifest.py", shard_timings_args)',
+            guardrails_text,
+        )
+
+    def test_cli_fails_closed_when_provenance_and_synthetic_flags_are_enabled(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = [f"Sample{i:02d}Test" for i in range(15)]
+            _create_test_files(root, names)
+            synthetic = {
+                f"app/linkpoint/viewer/{name}": round(0.2 + 0.3 * idx, 3)
+                for idx, name in enumerate(names)
+            }
+            _write_manifest(root, synthetic)
+
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                rc = checker.main(
+                    ["--repo-root", str(root), "--require-provenance", "--reject-synthetic"]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("provenance", stderr.getvalue())
+            self.assertIn("synthetic linear step grids", stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
