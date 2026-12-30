@@ -21,6 +21,24 @@ class ScreenSubViewRegistry(
     private val _activeSubViews = MutableStateFlow(defaultSelections(definitions))
     val activeSubViews: StateFlow<Map<String, String>> = _activeSubViews.asStateFlow()
 
+    private val _parcelTerraformBoundsActive = MutableStateFlow(false)
+    val parcelTerraformBoundsActive: StateFlow<Boolean> = _parcelTerraformBoundsActive.asStateFlow()
+
+    private val _outfitsGridModes = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val outfitsGridModes: StateFlow<Map<String, Boolean>> = _outfitsGridModes.asStateFlow()
+
+    fun setParcelTerraformBoundsActive(active: Boolean) {
+        _parcelTerraformBoundsActive.value = active
+    }
+
+    fun setOutfitsGridMode(subViewId: String, isGridMode: Boolean) {
+        _outfitsGridModes.update { current ->
+            if (current[subViewId] == isGridMode) current else current + (subViewId to isGridMode)
+        }
+    }
+
+    fun isOutfitsGridMode(subViewId: String): Boolean = _outfitsGridModes.value[subViewId] ?: true
+
     fun entriesFor(screenKey: String): List<SubViewEntry> = definitions[screenKey.uppercase()].orEmpty()
 
     private fun resolveSubView(
@@ -59,6 +77,8 @@ class ScreenSubViewRegistry(
 
     fun reset() {
         _activeSubViews.value = defaultSelections(definitions)
+        _parcelTerraformBoundsActive.value = false
+        _outfitsGridModes.value = emptyMap()
     }
 
     companion object {

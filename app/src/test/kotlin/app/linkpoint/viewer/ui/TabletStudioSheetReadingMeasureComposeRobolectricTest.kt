@@ -49,6 +49,7 @@ import app.linkpoint.viewer.input.GamepadLiveState
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -1500,6 +1501,70 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
             )
         } finally {
             app.host.prefs.placesLayoutMode = previousMode
+        }
+    }
+
+    @Test
+    fun pipBoyInventoryTerminalClampsMarketplaceListingsTo760dpAndPress520dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+        val listingsId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+        setSessionInventory(
+            host.session,
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    listingsId to InventoryFolder(listingsId, rootId, "Marketplace Listings", 57, 1),
+                ),
+                items = emptyMap(),
+                loaded = setOf(rootId, listingsId),
+            ),
+        )
+        host.inventoryNavigation.selectTab("marketplace", recordHistory = false)
+        var applyPressMeasure by mutableStateOf(false)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
+                    val baseLook = LocalLinkpointLook.current
+                    val effectiveLook = if (applyPressMeasure) {
+                        baseLook.copy(measure = pressPack.look.measure)
+                    } else {
+                        baseLook
+                    }
+                    CompositionLocalProvider(LocalLinkpointLook provides effectiveLook) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val pipBoyMarketplaceWidth = composeRule.onNodeWithTag("marketplace_listings_view", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected Pip-Boy MarketplaceListingsView width ($pipBoyMarketplaceWidth) to clamp to 760.dp reading cap",
+                pipBoyMarketplaceWidth > 520.dp && pipBoyMarketplaceWidth <= 760.dp + 1.dp,
+            )
+
+            composeRule.runOnIdle {
+                applyPressMeasure = true
+            }
+            composeRule.waitForIdle()
+
+            val pressMeasureMarketplaceWidth = composeRule.onNodeWithTag("marketplace_listings_view", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected Pip-Boy MarketplaceListingsView width under Press measure ($pressMeasureMarketplaceWidth) to clamp to 520.dp",
+                pressMeasureMarketplaceWidth <= 520.dp + 1.dp,
+            )
+        } finally {
+            host.inventoryNavigation.selectTab("all", recordHistory = false)
         }
     }
 }

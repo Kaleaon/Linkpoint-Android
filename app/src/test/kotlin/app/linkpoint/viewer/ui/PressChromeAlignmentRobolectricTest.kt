@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNotice
@@ -1521,6 +1522,22 @@ class PressChromeAlignmentRobolectricTest {
             resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_SEARCH, "all"),
         )
         assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_SEARCH,
+                activeSubView = "destinations",
+                hasSearchDestinationsUrl = false,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_SEARCH,
+                activeSubView = "destinations",
+                hasSearchDestinationsUrl = true,
+            ),
+        )
+        assertEquals(
             PanelContentWidthPolicy.FULL_WORKSPACE,
             resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_MAP, "world"),
         )
@@ -1529,8 +1546,24 @@ class PressChromeAlignmentRobolectricTest {
             resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_PARCEL, "general"),
         )
         assertEquals(
-            PanelContentWidthPolicy.FULL_WORKSPACE,
+            PanelContentWidthPolicy.READING,
             resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_PARCEL, "media"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_PARCEL,
+                activeSubView = "terraform",
+                isParcelTerraformBoundsActive = false,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_PARCEL,
+                activeSubView = "terraform",
+                isParcelTerraformBoundsActive = true,
+            ),
         )
         assertEquals(
             PanelContentWidthPolicy.READING,
@@ -1538,11 +1571,19 @@ class PressChromeAlignmentRobolectricTest {
         )
         assertEquals(
             PanelContentWidthPolicy.WIDE_GRID,
-            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved"),
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved", isOutfitsGridMode = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved", isOutfitsGridMode = false),
         )
         assertEquals(
             PanelContentWidthPolicy.WIDE_GRID,
-            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters"),
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters", isOutfitsGridMode = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters", isOutfitsGridMode = false),
         )
         assertEquals(
             PanelContentWidthPolicy.READING,
@@ -1693,69 +1734,119 @@ class PressChromeAlignmentRobolectricTest {
             assertHorizontallyCenteredWithinMeasure(barBounds, rootBounds, label)
         }
 
-        // SCREEN_MAP stays full width.
-        assertFullWidth("Press SubViewBarHost(MAP)")
+        val initialGridKey = host.activeGrid.value.key
+        host.subViews.reset()
+        try {
+            // SCREEN_MAP stays full width.
+            assertFullWidth("Press SubViewBarHost(MAP)")
 
-        // SCREEN_PARCEL: "media" is full width, "general" centers within 520dp.
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
-            activeScreenKey = ScreenSubViewRegistry.SCREEN_PARCEL
-        }
-        composeRule.waitForIdle()
-        assertFullWidth("Press SubViewBarHost(PARCEL media)")
+            // SCREEN_PARCEL: "media" and non-bounds "terraform" center within 520dp; active terraform bounds is full width.
+            composeRule.runOnIdle {
+                host.subViews.setParcelTerraformBoundsActive(false)
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_PARCEL
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(PARCEL media)")
 
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")
-        }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(PARCEL general)")
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(PARCEL terraform brush)")
 
-        // SCREEN_OUTFITS: "saved" and "starters" are full width, "outfits" centers within 520dp.
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
-            activeScreenKey = ScreenSubViewRegistry.SCREEN_OUTFITS
-        }
-        composeRule.waitForIdle()
-        assertFullWidth("Press SubViewBarHost(OUTFITS saved)")
+            composeRule.runOnIdle {
+                host.subViews.setParcelTerraformBoundsActive(true)
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(PARCEL terraform bounds)")
 
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
-        }
-        composeRule.waitForIdle()
-        assertFullWidth("Press SubViewBarHost(OUTFITS starters)")
+            composeRule.runOnIdle {
+                host.subViews.setParcelTerraformBoundsActive(false)
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(PARCEL general)")
 
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
-        }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(OUTFITS outfits)")
+            // SCREEN_SEARCH: "destinations" is full width only with a non-blank destinations URL.
+            composeRule.runOnIdle {
+                host.selectActiveGrid(Grid.AGNI.key)
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "destinations")
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_SEARCH
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(SEARCH destinations non-blank)")
 
-        // SCREEN_INVENTORY: non-empty non-marketplace grid mode is full width; list, empty, and marketplace center.
-        composeRule.runOnIdle {
-            activeScreenKey = ScreenSubViewRegistry.SCREEN_INVENTORY
-        }
-        composeRule.waitForIdle()
-        assertFullWidth("Press SubViewBarHost(INVENTORY grid non-empty)")
+            composeRule.runOnIdle {
+                host.selectActiveGrid(Grid.LOCAL.key)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(SEARCH destinations blank)")
 
-        composeRule.runOnIdle {
-            host.inventoryNavigation.selectTab("marketplace", recordHistory = false)
-        }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(INVENTORY marketplace)")
+            // SCREEN_OUTFITS: "saved" and "starters" follow grid vs list mode; "outfits" centers within 520dp.
+            composeRule.runOnIdle {
+                host.subViews.setOutfitsGridMode("saved", true)
+                host.subViews.setOutfitsGridMode("starters", true)
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_OUTFITS
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(OUTFITS saved grid)")
 
-        composeRule.runOnIdle {
-            host.inventoryNavigation.selectTab("all", recordHistory = false)
-            host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
-        }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(INVENTORY list)")
+            composeRule.runOnIdle {
+                host.subViews.setOutfitsGridMode("saved", false)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(OUTFITS saved list)")
 
-        composeRule.runOnIdle {
-            host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
-            setSessionFlow(host.session, "_inventory", InventoryState())
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(OUTFITS starters grid)")
+
+            composeRule.runOnIdle {
+                host.subViews.setOutfitsGridMode("starters", false)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(OUTFITS starters list)")
+
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(OUTFITS outfits)")
+
+            // SCREEN_INVENTORY: non-empty non-marketplace grid mode is full width; list, empty, and marketplace center.
+            composeRule.runOnIdle {
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_INVENTORY
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(INVENTORY grid non-empty)")
+
+            composeRule.runOnIdle {
+                host.inventoryNavigation.selectTab("marketplace", recordHistory = false)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(INVENTORY marketplace)")
+
+            composeRule.runOnIdle {
+                host.inventoryNavigation.selectTab("all", recordHistory = false)
+                host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(INVENTORY list)")
+
+            composeRule.runOnIdle {
+                host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
+                setSessionFlow(host.session, "_inventory", InventoryState())
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(INVENTORY grid empty)")
+        } finally {
+            host.subViews.reset()
+            host.selectActiveGrid(initialGridKey)
         }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(INVENTORY grid empty)")
     }
 
     @Test

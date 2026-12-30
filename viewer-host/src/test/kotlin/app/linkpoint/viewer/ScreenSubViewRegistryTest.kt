@@ -5,6 +5,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,5 +64,28 @@ class ScreenSubViewRegistryTest {
         assertEquals(listOf("all", "worn"), emissions)
 
         job.cancel()
+    }
+
+    @Test
+    fun widthPolicyModeStateTracksParcelBoundsAndOutfitsGridModesAndResets() {
+        val registry = ScreenSubViewRegistry()
+
+        assertFalse(registry.parcelTerraformBoundsActive.value)
+        assertTrue(registry.isOutfitsGridMode("saved"))
+        assertTrue(registry.isOutfitsGridMode("starters"))
+
+        registry.setParcelTerraformBoundsActive(true)
+        registry.setOutfitsGridMode("saved", false)
+        assertTrue(registry.parcelTerraformBoundsActive.value)
+        assertFalse(registry.isOutfitsGridMode("saved"))
+        assertTrue(registry.isOutfitsGridMode("starters"))
+
+        registry.setOutfitsGridMode("starters", false)
+        assertFalse(registry.isOutfitsGridMode("starters"))
+
+        registry.reset()
+        assertFalse(registry.parcelTerraformBoundsActive.value)
+        assertTrue(registry.isOutfitsGridMode("saved"))
+        assertTrue(registry.isOutfitsGridMode("starters"))
     }
 }

@@ -1167,16 +1167,34 @@ internal fun resolveSubViewBarWidthPolicy(
     activeSubView: String,
     isInventoryGridMode: Boolean = false,
     hasInventoryContent: Boolean = false,
+    isParcelTerraformBoundsActive: Boolean = false,
+    hasSearchDestinationsUrl: Boolean = false,
+    isOutfitsGridMode: Boolean = true,
 ): PanelContentWidthPolicy = when (screenKey.uppercase(Locale.ROOT)) {
     ScreenSubViewRegistry.SCREEN_MAP -> PanelContentWidthPolicy.FULL_WORKSPACE
 
-    ScreenSubViewRegistry.SCREEN_PARCEL -> if (activeSubView == "media") {
+    ScreenSubViewRegistry.SCREEN_PARCEL -> if (
+        activeSubView == "terraform" &&
+        isParcelTerraformBoundsActive
+    ) {
         PanelContentWidthPolicy.FULL_WORKSPACE
     } else {
         PanelContentWidthPolicy.READING
     }
 
-    ScreenSubViewRegistry.SCREEN_OUTFITS -> if (activeSubView == "saved" || activeSubView == "starters") {
+    ScreenSubViewRegistry.SCREEN_SEARCH -> if (
+        activeSubView == "destinations" &&
+        hasSearchDestinationsUrl
+    ) {
+        PanelContentWidthPolicy.FULL_WORKSPACE
+    } else {
+        PanelContentWidthPolicy.READING
+    }
+
+    ScreenSubViewRegistry.SCREEN_OUTFITS -> if (
+        (activeSubView == "saved" || activeSubView == "starters") &&
+        isOutfitsGridMode
+    ) {
         PanelContentWidthPolicy.WIDE_GRID
     } else {
         PanelContentWidthPolicy.READING
@@ -1238,6 +1256,9 @@ internal fun SubViewBarHost(
     val resolved = rememberResolvedSubViewState(host = host, screenKey = screenKey) ?: return
 
     val isInventoryScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_INVENTORY, ignoreCase = true)
+    val isParcelScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_PARCEL, ignoreCase = true)
+    val isSearchScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_SEARCH, ignoreCase = true)
+    val isOutfitsScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_OUTFITS, ignoreCase = true)
     val isInventoryGridMode = if (isInventoryScreen) {
         rememberSubViewBarInventoryGridModeActive(host = host)
     } else {
@@ -1248,11 +1269,31 @@ internal fun SubViewBarHost(
     } else {
         false
     }
+    val isParcelTerraformBoundsActive = if (isParcelScreen) {
+        host.subViews.parcelTerraformBoundsActive.collectAsStateWithLifecycle().value
+    } else {
+        false
+    }
+    val hasSearchDestinationsUrl = if (isSearchScreen) {
+        val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+        remember(activeGrid) { PlacesUiLogic.destinationsUrlForGrid(activeGrid).isNotBlank() }
+    } else {
+        false
+    }
+    val isOutfitsGridMode = if (isOutfitsScreen) {
+        val outfitsGridModes by host.subViews.outfitsGridModes.collectAsStateWithLifecycle()
+        outfitsGridModes[resolved.selectedId] ?: true
+    } else {
+        true
+    }
     val widthPolicy = resolveSubViewBarWidthPolicy(
         screenKey = screenKey,
         activeSubView = resolved.selectedId,
         isInventoryGridMode = isInventoryGridMode,
         hasInventoryContent = hasInventoryContent,
+        isParcelTerraformBoundsActive = isParcelTerraformBoundsActive,
+        hasSearchDestinationsUrl = hasSearchDestinationsUrl,
+        isOutfitsGridMode = isOutfitsGridMode,
     )
     val readingMeasureMaxWidthDp = resolvePanelReadingMeasure(
         lookMeasure = LocalLinkpointLook.current.measure,
