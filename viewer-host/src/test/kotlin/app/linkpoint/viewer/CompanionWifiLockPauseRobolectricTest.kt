@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestSignal
@@ -21,7 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -33,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -123,12 +124,14 @@ class CompanionWifiLockPauseRobolectricTest {
             scope = sessionScope,
             networkMonitor = BasicNetworkMonitor(initialOnline = true),
         )
-        // Use defaults for param 6 (connectJob) and params 8..21; supply params 0..5 and 7 (connectionState).
-        val defaultMask = (1 shl 6) or (0x3FFF shl 8)
+        // Use defaults for param 8 (connectJob) and params 10..23; supply params 0..7 and 9 (connectionState).
+        val defaultMask = (1 shl 8) or (0x3FFF shl 10)
         val entry = ctor.newInstance(
             accountScope,
             profile,
             Grid.AGNI.label,
+            Grid.AGNI,
+            companionCanonicalAccountScope(Grid.AGNI, residentName),
             sessionScope,
             session,
             autoReconnect,
@@ -188,7 +191,11 @@ class CompanionWifiLockPauseRobolectricTest {
      * tests, which do not quiesce.
      */
     private fun quiesceHostCollectors(host: ViewerHost) {
-        runBlocking { host.scope.coroutineContext[Job]?.cancelAndJoin() }
+        val job = requireNotNull(host.scope.coroutineContext[Job])
+        job.cancel()
+        // Drain cancellation callbacks on the paused main looper before joining.
+        shadowOf(Looper.getMainLooper()).idle()
+        runBlocking { job.join() }
     }
 
     @Test

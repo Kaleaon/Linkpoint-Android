@@ -963,7 +963,6 @@
     <string name="radar_action_derender">إخفاء مؤقت</string>
     <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>
-    <string name="radar_action_moderation">الإشراف</string>
     <string name="radar_action_mute_owner">كتم المالك</string>
     <string name="radar_always_render_toggle_enable">العرض الدائم</string>
     <string name="radar_always_render_toggle_enable_cd">عرض %1$s دائماً بكامل التفاصيل</string>
@@ -1058,7 +1057,6 @@
     <string name="region_restart_from_my_landmarks">من معالمي</string>
     <string name="region_restart_landmark_fallback_name">معلم</string>
     <string name="region_restart_landmark_selector_cd">اختيار وجهة معلم محفوظ</string>
-    <string name="region_restart_remaining">متبقٍ</string>
     <string name="region_restart_stay">ابدأي</string>
     <string name="region_restart_teleport_home">انتقال فوري للمنزل</string>
     <string name="region_restart_teleport_landmark">الانتقال إلى المعلم</string>

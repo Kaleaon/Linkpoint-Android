@@ -1324,6 +1324,7 @@ exit 2
         fake_apply.chmod(fake_apply.stat().st_mode | stat.S_IXUSR)
 
         env_unset = os.environ.copy()
+        env_unset.pop("GH_TOKEN", None)
         env_unset.pop("RULESET_AUDIT_TOKEN", None)
         env_unset.pop("RULESET_PHASE", None)
         env_unset["GITHUB_TOKEN"] = "read-only-default-token"
@@ -1604,6 +1605,7 @@ exit 2
         # Case 1: RULESET_ADMIN_TOKEN unset -> fails closed without invoking apply_main_ruleset.sh
         summary_unset = tmpdir / "summary_unset.md"
         env_unset = os.environ.copy()
+        env_unset.pop("GH_TOKEN", None)
         env_unset.pop("RULESET_ADMIN_TOKEN", None)
         env_unset.pop("RULESET_PHASE", None)
         env_unset.pop("SYNC_BRANCHES_ONLY", None)
