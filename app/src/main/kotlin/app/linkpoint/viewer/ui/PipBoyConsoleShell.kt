@@ -799,8 +799,10 @@ private fun PipBoyTelemetryStrip(
     val presenceStatus = presence.status
     val presenceStatusLabel = presenceStatus.localizedShortLabel().uppercase(Locale.getDefault())
     val scale = currentEffectiveFontScale()
+    val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
     val posLabel = stringResource(R.string.shell_pipboy_telemetry_pos)
     val posValue = collectPipBoyCoordinates(session)
+    val balanceLabel = formatPipBoyBalanceLabel(isRtlLayout = isRtlLayout)
     val balanceValue = formatPipBoyBalanceValue(balance)
     val crtLabel = stringResource(R.string.shell_pipboy_telemetry_crt)
     val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
@@ -808,6 +810,7 @@ private fun PipBoyTelemetryStrip(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val telemetryGap = (LocalLinkpointLook.current.densityTokens.listSpacing * 0.625f).coerceIn(4.dp, 6.dp)
         if (shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = maxWidth, effectiveFontScale = scale)) {
+            val stacked = shouldStackPipBoyTelemetryCells(maxWidth = maxWidth, effectiveFontScale = scale)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -824,6 +827,7 @@ private fun PipBoyTelemetryStrip(
                         value = posValue,
                         borderWidth = borderWidth,
                         modifier = Modifier.weight(1f),
+                        stacked = stacked,
                     )
                     PipBoyLinkGaugeCell(
                         status = presenceStatus,
@@ -831,6 +835,7 @@ private fun PipBoyTelemetryStrip(
                         simTelemetry = simTelemetry,
                         borderWidth = borderWidth,
                         modifier = Modifier.weight(1f),
+                        stacked = stacked,
                     )
                 }
                 Row(
@@ -839,16 +844,18 @@ private fun PipBoyTelemetryStrip(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PipBoyTelemetryCell(
-                        label = "L$",
+                        label = balanceLabel,
                         value = balanceValue,
                         borderWidth = borderWidth,
                         modifier = Modifier.weight(1f),
+                        stacked = stacked,
                     )
                     PipBoyTelemetryCell(
                         label = crtLabel,
                         value = crtValue,
                         borderWidth = borderWidth,
                         modifier = Modifier.weight(1f),
+                        stacked = stacked,
                     )
                 }
             }
@@ -874,7 +881,7 @@ private fun PipBoyTelemetryStrip(
                     modifier = Modifier.weight(1.15f),
                 )
                 PipBoyTelemetryCell(
-                    label = "L$",
+                    label = balanceLabel,
                     value = balanceValue,
                     borderWidth = borderWidth,
                     modifier = Modifier.weight(0.9f),
@@ -903,6 +910,8 @@ private fun PipBoyRailTelemetryBlock(
     val positionValue = collectPipBoyCoordinates(session)
     val status = presence.status
     val statusLabel = status.localizedShortLabel().uppercase(Locale.getDefault())
+    val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val balanceLabel = formatPipBoyBalanceLabel(isRtlLayout = isRtlLayout)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -923,7 +932,7 @@ private fun PipBoyRailTelemetryBlock(
             stacked = true,
         )
         PipBoyTelemetryCell(
-            label = "L$",
+            label = balanceLabel,
             value = balanceValue,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
