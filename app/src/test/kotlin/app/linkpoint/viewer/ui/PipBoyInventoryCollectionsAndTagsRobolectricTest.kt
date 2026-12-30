@@ -57,6 +57,7 @@ class PipBoyInventoryCollectionsAndTagsRobolectricTest {
         parentId = rootId,
         name = "Vault Gear",
         typeDefault = -1,
+        version = 1,
     )
 
     private val jacketItem = InventoryItem(
@@ -70,16 +71,15 @@ class PipBoyInventoryCollectionsAndTagsRobolectricTest {
     )
 
     private fun sampleState(): InventoryState = InventoryState(
-        rootFolderId = rootId,
-        folders = mapOf(
-            rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8),
+        rootId = rootId,
+        folders = linkedMapOf(
+            rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
             gearFolderId to gearFolder,
         ),
-        items = mapOf(
+        items = linkedMapOf(
             gearFolderId to listOf(jacketItem),
         ),
-        loadedFolders = setOf(rootId, gearFolderId),
-        isLoaded = true,
+        loaded = setOf(rootId, gearFolderId),
     )
 
     private fun createUiState(
