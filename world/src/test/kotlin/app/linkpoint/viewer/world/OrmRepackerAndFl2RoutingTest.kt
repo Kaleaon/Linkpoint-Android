@@ -10,16 +10,21 @@ import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OrmRepackKey
 import app.linkpoint.viewer.world.shared.OrmRepackResult
 import app.linkpoint.viewer.world.shared.canRepackOrm
+import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.packOrmRgba
 import app.linkpoint.viewer.world.shared.resolveProgressiveOrm
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class OrmRepackerAndFl2RoutingTest {
 
@@ -69,7 +74,8 @@ class OrmRepackerAndFl2RoutingTest {
         val result = packOrmRgba(
             mrData = mr,
             occlusionData = occ,
-            sharedTransform = sharedXform,
+            mrTransform = sharedXform,
+            occlusionTransform = sharedXform,
             maxDimension = 1024,
             generateMipChain = true,
         )
@@ -237,8 +243,24 @@ class OrmRepackerAndFl2RoutingTest {
         assertEquals("mrTex", pending.mrTexture)
         assertEquals("occTex", pending.occlusionTexture)
 
-        // Mismatched UV transform -> not eligible for ORM repacking
-        val mismatched = resolveProgressiveOrm(
+        // Mismatched UV transform -> eligible for ORM repacking with baked identity transform
+        val mismatchedPending = resolveProgressiveOrm(
+            mrTextureId = mrId,
+            mrTransform = sharedXform,
+            occlusionTextureId = occId,
+            occlusionTransform = diffXform,
+            occlusionStrength = 1f,
+            mrTexture = "mrTex",
+            occlusionTexture = "occTex",
+            packedOrmTexture = null,
+            packedTransform = null,
+        )
+        assertFalse(mismatchedPending.usingPackedOrm)
+        assertTrue(mismatchedPending.needsPacking)
+        assertEquals("mrTex", mismatchedPending.mrTexture)
+        assertEquals("occTex", mismatchedPending.occlusionTexture)
+
+        val mismatchedReady = resolveProgressiveOrm(
             mrTextureId = mrId,
             mrTransform = sharedXform,
             occlusionTextureId = occId,
@@ -247,12 +269,268 @@ class OrmRepackerAndFl2RoutingTest {
             mrTexture = "mrTex",
             occlusionTexture = "occTex",
             packedOrmTexture = "packedOrmTex",
+            packedTransform = null,
+        )
+        assertTrue(mismatchedReady.usingPackedOrm)
+        assertFalse(mismatchedReady.needsPacking)
+        assertEquals("packedOrmTex", mismatchedReady.mrTexture)
+        assertEquals("packedOrmTex", mismatchedReady.occlusionTexture)
+        assertEquals(TextureTransform(), mismatchedReady.occlusionTransform)
+
+        // Already-packed same UUID with matching transforms -> not eligible
+        val alreadyPacked = resolveProgressiveOrm(
+            mrTextureId = mrId,
+            mrTransform = sharedXform,
+            occlusionTextureId = mrId,
+            occlusionTransform = sharedXform,
+            occlusionStrength = 1f,
+            mrTexture = "mrTex",
+            occlusionTexture = "mrTex",
+            packedOrmTexture = "packedOrmTex",
             packedTransform = sharedXform,
         )
-        assertFalse(mismatched.usingPackedOrm)
-        assertFalse(mismatched.needsPacking)
-        assertEquals("mrTex", mismatched.mrTexture)
-        assertEquals("occTex", mismatched.occlusionTexture)
+        assertFalse(alreadyPacked.usingPackedOrm)
+        assertFalse(alreadyPacked.needsPacking)
+
+        // Zero occlusion strength or missing occlusion UUID -> not eligible
+        val zeroStrength = resolveProgressiveOrm(
+            mrTextureId = null,
+            mrTransform = TextureTransform(),
+            occlusionTextureId = occId,
+            occlusionTransform = diffXform,
+            occlusionStrength = 0f,
+            mrTexture = null,
+            occlusionTexture = "occTex",
+            packedOrmTexture = "packedOrmTex",
+            packedTransform = diffXform,
+        )
+        assertFalse(zeroStrength.usingPackedOrm)
+        assertFalse(zeroStrength.needsPacking)
+    }
+
+    @Test
+    fun packOrmRgbaStandaloneOcclusionPacksNeutralRoughnessAndMetallicWithPreservedTransform() {
+        val occXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+        val occ = makeRgbaTexture(2, 2) { x, y ->
+            intArrayOf(50 + x * 40 + y * 80, 12, 34, 99)
+        }
+
+        // Fast path: bottom-up exact dimensions
+        val packed = packOrmRgba(
+            mrData = null,
+            occlusionData = occ,
+            mrTransform = TextureTransform(scaleU = 5f),
+            occlusionTransform = occXform,
+            maxDimension = 1024,
+            generateMipChain = true,
+        )
+        assertNotNull(packed)
+        assertEquals(2, packed!!.data.width)
+        assertEquals(2, packed.data.height)
+        assertEquals(occXform, packed.outputTransform)
+        assertFalse(packed.data.isTopDown)
+        val base = packed.data.levels[0]
+        for (y in 0 until 2) {
+            for (x in 0 until 2) {
+                val off = (y * 2 + x) * 4
+                assertEquals(50 + x * 40 + y * 80, base[off].toInt() and 0xFF)
+                assertEquals("Standalone occlusion must write G=255 (neutral roughness multiplier)", 255, base[off + 1].toInt() and 0xFF)
+                assertEquals("Standalone occlusion must write B=255 (neutral metallic multiplier)", 255, base[off + 2].toInt() and 0xFF)
+                assertEquals("Standalone occlusion must write A=255", 255, base[off + 3].toInt() and 0xFF)
+            }
+        }
+
+        // Resample path: top-down standalone occlusion flipped to bottom-up
+        val topDownOcc = makeRgbaTexture(1, 2, isTopDown = true) { _, y ->
+            intArrayOf(if (y == 0) 200 else 60, 0, 0, 255)
+        }
+        val flipped = packOrmRgba(
+            mrData = null,
+            occlusionData = topDownOcc,
+            occlusionTransform = occXform,
+            generateMipChain = false,
+        )!!
+        assertEquals(occXform, flipped.outputTransform)
+        val flippedBase = flipped.data.levels[0]
+        assertEquals(60, flippedBase[0].toInt() and 0xFF)
+        assertEquals(255, flippedBase[1].toInt() and 0xFF)
+        assertEquals(255, flippedBase[2].toInt() and 0xFF)
+        assertEquals(200, flippedBase[4].toInt() and 0xFF)
+        assertEquals(255, flippedBase[5].toInt() and 0xFF)
+        assertEquals(255, flippedBase[6].toInt() and 0xFF)
+
+        // Standalone progressive routing preserves occlusionTransform and routes to OCCLUSION_MODE_PACKED_ORM
+        val occId = UUID.randomUUID()
+        val standaloneSelection = resolveProgressiveOrm(
+            mrTextureId = null,
+            mrTransform = TextureTransform(),
+            occlusionTextureId = occId,
+            occlusionTransform = occXform,
+            occlusionStrength = 0.75f,
+            mrTexture = null,
+            occlusionTexture = "occTex",
+            packedOrmTexture = "packedStandaloneOrm",
+            packedTransform = packed.outputTransform,
+        )
+        assertTrue(standaloneSelection.usingPackedOrm)
+        assertFalse(standaloneSelection.needsPacking)
+        assertEquals("packedStandaloneOrm", standaloneSelection.mrTexture)
+        assertEquals("packedStandaloneOrm", standaloneSelection.occlusionTexture)
+        assertEquals(occXform, standaloneSelection.occlusionTransform)
+        val occMode = LitMaterial.resolveOcclusionMode(
+            hasLegacySpecular = false,
+            occlusionStrength = 0.75f,
+            mrNative = 77L,
+            khrMr = standaloneSelection.occlusionTransform,
+            occlusionNative = 77L,
+            khrOcclusion = standaloneSelection.occlusionTransform,
+        )
+        assertEquals(LitMaterial.OCCLUSION_MODE_PACKED_ORM, occMode, 0f)
+    }
+
+    @Test
+    fun packOrmRgbaBakesMismatchedKhrTransformsIntoIdentityOutput() {
+        // 2x1 MR: left (u < 0.5) has G=40, B=80; right (u >= 0.5) has G=200, B=240
+        val mr = makeRgbaTexture(2, 1) { x, _ ->
+            if (x == 0) intArrayOf(0, 40, 80, 255) else intArrayOf(0, 200, 240, 255)
+        }
+        // 2x1 Occlusion: left has R=30, right has R=210
+        val occ = makeRgbaTexture(2, 1) { x, _ ->
+            if (x == 0) intArrayOf(30, 0, 0, 255) else intArrayOf(210, 0, 0, 255)
+        }
+        val mrXform = TextureTransform()
+        val occXform = TextureTransform(offsetU = 0.5f)
+
+        val packed = packOrmRgba(
+            mrData = mr,
+            occlusionData = occ,
+            mrTransform = mrXform,
+            occlusionTransform = occXform,
+            generateMipChain = false,
+        )
+        assertNotNull(packed)
+        assertEquals("Mismatched transforms must bake into identity outputTransform", TextureTransform(), packed!!.outputTransform)
+        val base = packed.data.levels[0]
+        // x=0 (u=0.25): MR sampled at u=0.25 (left: G=40, B=80), Occ sampled at u=0.75 (right: R=210)
+        assertEquals(210, base[0].toInt() and 0xFF)
+        assertEquals(40, base[1].toInt() and 0xFF)
+        assertEquals(80, base[2].toInt() and 0xFF)
+        assertEquals(255, base[3].toInt() and 0xFF)
+        // x=1 (u=0.75): MR sampled at u=0.75 (right: G=200, B=240), Occ sampled at u=1.25 -> 0.25 (left: R=30)
+        assertEquals(30, base[4].toInt() and 0xFF)
+        assertEquals(200, base[5].toInt() and 0xFF)
+        assertEquals(240, base[6].toInt() and 0xFF)
+        assertEquals(255, base[7].toInt() and 0xFF)
+    }
+
+    @Test
+    fun resolveProgressiveOrmAndPackOrmRgbaSupportSameUuidWithMismatchedTransforms() {
+        val sharedId = UUID.randomUUID()
+        val mrXform = TextureTransform()
+        val occXform = TextureTransform(offsetU = 0.5f)
+        val sharedTex = makeRgbaTexture(2, 1) { x, _ ->
+            if (x == 0) intArrayOf(60, 100, 140, 255) else intArrayOf(180, 20, 220, 255)
+        }
+
+        val packed = packOrmRgba(
+            mrData = sharedTex,
+            occlusionData = sharedTex,
+            mrTransform = mrXform,
+            occlusionTransform = occXform,
+            generateMipChain = false,
+        )!!
+        assertEquals(TextureTransform(), packed.outputTransform)
+        val base = packed.data.levels[0]
+        // x=0: R from right half (180), G/B from left half (100, 140)
+        assertEquals(180, base[0].toInt() and 0xFF)
+        assertEquals(100, base[1].toInt() and 0xFF)
+        assertEquals(140, base[2].toInt() and 0xFF)
+        // x=1: R from left half (60), G/B from right half (20, 220)
+        assertEquals(60, base[4].toInt() and 0xFF)
+        assertEquals(20, base[5].toInt() and 0xFF)
+        assertEquals(220, base[6].toInt() and 0xFF)
+
+        val selection = resolveProgressiveOrm(
+            mrTextureId = sharedId,
+            mrTransform = mrXform,
+            occlusionTextureId = sharedId,
+            occlusionTransform = occXform,
+            occlusionStrength = 1f,
+            mrTexture = "sharedTex",
+            occlusionTexture = "sharedTex",
+            packedOrmTexture = "packedSameUuid",
+            packedTransform = packed.outputTransform,
+        )
+        assertTrue(selection.usingPackedOrm)
+        assertFalse(selection.needsPacking)
+        assertEquals("packedSameUuid", selection.mrTexture)
+        assertEquals("packedSameUuid", selection.occlusionTexture)
+        assertEquals(TextureTransform(), selection.occlusionTransform)
+    }
+
+    @Test
+    fun ormRepackCacheIsolatesTransformKeysAndEvictsStandaloneOcclusionCleanly() {
+        val mrId = UUID.randomUUID()
+        val occId = UUID.randomUUID()
+        val xformA = TextureTransform(offsetU = 0.25f)
+        val xformB = TextureTransform(offsetU = 0.75f)
+
+        val keyA = OrmRepackKey(mrId, occId, 256, mrTransform = xformA, occlusionTransform = xformB)
+        val keyB = OrmRepackKey(mrId, occId, 256, mrTransform = xformB, occlusionTransform = xformA)
+        assertNotEquals("Different transforms must produce distinct cache keys", keyA, keyB)
+
+        val standaloneKey = OrmRepackKey(
+            mrTextureId = null,
+            occlusionTextureId = occId,
+            targetMaxDimension = 256,
+            mrTransform = TextureTransform(),
+            occlusionTransform = xformA,
+        )
+        assertFalse("Valid standalone occlusion key must not be disallowed", standaloneKey.hasDisallowedTextureId())
+        assertTrue(
+            "Null UUID occlusion key must be disallowed",
+            OrmRepackKey(null, UUID(0L, 0L), 256).hasDisallowedTextureId(),
+        )
+
+        val occData = makeRgbaTexture(2, 2) { _, _ -> intArrayOf(123, 0, 0, 255) }
+        val fetchCount = AtomicInteger(0)
+        val readyLatch = CountDownLatch(1)
+        val cache = OrmRepackCache(maxEntries = 4, maxBytes = 1024L * 1024L)
+        try {
+            // Enqueue standalone occlusion repack; must fetch only occlusionTextureId once
+            assertNull(
+                cache.getOrEnqueue(
+                    key = standaloneKey,
+                    fetchUncompressed = { id, _ ->
+                        fetchCount.incrementAndGet()
+                        assertEquals(occId, id)
+                        occData
+                    },
+                    onReady = { readyLatch.countDown() },
+                ),
+            )
+            assertTrue("Standalone ORM repack job must complete", readyLatch.await(5, TimeUnit.SECONDS))
+            assertEquals(1, fetchCount.get())
+            val cached = cache.get(standaloneKey)
+            assertNotNull(cached)
+            assertEquals(xformA, cached!!.outputTransform)
+            assertEquals(123, cached.data.levels[0][0].toInt() and 0xFF)
+            assertEquals(255, cached.data.levels[0][1].toInt() and 0xFF)
+            assertEquals(255, cached.data.levels[0][2].toInt() and 0xFF)
+
+            // Cache key isolation for differing transforms
+            val dummyResult = OrmRepackResult(occData, TextureTransform(), estimatedBytes = 16L)
+            assertTrue(cache.put(keyA, dummyResult).isEmpty())
+            assertNotNull(cache.get(keyA))
+            assertNull(cache.get(keyB))
+
+            // Evicting by occlusion source ID removes both standalone and combined entries cleanly
+            assertEquals(2, cache.evictBySourceTextureId(occId))
+            assertNull(cache.get(standaloneKey))
+            assertNull(cache.get(keyA))
+        } finally {
+            cache.close()
+        }
     }
 
     @Test

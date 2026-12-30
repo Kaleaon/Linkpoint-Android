@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.StudioBackdropMode
 import com.google.android.filament.SwapChainFlags
 import com.google.ar.core.exceptions.CameraNotAvailableException
@@ -19,12 +20,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class ArCoreEglBridgeAndFallbackTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val context: Application
         get() = ApplicationProvider.getApplicationContext()
