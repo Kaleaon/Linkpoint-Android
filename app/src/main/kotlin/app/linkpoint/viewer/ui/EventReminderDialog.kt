@@ -584,7 +584,6 @@ private fun ReadyKitAccordionSection(
             .testTag("event_reminder_ready_kit_section"),
         shape = look.cardShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(

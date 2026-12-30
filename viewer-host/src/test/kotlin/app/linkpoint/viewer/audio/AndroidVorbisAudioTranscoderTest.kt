@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.viewer.ui.AssetUploadLogic
 import app.linkpoint.viewer.ui.MeshConversionStage
@@ -10,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -18,6 +20,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 class AndroidVorbisAudioTranscoderTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun nativeVorbisEncoderReportsUnavailableSafelyOnHostJvm() {

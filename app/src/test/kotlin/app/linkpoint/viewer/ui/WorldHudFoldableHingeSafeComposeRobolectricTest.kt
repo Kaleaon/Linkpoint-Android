@@ -42,6 +42,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ScriptDialogMacroReplayState
 import app.linkpoint.core.model.ScriptDialogMacroStep
@@ -95,6 +96,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class WorldHudFoldableHingeSafeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1742,6 +1745,146 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
             assertDisjointFromTabletopHinge("ScriptDialogMacroReplayBanner TABLETOP", bannerTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = false)
         } finally {
             replayFlow.value = originalReplayState
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun worldDockedBottomCenterColumnRoutesToLeadingPaneWhenTrailingDrawerActiveInBookLtrAndRtl() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        val isSeatedField = host.session.javaClass.getDeclaredField("_isSeated").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val isSeatedFlow = isSeatedField.get(host.session) as MutableStateFlow<Boolean>
+        val originalSeated = isSeatedFlow.value
+
+        fun assertNonOverlapping(label: String, first: DpRect, second: DpRect) {
+            val overlapsHorizontally = first.left < second.right && second.left < first.right
+            val overlapsVertically = first.top < second.bottom && second.top < first.bottom
+            assertTrue(
+                "$label must not overlap (first=$first, second=$second)",
+                !(overlapsHorizontally && overlapsVertically),
+            )
+        }
+
+        try {
+            host.closePlacesDrawer()
+            isSeatedFlow.value = true
+
+            composeRule.setContent {
+                density = LocalDensity.current
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(
+                    LocalWindowPosture provides bookPosture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldScreenHudTestHost(
+                                host = host,
+                                selection = selection,
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+            }
+            composeRule.waitForIdle()
+
+            // 1. BOOK LTR: trailing drawer in TRAILING (physical right), Stand Up in LEADING (physical left)
+            val ltrDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val ltrStandUp = composeRule.onNodeWithTag("world_stand_up_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertInBookPane(
+                label = "Docked trailing drawer BOOK LTR",
+                boundsDp = ltrDrawer,
+                density = density,
+                hingeBoundsPx = bookHinge,
+                posture = bookPosture,
+                layoutDirection = LayoutDirection.Ltr,
+                horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+            )
+            assertInBookPane(
+                label = "Stand Up button BOOK LTR with active drawer",
+                boundsDp = ltrStandUp,
+                density = density,
+                hingeBoundsPx = bookHinge,
+                posture = bookPosture,
+                layoutDirection = LayoutDirection.Ltr,
+                horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+            )
+            assertNonOverlapping("BOOK LTR drawer vs Stand Up button", ltrDrawer, ltrStandUp)
+
+            // 2. BOOK RTL: trailing drawer in TRAILING (physical left), Stand Up in LEADING (physical right)
+            composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+            composeRule.waitForIdle()
+            val rtlDrawer = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val rtlStandUp = composeRule.onNodeWithTag("world_stand_up_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertInBookPane(
+                label = "Docked trailing drawer BOOK RTL",
+                boundsDp = rtlDrawer,
+                density = density,
+                hingeBoundsPx = bookHinge,
+                posture = bookPosture,
+                layoutDirection = LayoutDirection.Rtl,
+                horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+            )
+            assertInBookPane(
+                label = "Stand Up button BOOK RTL with active drawer",
+                boundsDp = rtlStandUp,
+                density = density,
+                hingeBoundsPx = bookHinge,
+                posture = bookPosture,
+                layoutDirection = LayoutDirection.Rtl,
+                horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+            )
+            assertNonOverlapping("BOOK RTL drawer vs Stand Up button", rtlDrawer, rtlStandUp)
+
+            // 3. Closing the trailing drawer returns Stand Up to TRAILING in BOOK posture
+            composeRule.runOnUiThread {
+                direction = LayoutDirection.Ltr
+                host.closePlacesDrawer()
+            }
+            composeRule.waitForIdle()
+            val closedStandUp = composeRule.onNodeWithTag("world_stand_up_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertInBookPane(
+                label = "Stand Up button BOOK LTR without active drawer",
+                boundsDp = closedStandUp,
+                density = density,
+                hingeBoundsPx = bookHinge,
+                posture = bookPosture,
+                layoutDirection = LayoutDirection.Ltr,
+                horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+            )
+        } finally {
+            isSeatedFlow.value = originalSeated
+            host.closePlacesDrawer()
         }
     }
 }

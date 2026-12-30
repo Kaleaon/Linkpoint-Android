@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -181,7 +182,7 @@ fun SaveOutfitDialog(
                 // guardrail-allow-fixed-dialog-height: 4:3 outfit thumbnail preview container
                 .heightIn(max = 160.dp)
                 .aspectRatio(4f / 3f)
-                .clip(MaterialTheme.shapes.medium)
+                .clip(LocalLinkpointLook.current.cardShape)
                 .background(cs.surfaceContainerHigh)
                 .testTag("save_outfit_thumbnail_preview"),
             contentAlignment = Alignment.Center,
@@ -379,6 +380,7 @@ fun AttachmentPointPickerDialog(
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
+                .selectableGroup()
                 .testTag("attach_picker_filters"),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
@@ -427,11 +429,11 @@ fun AttachmentPointPickerDialog(
             val canConfirmReplace = selectionEnabled && confirmBlockReason == null
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
                 containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                 borderColor = cs.tertiary,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("attach_picker_displacement_preview"),
             ) {
                 Column(
@@ -482,6 +484,7 @@ fun AttachmentPointPickerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = densityTokens.rowVerticalPadding)
+                    .linkpointPoliteStatus()
                     .testTag("attach_picker_empty_filter"),
             )
         } else {
@@ -812,9 +815,8 @@ fun BomWearablesStatusCard(
     val bomCount = remember(wearableEntries) { wearableEntries.count { it.slot?.isBomLayer == true } }
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(

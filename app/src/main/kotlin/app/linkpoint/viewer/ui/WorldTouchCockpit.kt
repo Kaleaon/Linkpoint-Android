@@ -1851,7 +1851,6 @@ private fun TouchCockpitPostureRow(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.surfaceContainerHigh,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .size(16.dp),

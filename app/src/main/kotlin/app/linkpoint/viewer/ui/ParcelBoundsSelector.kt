@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
@@ -485,9 +486,7 @@ internal fun ParcelBoundsSelectorSection(
 
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainerHigh,
-            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
                 .viewportBoundedAspectRatio(
@@ -495,12 +494,13 @@ internal fun ParcelBoundsSelectorSection(
                     compactHeightFraction = PARCEL_GRID_COMPACT_HEIGHT_FRACTION,
                     minHeight = PARCEL_GRID_COMPACT_MIN_HEIGHT,
                 )
-                .clip(MaterialTheme.shapes.medium),
+                .clip(LocalLinkpointLook.current.cardShape),
         ) {
             Box(Modifier.fillMaxSize()) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
+                        .edgeDragGestureExclusion()
                         .testTag("parcel_grid_canvas")
                         .linkpointDpadCapture(
                             shape = MaterialTheme.shapes.medium,

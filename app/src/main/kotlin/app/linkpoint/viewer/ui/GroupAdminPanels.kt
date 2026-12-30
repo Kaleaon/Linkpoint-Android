@@ -315,7 +315,7 @@ internal fun GroupRoleAbilityChips(
         visibleAbilities.forEach { desc ->
             val label = stringResource(desc.labelRes)
             if (look.chipsEnabled) {
-                ThemedSurface(shape = MaterialTheme.shapes.small, containerColor = chipColors.container) {
+                ThemedSurface(shape = LocalLinkpointLook.current.tileShape, containerColor = chipColors.container) {
                     Text(label, style = MaterialTheme.typography.labelSmall, color = chipColors.content, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
                 }
             } else {
@@ -327,9 +327,8 @@ internal fun GroupRoleAbilityChips(
             if (look.chipsEnabled) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = cs.surfaceContainerHigh,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier.testTag("group_role_abilities_overflow_chip"),
                 ) {
                     Text(overflowText, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
@@ -382,9 +381,8 @@ private fun GroupRoleCard(
                     )
                 }
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = cs.surfaceContainerHigh,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 ) {
                     Text(
                         text = pluralStringResource(R.plurals.group_member_count, role.memberCount, role.memberCount),

@@ -1128,9 +1128,9 @@ internal fun SnapshotPreviewImageCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(MaterialTheme.shapes.medium)
+                .clip(LocalLinkpointLook.current.cardShape)
                 .background(cs.surfaceContainerLowest)
-                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium),
+                .themedBorder(color = cs.outlineVariant, shape = LocalLinkpointLook.current.cardShape),
             contentAlignment = Alignment.Center,
         ) {
             if (showTransparencyCheckerboard) {

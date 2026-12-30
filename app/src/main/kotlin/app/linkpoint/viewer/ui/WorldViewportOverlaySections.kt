@@ -1512,20 +1512,21 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
     ).value
     val effectiveActionW = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp().value } else fallbackActionW
     val effectiveActionH = if (actionClusterHeightPx > 0) with(density) { actionClusterHeightPx.toDp().value } else fallbackActionH
-    val radarTopBannerBounds = if (base.activeTopBanner != null && !base.effectiveOneHandedMode.isActive) {
+    val topBannerActiveInDefaultSlot = base.activeTopBanner != null && !base.effectiveOneHandedMode.isActive
+    val measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp() }
+    val radarTopBannerBounds = if (topBannerActiveInDefaultSlot) {
         computeTopBannerBounds(
             viewportWidthDp = base.maxWidth,
             hudTopClearance = hudTopClearance,
             topBannerLayout = minimapClusters.minimapClearance.topBannerLayout,
-            measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
+            measuredBannerHeight = measuredBannerHeightDp,
         )
     } else {
         null
     }
     val radarMinimapBounds = if (
         base.defaultSlotOccupancy.isMinimapOccupyingDefaultSlot(miniMapState.visible) &&
-        !base.anyBottomSheetExpanded &&
-        !base.effectiveOneHandedMode.isActive
+        !base.anyBottomSheetExpanded
     ) {
         computeDefaultMinimapBounds(
             viewportWidthDp = base.maxWidth,
@@ -1539,6 +1540,19 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
         null
     }
     val perfLagMeasured = hud2dClusterSizesDp[Hud2dClusterId.PERF_LAG]
+    val hopItineraryMeasured = hud2dClusterSizesDp[Hud2dClusterId.HOP_ITINERARY]
+    val voiceCaptionsMeasured = hud2dClusterSizesDp[Hud2dClusterId.VOICE_CAPTIONS]
+    val liveCaptionHeightDp = if (liveCaptionHeightPxState.intValue > 0) {
+        with(density) { liveCaptionHeightPxState.intValue.toDp().value }
+    } else {
+        0f
+    }
+    val voiceCaptionsWidthDp = voiceCaptionsMeasured?.first?.takeIf { it.isFinite() && it > 0f } ?: 0f
+    val voiceCaptionsHeightDp = maxOf(
+        voiceCaptionsMeasured?.second?.takeIf { it.isFinite() && it > 0f } ?: 0f,
+        liveCaptionHeightDp,
+    )
+    val voiceCaptionsOffsetYDp = with(density) { liveCaptionOffsetPxState.intValue.toDp().value }
     val hingeObstacleBounds = resolveSoundRadarHingeObstacleRect(
         posture = windowPosture,
         viewportWidthDp = base.maxWidth.value,
@@ -1582,5 +1596,16 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
         sideToolbarRailObstacles = base.sideToolbarReserves.activeRailObstacleRects,
         sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp.value,
         sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp.value,
+        inlineSubViewBounds = state.metrics.inlineSubViewLayout?.obstacleBounds,
+        hopItineraryVisible = minimapClusters.showHopItineraryContent,
+        hopItinerarySizeDp = hopItineraryMeasured ?: (0f to 0f),
+        voiceCaptionsVisible = base.showLiveCaptionsOverlay,
+        voiceCaptionsSizeDp = voiceCaptionsWidthDp to voiceCaptionsHeightDp,
+        voiceCaptionsOffsetYDp = voiceCaptionsOffsetYDp,
+        hudTopClearanceDp = hudTopClearance.value,
+        activeTopBanner = topBannerActiveInDefaultSlot,
+        measuredBannerHeightDp = measuredBannerHeightDp.value,
+        topBannerLayout = minimapClusters.minimapClearance.topBannerLayout,
+        voiceCaptionsBottomLayout = base.voiceCaptionsBottomLayout,
     )
 }

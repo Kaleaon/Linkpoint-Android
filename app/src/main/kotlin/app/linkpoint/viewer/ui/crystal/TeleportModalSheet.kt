@@ -381,7 +381,7 @@ fun TeleportModalSheetContent(
                 .semantics { paneTitle = if (isFailed) failedPaneTitle else progressPaneTitle }
                 .testTag("teleport_status_banner"),
             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-            shape = MaterialTheme.shapes.medium,
+            shape = LocalLinkpointLook.current.cardShape,
             containerColor = bannerContainerColor,
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
             border = look.borderStroke(
@@ -419,7 +419,7 @@ fun TeleportModalSheetContent(
                         }
                         ThemedSurface(
                             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = heroBadgeContainerColor,
                             border = look.borderStroke(
                                 color = cs.hudOverlayBorderColor(
@@ -639,9 +639,12 @@ fun TeleportModalSheetContent(
                     val errorMessage = teleport.error
                     if (!errorMessage.isNullOrBlank() && errorMessage != teleport.statusText) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                        ThemedInlineStatusBanner(
+                            message = errorMessage,
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
+                            modifier = Modifier.testTag("teleport_error_message"),
                         )
                     }
                     val currentRating = accountMaturity.current

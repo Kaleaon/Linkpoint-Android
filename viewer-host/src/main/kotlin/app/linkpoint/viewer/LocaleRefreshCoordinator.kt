@@ -96,6 +96,7 @@ object LocaleRefreshCoordinator {
                 UpdateNotifications.refreshActiveNotification(context)
             },
             refreshViewerService = {
+                ViewerService.invalidateNotificationChannelCache()
                 ViewerService.ensureNotificationChannel(context)
                 ViewerService.refreshActiveNotification(context)
             },

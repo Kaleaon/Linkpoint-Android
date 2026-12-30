@@ -16,6 +16,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -28,14 +29,15 @@ import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.data.InventorySmartCollection
 import app.linkpoint.viewer.data.InventorySmartCollectionStore
-import app.linkpoint.viewer.inventoryItemTagStore
-import app.linkpoint.viewer.inventorySmartCollectionStore
+import app.linkpoint.viewer.inventoryOrganizationController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -47,10 +49,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @StringRes
@@ -140,12 +138,13 @@ internal fun InventorySmartCollectionsStrip(
                         { onManagePreset(preset) }
                     },
                 )
+                .semantics { this.selected = selected }
                 .testTag("inventory_smart_collection_chip_${preset.id}")
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = colors?.container ?: cs.surfaceContainerHigh,
                 contentColor = colors?.content ?: cs.onSurface,
-                borderColor = if (selected) cs.primary else cs.outlineVariant,
+                borderColor = if (selected) cs.primary else null,
                 modifier = chipModifier,
             ) {
                 Row(
@@ -177,14 +176,19 @@ internal fun InventorySmartCollectionsStrip(
 internal fun InventoryItemTagBadgesRow(
     entry: InventoryItemTagEntry?,
     modifier: Modifier = Modifier,
+    invertedOnPrimary: Boolean = false,
 ) {
     if (entry == null || entry.isEmpty) return
     val density = LocalLinkpointLook.current.densityTokens
     val badgeShape = LocalLinkpointLook.current.badgeShape
+    val dotShape = LocalLinkpointLook.current.hudStatusIndicatorShape
     val cs = MaterialTheme.colorScheme
     val maxVisibleTags = 3
     val visibleTags = entry.tags.take(maxVisibleTags)
     val overflowCount = (entry.tags.size - maxVisibleTags).coerceAtLeast(0)
+    val tagContainerColor = if (invertedOnPrimary) cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f) else cs.surfaceContainerHighest
+    val tagBorderColor = if (invertedOnPrimary) cs.onPrimary else null
+    val tagTextColor = if (invertedOnPrimary) cs.onPrimary else cs.onSurfaceVariant
     ThemedFlowActionRow(
         modifier = modifier.testTag("inventory_item_tag_badges"),
         horizontalSpacing = density.microSpacing,
@@ -196,8 +200,12 @@ internal fun InventoryItemTagBadgesRow(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
-                containerColor = cs.themedSubtleContainerTint(label.containerTone(), alpha = 0.16f),
-                borderColor = swatch.copy(alpha = 0.5f),
+                containerColor = if (invertedOnPrimary) {
+                    cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f)
+                } else {
+                    cs.themedSubtleContainerTint(label.containerTone(), alpha = 0.16f)
+                },
+                borderColor = if (invertedOnPrimary) cs.onPrimary else cs.themedBorderTint(swatch, alpha = 0.5f),
                 modifier = Modifier.testTag("inventory_color_label_badge_${label.name.lowercase()}"),
             ) {
                 Row(
@@ -205,16 +213,33 @@ internal fun InventoryItemTagBadgesRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                            .background(swatch),
-                    )
+                    if (invertedOnPrimary) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(dotShape)
+                                .background(cs.onPrimary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(dotShape)
+                                    .background(swatch),
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(dotShape)
+                                .background(swatch),
+                        )
+                    }
                     Text(
                         text = labelText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurface,
+                        color = if (invertedOnPrimary) cs.onPrimary else cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -225,14 +250,14 @@ internal fun InventoryItemTagBadgesRow(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
-                containerColor = cs.surfaceContainerHighest,
-                borderColor = cs.outlineVariant,
+                containerColor = tagContainerColor,
+                borderColor = tagBorderColor,
                 modifier = Modifier.testTag("inventory_tag_badge_$tag"),
             ) {
                 Text(
                     text = "#$tag",
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = tagTextColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = density.microSpacing, vertical = 2.dp),
@@ -243,13 +268,13 @@ internal fun InventoryItemTagBadgesRow(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
-                containerColor = cs.surfaceContainerHighest,
-                borderColor = cs.outlineVariant,
+                containerColor = tagContainerColor,
+                borderColor = tagBorderColor,
             ) {
                 Text(
                     text = stringResource(R.string.inventory_tags_overflow_count, overflowCount),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = tagTextColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = density.microSpacing, vertical = 2.dp),
@@ -668,18 +693,12 @@ internal fun collectSubtreeEntryIds(
  */
 internal fun pruneOrphanedInventoryTagsAsync(
     host: ViewerHost,
-    uiState: InventoryUiState,
-    uiScope: CoroutineScope,
     removedIds: Set<UUID>,
 ) {
     if (removedIds.isEmpty()) return
-    val accountScope = host.activeAccountKey()
-    uiScope.launch {
-        val updated = withContext(Dispatchers.IO) {
-            host.inventoryItemTagStore.pruneOrphans(accountScope, removedIds)
-        }
-        uiState.itemTags = updated.entries
-    }
+    val controller = host.inventoryOrganizationController
+    controller.ensureAccountBound(host.activeAccountKey())
+    controller.pruneOrphanedTags(removedIds)
 }
 
 @Composable
@@ -688,7 +707,6 @@ internal fun InventorySmartCollectionAndTagModalsHost(
     ctx: android.content.Context,
     uiState: InventoryUiState,
     filterState: InventoryFilterState,
-    uiScope: CoroutineScope,
 ) {
     with(uiState) {
         if (showSaveSmartCollectionDialog) {
@@ -696,40 +714,37 @@ internal fun InventorySmartCollectionAndTagModalsHost(
             SaveSmartCollectionDialog(
                 userPresetCount = userPresetCount,
                 onSave = { presetName ->
-                    val accountScope = host.activeAccountKey()
                     val spec = toSmartCollectionFilterSpec(
                         filterState = filterState,
                         selectedAssetTypes = selectedAssetTypes,
                         sortOrder = sortOrder,
                     )
                     showSaveSmartCollectionDialog = false
-                    uiScope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            host.inventorySmartCollectionStore.addPreset(
-                                accountScope = accountScope,
-                                name = presetName,
-                                filterSpec = spec,
+                    val controller = host.inventoryOrganizationController
+                    controller.ensureAccountBound(host.activeAccountKey())
+                    when (val result = controller.addSmartCollection(name = presetName, filterSpec = spec)) {
+                        is AddSmartCollectionResult.Added -> {
+                            activeSmartCollectionId = result.preset.id
+                            activeSmartCollectionBaselineRecentWindow = if (filterState.tab == InventoryTab.RECENT) {
+                                recentWindow
+                            } else {
+                                null
+                            }
+                            pendingSmartCollectionTabSwitchTarget = null
+                            outfitNotice = ctx.getString(
+                                R.string.inventory_smart_collection_saved_notice,
+                                LocaleFormatters.isolateBidi(result.preset.name),
                             )
                         }
-                        when (result) {
-                            is AddSmartCollectionResult.Added -> {
-                                smartCollections = result.snapshot.allCollections()
-                                activeSmartCollectionId = result.preset.id
-                                outfitNotice = ctx.getString(
-                                    R.string.inventory_smart_collection_saved_notice,
-                                    LocaleFormatters.isolateBidi(result.preset.name),
-                                )
-                            }
 
-                            AddSmartCollectionResult.CapReached -> {
-                                outfitNotice = ctx.getString(
-                                    R.string.inventory_smart_collection_limit_reached,
-                                    InventorySmartCollectionStore.MAX_USER_PRESETS,
-                                )
-                            }
-
-                            AddSmartCollectionResult.BlankName -> Unit
+                        AddSmartCollectionResult.CapReached -> {
+                            outfitNotice = ctx.getString(
+                                R.string.inventory_smart_collection_limit_reached,
+                                InventorySmartCollectionStore.MAX_USER_PRESETS,
+                            )
                         }
+
+                        AddSmartCollectionResult.BlankName -> Unit
                     }
                 },
                 onDismiss = { showSaveSmartCollectionDialog = false },
@@ -739,37 +754,25 @@ internal fun InventorySmartCollectionAndTagModalsHost(
             ManageSmartCollectionDialog(
                 preset = preset,
                 onRename = { newName ->
-                    val accountScope = host.activeAccountKey()
                     managingSmartCollection = null
-                    uiScope.launch {
-                        val updated = withContext(Dispatchers.IO) {
-                            host.inventorySmartCollectionStore.renamePreset(
-                                accountScope = accountScope,
-                                presetId = preset.id,
-                                newName = newName,
-                            )
-                        }
-                        smartCollections = updated.allCollections()
+                    val controller = host.inventoryOrganizationController
+                    controller.ensureAccountBound(host.activeAccountKey())
+                    if (controller.renameSmartCollection(presetId = preset.id, newName = newName)) {
+                        val normalizedName = InventorySmartCollectionStore.normalizePresetName(newName) ?: newName
                         outfitNotice = ctx.getString(
                             R.string.inventory_smart_collection_renamed_notice,
-                            LocaleFormatters.isolateBidi(newName),
+                            LocaleFormatters.isolateBidi(normalizedName),
                         )
                     }
                 },
                 onDelete = {
-                    val accountScope = host.activeAccountKey()
                     managingSmartCollection = null
                     if (activeSmartCollectionId == preset.id) {
-                        activeSmartCollectionId = null
+                        clearActiveSmartCollection()
                     }
-                    uiScope.launch {
-                        val updated = withContext(Dispatchers.IO) {
-                            host.inventorySmartCollectionStore.deletePreset(
-                                accountScope = accountScope,
-                                presetId = preset.id,
-                            )
-                        }
-                        smartCollections = updated.allCollections()
+                    val controller = host.inventoryOrganizationController
+                    controller.ensureAccountBound(host.activeAccountKey())
+                    if (controller.deleteSmartCollection(presetId = preset.id)) {
                         outfitNotice = ctx.getString(
                             R.string.inventory_smart_collection_deleted_notice,
                             LocaleFormatters.isolateBidi(preset.name),
@@ -788,19 +791,14 @@ internal fun InventorySmartCollectionAndTagModalsHost(
                 initialEntry = itemTags[target.id],
                 suggestedTags = suggestedTags,
                 onSave = { newTags, newColor ->
-                    val accountScope = host.activeAccountKey()
                     taggingTarget = null
-                    uiScope.launch {
-                        val updated = withContext(Dispatchers.IO) {
-                            host.inventoryItemTagStore.setEntry(
-                                accountScope = accountScope,
-                                targetId = target.id,
-                                tags = newTags,
-                                colorLabel = newColor,
-                            )
-                        }
-                        itemTags = updated.entries
-                    }
+                    val controller = host.inventoryOrganizationController
+                    controller.ensureAccountBound(host.activeAccountKey())
+                    controller.setItemTags(
+                        targetId = target.id,
+                        tags = newTags,
+                        colorLabel = newColor,
+                    )
                 },
                 onDismiss = { taggingTarget = null },
             )

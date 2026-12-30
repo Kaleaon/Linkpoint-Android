@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.LandScriptObjectEntry
 import app.linkpoint.core.model.ScriptResourceSummary
@@ -36,6 +37,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ObjectCostAndScriptInfoComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

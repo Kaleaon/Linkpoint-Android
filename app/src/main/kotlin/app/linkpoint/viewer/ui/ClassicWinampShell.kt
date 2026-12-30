@@ -148,7 +148,7 @@ internal fun WinampClassicShell(
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                 )
                 state.navLayout.wideItems.forEach { dest ->
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     WinampTransportTabButton(
                         destination = dest,
                         active = active,

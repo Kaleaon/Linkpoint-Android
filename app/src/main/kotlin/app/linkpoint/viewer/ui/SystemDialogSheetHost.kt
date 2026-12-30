@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,9 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +35,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -53,6 +59,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ScriptDialogMacroReplayState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -68,9 +75,8 @@ import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -422,7 +428,6 @@ internal fun SystemDialogSheetContainer(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     sheetTestTag: String = "system_dialog_sheet",
-    isUrgent: Boolean = false,
     accentColorOverride: androidx.compose.ui.graphics.Color? = null,
     transitionAudioKey: Any? = Unit,
     content: @Composable () -> Unit,
@@ -447,7 +452,7 @@ internal fun SystemDialogSheetContainer(
     } else {
         480.dp
     }
-    val accent = accentColorOverride ?: if (isUrgent) cs.primary else cs.secondary
+    val accent = accentColorOverride ?: cs.primary
     val currentOnClose by rememberUpdatedState(onClose)
     val transitionAudio = rememberModalTransitionAudioController(
         lifecycleKey = transitionAudioKey,
@@ -566,79 +571,127 @@ internal fun SystemDialogSheetContainer(
                     }
                 },
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = constrainedMaxHeight)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding)
-                        .testTag(sheetTestTag),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            modifier = Modifier.weight(1f),
-                        ) {
+                ThemedToolPanel(
+                    title = categoryLabel,
+                    titleTestTag = "system_dialog_category_label",
+                    accentColor = accent,
+                    onClose = {
+                        transitionAudio.emitCloseOnce()
+                        currentOnClose()
+                    },
+                    closeTestTag = "system_dialog_close",
+                    playCloseSound = false,
+                    leadingHeaderContent = {
+                        Box(modifier = Modifier.padding(end = look.densityTokens.listSpacing)) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = categoryLabel.uppercase(Locale.getDefault()),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                tint = LocalContentColor.current,
                                 modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .linkpointHeading(),
+                                    .size(18.dp)
+                                    .testTag("system_dialog_category_icon"),
                             )
-                            if (queueSize > 1) {
-                                ThemedSurface(
-                                    shape = look.badgeShape,
-                                    containerColor = cs.surfaceContainerHighest,
-                                    contentColor = cs.onSurfaceVariant,
-                                    modifier = Modifier.testTag("system_dialog_queue_badge"),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.system_dialog_queue_counter, queueSize),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
-                                    )
-                                }
+                        }
+                    },
+                    headerActions = if (queueSize > 1) {
+                        {
+                            ThemedSurface(
+                                shape = look.badgeShape,
+                                containerColor = cs.surfaceContainerHighest,
+                                contentColor = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("system_dialog_queue_badge"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.system_dialog_queue_counter, queueSize),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(
+                                        horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        vertical = 2.dp,
+                                    ),
+                                )
                             }
                         }
-                        ThemedButton(
-                            onClick = {
-                                transitionAudio.emitCloseOnce()
-                                onClose()
-                            },
-                            variant = ThemedButtonVariant.TEXT,
-                            playInteractionSound = false,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("system_dialog_close"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.system_dialog_close),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    } else {
+                        null
+                    },
+                    scrollableBody = true,
+                    embeddedInSheet = true,
+                    bodyPaddingOverride = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                        vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                    ),
+                    bodySpacingOverride = look.densityTokens.listSpacing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = constrainedMaxHeight)
+                        .testTag(sheetTestTag),
+                ) {
                     content()
                 }
             }
         }
+    }
+}
+
+internal fun resolveSystemDialogMetadataBorderColor(
+    outlineVariant: Color,
+    surfaceContainerLow: Color,
+    chromeFloor: Double,
+): Color = ColorContrast.ensureMinContrast(
+    fg = outlineVariant,
+    bg = surfaceContainerLow,
+    minRatio = chromeFloor,
+)
+
+@Composable
+internal fun SystemDialogMetadataBox(
+    text: String,
+    modifier: Modifier = Modifier,
+    testTag: String = "system_dialog_metadata_box",
+) {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val shape = look.tileShape
+    val density = LocalDensity.current
+    val dashEffect = remember(density) {
+        with(density) {
+            PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()), 0f)
+        }
+    }
+    val borderColor = resolveSystemDialogMetadataBorderColor(
+        outlineVariant = cs.outlineVariant,
+        surfaceContainerLow = cs.surfaceContainerLow,
+        chromeFloor = look.chromeFloor,
+    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(cs.surfaceContainerLow)
+            .drawBehind {
+                val strokeWidthPx = 1.dp.toPx()
+                if (size.width > strokeWidthPx && size.height > strokeWidthPx) {
+                    val halfStroke = strokeWidthPx / 2f
+                    inset(halfStroke) {
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        drawOutline(
+                            outline = outline,
+                            color = borderColor,
+                            style = Stroke(width = strokeWidthPx, pathEffect = dashEffect),
+                        )
+                    }
+                }
+            }
+            .padding(LocalLinkpointDensity.current.listSpacing)
+            .testTag(testTag),
+    ) {
+        Text(
+            text = trimmed,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
     }
 }

@@ -643,12 +643,7 @@ internal fun RootDestinationBody(
     }
 }
 
-/**
- * True whenever the on-screen soft keyboard (IME) is open or animating into view.
- * Mobile bottom-bar navigation shells hide their bottom dock while the IME is active so chat
- * composers and text fields sit flush above the keyboard without wasting vertical space.
- */
-    // rememberImeVisible and keyboardSafeScaffoldBody live in :viewer-ui-components.
+// rememberImeVisible and keyboardSafeScaffoldBody live in :viewer-ui-components.
 
 /**
  * Shared top-center overlay container that applies safe-area and IME inset padding once,
@@ -828,7 +823,47 @@ internal fun ShellScaffoldFrame(
                     (!hideBottomBarOnIme || !imeVisible)
                 val showSoftKeyBar = keypadActive && !imeVisible
                 if (showMiniPlayer || showNavBottomBar || showSoftKeyBar) {
-                    Column(Modifier.fillMaxWidth()) {
+                    val windowWidthDp = rememberWindowWidthDp()
+                    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+                    var bottomChromeLeadingOffsetDp by remember(shouldConsumeStartInset) {
+                        mutableStateOf<Dp?>(null)
+                    }
+                    val fallbackRailWidthDp = if (bookLeadingPaneWidthDp != null && shouldConsumeStartInset) {
+                        rememberAdaptiveRailWidth(
+                            resolvePackRailBaseWidth(state.packGeometry),
+                        ) + resolveShellRuleWidth(state.layout.borderWidth)
+                    } else {
+                        0.dp
+                    }
+                    val bookBottomBarMaxWidthDp = if (bookLeadingPaneWidthDp != null) {
+                        resolveBookLeadingPaneCanopyMaxWidth(
+                            bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                            useStartRail = shouldConsumeStartInset,
+                            startRailWidthDp = bottomChromeLeadingOffsetDp ?: fallbackRailWidthDp,
+                            horizontalPadding = if (!shouldConsumeStartInset) {
+                                bottomChromeLeadingOffsetDp ?: 0.dp
+                            } else {
+                                0.dp
+                            },
+                        )
+                    } else {
+                        null
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (bookLeadingPaneWidthDp != null) {
+                                    Modifier.trackLeadingWindowOffset {
+                                        if (bottomChromeLeadingOffsetDp != it) {
+                                            bottomChromeLeadingOffsetDp = it
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
                         if (showMiniPlayer) {
                             DocumentAudioMiniPlayerBar(
                                 state = docReaderState,
@@ -841,13 +876,18 @@ internal fun ShellScaffoldFrame(
                                 },
                                 onNextParagraph = { state.host.documentAudioReader.nextParagraph() },
                                 onClose = { state.host.documentAudioReader.stop() },
+                                bookLeadingPaneWidthDpOverride = bookBottomBarMaxWidthDp,
+                                applyBottomSystemBarPadding = !showNavBottomBar && !showSoftKeyBar,
                             )
                         }
                         if (showNavBottomBar) {
                             bottomBar()
                         }
                         if (showSoftKeyBar) {
-                            SoftKeyBar()
+                            SoftKeyBar(
+                                bookLeadingPaneWidthDpOverride = bookBottomBarMaxWidthDp,
+                                omitStartSystemBarInset = shouldConsumeStartInset,
+                            )
                         }
                     }
                 }

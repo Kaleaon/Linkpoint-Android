@@ -37,6 +37,7 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -58,15 +59,14 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 private enum class AvatarRenderFilter {
     ALL,
@@ -97,45 +97,16 @@ fun AvatarRenderSettingsScreen(
     val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
     val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
-    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
-    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
-    val governorDegradationPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
-    val latestWorldStats by host.latestWorldStats.collectAsStateWithLifecycle()
-    val effectiveBatterySaver = app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
-        batterySaverEnabled = batterySaver,
-        telemetry = displayTelemetry,
+    val controlCap = rememberGraphicsControlCapabilities(host)
+    val effectiveBatterySaver = controlCap.batterySaverEnabled
+    val thermalProtectionActive = controlCap.thermalProtectionActive
+    val activeGovernorBudget = rememberActiveGovernorBudgetSnapshot(host, controlCap)
+    val avatarQualityState = rememberAvatarQualityUiState(
+        host = host,
+        controlCap = controlCap,
+        budget = activeGovernorBudget,
     )
-    val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
-    val activeGovernorTier = remember(latestWorldStats) {
-        resolveActiveGovernorBudgetTier(latestWorldStats)
-    }
-    val controlCap = remember(
-        renderBackendStatus,
-        deviceTier,
-        effectiveBatterySaver,
-        thermalProtectionActive,
-        activeGovernorTier,
-    ) {
-        resolveGraphicsControlCapabilities(
-            status = renderBackendStatus,
-            deviceTier = deviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            thermalProtectionActive = thermalProtectionActive,
-            governorBudgetTier = activeGovernorTier,
-        )
-    }
-    val activeGovernorBudget = remember(
-        controlCap.governorBudgetTier,
-        deviceTier,
-        governorDegradationPriority,
-    ) {
-        app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.previewBudgetSnapshot(
-            tier = controlCap.governorBudgetTier ?: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
-            deviceTier = deviceTier,
-            degradationPriority = governorDegradationPriority,
-        )
-    }
+    val avatarQuality = avatarQualityState.resolution
     val activeCrowdBudget = remember(
         controlCap.tierPolicy,
         activeGovernorBudget,
@@ -151,10 +122,19 @@ fun AvatarRenderSettingsScreen(
     val maxNonImpostorsCapped = effectiveMaxNonImpostors in 1 until app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
         (maxNonImpostorAvatars <= 0 || effectiveMaxNonImpostors < maxNonImpostorAvatars)
     val maxNonImpostorsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxNonImpostorsCapped)?.localizedLabel()
+    val governorThrottlingActive =
+        activeGovernorBudget.tier != app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL
     val safetyCeilingActive = deviceTier == app.linkpoint.core.DeviceTier.CONSTRAINED ||
         thermalProtectionActive ||
         effectiveBatterySaver ||
         maxNonImpostorsCapped
+    val avatarQualitySafetyCeilingActive = deviceTier == app.linkpoint.core.DeviceTier.CONSTRAINED ||
+        thermalProtectionActive ||
+        effectiveBatterySaver ||
+        governorThrottlingActive ||
+        avatarQuality.lodClampedBySafetyCeiling ||
+        avatarQuality.secondaryMapsClampedBySafetyCeiling ||
+        avatarQuality.attachmentsClampedBySafetyCeiling
     val overrideRecords by host.avatarOverrideRecords.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
@@ -277,7 +257,10 @@ fun AvatarRenderSettingsScreen(
                                 },
                             ) {
                                 Text(
-                                    text = viewerPluralStringResource("avatar_render_settings_footer_count", "%1\$d of %2\$d override used", "%1\$d of %2\$d overrides used",
+                                    text = viewerPluralStringResource(
+                                        "avatar_render_settings_footer_count",
+                                        "%1\$d of %2\$d override used",
+                                        "%1\$d of %2\$d overrides used",
                                         allRows.size,
                                         allRows.size,
                                         AvatarOverrideCodec.MAX_AVATAR_OVERRIDES,
@@ -368,8 +351,15 @@ fun AvatarRenderSettingsScreen(
                                     onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
                                     maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                                     onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
-                                    safetyCeilingActive = safetyCeilingActive,
+                                    safetyCeilingActive = avatarQualitySafetyCeilingActive,
                                     testTagPrefix = "avatar_render",
+                                    avatarQuality = avatarQuality,
+                                    requestedAvatarLodFactor = avatarQualityState.requestedAvatarLodFactor,
+                                    effectiveWorldDrawDistanceMeters = avatarQualityState.effectiveWorldDrawDistanceMeters,
+                                    worldDrawDistanceScaledDown = avatarQualityState.worldDrawDistanceScaledDown,
+                                    governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel(),
+                                    pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
+                                    pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
                                 )
 
                                 ThemedCard(
@@ -437,7 +427,9 @@ fun AvatarRenderSettingsScreen(
                                     onClick = { activeFilter = AvatarRenderFilter.ALWAYS_RENDER },
                                     label = {
                                         Text(
-                                            viewerStringResource("avatar_render_settings_filter_always_render", "Always Render (%1\$d)",
+                                            viewerStringResource(
+                                                "avatar_render_settings_filter_always_render",
+                                                "Always Render (%1\$d)",
                                                 alwaysRenderCount,
                                             ),
                                         )
@@ -451,7 +443,9 @@ fun AvatarRenderSettingsScreen(
                                     onClick = { activeFilter = AvatarRenderFilter.JELLYDOLL },
                                     label = {
                                         Text(
-                                            viewerStringResource("avatar_render_settings_filter_jellydoll", "JellyDoll (%1\$d)",
+                                            viewerStringResource(
+                                                "avatar_render_settings_filter_jellydoll",
+                                                "JellyDoll (%1\$d)",
                                                 jellyDollCount,
                                             ),
                                         )
@@ -593,7 +587,10 @@ fun AvatarRenderSettingsScreen(
             },
         ) {
             Text(
-                viewerPluralStringResource("avatar_render_settings_clear_all_message", "Remove %1\$d saved per-resident render override for this grid?", "Remove all %1\$d saved per-resident render overrides for this grid?",
+                viewerPluralStringResource(
+                    "avatar_render_settings_clear_all_message",
+                    "Remove %1\$d saved per-resident render override for this grid?",
+                    "Remove all %1\$d saved per-resident render overrides for this grid?",
                     allRows.size,
                     allRows.size,
                 ),

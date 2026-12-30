@@ -172,6 +172,7 @@ fun LinkpointApp(
         }
     }
     val activePack = LayoutPacks.byKey(layoutKey)
+    val displayPrivacyPolicy by host.displayPrivacyPolicy.collectAsStateWithLifecycle()
     val uiAudioFeedback = remember(host, activePack.navChrome) {
         { sound: UiInteractionSound ->
             host.uiSounds.playInteraction(sound, activePack.navChrome)
@@ -189,6 +190,7 @@ fun LinkpointApp(
         LocalSoftKeyRegistry provides host.softKeyHost,
         LocalWorldInputController provides host.worldInput,
         LocalPipViewportBoundsReporter provides onWorldViewportBoundsChanged,
+        LocalDisplayPrivacyPolicy provides displayPrivacyPolicy,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -718,15 +720,8 @@ internal fun Main(
         host = host,
     )
 
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-    val hideLocation =
-        remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
-            privacyShield.effectiveHideLocation(
-                rlvaHidesLocation = rlvaEnabled && !session.rlva.canShowLocation(),
-            )
-        }
+    val hideLocation = LocalDisplayPrivacyPolicy.current.hideLocation
     val regionTitle =
         if (hideLocation) {
             stringResource(R.string.shell_root_location_hidden)

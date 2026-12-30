@@ -424,10 +424,11 @@ fun TextureConsoleSheet(
                         onClick = { sortMenuExpanded = true },
                         shape = look.inputShape,
                         color = sortContainerColor,
-                        border = resolveTextureConsoleControlBorder(
-                            look = look,
-                            borderColor = if (sortMenuExpanded) cs.primary else cs.outlineVariant,
-                        ),
+                        border = if (sortMenuExpanded) {
+                            look.borderStroke(color = cs.primary)
+                        } else {
+                            null
+                        },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointExpandableSemantics(

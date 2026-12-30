@@ -3661,7 +3661,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "CCACHE_NOHASHDIR=1",
             "CCACHE_COMPILERCHECK=content",
             "CCACHE_BASEDIR=",
-            "CCACHE_PATH=",
+            "LINKPOINT_CCACHE_BIN=",
         ):
             self.assertIn(env_var, install_run)
 
@@ -5883,11 +5883,19 @@ fi
         self.assertIn("inputs.use-cache == 'true'", str(restore_step.get("if") or ""))
         self.assertIn("inputs.use-cache == 'true'", str(save_step.get("if") or ""))
 
-        for workflow_path, step_id, slice_dir, filament_method, gles_method in (
+        for (
+            workflow_path,
+            step_id,
+            slice_dir,
+            log_path,
+            filament_method,
+            gles_method,
+        ) in (
             (
                 PSS_SOAK_BASELINE_REFRESH_YML,
                 "pss-soak-tests",
                 "build/reports/pss-soak-slices",
+                "build/reports/pss-soak-gradle.log",
                 "filamentMultiTeleportPssSoakAndTrimReclamation",
                 "glesMultiTeleportPssSoakAndTrimReclamation",
             ),
@@ -5895,6 +5903,7 @@ fi
                 THERMAL_STABILITY_BASELINE_REFRESH_YML,
                 "thermal-stability-tests",
                 "build/reports/thermal-stability-slices",
+                "build/reports/thermal-stability-gradle.log",
                 "filamentThermalStabilityAndDiagnosticsExport",
                 "glesThermalStabilityAndDiagnosticsExport",
             ),
@@ -5909,6 +5918,107 @@ fi
             self.assertIn(gles_method, run_script)
             self.assertIn(slice_dir, run_script)
             self.assertIn("preserve_slice_outputs", run_script)
+
+            stub_gradlew = (
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                'if [[ "$*" == *":app:pixel6Api34AtdSetup"* ]]; then\n'
+                '  echo "STUB_GMD_SETUP_OK"\n'
+                "  exit 0\n"
+                "fi\n"
+                'slice="unit"\n'
+                'if [[ "$*" == *"' + filament_method + '"* ]]; then\n'
+                '  slice="filament"\n'
+                'elif [[ "$*" == *"' + gles_method + '"* ]]; then\n'
+                '  slice="gles"\n'
+                "fi\n"
+                'junit_dir="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"\n'
+                'html_dir="app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"\n'
+                'addl_dir="app/build/outputs/managed_device_android_test_additional_output"\n'
+                'rm -rf "$junit_dir" "$html_dir" "$addl_dir"\n'
+                'mkdir -p "$junit_dir" "$html_dir" "$addl_dir"\n'
+                'printf "<testsuite name=\\"%s\\"/>\\n" "$slice" > "${junit_dir}/TEST-${slice}.xml"\n'
+                'printf "<html>%s</html>\\n" "$slice" > "${html_dir}/${slice}.html"\n'
+                'printf "{\\"slice\\":\\"%s\\"}\\n" "$slice" > "${addl_dir}/${slice}.json"\n'
+                'rc_var="STUB_${slice^^}_RC"\n'
+                'rc="${!rc_var:-0}"\n'
+                'echo "STUB_SLICE=${slice} RC=${rc}"\n'
+                'exit "$rc"\n'
+            )
+
+            scenarios = (
+                ("all_pass", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "0"}, 0),
+                ("unit_fails", {"STUB_UNIT_RC": "1", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "0"}, 1),
+                ("filament_fails", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "137", "STUB_GLES_RC": "0"}, 137),
+                ("gles_fails", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "2"}, 2),
+                ("all_fail", {"STUB_UNIT_RC": "1", "STUB_FILAMENT_RC": "2", "STUB_GLES_RC": "137"}, 137),
+            )
+            for scenario_name, slice_rcs, expected_rc in scenarios:
+                with self.subTest(workflow=workflow_path.name, scenario=scenario_name):
+                    with tempfile.TemporaryDirectory() as tmp:
+                        tmp_path = Path(tmp)
+                        gradlew_path = tmp_path / "gradlew"
+                        gradlew_path.write_text(stub_gradlew, encoding="utf-8")
+                        gradlew_path.chmod(0o755)
+
+                        env = os.environ.copy()
+                        env.update(slice_rcs)
+                        proc = subprocess.run(
+                            ["bash", "-c", run_script],
+                            cwd=tmp_path,
+                            env=env,
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        self.assertEqual(
+                            proc.returncode,
+                            expected_rc,
+                            msg=(
+                                f"{workflow_path.name} ({scenario_name}) returned {proc.returncode}, "
+                                f"expected {expected_rc}.\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+                            ),
+                        )
+
+                        gradle_log = tmp_path / log_path
+                        self.assertTrue(gradle_log.is_file(), msg=f"Missing Gradle log {log_path}")
+                        log_text = gradle_log.read_text(encoding="utf-8")
+                        self.assertIn("STUB_GMD_SETUP_OK", log_text)
+                        for slice_name, rc_env_key in (
+                            ("unit", "STUB_UNIT_RC"),
+                            ("filament", "STUB_FILAMENT_RC"),
+                            ("gles", "STUB_GLES_RC"),
+                        ):
+                            expected_slice_rc = slice_rcs[rc_env_key]
+                            self.assertIn(f"STUB_SLICE={slice_name} RC={expected_slice_rc}", log_text)
+                            self.assertIn(f"Finished slice: {slice_name} (rc={expected_slice_rc})", log_text)
+                            self.assertTrue(
+                                (
+                                    tmp_path
+                                    / "app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"
+                                    / slice_name
+                                    / f"TEST-{slice_name}.xml"
+                                ).is_file(),
+                                msg=f"Missing rehydrated JUnit XML for slice {slice_name}",
+                            )
+                            self.assertTrue(
+                                (
+                                    tmp_path
+                                    / "app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"
+                                    / slice_name
+                                    / f"{slice_name}.html"
+                                ).is_file(),
+                                msg=f"Missing rehydrated HTML report for slice {slice_name}",
+                            )
+                            self.assertTrue(
+                                (
+                                    tmp_path
+                                    / "app/build/outputs/managed_device_android_test_additional_output"
+                                    / slice_name
+                                    / f"{slice_name}.json"
+                                ).is_file(),
+                                msg=f"Missing rehydrated additional output for slice {slice_name}",
+                            )
 
 
 if __name__ == "__main__":

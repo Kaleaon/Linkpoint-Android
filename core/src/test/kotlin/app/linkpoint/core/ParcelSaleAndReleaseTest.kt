@@ -27,10 +27,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class ParcelSaleAndReleaseTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val selfId = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val otherId = UUID.fromString("22222222-2222-2222-2222-222222222222")
     private val groupId = UUID.fromString("33333333-3333-3333-3333-333333333333")

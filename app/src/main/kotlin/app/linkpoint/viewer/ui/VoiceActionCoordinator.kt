@@ -540,8 +540,7 @@ private fun VoiceCaptionModelDownloadBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = modifier
             .fillMaxWidth()
             .linkpointPoliteStatus()
@@ -858,7 +857,6 @@ internal fun VoiceLiveCaptionOverlayContent(
     ThemedViewportOverlay(
         containerColor = captionSurfaceColor,
         contentColor = recessedColors?.content,
-        shape = MaterialTheme.shapes.small,
         borderColor = captionBorderColor,
         modifier = modifier
             .widthIn(max = resolvedMaxWidth)

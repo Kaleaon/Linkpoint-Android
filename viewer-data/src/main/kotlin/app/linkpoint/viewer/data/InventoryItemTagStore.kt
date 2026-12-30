@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.util.LocaleCollation
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -154,8 +155,14 @@ private data class WireItemTagSnapshot(
  */
 open class InventoryItemTagStore(
     private val storageDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val lock = Any()
 
@@ -184,11 +191,19 @@ open class InventoryItemTagStore(
                 return
             }
             val encoded = encode(sanitized).toByteArray(Charsets.UTF_8)
-            val _ = AccountGridStorageHelper.writeAtomically(
+            val wrote = AccountGridStorageHelper.writeAtomically(
                 target = target,
                 bytes = encoded,
                 fallbackToDirectWrite = true,
             )
+            if (wrote) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = storageDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = target.parentFile,
+                    allowProtectedEviction = false,
+                )
+            }
         }
     }
 
@@ -301,13 +316,56 @@ open class InventoryItemTagStore(
         }
     }
 
+    /** Per-grid bytes across canonical `<storageDir>/<gridCacheKey>/<accountHash>/item_tags.json` files. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        perGridBytesOnDiskLocked()
+    }
+
+    /** Total bytes occupied by non-canonical fallback directories and stray files under `<storageDir>`. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        sharedLegacyBytesOnDiskLocked()
+    }
+
+    /** Total bytes occupied by all persisted item tag files across canonical and fallback locations. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account item-tag files first and protecting [activeAccountScope] until inactive
+     * scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = storageDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let { fileForAccount(it)?.parentFile },
+                allowProtectedFallback = true,
+            )
+        }
+    }
+
     internal fun fileForAccount(accountScope: String): File? = AccountGridStorageHelper.resolveAccountKey(storageDir, accountScope)?.let {
         File(it.dir, TAGS_FILENAME)
     }
 
+    private fun perGridBytesOnDiskLocked(): Map<String, Long> = AccountGridStorageHelper.perCanonicalGridBytesOnDisk(
+        rootDir = storageDir,
+        targetFileName = TAGS_FILENAME,
+    )
+
+    private fun sharedLegacyBytesOnDiskLocked(): Long = AccountGridStorageHelper.sharedLegacyBytesOnDisk(storageDir)
+
     companion object {
         const val DIRECTORY_NAME = "inventory_item_tags"
         const val TAGS_FILENAME = "item_tags.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
 
         private val json = Json {
             ignoreUnknownKeys = true
@@ -323,6 +381,19 @@ open class InventoryItemTagStore(
                 .digest(cleanAccount.toByteArray(Charsets.UTF_8))
                 .toHexString()
             return "${safeGrid}_$hash"
+        }
+
+        /** Returns true if [accountScope] belongs to [gridCacheKey]. */
+        fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
+            if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
+            val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+            val canonical = ChatLogStore.parseCanonicalAccountScope(accountScope)
+            if (canonical != null) {
+                return canonical.first == safeGrid
+            }
+            val trimmed = accountScope.trim()
+            return trimmed.startsWith("${safeGrid}_", ignoreCase = true) ||
+                trimmed.startsWith("$safeGrid:", ignoreCase = true)
         }
 
         fun sanitizeSnapshot(snapshot: InventoryItemTagSnapshot): InventoryItemTagSnapshot {

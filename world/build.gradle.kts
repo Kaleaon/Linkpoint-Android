@@ -8,6 +8,7 @@ import java.time.Duration
 
 plugins {
     id("linkpoint.android-library")
+    id("linkpoint.android-library-robolectric")
     id("linkpoint.kotlin-compile-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
@@ -60,6 +61,9 @@ dependencies {
     implementation(libs.arcore)
     if (hasWorldTestFixtures) {
         testFixturesImplementation(project(":core"))
+        if (hasCoreTestFixtures) {
+            testFixturesImplementation(testFixtures(project(":core")))
+        }
         testFixturesImplementation(project(":viewer-contracts"))
         testFixturesImplementation(libs.kotlinx.coroutines.android)
     }

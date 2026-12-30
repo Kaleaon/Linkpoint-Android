@@ -60,6 +60,7 @@ import app.linkpoint.core.image.PbrSynthesisParams
 import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -73,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -90,8 +92,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import android.util.Size as AndroidSize
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /** Maximum square power-of-two edge used for interactive PBR slider preview synthesis. */
 const val PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION: Int = 256
@@ -784,15 +784,13 @@ fun CameraTextureCaptureDialog(
                 }
                 val imageBitmap = remember(activeDisplayBmp) { activeDisplayBmp.asImageBitmap() }
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.medium,
                     containerColor = cs.surface,
                     contentColor = cs.onSurface,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
-                        .clip(MaterialTheme.shapes.medium)
+                        .clip(LocalLinkpointLook.current.cardShape)
                         .testTag("camera_capture_preview_surface"),
                 ) {
                     if (tilePreviewEnabled) {
@@ -899,7 +897,7 @@ fun CameraTextureCaptureDialog(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
-                        .clip(MaterialTheme.shapes.medium)
+                        .clip(LocalLinkpointLook.current.cardShape)
                         .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                         .testTag("camera_capture_viewfinder"),
                 ) {

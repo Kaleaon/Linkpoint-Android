@@ -225,7 +225,10 @@ fun SkinSlider(
 
                         SliderThumbStyle.STARGATE_CHAMFER -> {
                             val shape = ChamferedCornerShape(3.dp)
-                            val stargateThumbColors = resolveStargateSliderThumbColors(cs)
+                            val stargateThumbColors = resolveStargateSliderThumbColors(
+                                colorScheme = cs,
+                                chromeFloor = resolved.chromeFloor,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(width = 14.dp, height = 20.dp)
@@ -342,7 +345,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(colors.fill)
-                                    .border(1.5.dp, colors.border, resolved.controlThumbShape),
+                                    .border(resolveXmbControlBorderWidth(resolved), colors.border, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_xmb"),
                             )
                         }
 

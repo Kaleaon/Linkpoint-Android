@@ -103,10 +103,12 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
     val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, showLookAtCrosshairs) { renderer.showLookAtCrosshairs = showLookAtCrosshairs }
     LaunchedEffect(renderer, showLookAtNames) { renderer.showLookAtNames = showLookAtNames }
     LaunchedEffect(renderer, hideOwnLookAtCrosshair) { renderer.hideOwnLookAtCrosshair = hideOwnLookAtCrosshair }
     LaunchedEffect(renderer, showLookAtLines) { renderer.showLookAtLines = showLookAtLines }
+    LaunchedEffect(renderer, showSelectionBeam) { renderer.showSelectionBeam = showSelectionBeam }
     val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, showPropertyLines) { renderer.showPropertyLines = showPropertyLines }
     val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
@@ -132,8 +134,10 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, effectsBudgetTier) { renderer.effectsBudgetTier = effectsBudgetTier }
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
+    val pbrAutoDisabledForVulkan = renderBackendStatus.pbrAutoDisabledForVulkan
     val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
-    LaunchedEffect(renderer, effectivePbrMaterialsEnabled) {
+    LaunchedEffect(renderer, effectivePbrMaterialsEnabled, pbrAutoDisabledForVulkan) {
+        renderer.pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
         renderer.pbrMaterialsEnabled = effectivePbrMaterialsEnabled
     }
     val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
@@ -328,6 +332,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     this.objectBudgetMetric = objectBudgetMetric
     this.showLookAtCrosshairs = showLookAtCrosshairs
     this.showLookAtLines = showLookAtLines
+    this.showSelectionBeam = showSelectionBeam
     this.inputConfig = inputConfig
 }
 
@@ -450,8 +455,15 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
             liveLightMatchEnabled = passthroughAllowed && cameraPassthroughState.liveLightMatchEnabled,
         )
     }
-    LaunchedEffect(renderer, hudLoupeModeEnabled, hudMacroRecordModeEnabled) {
-        renderer.hudLoupeModeEnabled = hudLoupeModeEnabled || hudMacroRecordModeEnabled
+    LaunchedEffect(
+        renderer,
+        hudLoupeModeEnabled,
+        hudMacroRecordModeEnabled,
+        zenMode,
+        hud2dEditLayoutMode,
+    ) {
+        renderer.hudLoupeModeEnabled =
+            (hudLoupeModeEnabled || hudMacroRecordModeEnabled) && !zenMode && !hud2dEditLayoutMode
     }
     LaunchedEffect(host) {
         host.hudLoupeTrimSignal.drop(1).collect {
@@ -491,40 +503,44 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     }
     DisposableEffect(renderer, surfaceViewRef) {
         renderer.onHudLoupeStart = { x, y ->
-            hudLoupeX = x
-            hudLoupeY = y
-            hudLoupePinOnRelease = hudMacroRecordModeEnabled
-            hudLoupeActive = true
-            performHaptic(HapticEffect.CHIP_TAP)
-            hudLoupeSnapshotJob?.cancel()
-            val sv = surfaceViewRef
-            if (sv != null && sv.width > 0 && sv.height > 0) {
-                val loupeMaxLongEdgePx = resolveHudLoupeMaxLongEdgePx(
-                    deviceTier = deviceTier,
-                    batterySaver = batterySaver,
-                )
-                hudLoupeSnapshotJob = scope.launch {
-                    val bmp = runCatching {
-                        captureViewportSnapshotBitmap(
-                            sv = sv,
-                            renderer = renderer,
-                            requestHdr = false,
-                            batterySaver = batterySaver,
-                            capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(loupeMaxLongEdgePx),
-                        )
-                    }.getOrNull()
-                    if (hudLoupeActive && bmp != null) {
-                        val previous = hudLoupeSnapshotBitmap
-                        hudLoupeSnapshotBitmap = bmp
-                        if (previous != null && previous !== bmp && !previous.isRecycled) {
-                            previous.recycle()
+            if (zenMode || hud2dEditLayoutMode) {
+                false
+            } else {
+                hudLoupeX = x
+                hudLoupeY = y
+                hudLoupePinOnRelease = hudMacroRecordModeEnabled
+                hudLoupeActive = true
+                performHaptic(HapticEffect.CHIP_TAP)
+                hudLoupeSnapshotJob?.cancel()
+                val sv = surfaceViewRef
+                if (sv != null && sv.width > 0 && sv.height > 0) {
+                    val loupeMaxLongEdgePx = resolveHudLoupeMaxLongEdgePx(
+                        deviceTier = deviceTier,
+                        batterySaver = batterySaver,
+                    )
+                    hudLoupeSnapshotJob = scope.launch {
+                        val bmp = runCatching {
+                            captureViewportSnapshotBitmap(
+                                sv = sv,
+                                renderer = renderer,
+                                requestHdr = false,
+                                batterySaver = batterySaver,
+                                capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(loupeMaxLongEdgePx),
+                            )
+                        }.getOrNull()
+                        if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode && bmp != null) {
+                            val previous = hudLoupeSnapshotBitmap
+                            hudLoupeSnapshotBitmap = bmp
+                            if (previous != null && previous !== bmp && !previous.isRecycled) {
+                                previous.recycle()
+                            }
+                        } else if (bmp != null && !bmp.isRecycled) {
+                            bmp.recycle()
                         }
-                    } else if (bmp != null && !bmp.isRecycled) {
-                        bmp.recycle()
                     }
                 }
+                true
             }
-            true
         }
         renderer.onHudLoupeMove = { x, y ->
             hudLoupeX = x

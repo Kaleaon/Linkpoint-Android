@@ -92,7 +92,6 @@ object UiErrorMappingScanner {
         "BuildStudioScriptRecompileSheet.kt" to 1,
         "CockpitDragAndDrop.kt" to 1,
         "EepCameraLightingCaptureDialog.kt" to 1,
-        "EepEditorDialog.kt" to 3,
         "GestureEditorDialog.kt" to 4,
         "GesturesScreen.kt" to 6,
         "GridSplashPanel.kt" to 2,
@@ -139,17 +138,12 @@ object UiErrorMappingScanner {
         """\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:Throwable|Exception|IOException|IllegalArgumentException|IllegalStateException|RuntimeException)\??\b""",
     )
 
-    fun resolveUiDir(): File {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
-    }
+    fun resolveUiDirs(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
 
-    fun scanDirectory(
-        uiDir: File,
+    fun resolveUiDir(): File = resolveUiDirs().first()
+
+    fun scanDirectories(
+        uiDirs: List<File> = resolveUiDirs(),
         allowlist: Map<String, Int> = LEGACY_RAW_MESSAGE_ALLOWLIST,
     ): DirectoryScanReport {
         val classSimpleNameViolations = mutableListOf<Violation>()
@@ -157,29 +151,25 @@ object UiErrorMappingScanner {
         val overCeilingFiles = linkedMapOf<String, Pair<Int, Int>>()
         val observedCounts = linkedMapOf<String, Int>()
 
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relativePath = uiDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
-                val found = scanSource(relativePath, file.readText())
-                val simpleNameHits = found.filter { it.kind == ViolationKind.CLASS_SIMPLE_NAME }
-                val rawMessageHits = found.filter { it.kind == ViolationKind.RAW_THROWABLE_MESSAGE }
+        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+            val found = scanSource(relativePath, file.readText())
+            val simpleNameHits = found.filter { it.kind == ViolationKind.CLASS_SIMPLE_NAME }
+            val rawMessageHits = found.filter { it.kind == ViolationKind.RAW_THROWABLE_MESSAGE }
 
-                classSimpleNameViolations += simpleNameHits
-                observedCounts[relativePath] = rawMessageHits.size
+            classSimpleNameViolations += simpleNameHits
+            observedCounts[relativePath] = (observedCounts[relativePath] ?: 0) + rawMessageHits.size
 
-                val allowed = allowlist[relativePath]
-                when {
-                    allowed == null && rawMessageHits.isNotEmpty() -> {
-                        unallowlistedRawMessageViolations += rawMessageHits
-                    }
+            val allowed = allowlist[relativePath]
+            when {
+                allowed == null && rawMessageHits.isNotEmpty() -> {
+                    unallowlistedRawMessageViolations += rawMessageHits
+                }
 
-                    allowed != null && rawMessageHits.size > allowed -> {
-                        overCeilingFiles[relativePath] = rawMessageHits.size to allowed
-                    }
+                allowed != null && rawMessageHits.size > allowed -> {
+                    overCeilingFiles[relativePath] = rawMessageHits.size to allowed
                 }
             }
+        }
 
         val staleAllowlistEntries = linkedMapOf<String, Pair<Int, Int>>()
         for ((relativePath, allowed) in allowlist) {
@@ -196,6 +186,11 @@ object UiErrorMappingScanner {
             staleAllowlistEntries = staleAllowlistEntries,
         )
     }
+
+    fun scanDirectory(
+        uiDir: File,
+        allowlist: Map<String, Int> = LEGACY_RAW_MESSAGE_ALLOWLIST,
+    ): DirectoryScanReport = scanDirectories(listOf(uiDir), allowlist)
 
     fun scanSource(
         filePath: String,

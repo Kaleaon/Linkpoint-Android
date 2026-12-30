@@ -1151,15 +1151,15 @@ class SharedReportJunitTest(unittest.TestCase):
                 "suite": "OpenSimLiveTest",
                 "testName": "logsInAndStreamsTheRegion",
                 "operations": [
-                    {"name": "login", "elapsedMs": max(login_base * 2.0, login_base + min_abs_floor)},
-                    {"name": "chat_echo", "elapsedMs": max(chat_base * 2.0, chat_base + min_abs_floor)},
+                    {"name": "login", "elapsedMs": max(login_base * 2.0, login_base + min_abs_floor + 1.0)},
+                    {"name": "chat_echo", "elapsedMs": max(chat_base * 2.0, chat_base + min_abs_floor + 1.0)},
                 ],
             },
             {
                 "suite": "OpenSimLiveSessionTest",
                 "testName": "canLogOutAndInAgain",
                 "operations": [
-                    {"name": "relogin", "elapsedMs": max(relogin_base * 2.0, relogin_base + min_abs_floor)},
+                    {"name": "relogin", "elapsedMs": max(relogin_base * 2.0, relogin_base + min_abs_floor + 1.0)},
                 ],
             },
         ]
@@ -2623,18 +2623,72 @@ class SharedReportJunitTest(unittest.TestCase):
                 }
             )
 
-        # Workflow alignment rejects drifted min_abs_noise_floor_ms defaults.
+        # Workflow alignment accepts aligned min_abs_noise_floor_ms defaults and rejects drifted values.
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         workflow_path = os.path.join(
             repo_root, ".github", "workflows", "opensim-live-latency-baseline-refresh.yml"
         )
-        report_junit.validate_latency_baseline_workflow_alignment(baseline_doc, workflow_path)
+        aligned_doc = {
+            **baseline_doc,
+            "defaults": {
+                **baseline_doc["defaults"],
+                "minAbsNoiseFloorMs": report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+            },
+        }
+        report_junit.validate_latency_baseline_workflow_alignment(aligned_doc, workflow_path)
         drifted_doc = {
             **baseline_doc,
-            "defaults": {**baseline_doc["defaults"], "minAbsNoiseFloorMs": 10.0},
+            "defaults": {**baseline_doc["defaults"], "minAbsNoiseFloorMs": 25.0},
         }
         with self.assertRaisesRegex(ValueError, "minAbsNoiseFloorMs"):
             report_junit.validate_latency_baseline_workflow_alignment(drifted_doc, workflow_path)
+
+    def test_committed_baseline_min_abs_noise_floor_aligns_with_code_default(self):
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        committed_path = os.path.join(repo_root, "tools", "ci", "opensim_live_latency_baseline.json")
+        workflow_path = os.path.join(
+            repo_root, ".github", "workflows", "opensim-live-latency-baseline-refresh.yml"
+        )
+        baseline_doc = report_junit.load_latency_baseline(committed_path)
+        assert baseline_doc is not None
+        self.assertAlmostEqual(
+            baseline_doc["defaults"]["minAbsNoiseFloorMs"],
+            report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+        )
+        report_junit.validate_latency_baseline_workflow_alignment(baseline_doc, workflow_path)
+
+        # Under the aligned 100.0ms noise floor, sub-100ms delta jitter on small baselines passes,
+        # while a real regression exceeding both 100.0ms and 150% fails cleanly.
+        jitter_reports = [
+            {
+                "suite": "OpenSimLiveSessionTest",
+                "testName": "eventQueueGetDeliversAndRecoversFromTransientError",
+                "operations": [{"name": "region_handshake", "elapsedMs": 97.0}],
+            }
+        ]
+        jitter_rows = {
+            row["key"]: row
+            for row in report_junit.compare_latency_against_baseline(jitter_reports, baseline_doc)
+        }
+        handshake_key = "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::region_handshake"
+        self.assertEqual(jitter_rows[handshake_key]["status"], "PASS")
+        self.assertAlmostEqual(
+            jitter_rows[handshake_key]["minDeltaMs"],
+            report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+        )
+
+        regression_reports = [
+            {
+                "suite": "OpenSimLiveSessionTest",
+                "testName": "eventQueueGetDeliversAndRecoversFromTransientError",
+                "operations": [{"name": "region_handshake", "elapsedMs": 150.0}],
+            }
+        ]
+        regression_rows = {
+            row["key"]: row
+            for row in report_junit.compare_latency_against_baseline(regression_reports, baseline_doc)
+        }
+        self.assertEqual(regression_rows[handshake_key]["status"], "FAIL")
 
     def test_compute_live_instrumentation_digest_is_deterministic_and_tracks_live_test_and_metrics_changes(self):
         with tempfile.TemporaryDirectory() as tmp:

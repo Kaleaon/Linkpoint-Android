@@ -618,8 +618,11 @@ internal fun ViewerSession.setRlvaEnabledImpl(enabled: Boolean) {
 }
 
 internal fun ViewerSession.releaseRlvaObjectImpl(objectId: UUID) {
-    rlva.releaseObject(objectId)
+    val effects = rlva.releaseObjectWithEffects(objectId)
     publishRlvaRestrictionsState()
+    if (effects.isNotEmpty()) {
+        dispatchRlvaEffects(effects)
+    }
 }
 
 internal fun ViewerSession.clearRlvaRestrictionsImpl() {
@@ -869,6 +872,7 @@ internal fun ViewerSession.resetSessionState() {
     overheadChatBuffer.clear()
     scene.clear()
     heightmap.clear()
+    worldRegions.clearAll()
     _terrainVersion.value = 0
     clearParcelOverlayState()
     resetMediaWaterAndCollisionState()

@@ -234,6 +234,32 @@ internal fun ViewerSession.requestGroupTitlesImpl(groupId: UUID) {
     circuit!!.send(Messages.groupTitlesRequest(agentId, sessionId, groupId, reqId))
 }
 
+/**
+ * Return cached role titles for [groupId] or request them via `GroupTitlesRequest` and await
+ * `GroupTitlesReply` with a bounded [timeoutMs] (defaulting to [rlvaGroupTitlesTimeoutMs]).
+ */
+internal suspend fun ViewerSession.requestGroupTitlesAsyncImpl(
+    groupId: UUID,
+    timeoutMs: Long = rlvaGroupTitlesTimeoutMs,
+): List<GroupTitle>? {
+    val c = circuit ?: return null
+    if (_state.value != ConnectionState.CONNECTED) return null
+    _groupTitles.value[groupId]?.takeIf { it.isNotEmpty() }?.let { return it }
+    val wait = CompletableDeferred<List<GroupTitle>>()
+    groupTitlesWaits.put(groupId, wait)?.cancel()
+    val reqId = UUID.randomUUID()
+    activeTitleRequests[groupId] = reqId
+    c.send(Messages.groupTitlesRequest(agentId, sessionId, groupId, reqId))
+    return try {
+        withTimeoutOrNull(timeoutMs) { wait.await() }
+    } catch (ce: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        null
+    } finally {
+        val _ = groupTitlesWaits.remove(groupId, wait)
+    }
+}
+
 /** Switch the resident's active role title in [groupId] (`GroupTitleUpdate`, Low 377). */
 internal fun ViewerSession.updateGroupTitleImpl(groupId: UUID, roleId: UUID) {
     requireConnected()
@@ -247,7 +273,13 @@ internal fun ViewerSession.updateGroupTitleImpl(groupId: UUID, roleId: UUID) {
         )
         return
     }
-    circuit!!.send(Messages.groupTitleUpdate(agentId, sessionId, groupId, roleId))
+    sendGroupTitleUpdateAndSyncCache(groupId, roleId)
+}
+
+/** Send `GroupTitleUpdate` and synchronize local group title/profile caches. */
+internal fun ViewerSession.sendGroupTitleUpdateAndSyncCache(groupId: UUID, roleId: UUID) {
+    val c = circuit ?: return
+    c.send(Messages.groupTitleUpdate(agentId, sessionId, groupId, roleId))
     var chosenTitle: String? = null
     synchronized(groupTitlesLock) {
         val current = groupTitlesBacking[groupId]
@@ -289,6 +321,18 @@ internal fun ViewerSession.sendGroupNoticeImpl(
     val bucket =
         if (attachment != null) {
             requireRlvaCanShare(null)
+            val inventoryState = _inventory.value
+            requireNotLibraryItem(
+                attachment,
+                "Library items cannot be attached to group notices. Copy the item to your inventory first.",
+                SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.SHARE),
+            )
+            require(!inventoryState.isItemInCurrentOutfit(attachment)) {
+                "Items in Current Outfit cannot be attached to group notices."
+            }
+            require(!inventoryState.isItemInTrash(attachment)) {
+                "Move this item out of Trash before attaching it to a group notice."
+            }
             require(!attachment.isLink) { "Inventory links cannot be attached to a group notice" }
             require(attachment.canOwnerCopy && attachment.canOwnerTransfer) {
                 "Group notice attachments must have Copy and Transfer permissions"

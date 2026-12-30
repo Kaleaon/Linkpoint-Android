@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
@@ -87,6 +88,8 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 class Hud2dLayoutEditorComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -2846,5 +2849,90 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             up()
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun customPlacedWideClusterRespectsSideToolbarClearancesInSafeArea() {
+        val viewportWidthDp = 412.dp
+        val viewportHeightDp = 915.dp
+        val startClearanceDp = 128.dp
+        val endClearanceDp = 72.dp
+        val customPosition = Hud2dClusterPosition(0f, 0f)
+        val settings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.TOP_ESSENTIALS,
+            customPosition,
+        )
+        val expectedSafeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportWidthDp.value,
+            viewportHeightDp = viewportHeightDp.value,
+            layoutSettings = settings,
+            sideToolbarStartClearanceDp = startClearanceDp.value,
+            sideToolbarEndClearanceDp = endClearanceDp.value,
+        )
+        val resolvedBounds = WorldHudSlotLayout.resolveClusterBounds(
+            position = customPosition,
+            clusterWidthDp = expectedSafeArea.width,
+            clusterHeightDp = 56f,
+            safeArea = expectedSafeArea,
+            protectedTopEndBounds = null,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = settings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        sideToolbarStartClearanceDp = startClearanceDp,
+                        sideToolbarEndClearanceDp = endClearanceDp,
+                        resolvedBoundsOverride = resolvedBounds,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 500.dp, height = 56.dp)
+                                .testTag("wide_side_clearance_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val clusterBounds = composeRule
+            .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+            .getUnclippedBoundsInRoot()
+        val contentBounds = composeRule
+            .onNodeWithTag("wide_side_clearance_content", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Cluster width (${clusterBounds.width}) must fit within inset safeArea width (${expectedSafeArea.width}.dp)",
+            clusterBounds.width <= expectedSafeArea.width.dp + 1.dp,
+        )
+        assertTrue(
+            "Cluster left (${clusterBounds.left}) must stay >= inset safeArea left (${expectedSafeArea.left}.dp)",
+            clusterBounds.left >= expectedSafeArea.left.dp - 1.dp,
+        )
+        assertTrue(
+            "Cluster right (${clusterBounds.right}) must stay <= inset safeArea right (${expectedSafeArea.right}.dp)",
+            clusterBounds.right <= expectedSafeArea.right.dp + 1.dp,
+        )
+        assertTrue(
+            "Content right (${contentBounds.right}) must stay <= inset safeArea right (${expectedSafeArea.right}.dp)",
+            contentBounds.right <= expectedSafeArea.right.dp + 1.dp,
+        )
+        assertTrue(
+            "Content right (${contentBounds.right}) must not clip past viewport width ($viewportWidthDp)",
+            contentBounds.right <= viewportWidthDp + 1.dp,
+        )
     }
 }
