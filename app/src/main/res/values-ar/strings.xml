@@ -735,7 +735,7 @@
     <string name="bedtime_wind_down_custom_apply">بدء</string>
     <string name="bedtime_wind_down_custom_label">مخصص</string>
     <string name="bedtime_wind_down_custom_minutes_hint">الدقائق (1–480)</string>
-    <string name="bedtime_wind_down_extend_15m">+15 د</string>
+    <string name="bedtime_wind_down_extend_15m">⁦+15⁩ د</string>
     <string name="bedtime_wind_down_fade_duration_label">مدة التلاشي</string>
     <string name="bedtime_wind_down_fade_seconds_value">%1$d ث</string>
     <string name="bedtime_wind_down_fading_in_minutes">متبقي · يتلاشى خلال %1$d د</string>
@@ -2149,7 +2149,7 @@
     <string name="commerce_wishlist_pinned_feedback">تم تثبيت %1$s (%2$s) في قائمة الأمنيات</string>
     <string name="commerce_wishlist_planned_total">المخطط: %1$s</string>
     <string name="commerce_wishlist_price_less">أقل بـ %1$s</string>
-    <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_price_more">⁦+%1$s⁩</string>
     <string name="commerce_wishlist_remove_item_cd">إزالة %1$s من قائمة الأمنيات</string>
     <string name="commerce_wishlist_teleport_cd">الانتقال إلى %1$s</string>
     <string name="commerce_wishlist_teleport_unavailable">تعذر الانتقال إلى %1$s — لا يوجد موقع متجر صالح.</string>
@@ -2194,7 +2194,7 @@
         <item quantity="other">سيؤدي ارتداء \'%1$s\' إلى استبدال %2$d عنصر على %3$s</item>
     </plurals>
     <string name="conflict_resolver_slot_title">تعارض الموضع: %1$s</string>
-    <string name="contact_sheet_action_confirm_upload_sl">تأكيد الرفع (L$%1$d)</string>
+    <string name="contact_sheet_action_confirm_upload_sl">تأكيد الرفع (⁦L$%1$d⁩)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="zero">حفظ %1$d إطار</item>
         <item quantity="one">حفظ إطار واحد (%1$d)</item>
@@ -5644,7 +5644,7 @@
     <string name="inventory_tags_editor_title">الوسوم والتسمية: %1$s</string>
     <string name="inventory_tags_input_label">وسم جديد</string>
     <string name="inventory_tags_input_placeholder">مثال: رسمي، سايبر، ميش</string>
-    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_overflow_count">⁦+%1$d⁩</string>
     <string name="inventory_tags_remove_cd">إزالة الوسم %1$s</string>
     <string name="inventory_tags_section_color_label">تسمية لونية</string>
     <string name="inventory_tags_section_tags">الوسوم</string>
@@ -6126,7 +6126,7 @@
     <string name="mcp_bridge_status_unavailable">خادم MCP غير متاح</string>
     <string name="media_action_pause">إيقاف مؤقت</string>
     <string name="media_action_play">تشغيل</string>
-    <string name="media_action_sleep_timer_extend_15m">+15 د</string>
+    <string name="media_action_sleep_timer_extend_15m">⁦+15⁩ د</string>
     <string name="media_action_stop">إيقاف</string>
     <string name="media_default_title">صوت القطعة</string>
     <string name="media_notification_channel">صوت القطعة</string>
@@ -20427,8 +20427,8 @@
     <string name="world_phototools_dof_rack_easing_cd">منحنى انتقال التركيز: %1$s</string>
     <string name="world_phototools_dof_rack_point_a_badge">النقطة A · %1$.1f م</string>
     <string name="world_phototools_dof_rack_point_b_badge">النقطة B · %1$.1f م</string>
-    <string name="world_phototools_dof_rack_pull_a_to_b">سحب التركيز A → B</string>
-    <string name="world_phototools_dof_rack_pull_b_to_a">سحب التركيز B → A</string>
+    <string name="world_phototools_dof_rack_pull_a_to_b">سحب التركيز A ← B</string>
+    <string name="world_phototools_dof_rack_pull_b_to_a">سحب التركيز B ← A</string>
     <string name="world_phototools_dof_rack_set_a">تعيين A</string>
     <string name="world_phototools_dof_rack_set_a_value">تعيين A · %1$.1f م</string>
     <string name="world_phototools_dof_rack_set_b">تعيين B</string>
@@ -21121,7 +21121,7 @@
     <string name="world_script_debug_badge_cd">خطأ في البرنامج النصي %1$s (%2$d)</string>
     <string name="world_script_debug_channel_dialog_apply">تطبيق</string>
     <string name="world_script_debug_channel_dialog_cancel">إلغاء</string>
-    <string name="world_script_debug_channel_dialog_hint">عدد صحيح بإشارة 32 بت (مثل 99 أو ‎-420)</string>
+    <string name="world_script_debug_channel_dialog_hint">عدد صحيح بإشارة 32 بت (مثل 99 أو ⁦-420⁩)</string>
     <string name="world_script_debug_channel_dialog_title">تعيين قناة LSL</string>
     <string name="world_script_debug_channel_pill">قناة %1$d</string>
     <string name="world_script_debug_channel_pill_cd">تعديل قناة LSL (%1$d)</string>
@@ -21167,7 +21167,7 @@
     <string name="world_script_debug_mirror_local_chat">عكس في الدردشة المحلية</string>
     <string name="world_script_debug_mirror_object_chat">نسخ دردشة الكائنات إلى الدردشة المحلية</string>
     <string name="world_script_debug_out_of_scene_hint">لم يعد الكائن في المشهد النشط</string>
-    <string name="world_script_debug_outbound_prefix">أنت -&gt; /%1$d</string>
+    <string name="world_script_debug_outbound_prefix">أنت ← /%1$d</string>
     <string name="world_script_debug_send_cd">إرسال أمر القناة</string>
     <string name="world_script_debug_tag_error">[خطأ]</string>
     <string name="world_script_debug_tag_object">[كائن]</string>
