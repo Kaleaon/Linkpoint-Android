@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitState
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
 import app.linkpoint.viewer.mediaaudio.MediaAudioResourceProvider
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +35,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowTextToSpeech
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostCommuteBriefingPolicyTest {
@@ -41,6 +45,8 @@ class ViewerHostCommuteBriefingPolicyTest {
 
     @Before
     fun setUp() {
+        ShadowTextToSpeech.addLanguageAvailability(Locale.getDefault())
+        ShadowTextToSpeech.addLanguageAvailability(Locale.US)
         ViewerHostBridge.install(
             stringProvider = ViewerHostStringResourceProvider { android.R.string.ok },
             pluralProvider = ViewerHostPluralResourceProvider { 0 },
@@ -57,6 +63,25 @@ class ViewerHostCommuteBriefingPolicyTest {
 
     private fun countNoisyReceivers(app: Application): Int = Shadows.shadowOf(app).registeredReceivers.count { wrapper ->
         wrapper.intentFilter?.hasAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) == true
+    }
+
+    private suspend fun completeShadowTtsInit(host: ViewerHost, previousTts: TextToSpeech?): TextToSpeech {
+        val _ = host.spokenReadout.state.awaitState(
+            timeoutMs = 3_000L,
+            what = "TTS engine starts initializing",
+        ) { it.engineStatus != SpokenReadoutEngineStatus.UNINITIALIZED }
+        var tts: TextToSpeech? = null
+        repeat(300) {
+            val candidate = ShadowTextToSpeech.getLastTextToSpeechInstance()
+            if (candidate != null && candidate !== previousTts && Shadows.shadowOf(candidate).onInitListener != null) {
+                tts = candidate
+                return@repeat
+            }
+            delay(10L)
+        }
+        val instance = requireNotNull(tts) { "Expected ShadowTextToSpeech instance to be created" }
+        Shadows.shadowOf(instance).onInitListener?.onInit(TextToSpeech.SUCCESS)
+        return instance
     }
 
     @Test
@@ -124,65 +149,139 @@ class ViewerHostCommuteBriefingPolicyTest {
     }
 
     @Test
-    fun activeBriefingRegistersOutputListenersAndPausesOnNoisyDisconnectWhenHeadsetOnlyIsFalse() = runBlocking {
+    fun coldBackgroundBriefingStartsOnFirstTapAndPlaysOncePolicyGateWarms() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val sp = app.getSharedPreferences("viewer_host_commute_briefing_noisy_test", Context.MODE_PRIVATE)
+        val sp = app.getSharedPreferences("viewer_host_commute_briefing_cold_start_test", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
-        val baselineNoisyReceivers = countNoisyReceivers(app)
         val host = ViewerHost(app, Prefs(sp))
         try {
-            host.setAudio {
-                it.copy(
-                    spokenReadoutEnabled = false,
-                    spokenReadoutHeadsetOnly = false,
-                )
-            }
+            assertFalse(host.uiAudioSurfaceActive.value)
             assertFalse(host.audioSettings.value.spokenReadoutEnabled)
-            assertFalse(host.audioSettings.value.spokenReadoutHeadsetOnly)
-            assertFalse(host.commuteBriefingController.state.value.isActive)
-            assertFalse(host.spokenReadoutOutputListenersRegistered.value)
-            assertEquals(baselineNoisyReceivers, countNoisyReceivers(app))
+            assertFalse(host.syncAndroidDndToBusy.value)
 
-            // Background the app so policy gate is cold before starting the briefing.
+            // Transition foreground -> background so SystemAudioPolicyGate stops observing and goes cold.
             host.lifecycleTracker.onActivityStarted()
             host.lifecycleTracker.onActivityStopped()
             val _ = host.systemAudioPolicyGate.isObservingState.awaitState(
                 timeoutMs = 3_000L,
                 what = "policy gate stops observing in background",
             ) { !it }
+            assertFalse(host.systemAudioPolicyGate.isObserving)
             assertFalse(host.systemAudioPolicyGate.policyState.value.isCacheWarm)
 
+            // First background tap must accept the briefing, keep isActive true, warm the gate, and start speaking.
+            val previousTts = ShadowTextToSpeech.getLastTextToSpeechInstance()
             assertTrue(host.commuteBriefingController.startOrResume())
             assertTrue(host.commuteBriefingController.state.value.isActive)
             assertTrue(host.commuteBriefingController.state.value.isPlaying)
 
+            val _ = completeShadowTtsInit(host, previousTts)
             val _ = host.systemAudioPolicyGate.policyState.awaitState(
                 timeoutMs = 3_000L,
-                what = "policy gate warms cache for active briefing",
+                what = "policy gate warms cache for cold background briefing",
             ) { it.isCacheWarm }
+            assertTrue(host.systemAudioPolicyGate.isObserving)
+
+            val _ = host.spokenReadout.state.awaitState(
+                timeoutMs = 3_000L,
+                what = "spoken readout starts speaking briefing after policy gate warms",
+            ) { it.isSpeaking }
+            assertEquals(0, host.spokenReadout.state.value.queueDepth)
+            assertTrue(host.commuteBriefingController.state.value.isActive)
+            assertTrue(host.commuteBriefingController.state.value.isPlaying)
+
+            // Stopping the briefing returns the background policy gate to idle/stopped.
+            host.commuteBriefingController.stop()
+            assertFalse(host.commuteBriefingController.state.value.isActive)
+            val _ = host.systemAudioPolicyGate.isObservingState.awaitState(
+                timeoutMs = 3_000L,
+                what = "policy gate stops observing after cold briefing stops",
+            ) { !it }
+            assertFalse(host.systemAudioPolicyGate.isObserving)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun outputListenersRegisterDuringActiveBriefingAndUnregisterOnStopWhenSpokenReadoutDisabled() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("viewer_host_commute_briefing_listeners_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val baselineNoisyReceivers = countNoisyReceivers(app)
+        val host = ViewerHost(app, Prefs(sp))
+        try {
+            assertFalse(host.audioSettings.value.spokenReadoutEnabled)
+            assertFalse(host.commuteBriefingController.state.value.isActive)
+            assertFalse(host.spokenReadoutOutputListenersRegistered.value)
+            assertEquals(baselineNoisyReceivers, countNoisyReceivers(app))
+
+            assertTrue(host.commuteBriefingController.startOrResume())
             val _ = host.spokenReadoutOutputListenersRegistered.awaitState(
                 timeoutMs = 3_000L,
                 what = "output listeners register while commute briefing is active",
             ) { it }
             assertEquals(baselineNoisyReceivers + 1, countNoisyReceivers(app))
 
-            // Headset disconnect (ACTION_AUDIO_BECOMING_NOISY) must pause active briefing even when headsetOnly is false.
+            host.commuteBriefingController.stop()
+            assertFalse(host.commuteBriefingController.state.value.isActive)
+            val _ = host.spokenReadoutOutputListenersRegistered.awaitState(
+                timeoutMs = 3_000L,
+                what = "output listeners unregister when commute briefing stops",
+            ) { !it }
+            assertEquals(baselineNoisyReceivers, countNoisyReceivers(app))
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun actionAudioBecomingNoisyPausesActiveCommuteBriefingWhenHeadsetOnlyIsFalse() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("viewer_host_commute_briefing_noisy_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val baselineNoisyReceivers = countNoisyReceivers(app)
+        val host = ViewerHost(app, Prefs(sp))
+        try {
+            host.setAudio { it.copy(spokenReadoutEnabled = false, spokenReadoutHeadsetOnly = false) }
+            assertFalse(host.audioSettings.value.spokenReadoutEnabled)
+            assertFalse(host.audioSettings.value.spokenReadoutHeadsetOnly)
+
+            val _ = host.systemAudioPolicyGate.policyState.awaitState(
+                timeoutMs = 3_000L,
+                what = "policy gate warms cache",
+            ) { it.isCacheWarm }
+
+            val previousTts = ShadowTextToSpeech.getLastTextToSpeechInstance()
+            assertTrue(host.commuteBriefingController.startOrResume())
+            val _ = host.spokenReadoutOutputListenersRegistered.awaitState(
+                timeoutMs = 3_000L,
+                what = "output listeners register for active commute briefing",
+            ) { it }
+            assertEquals(baselineNoisyReceivers + 1, countNoisyReceivers(app))
+
+            val _ = completeShadowTtsInit(host, previousTts)
+            val _ = host.spokenReadout.state.awaitState(
+                timeoutMs = 3_000L,
+                what = "commute briefing begins speaking",
+            ) { it.isSpeaking }
+            assertTrue(host.commuteBriefingController.state.value.isPlaying)
+
             app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
             Shadows.shadowOf(Looper.getMainLooper()).idle()
 
             val pausedState = host.commuteBriefingController.state.awaitState(
                 timeoutMs = 3_000L,
                 what = "commute briefing pauses on ACTION_AUDIO_BECOMING_NOISY",
-            ) { it.isPaused }
-            assertTrue(pausedState.isActive)
-            assertFalse(pausedState.isPlaying)
+            ) { it.isPaused && !it.isPlaying }
             assertTrue(pausedState.isPaused)
+            assertFalse(pausedState.isPlaying)
+            assertFalse(host.spokenReadout.state.value.isSpeaking)
 
-            // Stopping the briefing unregisters the output listeners cleanly.
             host.commuteBriefingController.stop()
             val _ = host.spokenReadoutOutputListenersRegistered.awaitState(
                 timeoutMs = 3_000L,
-                what = "output listeners unregister when commute briefing stops",
+                what = "output listeners unregister after briefing stops",
             ) { !it }
             assertEquals(baselineNoisyReceivers, countNoisyReceivers(app))
         } finally {

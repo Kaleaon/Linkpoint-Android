@@ -60,7 +60,9 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
 
         self.assertIn("pull_request", on_cfg)
         self.assertEqual(on_cfg["pull_request"].get("branches"), ["main"])
-        self.assertIn("ready_for_review", on_cfg["pull_request"].get("types", []))
+        pr_types = on_cfg["pull_request"].get("types", [])
+        self.assertIn("ready_for_review", pr_types)
+        self.assertIn("closed", pr_types)
         self.assertTrue(on_cfg["pull_request"].get("paths"), "pull_request trigger must be path-filtered")
 
         self.assertIn("merge_group", on_cfg)
@@ -83,6 +85,9 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         precheck = jobs["check-default-setup"]
         precheck_if = str(precheck.get("if") or "")
         self.assertIn("!github.event.pull_request.draft", precheck_if)
+        self.assertIn("github.event.action != 'closed'", precheck_if)
+        self.assertIn("vars.CODEQL_ADVANCED_ENABLED == 'true'", precheck_if)
+        self.assertIn("github.event_name == 'workflow_dispatch'", precheck_if)
         self.assertEqual(precheck.get("permissions"), {"actions": "read"})
         self.assertLessEqual(int(precheck.get("timeout-minutes") or 0), 10)
         precheck_steps = precheck.get("steps") or []
@@ -109,6 +114,9 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         self.assertIn("check-default-setup", analyze_needs_list)
         job_if = str(analyze.get("if") or "")
         self.assertIn("!github.event.pull_request.draft", job_if)
+        self.assertIn("github.event.action != 'closed'", job_if)
+        self.assertIn("vars.CODEQL_ADVANCED_ENABLED == 'true'", job_if)
+        self.assertIn("github.event_name == 'workflow_dispatch'", job_if)
         self.assertEqual(
             analyze.get("permissions"),
             {"actions": "read", "contents": "read", "security-events": "write"},
@@ -414,6 +422,9 @@ else:
             "actions/runs/",
             "include_in_progress",
             "verify_post_cutover",
+            "CODEQL_ADVANCED_ENABLED",
+            "AUTO_DRAIN_DYNAMIC_RUNS",
+            "STRICT_LEGACY_DRIFT_CHECK",
             "prune_actions_caches.py",
             "7,168 MiB",
         ):

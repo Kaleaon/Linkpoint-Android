@@ -631,7 +631,7 @@ private fun resolveThemeSurfaces(
         effectiveLight,
         highContrast,
     )
-    val surfHighest = clampHighContrastSurface(
+    val rawSurfHighest = clampHighContrastSurface(
         if (!forceVoid && palette.surfaceContainerHighest != null) {
             Color(palette.surfaceContainerHighest)
         } else if (effectiveLight) {
@@ -642,6 +642,15 @@ private fun resolveThemeSurfaces(
         effectiveLight,
         highContrast,
     )
+    val surfHighest = if (rawSurfHighest == surfHigh) {
+        clampHighContrastSurface(
+            ColorContrast.blend(surfHigh, baseInk, 0.03f),
+            effectiveLight,
+            highContrast,
+        )
+    } else {
+        rawSurfHighest
+    }
     val surfDim = clampHighContrastSurface(
         if (!forceVoid && palette.surfaceDim != null) {
             Color(palette.surfaceDim)
@@ -770,7 +779,36 @@ fun buildLinkpointColorScheme(
     } else {
         rawSecContainer
     }
-    val secContainer = clampHighContrastSurface(guardedSecContainer, effectiveLight, highContrast)
+    val neutralSurfaces = setOf(
+        surfaces.bg,
+        surfaces.surf,
+        surfaces.surfLowest,
+        surfaces.surfLow,
+        surfaces.surfDefault,
+        surfaces.surfHigh,
+        surfaces.surfHighest,
+    )
+    val baseSecContainer = clampHighContrastSurface(guardedSecContainer, effectiveLight, highContrast)
+    val secContainer = if (baseSecContainer in neutralSurfaces) {
+        val fallbackFactors = if (effectiveLight) {
+            listOf(0.70f, 0.64f, 0.58f, 0.82f, 0.88f)
+        } else {
+            listOf(0.58f, 0.52f, 0.46f, 0.74f, 0.80f)
+        }
+        fallbackFactors.firstNotNullOfOrNull { factor ->
+            val candidate = clampHighContrastSurface(
+                ColorContrast.blend(sec, if (effectiveLight) rawSurf else rawSurf2, factor),
+                effectiveLight,
+                highContrast,
+            )
+            candidate.takeIf {
+                it !in neutralSurfaces &&
+                    ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, it, 0.60f)) >= textFloor
+            }
+        } ?: baseSecContainer
+    } else {
+        baseSecContainer
+    }
     val onSecContainer = ColorContrast.bestOnColor(
         secContainer,
         colorSchemeOverrides?.onSecondaryContainer?.let(::Color) ?: ink,
@@ -786,11 +824,28 @@ fun buildLinkpointColorScheme(
     } else {
         ColorContrast.blend(tert, rawSurf2, 0.68f)
     }
-    val tertContainer = clampHighContrastSurface(
+    val baseTertContainer = clampHighContrastSurface(
         rawTertContainer,
         effectiveLight,
         highContrast,
     )
+    val tertContainer = if (baseTertContainer in neutralSurfaces) {
+        val fallbackFactors = if (effectiveLight) {
+            listOf(0.72f, 0.66f, 0.60f, 0.84f, 0.90f)
+        } else {
+            listOf(0.62f, 0.56f, 0.50f, 0.76f, 0.82f)
+        }
+        fallbackFactors.firstNotNullOfOrNull { factor ->
+            val candidate = clampHighContrastSurface(
+                ColorContrast.blend(tert, if (effectiveLight) rawSurf else rawSurf2, factor),
+                effectiveLight,
+                highContrast,
+            )
+            candidate.takeIf { it !in neutralSurfaces }
+        } ?: baseTertContainer
+    } else {
+        baseTertContainer
+    }
     val onTertContainer = ColorContrast.bestOnColor(
         tertContainer,
         colorSchemeOverrides?.onTertiaryContainer?.let(::Color) ?: ink,

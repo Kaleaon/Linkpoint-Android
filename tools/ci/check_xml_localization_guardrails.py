@@ -22,6 +22,9 @@ wear/src/main/res/values*/strings*.xml:
   6. Missing-key parity across Tier-1 locales: every translatable base <string>
      and <plurals> entry must be present in every Tier-1 locale catalog
      (respecting translatable="false" exemptions).
+  7. Arabic RTL BiDi safety in values-ar: no unflipped LTR arrows ('->' or '→')
+     and balanced LRI/PDI (U+2066..U+2069) isolation around embedded L$ currency
+     tokens and signed placeholders/numbers in <string> and <plurals> entries.
 """
 
 from __future__ import annotations
@@ -163,6 +166,9 @@ SENTENCE_TERMINATOR_RE = re.compile(r"[.!?。！？؟]+")
 SENTENCE_WORD_CHAR_RE = re.compile(r"[\w\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]")
 ARABIC_HALLUCINATED_ALIF_PREFIX_RE = re.compile(r"^\s*\(أ\)")
 ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]+")
+ARABIC_CURRENCY_TOKEN_RE = re.compile(r"[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?")
+ARABIC_SIGNED_PLACEHOLDER_RE = re.compile(r"(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]")
+ARABIC_SIGNED_DIGIT_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?")
 BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
 FREE_SPACE_OR_ORBIT_BASE_RE = re.compile(r"\bfree\s+(?:orbit|storage|disk|space)\b", re.IGNORECASE)
 HEADROOM_BASE_RE = re.compile(r"\bheadroom\b", re.IGNORECASE)
@@ -804,6 +810,77 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
 )
 
 
+def is_range_enclosed_in_lri_pdi(text: str, start: int, end: int) -> bool:
+    """Return True iff [start, end) is enclosed in balanced U+2066 (LRI) .. U+2069 (PDI)."""
+    depth = 0
+    open_at_start = False
+    for i, ch in enumerate(text):
+        if ch == "\u2066":
+            depth += 1
+        elif ch == "\u2069":
+            if depth > 0:
+                depth -= 1
+        if i == start:
+            open_at_start = depth > 0
+        if start <= i < end and depth <= 0:
+            return False
+    return open_at_start and depth == 0
+
+
+def find_arabic_rtl_bidi_violations(
+    file_name: str,
+    localized_strings: dict[str, str],
+    localized_plurals: dict[str, dict[str, str]],
+) -> list[LocalizationViolation]:
+    """Detect unflipped LTR arrows and unisolated L$/signed tokens in values-ar catalogs."""
+    violations: list[LocalizationViolation] = []
+
+    def inspect(resource_label: str, text: str) -> None:
+        location = f"values-ar/{file_name}:{resource_label}"
+        if "->" in text or "→" in text:
+            violations.append(
+                LocalizationViolation(
+                    category="unflipped_rtl_arrow",
+                    location=location,
+                    detail=f'unflipped LTR arrow in Arabic string ("{text}")',
+                )
+            )
+        for match in ARABIC_CURRENCY_TOKEN_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_currency",
+                        location=location,
+                        detail=f'unisolated LTR currency token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_SIGNED_PLACEHOLDER_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_signed_number",
+                        location=location,
+                        detail=f'unisolated LTR signed token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_SIGNED_DIGIT_TOKEN_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_signed_number",
+                        location=location,
+                        detail=f'unisolated LTR signed token "{match.group(0)}" ("{text}")',
+                    )
+                )
+
+    for name, text in localized_strings.items():
+        inspect(f"string:{name}", text)
+    for name, items in localized_plurals.items():
+        for quantity, text in items.items():
+            inspect(f"plurals:{name}[{quantity}]", text)
+    return violations
+
+
 def has_balanced_parentheses(text: str) -> bool:
     """Return True iff every '(' has a matching ')' and depth never drops below zero."""
     depth = 0
@@ -1262,16 +1339,20 @@ def check_xml_localization(
             base_plurals = base_plurals_by_file[file_name]
             seen_strings: set[str] = set()
             seen_plurals: set[str] = set()
+            ar_strings: dict[str, str] = {}
+            ar_plurals: dict[str, dict[str, str]] = {}
 
             for child in root:
                 name = child.attrib.get("name", "")
                 if child.tag == "string":
                     if name:
                         seen_strings.add(name)
+                    text = _element_text(child)
+                    if locale_dir_name == "values-ar":
+                        ar_strings[name] = text
                     base_entry = base_strings.get(name)
                     if base_entry is None or not base_entry.translatable:
                         continue
-                    text = _element_text(child)
                     if not text.strip():
                         violations.append(
                             LocalizationViolation(
@@ -1376,6 +1457,12 @@ def check_xml_localization(
                 elif child.tag == "plurals":
                     if name:
                         seen_plurals.add(name)
+                    raw_items: dict[str, str] = {}
+                    for item in child.findall("item"):
+                        quantity = item.attrib.get("quantity", "")
+                        raw_items[quantity] = _element_text(item)
+                    if locale_dir_name == "values-ar":
+                        ar_plurals[name] = raw_items
                     base_plural = base_plurals.get(name)
                     if base_plural is None or not base_plural.translatable:
                         continue
@@ -1495,6 +1582,15 @@ def check_xml_localization(
                                 resource_name=name,
                             )
                         )
+
+            if locale_dir_name == "values-ar":
+                violations.extend(
+                    find_arabic_rtl_bidi_violations(
+                        file_name=file_name,
+                        localized_strings=ar_strings,
+                        localized_plurals=ar_plurals,
+                    )
+                )
 
             for missing_name in sorted(
                 key

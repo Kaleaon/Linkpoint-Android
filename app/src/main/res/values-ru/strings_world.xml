@@ -642,9 +642,13 @@
     <string name="hud_visibility_voice_captions_summary">Живые субтитры речи на экране во время голосовых сеансов</string>
     <string name="hud_visibility_voice_captions_title">Живые голосовые субтитры</string>
     <string name="land_watchdog_action_calendar">Календарь</string>
+    <string name="land_watchdog_action_calendar_cd">Экспортировать %1$s в календарь</string>
     <string name="land_watchdog_action_delete">Удалить</string>
+    <string name="land_watchdog_action_delete_cd">Удалить %1$s</string>
     <string name="land_watchdog_action_edit">Изменить</string>
+    <string name="land_watchdog_action_edit_cd">Изменить %1$s</string>
     <string name="land_watchdog_action_teleport">Телепорт</string>
+    <string name="land_watchdog_action_teleport_cd">Телепортироваться к %1$s</string>
     <string name="land_watchdog_add_lease">Добавить аренду</string>
     <string name="land_watchdog_add_lease_title">Добавить аренду участка</string>
     <string name="land_watchdog_confirm_subtitle">Отслеживайте этот терминал аренды с офлайн-напоминаниями за 48 ч, 24 ч и 2 ч до истечения.</string>
@@ -682,6 +686,7 @@
     <string name="land_watchdog_stage_48h">За 48 ч</string>
     <string name="land_watchdog_stages_summary">Автоматически планирует напоминания за 48 ч, 24 ч и 2 ч до истечения.</string>
     <string name="land_watchdog_track_lease">Отслеживать аренду</string>
+    <string name="land_watchdog_urgent_badge">Срочно</string>
     <string name="my_land_action_map">Карта</string>
     <string name="my_land_action_refresh">Обновить</string>
     <string name="my_land_action_retry">Повторить</string>
@@ -708,6 +713,9 @@
     <string name="my_land_tier_percent_used">Использовано %1$s%%</string>
     <string name="my_land_tier_used_of_total">Использовано %1$s из %2$s м²</string>
     <string name="offline_build_asset_picker_textures_only">Автономный просмотр поддерживает только локальные текстуры.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Объекты растительности нельзя преобразовать в редактируемые меши.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Неподдерживаемая геометрия меша</string>
+    <string name="offline_build_sub_object_unsupported_loading">Геометрия меша или скульпта должна полностью загрузиться перед преобразованием в редактируемый меш.</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>
@@ -2005,7 +2013,6 @@
     <string name="world_build_array_param_count">Количество</string>
     <string name="world_build_array_param_grid_x">Столбцы (X)</string>
     <string name="world_build_array_param_grid_y">Строки (Y)</string>
-    <string name="world_build_array_param_grid_z">Слои (Z)</string>
     <string name="world_build_array_param_offset_x">Смещение X</string>
     <string name="world_build_array_param_offset_y">Смещение Y</string>
     <string name="world_build_array_param_offset_z">Смещение Z</string>
@@ -2014,7 +2021,6 @@
     <string name="world_build_array_param_rot_step_z">Шаг поворота Z</string>
     <string name="world_build_array_param_spacing_x">Интервал X</string>
     <string name="world_build_array_param_spacing_y">Интервал Y</string>
-    <string name="world_build_array_param_spacing_z">Интервал Z</string>
     <string name="world_build_array_param_span_angle">Угол пролёта</string>
     <string name="world_build_array_param_steps">Ступени</string>
     <string name="world_build_array_param_total_sweep">Общий угол</string>
@@ -2052,6 +2058,7 @@
         <item quantity="many">Удалены %1$d частичных примов.</item>
         <item quantity="other">Удалены %1$d частичных примов.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Не удалось применить созданный массив.</string>
     <string name="world_build_array_status_failed">Не удалось создать массив.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">Создан %1$d прим.</item>
@@ -2106,12 +2113,39 @@
     <string name="world_build_edit_kind_transform">Трансформация</string>
     <string name="world_build_foliage_grass">Трава</string>
     <string name="world_build_foliage_grass_catalog_hint">6 видов травы или Случайный</string>
+    <string name="world_build_foliage_grass_species_0">Трава 0</string>
+    <string name="world_build_foliage_grass_species_1">Трава 1</string>
+    <string name="world_build_foliage_grass_species_2">Трава 2</string>
+    <string name="world_build_foliage_grass_species_3">Трава 3</string>
+    <string name="world_build_foliage_grass_species_4">Трава 4</string>
+    <string name="world_build_foliage_grass_species_5">Подлесок 1</string>
     <string name="world_build_foliage_rez_grass">Создать траву (%1$s)</string>
     <string name="world_build_foliage_rez_tree">Создать дерево (%1$s)</string>
     <string name="world_build_foliage_species_label">Вид</string>
     <string name="world_build_foliage_species_random">Случайный</string>
     <string name="world_build_foliage_tree">Дерево</string>
     <string name="world_build_foliage_tree_catalog_hint">21 вид деревьев или Случайный</string>
+    <string name="world_build_foliage_tree_species_0">Сосна 1</string>
+    <string name="world_build_foliage_tree_species_1">Дуб</string>
+    <string name="world_build_foliage_tree_species_10">Плюмерия</string>
+    <string name="world_build_foliage_tree_species_11">Зимняя сосна 1</string>
+    <string name="world_build_foliage_tree_species_12">Зимняя осина</string>
+    <string name="world_build_foliage_tree_species_13">Зимняя сосна 2</string>
+    <string name="world_build_foliage_tree_species_14">Эвкалипт</string>
+    <string name="world_build_foliage_tree_species_15">Папоротник</string>
+    <string name="world_build_foliage_tree_species_16">Взморник</string>
+    <string name="world_build_foliage_tree_species_17">Морской меч</string>
+    <string name="world_build_foliage_tree_species_18">Ламинария 1</string>
+    <string name="world_build_foliage_tree_species_19">Пляжная трава 1</string>
+    <string name="world_build_foliage_tree_species_2">Тропический куст 1</string>
+    <string name="world_build_foliage_tree_species_20">Ламинария 2</string>
+    <string name="world_build_foliage_tree_species_3">Пальма 1</string>
+    <string name="world_build_foliage_tree_species_4">Кизил</string>
+    <string name="world_build_foliage_tree_species_5">Тропический куст 2</string>
+    <string name="world_build_foliage_tree_species_6">Пальма 2</string>
+    <string name="world_build_foliage_tree_species_7">Кипарис 1</string>
+    <string name="world_build_foliage_tree_species_8">Кипарис 2</string>
+    <string name="world_build_foliage_tree_species_9">Сосна 2</string>
     <string name="world_build_import_oxp_linkset">Импорт связки (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Переместить предмет в инвентарь</string>
     <string name="world_build_redo_kind_applied">Повторено изменение: %1$s</string>
@@ -2150,6 +2184,12 @@
     <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Справочная оценка (~%1$d LI) превышает целевой бюджет (%2$d LI) на %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Отмена</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Создание отменено. Сохранён %1$d прим. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Создание отменено. Сохранено %1$d прима. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Создание отменено. Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Создание отменено. Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Создание отменено. В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
         <item quantity="few">Создание отменено. В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
@@ -2263,6 +2303,12 @@
         <item quantity="other">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Ошибка создания (%2$s). Сохранён %1$d прим. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Ошибка создания (%2$s). Сохранено %1$d прима. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Ошибка создания (%2$s). Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Ошибка создания (%2$s). Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
         <item quantity="few">Ошибка создания (%2$s). В мире уже создано %1$d прима.</item>
@@ -2288,6 +2334,12 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Соединение разорвано перед загрузкой PBR-материала %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Отключено перед загрузкой текстуры %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Соединение потеряно во время создания.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Соединение потеряно (%2$s). Сохранён %1$d прим. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Соединение потеряно (%2$s). Сохранено %1$d прима. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Соединение потеряно (%2$s). Сохранено %1$d примов. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Соединение потеряно (%2$s). Сохранено %1$d примов. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Соединение потеряно (%2$s). В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
         <item quantity="few">Соединение потеряно (%2$s). В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
@@ -2362,6 +2414,7 @@
         <item quantity="many">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
         <item quantity="other">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Продолжить создание</string>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_external_import">Идентификатор импортированного проекта</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
@@ -4560,7 +4613,6 @@
     <string name="world_map_landmarks_resolving">Определение координат…</string>
     <string name="world_map_landmarks_teleport">Телепорт</string>
     <string name="world_map_landmarks_unresolved">Координаты ожидаются — нажмите «Телепорт», чтобы использовать закладку</string>
-    <string name="world_map_legend_button_cd">Легенда карты и слои</string>
     <string name="world_map_legend_layer_adult_events">События для взрослых</string>
     <string name="world_map_legend_layer_general_events">Общие события</string>
     <string name="world_map_legend_layer_infohubs">Инфохабы и телехабы</string>
@@ -4570,10 +4622,7 @@
     <string name="world_map_legend_layer_photo_memories">Фотовоспоминания</string>
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
-    <string name="world_map_mini_bookmark">Закладка</string>
-    <string name="world_map_mini_home">Телепорт домой</string>
     <string name="world_map_mini_north">С</string>
-    <string name="world_map_mini_recenter">По центру</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Мини-карта · Север вверху · %1$d житель рядом</item>
         <item quantity="few">Мини-карта · Север вверху · %1$d жителя рядом</item>
@@ -4581,7 +4630,6 @@
         <item quantity="other">Мини-карта · Север вверху · %1$d жителя рядом</item>
     </plurals>
     <string name="world_map_mini_status_north_up">Мини-карта · север вверху</string>
-    <string name="world_map_mini_title">Мини-карта · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Навигация активна</string>
     <string name="world_map_no_regions_found">Не найдено онлайн-регионов по запросу «%1$s».</string>
     <string name="world_map_offline_water">Офлайн / Вода</string>
@@ -5166,7 +5214,6 @@
     <string name="world_phototools_dof_rack_set_b">Задать Б</string>
     <string name="world_phototools_dof_rack_set_b_value">Задать Б · %1$.1f м</string>
     <string name="world_phototools_dof_rack_title">Перевод фокуса</string>
-    <string name="world_phototools_dof_reticle_cd">Метка фокуса на расстоянии %1$.1f м</string>
     <string name="world_phototools_dof_tap_focus">Фокус по касанию</string>
     <string name="world_phototools_dof_tap_focus_prompt">Коснитесь объекта для фокусировки</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">Коснитесь объекта для точки А</string>
@@ -5242,9 +5289,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2D-панель орбиты студийного света</string>
     <string name="world_phototools_studio_light_orbit_readout">Азимут %1$d° · Высота %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Заполняющий</string>
-    <string name="world_phototools_studio_light_placement_front">Фронтальный</string>
     <string name="world_phototools_studio_light_placement_key">Ключевой</string>
-    <string name="world_phototools_studio_light_placement_overhead">Верхний</string>
     <string name="world_phototools_studio_light_preset_butterfly">Бабочка</string>
     <string name="world_phototools_studio_light_preset_neon_rim">Неоновый контур</string>
     <string name="world_phototools_studio_light_preset_rembrandt">Рембрандт</string>
@@ -5755,7 +5800,7 @@
     <string name="world_script_debug_chat_type_whisper">Шепнуть</string>
     <string name="world_script_debug_clear_on_close">Очищать при закрытии</string>
     <string name="world_script_debug_command_input_cd">Ввод команды канала LSL</string>
-    <string name="world_script_debug_command_placeholder">Команда в кан. %1$d...</string>
+    <string name="world_script_debug_command_placeholder">Команда в кан. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Скопировано в буфер обмена</string>
     <string name="world_script_debug_copy_line_cd">Копировать строку ошибки</string>
@@ -5794,7 +5839,6 @@
     <string name="world_script_debug_tag_error">[Ошибка]</string>
     <string name="world_script_debug_tag_object">[Объект]</string>
     <string name="world_script_debug_tag_owner_say">[Владельцу]</string>
-    <string name="world_script_debug_title">Отладка скриптов</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d байт</item>
         <item quantity="few">%1$d / %2$d байта</item>
@@ -5870,14 +5914,12 @@
     <string name="world_soft_key_move">Движение</string>
     <string name="world_sound_3d_ambient_summary">Затухание по расстоянию и стереопанорамирование; гибридный движок играет короткие эффекты и фоновые петли 10–30 с.</string>
     <string name="world_sound_3d_volume_label">Громкость 3D-объектов и окружения</string>
-    <string name="world_sound_bookmark_delete_cd">Удалить %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">Сохранить поток</string>
     <string name="world_sound_bookmark_dialog_rename_title">Переименовать закладку</string>
     <string name="world_sound_bookmark_label_field">Название закладки</string>
     <string name="world_sound_bookmark_label_placeholder">Радио DJ Клуб Неон</string>
     <string name="world_sound_bookmark_more_cd">Дополнительные действия для %1$s</string>
     <string name="world_sound_bookmark_play_cd">Воспроизвести %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">Переименовать %1$s</string>
     <string name="world_sound_bookmark_save_action">Сохранить</string>
     <string name="world_sound_bookmark_stream">Сохранить поток</string>
     <string name="world_sound_bookmarks_empty">Сохранённых потоков пока нет. Сохраните поток участка или собственный URL для быстрого воспроизведения.</string>
@@ -6027,9 +6069,7 @@
     <string name="world_sound_track_copy_cd">Копировать %1$s</string>
     <string name="world_sound_track_more_cd">Дополнительные действия для %1$s</string>
     <string name="world_sound_track_search">Найти трек</string>
-    <string name="world_sound_track_search_cd">Найти %1$s</string>
     <string name="world_sound_track_share">Поделиться треком</string>
-    <string name="world_sound_track_share_cd">Поделиться %1$s</string>
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
     <string name="world_sound_underwater_rolloff_factor">Подводное затухание</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
@@ -6186,7 +6226,6 @@
     <string name="world_tools_snapshot">Снимок</string>
     <string name="world_tools_stats">Статистика</string>
     <string name="world_tools_stats_on">Статистика · ВКЛ</string>
-    <string name="world_tools_teleports">Телепорты</string>
     <string name="world_tools_terrain_sculpt">Скульптурирование рельефа</string>
     <string name="world_tools_visual_comfort">Зрительный комфорт</string>
     <string name="world_tools_visual_comfort_active">Зрительный комфорт · %1$s</string>
