@@ -444,7 +444,7 @@ internal fun LinkManagerItemCard(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .background(
                             when {
                                 isBroken -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
@@ -579,6 +579,7 @@ internal fun ReplaceAffectedRow(
     enabled: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    preservesLayerOrder: Boolean = match.preservesWearableLayerOrder,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -611,7 +612,7 @@ internal fun ReplaceAffectedRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (match.preservesWearableLayerOrder) {
+                text = if (preservesLayerOrder) {
                     stringResource(R.string.link_manager_preserves_layer_order, match.folderBreadcrumb)
                 } else {
                     match.folderBreadcrumb

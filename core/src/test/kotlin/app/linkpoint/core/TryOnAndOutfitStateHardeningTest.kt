@@ -38,11 +38,14 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.Executors
 
 class TryOnAndOutfitStateHardeningTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private suspend fun withSessionScope(block: suspend (CoroutineScope) -> Unit) {
         val dispatcher = Executors.newCachedThreadPool().asCoroutineDispatcher()
@@ -3094,6 +3097,9 @@ class TryOnAndOutfitStateHardeningTest {
                     assertEquals(OutfitActionResult.NotConnected.toUserMessage(), result.failureMessage)
                     assertEquals(1, result.detachedAttachmentCount)
                     assertEquals(0, result.restoredAttachmentCount)
+                    val _ = sim.awaitState(what = "first DetachAttachmentIntoInv packet") { s ->
+                        s.packets.drop(packetsBefore).firstOrNull { it.first == Msg.DetachAttachmentIntoInv }
+                    }
                     val sent = sim.packets.drop(packetsBefore)
                     assertEquals(
                         "Only the first attachment before disconnect should send DetachAttachmentIntoInv",

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -147,9 +148,10 @@ object ModalSheetVisualSnapshotSpec {
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35 and native graphics
  *   (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
- * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) to absorb sub-pixel font
- *   antialiasing differences across host JVMs while catching layout clipping, spacing, and posture
- *   regressions.
+ * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) for phone/tablet captures and
+ *   the strict 0.2% desktop threshold (`changeThreshold = 0.002f`) for `1440x900` desktop captures
+ *   to absorb sub-pixel font antialiasing differences while catching layout clipping, spacing,
+ *   posture, and desktop chrome regressions.
  *
  * Local commands:
  * - Record / update golden PNGs under `app/src/test/snapshots/`:
@@ -160,6 +162,8 @@ object ModalSheetVisualSnapshotSpec {
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ResponsiveLayoutsVisualSnapshotTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

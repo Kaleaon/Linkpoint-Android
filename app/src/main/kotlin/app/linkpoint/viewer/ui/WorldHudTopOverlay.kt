@@ -702,6 +702,11 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         .semantics { contentDescription = clearOverlaysCd }
                         .testTag("world_clear_overlays_chip"),
                 )
+                if (renderDebugFilter.showObjectUpdates) {
+                    ObjectUpdatesCompactLegendPill(
+                        modifier = Modifier.testTag("world_object_updates_legend_pill"),
+                    )
+                }
             }
         }
         if (vertical) {
@@ -789,8 +794,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                                 useFrostedMask = false,
                                                 useFlatWireframeChrome = true,
                                                 isRtl = isRtl,
-                                                dividerColor = look.resolveInteractiveBorderColor(
-                                                    color = cs.outline,
+                                                dividerColor = resolveFlatWireframeOverflowDividerColor(
+                                                    look = look,
+                                                    colorScheme = cs,
                                                     containerColor = cs.surface,
                                                 ),
                                                 dividerWidth = look.controlBorderWidth,

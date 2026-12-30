@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -34,17 +35,21 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
@@ -75,6 +80,8 @@ import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 class PspXmbShellAccessibilityRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -108,6 +115,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             onLogout = {},
                             selectedDestination = selected,
                             onSelectDestination = {},
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -198,6 +208,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             onLogout = {},
                             selectedDestination = selected,
                             onSelectDestination = { selected = it },
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -297,6 +310,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             selectedDestination = NavDestination.WORLD,
                             dockedDestination = NavDestination.CHAT,
                             onSelectDestination = {},
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -434,6 +450,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             onLogout = {},
                             selectedDestination = NavDestination.WORLD,
                             onSelectDestination = {},
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -470,6 +489,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             onLogout = {},
                             selectedDestination = NavDestination.WORLD,
                             onSelectDestination = {},
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -554,6 +576,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                                 onLogout = {},
                                 selectedDestination = NavDestination.WORLD,
                                 onSelectDestination = { glassEnabled = false },
+                                // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                                // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                                navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                             ),
                         ) {
                             Text("Content")
@@ -1783,5 +1808,204 @@ class PspXmbShellAccessibilityRobolectricTest {
             secondPivotDest,
             selectedDestination,
         )
+    }
+
+    private fun assertPivotStripScrollsWithoutLabelEllipsis(
+        app: TestLinkpointApp,
+        scenarioLabel: String,
+    ) {
+        val horizontalScrollMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+        val _ = composeRule.onNode(
+            hasTestTag("shell_psp_xmb_pivot_strip") and hasAnyDescendant(horizontalScrollMatcher),
+            useUnmergedTree = true,
+        ).assertExists()
+
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
+            val tabTag = "xmb_pivot_tab_${dest.testTagKey}"
+            val tabInteraction = composeRule.onNodeWithTag(tabTag)
+            val _ = tabInteraction.assertExists()
+            val _ = tabInteraction.performScrollTo()
+            composeRule.waitForIdle()
+
+            val expectedLabel = app.getString(dest.labelRes)
+            val textNode = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
+                    hasAnyAncestor(hasTestTag(tabTag)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            val layoutResults = mutableListOf<TextLayoutResult>()
+            val _ = textNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layoutResults)
+            assertTrue(
+                "$scenarioLabel: expected TextLayoutResult for pivot tab ${dest.name}",
+                layoutResults.isNotEmpty(),
+            )
+            val layoutResult = layoutResults.first()
+            assertEquals(
+                "$scenarioLabel: pivot tab ${dest.name} must render full localized label",
+                expectedLabel,
+                layoutResult.layoutInput.text.text,
+            )
+            assertEquals(
+                "$scenarioLabel: pivot tab ${dest.name} ('$expectedLabel') must render on a single line",
+                1,
+                layoutResult.lineCount,
+            )
+            assertFalse(
+                "$scenarioLabel: pivot tab ${dest.name} ('$expectedLabel') must not truncate with ellipsis",
+                layoutResult.isLineEllipsized(0),
+            )
+            assertFalse(
+                "$scenarioLabel: pivot tab ${dest.name} ('$expectedLabel') must not overflow vertically",
+                layoutResult.didOverflowHeight,
+            )
+            assertEquals(
+                "$scenarioLabel: pivot tab ${dest.name} ('$expectedLabel') must render all characters without clipping",
+                expectedLabel.length,
+                layoutResult.getLineEnd(0, visibleEnd = true),
+            )
+            assertTrue(
+                "$scenarioLabel: pivot tab ${dest.name} ('$expectedLabel') line width (${layoutResult.getLineRight(0)}) must fit within measured width (${layoutResult.size.width})",
+                layoutResult.getLineRight(0) <= layoutResult.size.width + 0.5f,
+            )
+        }
+    }
+
+    @Test
+    fun pivotStripScrollsWithoutEllipsisAt380dpViewportDefaultFontScale() {
+        RuntimeEnvironment.setQualifiers("w380dp-h800dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                Box(Modifier.width(380.dp).height(800.dp)) {
+                    PspXmbShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Region",
+                            balance = "L$ 0",
+                            isWide = false,
+                            viewportWidthDp = 380.dp,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.PSP_XMB,
+                        ),
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertPivotStripScrollsWithoutLabelEllipsis(app, "380dp @ 1.0x")
+    }
+
+    @Test
+    fun pivotStripScrollsWithoutEllipsisAt411dpViewportWith115FontScale() {
+        RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.15f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                    Box(Modifier.width(411.dp).height(891.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Region",
+                                balance = "L$ 0",
+                                isWide = false,
+                                viewportWidthDp = 411.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.PSP_XMB,
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertPivotStripScrollsWithoutLabelEllipsis(app, "411dp @ 1.15x")
+    }
+
+    @Test
+    fun pivotStripScrollsWithoutEllipsisIn780dpBookFoldableLeadingPane() {
+        RuntimeEnvironment.setQualifiers("w780dp-h900dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val density = composeRule.density.density
+        val hingeLeftPx = ((780f * 0.5f - 16f * 0.5f) * density).toInt()
+        val hingeRightPx = ((780f * 0.5f + 16f * 0.5f) * density).toInt()
+        val heightPx = (900f * density).toInt()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(
+                left = hingeLeftPx,
+                top = 0,
+                right = hingeRightPx,
+                bottom = heightPx,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                    Box(Modifier.width(780.dp).height(900.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Region",
+                                balance = "L$ 0",
+                                isWide = false,
+                                viewportWidthDp = 780.dp,
+                                splitMode = SplitCockpitMode.BOOK,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.PSP_XMB,
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pivotStripBounds = composeRule
+            .onNodeWithTag("shell_psp_xmb_pivot_strip", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "780dp BOOK pivot strip width (${pivotStripBounds.width}) must fit within padded leading pane (<= 350.dp)",
+            pivotStripBounds.width <= 351.dp,
+        )
+        assertPivotStripScrollsWithoutLabelEllipsis(app, "780dp BOOK leading pane @ 1.0x")
     }
 }

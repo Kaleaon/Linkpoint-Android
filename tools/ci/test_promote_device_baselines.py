@@ -339,7 +339,7 @@ def _build_valid_opensim_live_latency_candidate(
             "hardThresholdPct": 150.0,
             "minDeltaMs": 250.0,
             "minDeltaRelCap": 0.15,
-            "minAbsNoiseFloorMs": 25.0,
+            "minAbsNoiseFloorMs": report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
             "p50SoftThresholdPct": 50.0,
             "p50HardThresholdPct": 150.0,
             "p95SoftThresholdPct": 50.0,

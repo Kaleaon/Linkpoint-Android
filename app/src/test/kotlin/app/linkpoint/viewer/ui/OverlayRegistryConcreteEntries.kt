@@ -57,7 +57,6 @@ import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupPowers
-import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
@@ -200,7 +199,7 @@ private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): Concr
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
     val byFile = OverlayRegistry.CATALOG_ENTRIES.associateBy { entry ->
-        entry.sourceFile.removePrefix("app/src/main/kotlin/app/linkpoint/viewer/ui/")
+        entry.sourceFile.substringAfter("/src/main/kotlin/app/linkpoint/viewer/ui/")
     }
     fun catalogBacked(relativeFilePath: String): ConcreteOverlayEntry = requireNotNull(byFile[relativeFilePath]) {
         "Missing catalog entry for $relativeFilePath"
@@ -837,7 +836,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     startupOverlay = StartupOverlay.NONE,
                     showAppearance = false,
                     onDismissAppearance = {},
-                    showLanguagePicker = true,
+                    showLanguagePicker = false,
                     onDismissLanguagePicker = {},
                     showAddGridDialog = false,
                     scannedCustomGridUri = "",
@@ -848,7 +847,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     pendingRemoveAccount = null,
                     onConfirmRemoveAccount = {},
                     onDismissRemoveAccount = {},
-                    pendingDeleteGrid = null,
+                    pendingDeleteGrid = app.linkpoint.core.login.Grid(
+                        key = "ahern_dev",
+                        label = "Ahern Dev Grid",
+                        loginUrl = "https://grid.example.org:8002",
+                    ),
                     customGrids = emptyList(),
                     savedAccounts = emptyList(),
                     onConfirmDeleteCustomGrid = {},
@@ -2587,11 +2590,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 102. ContactSetsUi.kt#BatchTeleportConfirmDialog
+        // 102. BatchTeleportConfirmDialog.kt#BatchTeleportConfirmDialog
         ConcreteOverlayEntry(
             surfaceId = "batch_teleport_confirm_dialog",
             displayName = "Batch Teleport Confirm Dialog",
-            relativeFilePath = "ContactSetsUi.kt",
+            relativeFilePath = "BatchTeleportConfirmDialog.kt",
             composableSymbol = "BatchTeleportConfirmDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
@@ -2702,11 +2705,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 106. InventoryShoppingToolsUi.kt#InventoryTexturePreviewDialog
+        // 106. InventoryTexturePreviewDialog.kt#InventoryTexturePreviewDialog
         ConcreteOverlayEntry(
             surfaceId = "inventory_texture_preview_dialog",
             displayName = "Inventory Texture Preview Dialog",
-            relativeFilePath = "InventoryShoppingToolsUi.kt",
+            relativeFilePath = "InventoryTexturePreviewDialog.kt",
             composableSymbol = "InventoryTexturePreviewDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
@@ -2719,11 +2722,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 107. InventoryShoppingToolsUi.kt#NotecardEditorDialog
+        // 107. NotecardEditorDialog.kt#NotecardEditorDialog
         ConcreteOverlayEntry(
             surfaceId = "notecard_editor_dialog",
             displayName = "Notecard Editor Dialog",
-            relativeFilePath = "InventoryShoppingToolsUi.kt",
+            relativeFilePath = "NotecardEditorDialog.kt",
             composableSymbol = "NotecardEditorDialog",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
@@ -3683,6 +3686,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     visible = true,
                     hudTopClearance = 56.dp,
                     hudBottomClearance = 72.dp,
+                    showEdgeVoiceCaptionPills = true,
                     modifier = Modifier.fillMaxSize(),
                 )
             },
@@ -3946,6 +3950,10 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "WorldHudBottomControlsOverlay.kt",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "world_screen_hud_root",
+            setup = { app ->
+                OverlayFixtureFactory.seedBaseHost(app)
+                app.host.setHudTopEssentialsBarVisible(false)
+            },
             content = { host ->
                 val selection = remember(host) { FakeWorldRenderEngine() to RenderBackendStatus() }
                 WorldScreenHudTestHost(
@@ -4106,6 +4114,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 WorldScreenHudTestHost(
                     host = host,
                     selection = selection,
+                    zenMode = true,
                 )
             },
         ),
@@ -4332,26 +4341,35 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "SystemDialogScriptSheet.kt",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "script_dialog_card",
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { host ->
-                ScriptDialogSheetContent(
-                    host = host,
-                    dialog = ScriptDialog(
-                        objectId = OverlayFixtureFactory.OBJECT_ID,
-                        objectName = "Ahern Teleporter",
-                        ownerName = "Ariane Resident",
-                        message = "Select a destination floor:",
-                        channel = -42,
-                        imageId = UUID(0, 0),
-                        buttons = listOf("Lobby", "Sky Deck", "Gallery"),
-                        ownerId = OverlayFixtureFactory.PARTNER_ID,
-                        receivedAt = OverlayFixtureFactory.BASE_EPOCH_MS,
-                    ),
-                    queueSize = 1,
-                    isConnected = true,
-                    disconnectedMsg = "Disconnected",
-                    reconnectingNotice = null,
-                    onDisconnected = {},
-                )
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    paneTitleText = "Script Dialog",
+                    sheetState = sheetState,
+                ) {
+                    ScriptDialogSheetContent(
+                        host = host,
+                        dialog = ScriptDialog(
+                            objectId = OverlayFixtureFactory.OBJECT_ID,
+                            objectName = "Ahern Teleporter",
+                            ownerName = "Ariane Resident",
+                            message = "Select a destination floor:",
+                            channel = -42,
+                            imageId = UUID(0, 0),
+                            buttons = listOf("Lobby", "Sky Deck", "Gallery"),
+                            ownerId = OverlayFixtureFactory.PARTNER_ID,
+                            receivedAt = OverlayFixtureFactory.BASE_EPOCH_MS,
+                        ),
+                        queueSize = 1,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        reconnectingNotice = null,
+                        onDisconnected = {},
+                    )
+                }
             },
         ),
         // 175. components/BedtimeWindDownSheet.kt
@@ -4380,24 +4398,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 176. TransactionsComponents.kt#LindeXBuyPackageDialog
-        ConcreteOverlayEntry(
-            surfaceId = "lindex_buy_package_dialog",
-            displayName = "LindeX Buy Package Dialog",
-            relativeFilePath = "TransactionsComponents.kt",
-            composableSymbol = "LindeXBuyPackageDialog",
-            archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            rootTag = "transactions_buy_linden_sheet",
-            rendersAsDialog = true,
-            content = { _ ->
-                LindeXBuyPackageDialog(
-                    onSelectPackage = {},
-                    onSelectCustomAmount = {},
-                    onDismiss = {},
-                )
-            },
-        ),
-        // 177. GroupNotificationRulesSheet.kt
+        // 176. GroupNotificationRulesSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "group_notification_rules_sheet",
             displayName = "Group Notification Rules Sheet",
@@ -4417,7 +4418,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 178. DofTapFocusReticleOverlay.kt
+        // 177. DofTapFocusReticleOverlay.kt
         ConcreteOverlayEntry(
             surfaceId = "dof_tap_focus_reticle_overlay",
             displayName = "DoF Tap Focus Reticle Overlay",
@@ -4433,54 +4434,6 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onDoneTapFocus = {},
                     onToggleTrackSubject = {},
                     modifier = Modifier.fillMaxSize(),
-                )
-            },
-        ),
-        // 179. GroupBulkTriageComponents.kt#BulkAssignRolesDialog
-        ConcreteOverlayEntry(
-            surfaceId = "group_bulk_assign_roles_dialog",
-            displayName = "Bulk Assign Group Roles Dialog",
-            relativeFilePath = "GroupBulkTriageComponents.kt",
-            composableSymbol = "BulkAssignRolesDialog",
-            archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            rendersAsDialog = true,
-            content = { _ ->
-                BulkAssignRolesDialog(
-                    memberCount = 3,
-                    roles = listOf(
-                        GroupRoleData(
-                            roleId = OverlayFixtureFactory.GROUP_ID,
-                            name = "Officers",
-                            title = "Officer",
-                            description = "Group officers",
-                            powers = GroupPowers.ROLE_ASSIGN_MEMBER,
-                            memberCount = 2,
-                        ),
-                    ),
-                    ownerRoleId = UUID(0, 0),
-                    effectivePowers = GroupPowers.ROLE_ASSIGN_MEMBER or GroupPowers.ROLE_REMOVE_MEMBER,
-                    isConnected = true,
-                    onApply = { _, _ -> null },
-                    onDismiss = {},
-                )
-            },
-        ),
-        // 180. GroupBulkTriageComponents.kt#BulkMemberSafetyConfirmDialog
-        ConcreteOverlayEntry(
-            surfaceId = "group_bulk_member_safety_confirm_dialog",
-            displayName = "Bulk Member Safety Confirm Dialog",
-            relativeFilePath = "GroupBulkTriageComponents.kt",
-            composableSymbol = "BulkMemberSafetyConfirmDialog",
-            archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            rendersAsDialog = true,
-            content = { _ ->
-                BulkMemberSafetyConfirmDialog(
-                    actionKind = BulkMemberActionKind.EJECT,
-                    groupName = "Linkpoint Builders",
-                    selectedCount = 3,
-                    skippedProtectedCount = 1,
-                    onConfirm = {},
-                    onDismiss = {},
                 )
             },
         ),

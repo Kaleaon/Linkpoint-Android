@@ -27,13 +27,13 @@ val LocalHapticsEnabled = staticCompositionLocalOf { true }
 object LinkpointHaptics {
     // ABI-frozen AOSP HapticFeedbackConstants values for API 30+ / 34+ so resolution is
     // pure and JVM-testable across all API levels without triggering InlinedApi lint warnings.
-    internal const val API30_GESTURE_START = 12
-    internal const val API30_CONFIRM = 16
-    internal const val API30_REJECT = 17
-    internal const val API34_TOGGLE_ON = 21
-    internal const val API34_TOGGLE_OFF = 22
-    internal const val API34_SEGMENT_TICK = 26
-    internal const val API34_SEGMENT_FREQUENT_TICK = 27
+    const val API30_GESTURE_START = 12
+    const val API30_CONFIRM = 16
+    const val API30_REJECT = 17
+    const val API34_TOGGLE_ON = 21
+    const val API34_TOGGLE_OFF = 22
+    const val API34_SEGMENT_TICK = 26
+    const val API34_SEGMENT_FREQUENT_TICK = 27
 
     /**
      * Resolves the richest Android [HapticFeedbackConstants] value for [effect] at [sdkInt].

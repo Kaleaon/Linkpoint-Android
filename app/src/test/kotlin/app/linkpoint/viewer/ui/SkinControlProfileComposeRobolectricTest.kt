@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CheckboxControlStyle
@@ -79,19 +80,39 @@ import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.CHAMFERED_HUD_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
+import app.linkpoint.viewer.ui.components.GLASS_SPECULAR_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.GLASS_SPECULAR_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.HAIRLINE_RULE_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.MAC_AQUA_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.MAC_AQUA_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.MacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.PanelLeadingBadge
 import app.linkpoint.viewer.ui.components.PanelLeadingDecoration
+import app.linkpoint.viewer.ui.components.SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SEGMENTED_BLOCKS_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SEGMENTED_PILLS_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SHARP_BLOCK_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SHARP_BLOCK_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SKEUOMORPH_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SKEUOMORPH_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SOFT_ROUNDED_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SOFT_ROUNDED_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.SkeuomorphRecessedLighting
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -128,6 +149,8 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class SkinControlProfileComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -143,6 +166,8 @@ class SkinControlProfileComposeRobolectricTest {
                         SkinCheckboxIndicator(checked = true, enabled = true)
                         SkinRadioIndicator(selected = true, enabled = true)
                         SkinSlider(value = 0.5f, onValueChange = {})
+                        ThemedLinearProgressIndicator(progress = { 0.5f })
+                        ThemedCircularProgressIndicator(progress = { 0.5f })
                     }
                 }
             }
@@ -195,6 +220,33 @@ class SkinControlProfileComposeRobolectricTest {
         )
         for (tag in frostedGlassTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
+        }
+
+        // All 21 packs must dispatch through SkinProgressStyle to skin-native linear & circular renderers.
+        val expectedProgressTagCounts = listOf(
+            "skin_progress_linear_win95" to 2,
+            "skin_progress_circular_win95" to 2,
+            MAC_AQUA_LINEAR_PROGRESS_TAG to 1,
+            MAC_AQUA_CIRCULAR_PROGRESS_TAG to 1,
+            SKEUOMORPH_LINEAR_PROGRESS_TAG to 1,
+            SKEUOMORPH_CIRCULAR_PROGRESS_TAG to 1,
+            SEGMENTED_BLOCKS_LINEAR_PROGRESS_TAG to 2,
+            SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG to 2,
+            SEGMENTED_PILLS_LINEAR_PROGRESS_TAG to 1,
+            SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG to 1,
+            CHAMFERED_HUD_LINEAR_PROGRESS_TAG to 2,
+            CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG to 2,
+            HAIRLINE_RULE_LINEAR_PROGRESS_TAG to 3,
+            HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG to 3,
+            SHARP_BLOCK_LINEAR_PROGRESS_TAG to 2,
+            SHARP_BLOCK_CIRCULAR_PROGRESS_TAG to 2,
+            GLASS_SPECULAR_LINEAR_PROGRESS_TAG to 4,
+            GLASS_SPECULAR_CIRCULAR_PROGRESS_TAG to 4,
+            SOFT_ROUNDED_LINEAR_PROGRESS_TAG to 3,
+            SOFT_ROUNDED_CIRCULAR_PROGRESS_TAG to 3,
+        )
+        for ((tag, count) in expectedProgressTagCounts) {
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).assertCountEquals(count)
         }
     }
 
@@ -1859,6 +1911,85 @@ class SkinControlProfileComposeRobolectricTest {
     }
 
     @Test
+    fun stargateControlsMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 palettes", Palettes.ALL.size >= 64)
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, colorScheme, highContrast = true)
+            val resolved = LookResolver.resolve(LayoutPacks.STARGATE, colorScheme, extra, highContrast = true)
+            val stateTokens = ThemedControlStateTokens.resolve(resolved, colorScheme, extra.trackFill)
+            val surface = colorScheme.surface.copy(alpha = 1f)
+
+            for (checked in listOf(true, false)) {
+                val sw = resolveStargateSwitchColors(
+                    colorScheme = colorScheme,
+                    stateTokens = stateTokens,
+                    checked = checked,
+                    chromeFloor = resolved.chromeFloor,
+                )
+                if (ColorContrast.contrastRatio(sw.border, sw.trackFill) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} switch border (checked=$checked)"
+                }
+                if (ColorContrast.contrastRatio(sw.thumb, sw.trackFill) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} switch thumb (checked=$checked)"
+                }
+
+                val cb = resolveStargateCheckboxColors(
+                    colorScheme = colorScheme,
+                    stateTokens = stateTokens,
+                    checked = checked,
+                    textFloor = resolved.textFloor,
+                    chromeFloor = resolved.chromeFloor,
+                )
+                if (checked) {
+                    if (ColorContrast.contrastRatio(cb.boxFill, surface) < resolved.chromeFloor - epsilon) {
+                        failures += "${palette.key} checkbox boxFill"
+                    }
+                    if (ColorContrast.contrastRatio(cb.checkTint, cb.boxFill) < resolved.textFloor - epsilon) {
+                        failures += "${palette.key} checkbox checkTint"
+                    }
+                } else {
+                    if (ColorContrast.contrastRatio(cb.border, cb.boxFill) < resolved.chromeFloor - epsilon) {
+                        failures += "${palette.key} unchecked checkbox border"
+                    }
+                }
+
+                val radio = resolveStargateRadioColors(
+                    colorScheme = colorScheme,
+                    stateTokens = stateTokens,
+                    selected = checked,
+                    chromeFloor = resolved.chromeFloor,
+                )
+                if (ColorContrast.contrastRatio(radio.ringBorder, surface) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} radio ringBorder (selected=$checked)"
+                }
+                if (ColorContrast.contrastRatio(radio.dotFill, surface) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} radio dotFill"
+                }
+            }
+
+            val thumb = resolveStargateSliderThumbColors(
+                colorScheme = colorScheme,
+                chromeFloor = resolved.chromeFloor,
+            )
+            if (ColorContrast.contrastRatio(thumb.fill, surface) < resolved.chromeFloor - epsilon) {
+                failures += "${palette.key} slider thumb fill"
+            }
+            if (ColorContrast.contrastRatio(thumb.border, thumb.fill) < resolved.chromeFloor - epsilon) {
+                failures += "${palette.key} slider thumb border"
+            }
+        }
+
+        assertTrue(
+            "Stargate High-Contrast control failures (${failures.size}):\n${failures.take(40).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun lcarsSegmentedPillSliderRoundsFilledCountsAndClampsNarrowWidths() {
         val expectedCounts = listOf(
             0.0f to 0,
@@ -2212,28 +2343,59 @@ class SkinControlProfileComposeRobolectricTest {
                         radioFgRatio >= chromeFloor,
                     )
 
-                    if (!checked) {
-                        for (bg in listOf(disabledSwitch.trackFill) + parentEnvelope) {
-                            val borderRatio = ColorContrast.contrastRatio(disabledSwitch.border, bg)
-                            assertTrue(
-                                "Disabled unchecked LCARS switch border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
-                                borderRatio >= chromeFloor,
-                            )
-                        }
-                        for (bg in listOf(disabledCheckbox.boxFill) + parentEnvelope) {
-                            val borderRatio = ColorContrast.contrastRatio(disabledCheckbox.border, bg)
-                            assertTrue(
-                                "Disabled unchecked LCARS checkbox border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
-                                borderRatio >= chromeFloor,
-                            )
-                        }
-                        for (bg in listOf(disabledRadio.ringFill) + parentEnvelope) {
-                            val borderRatio = ColorContrast.contrastRatio(disabledRadio.border, bg)
-                            assertTrue(
-                                "Disabled unselected LCARS radio border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
-                                borderRatio >= chromeFloor,
-                            )
-                        }
+                    if (!highContrast) {
+                        val expectedAaSwitchFill = ColorContrast.blend(
+                            cardSurfaceOpaque,
+                            if (enabledSwitch.trackFill.alpha < 1f) {
+                                ColorContrast.blend(cardSurfaceOpaque, enabledSwitch.trackFill, enabledSwitch.trackFill.alpha)
+                            } else {
+                                enabledSwitch.trackFill.copy(alpha = 1f)
+                            },
+                            stateTokens.disabledAlpha,
+                        )
+                        val expectedAaCheckboxFill = ColorContrast.blend(
+                            cardSurfaceOpaque,
+                            if (enabledCheckbox.boxFill.alpha < 1f) {
+                                ColorContrast.blend(cardSurfaceOpaque, enabledCheckbox.boxFill, enabledCheckbox.boxFill.alpha)
+                            } else {
+                                enabledCheckbox.boxFill.copy(alpha = 1f)
+                            },
+                            stateTokens.disabledAlpha,
+                        )
+                        val expectedAaRadioFill = ColorContrast.blend(
+                            cardSurfaceOpaque,
+                            if (enabledRadio.ringFill.alpha < 1f) {
+                                ColorContrast.blend(cardSurfaceOpaque, enabledRadio.ringFill, enabledRadio.ringFill.alpha)
+                            } else {
+                                enabledRadio.ringFill.copy(alpha = 1f)
+                            },
+                            stateTokens.disabledAlpha,
+                        )
+                        assertEquals("AA disabled LCARS switch fill must stay unchanged for $ctx", expectedAaSwitchFill, disabledSwitch.trackFill)
+                        assertEquals("AA disabled LCARS checkbox fill must stay unchanged for $ctx", expectedAaCheckboxFill, disabledCheckbox.boxFill)
+                        assertEquals("AA disabled LCARS radio fill must stay unchanged for $ctx", expectedAaRadioFill, disabledRadio.ringFill)
+                    }
+
+                    for (bg in listOf(disabledSwitch.trackFill) + parentEnvelope) {
+                        val borderRatio = ColorContrast.contrastRatio(disabledSwitch.border, bg)
+                        assertTrue(
+                            "Disabled LCARS switch border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
+                            borderRatio >= chromeFloor,
+                        )
+                    }
+                    for (bg in listOf(disabledCheckbox.boxFill) + parentEnvelope) {
+                        val borderRatio = ColorContrast.contrastRatio(disabledCheckbox.border, bg)
+                        assertTrue(
+                            "Disabled LCARS checkbox border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
+                            borderRatio >= chromeFloor,
+                        )
+                    }
+                    for (bg in listOf(disabledRadio.ringFill) + parentEnvelope) {
+                        val borderRatio = ColorContrast.contrastRatio(disabledRadio.border, bg)
+                        assertTrue(
+                            "Disabled LCARS radio border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
+                            borderRatio >= chromeFloor,
+                        )
                     }
                 }
             }
@@ -2317,7 +2479,7 @@ class SkinControlProfileComposeRobolectricTest {
                 val cardSurfaceOpaque = surfaceEnvelope.first().second
                 val ctx = "${palette.key} highContrast=$highContrast"
 
-                // Enabled LCARS slider colors must stay unchanged.
+                // Enabled LCARS slider fills/thumb stay unchanged; unfilledSegmentOutline is opaque and contrast-clamped.
                 val enabledColors = resolveLcarsSliderColors(
                     look = resolved,
                     colorScheme = colorScheme,
@@ -2331,7 +2493,27 @@ class SkinControlProfileComposeRobolectricTest {
                 assertEquals("Enabled LCARS slider thumbBorder changed for $ctx", colorScheme.background, enabledColors.thumbBorder)
                 assertEquals("Enabled LCARS slider filledSegmentFill changed for $ctx", colorScheme.primary, enabledColors.filledSegmentFill)
                 assertEquals("Enabled LCARS slider unfilledSegmentFill changed for $ctx", extra.trackFill, enabledColors.unfilledSegmentFill)
-                assertEquals("Enabled LCARS slider unfilledSegmentOutline changed for $ctx", extra.trackOutline, enabledColors.unfilledSegmentOutline)
+                assertEquals("Enabled LCARS slider unfilledSegmentOutline must be opaque for $ctx", 1f, enabledColors.unfilledSegmentOutline.alpha, 0.0001f)
+                val enabledUnfilledFillOpaque = if (enabledColors.unfilledSegmentFill.alpha < 1f) {
+                    ColorContrast.blend(cardSurfaceOpaque, enabledColors.unfilledSegmentFill, enabledColors.unfilledSegmentFill.alpha)
+                } else {
+                    enabledColors.unfilledSegmentFill.copy(alpha = 1f)
+                }
+                val enabledOutlineVsFillRatio = ColorContrast.contrastRatio(
+                    enabledColors.unfilledSegmentOutline,
+                    enabledUnfilledFillOpaque,
+                )
+                assertTrue(
+                    "Enabled LCARS slider unfilledSegmentOutline contrast ($enabledOutlineVsFillRatio) over unfilledSegmentFill must be >= $chromeFloor for $ctx",
+                    enabledOutlineVsFillRatio >= chromeFloor,
+                )
+                for ((surfaceName, surfaceColor) in surfaceEnvelope) {
+                    val enabledOutlineRatio = ColorContrast.contrastRatio(enabledColors.unfilledSegmentOutline, surfaceColor)
+                    assertTrue(
+                        "Enabled LCARS slider unfilledSegmentOutline contrast ($enabledOutlineRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        enabledOutlineRatio >= chromeFloor,
+                    )
+                }
 
                 // Disabled LCARS slider colors must be opaque, visually muted, and contrast-clamped.
                 val disabledColors = resolveLcarsSliderColors(
@@ -2954,7 +3136,10 @@ class SkinControlProfileComposeRobolectricTest {
                 assertTrue("non-glass(checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
                 assertTrue("non-glass(checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
                 val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
-                assertEquals("non-glass(checked=$state) $tag border width", 1.dp, widths.firstOrNull())
+                assertTrue("non-glass(checked=$state) $tag expected border widths", widths.isNotEmpty())
+                for (width in widths) {
+                    assertEquals("non-glass(checked=$state) $tag border width", 1.dp, width)
+                }
             }
         }
 
@@ -2974,7 +3159,131 @@ class SkinControlProfileComposeRobolectricTest {
                     assertTrue("high-contrast(glass=$glass, checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
                     assertTrue("high-contrast(glass=$glass, checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
                     val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
-                    assertEquals("high-contrast(glass=$glass, checked=$state) $tag border width", 2.dp, widths.firstOrNull())
+                    assertTrue("high-contrast(glass=$glass, checked=$state) $tag expected border widths", widths.isNotEmpty())
+                    for (width in widths) {
+                        assertEquals("high-contrast(glass=$glass, checked=$state) $tag border width", 2.dp, width)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun allLayoutPacksHonorHighContrastAndCustomControlBorderWidthsAcrossStates() {
+        assertEquals(21, LayoutPacks.ALL.size)
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.ALL.first())
+        var glassEnabled by mutableStateOf(true)
+        var highContrast by mutableStateOf(true)
+        var checked by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = activePack,
+                    highContrastOverride = highContrast,
+                ) {
+                    capturedLook = LocalLinkpointLook.current
+                    Column {
+                        Box(modifier = Modifier.testTag("all_packs_audit_switch")) {
+                            SkinSwitchIndicator(checked = checked, enabled = true)
+                        }
+                        Box(modifier = Modifier.testTag("all_packs_audit_checkbox")) {
+                            SkinCheckboxIndicator(checked = checked, enabled = true)
+                        }
+                        Box(modifier = Modifier.testTag("all_packs_audit_radio")) {
+                            SkinRadioIndicator(selected = checked, enabled = true)
+                        }
+                        Box(modifier = Modifier.width(200.dp).testTag("all_packs_audit_slider")) {
+                            SkinSlider(value = if (checked) 0.75f else 0.25f, onValueChange = {})
+                        }
+                    }
+                }
+            }
+        }
+
+        val controlTags = listOf(
+            "all_packs_audit_switch",
+            "all_packs_audit_checkbox",
+            "all_packs_audit_radio",
+            "all_packs_audit_slider",
+        )
+        // Win95 and Winamp render 3D bevel frames via drawWithContent instead of Modifier.border.
+        val bevelOnlyPacks = setOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)
+
+        for (pack in LayoutPacks.ALL) {
+            // 1. High Contrast mode across both glassEnabled = true/false and checked = false/true
+            for (glass in listOf(true, false)) {
+                for (state in listOf(false, true)) {
+                    composeRule.runOnUiThread {
+                        activePack = pack
+                        glassEnabled = glass
+                        highContrast = true
+                        checked = state
+                    }
+                    composeRule.waitForIdle()
+                    val look = requireNotNull(capturedLook)
+                    assertTrue(
+                        "pack=${pack.key} HC(glass=$glass, checked=$state) controlBorderWidth=${look.controlBorderWidth} must be >= 2.dp",
+                        look.controlBorderWidth >= 2.dp,
+                    )
+                    val observedWidths = mutableListOf<Dp>()
+                    for (tag in controlTags) {
+                        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                        node.assertExists()
+                        val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                        for (width in widths) {
+                            assertTrue(
+                                "pack=${pack.key} HC(glass=$glass, checked=$state) $tag border width $width must be >= 2.dp (all=$widths)",
+                                width >= 2.dp,
+                            )
+                        }
+                        observedWidths.addAll(widths)
+                    }
+                    if (pack.key !in bevelOnlyPacks) {
+                        assertTrue(
+                            "pack=${pack.key} HC(glass=$glass, checked=$state) expected at least one Modifier.border width",
+                            observedWidths.isNotEmpty(),
+                        )
+                    }
+                }
+            }
+
+            // 2. Custom 3.dp borderWidth in non-glass mode scales every control border cleanly to >= 3.dp
+            for (state in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    activePack = pack.copy(borderWidth = 3.dp)
+                    glassEnabled = false
+                    highContrast = false
+                    checked = state
+                }
+                composeRule.waitForIdle()
+                val look = requireNotNull(capturedLook)
+                assertEquals(
+                    "pack=${pack.key} custom-3dp(checked=$state) controlBorderWidth",
+                    3.dp,
+                    look.controlBorderWidth,
+                )
+                val observedWidths = mutableListOf<Dp>()
+                for (tag in controlTags) {
+                    val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                    node.assertExists()
+                    val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                    for (width in widths) {
+                        assertTrue(
+                            "pack=${pack.key} custom-3dp(checked=$state) $tag border width $width must be >= 3.dp (all=$widths)",
+                            width >= 3.dp,
+                        )
+                    }
+                    observedWidths.addAll(widths)
+                }
+                if (pack.key !in bevelOnlyPacks) {
+                    assertTrue(
+                        "pack=${pack.key} custom-3dp(checked=$state) expected at least one Modifier.border width",
+                        observedWidths.isNotEmpty(),
+                    )
                 }
             }
         }

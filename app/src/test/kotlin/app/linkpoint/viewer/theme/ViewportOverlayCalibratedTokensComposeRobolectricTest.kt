@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ui.BuildMarqueeOverlay
 import app.linkpoint.viewer.ui.HudAdjustModeBanner
 import app.linkpoint.viewer.ui.RenderFallbackModeBanner
@@ -36,6 +37,8 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class ViewportOverlayCalibratedTokensComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

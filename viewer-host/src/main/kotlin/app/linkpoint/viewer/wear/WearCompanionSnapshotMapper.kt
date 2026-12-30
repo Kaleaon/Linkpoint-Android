@@ -37,12 +37,16 @@ import java.util.UUID
  *   [PrivacyShieldPolicy.redactLocation] when RLVa `@showloc` (or Privacy Shield) forbids location.
  * - [hideNearby] suppresses nearby avatar entries and counts in radar snapshots when RLVa
  *   `@shownearby=n` (or Privacy Shield) forbids showing nearby avatars.
+ * - [hideInventory] suppresses saved outfits and active outfit metadata in Wear OS companion
+ *   snapshots (and blocks remote watch outfit or inventory-touching routine triggers) when RLVa
+ *   `@showinv=n` (or Privacy Shield) forbids inventory access.
  */
 data class WearCompanionPrivacyPolicy(
     val privacyShieldActive: Boolean = false,
     val hideNames: Boolean = false,
     val hideLocation: Boolean = false,
     val hideNearby: Boolean = false,
+    val hideInventory: Boolean = false,
 ) {
     companion object {
         val UNRESTRICTED = WearCompanionPrivacyPolicy()
@@ -52,6 +56,7 @@ data class WearCompanionPrivacyPolicy(
             canShowNames: Boolean = true,
             canShowLocation: Boolean = true,
             canShowNearby: Boolean = true,
+            canOpenInventory: Boolean = true,
         ): WearCompanionPrivacyPolicy {
             val notificationPolicy = PrivacyShieldPolicy.resolveNotificationPrivacy(
                 privacyShieldActive = privacyShieldActive,
@@ -63,6 +68,7 @@ data class WearCompanionPrivacyPolicy(
                 hideNames = notificationPolicy.hideNames,
                 hideLocation = notificationPolicy.hideLocation,
                 hideNearby = privacyShieldActive || !canShowNearby,
+                hideInventory = privacyShieldActive || !canOpenInventory,
             )
         }
     }
@@ -416,7 +422,7 @@ object WearCompanionSnapshotMapper {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearOutfitsSnapshot.EMPTY
         }
-        if (privacyPolicy.privacyShieldActive) {
+        if (privacyPolicy.privacyShieldActive || privacyPolicy.hideInventory) {
             return WearOutfitsSnapshot(
                 connected = true,
                 activeOutfitId = null,

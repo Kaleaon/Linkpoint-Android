@@ -191,7 +191,7 @@ internal fun OutfitLookbookThumbnailBox(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(4f / 3f)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .background(cs.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
@@ -371,6 +371,10 @@ fun OutfitLookbookSheet(
     }.collectAsStateWithLifecycle(initialValue = host.session.inventoryCrawlProgress.value.isCrawling)
     var hygieneReport by remember { mutableStateOf(WardrobeHygieneReport()) }
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
+    val attachConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = { status = it },
+    )
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
@@ -1108,15 +1112,10 @@ fun OutfitLookbookSheet(
                                             },
                                             onWearItem = { contentItem: InventoryItem, replace: Boolean ->
                                                 if (!isOutfitSwapBusy && isConnected) {
-                                                    val currentInv = host.session.inventory.value
-                                                    val resolvedName = currentInv.resolveItem(contentItem).name.ifBlank { contentItem.name }
-                                                    status = executeOutfitItemWearAction(
-                                                        context = ctx,
-                                                        itemName = resolvedName,
+                                                    attachConflictCoordinator.wearOrAttachItem(
+                                                        item = contentItem,
                                                         replace = replace,
-                                                    ) {
-                                                        host.session.wearItemResult(contentItem, replace = replace)
-                                                    }
+                                                    )
                                                 }
                                             },
                                             onTakeOffOrDetachItem = { contentItem: InventoryItem ->
@@ -1433,6 +1432,14 @@ fun OutfitLookbookSheet(
             showSaveOutfit = false
             candidateThumbnail = null
         },
+        onStatus = { status = it },
+    )
+
+    AttachmentConflictCoordinatorHost(
+        host = host,
+        coordinator = attachConflictCoordinator,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
         onStatus = { status = it },
     )
 }

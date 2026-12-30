@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.viewer.MemoryTrimTier
@@ -17,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.io.IOException
@@ -25,6 +27,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class SnapshotPreviewFlowTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun readAppSource(relativePath: String): String {
         if (File(relativePath).name in setOf("WorldScreen.kt", "SnapshotPreviewSheet.kt")) {
@@ -422,6 +426,37 @@ class SnapshotPreviewFlowTest {
             shouldCaptureSnapshotBeforeFrame(
                 colorGradingActive = false,
                 hasReferenceLook = false,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldCaptureSnapshotBeforeFrameSkipsVignetteOnlyLookWithoutReference() {
+        val vignetteOnlyGrade = app.linkpoint.core.scene.CinematicLook.resolve(
+            app.linkpoint.core.scene.CinematicLookSettings(vignetteEnabled = true),
+        )
+        assertTrue(vignetteOnlyGrade.active)
+        assertTrue(vignetteOnlyGrade.vignetteEnabled)
+        assertFalse(vignetteOnlyGrade.colorGradingActive)
+        assertFalse(
+            "Vignette-only looks must not trigger before-frame capture because bypass only swaps ColorGrading",
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = vignetteOnlyGrade.colorGradingActive,
+                hasReferenceLook = false,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertTrue(
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = vignetteOnlyGrade.colorGradingActive,
+                hasReferenceLook = true,
                 activeBackend = RenderEngineBackend.FILAMENT,
                 deviceTier = DeviceTier.HIGH_END,
                 batterySaver = false,

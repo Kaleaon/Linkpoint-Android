@@ -8,6 +8,7 @@ import app.linkpoint.core.AvatarHealthOutcome
 import app.linkpoint.core.MaterialAuthoringError
 import app.linkpoint.core.MaterialAuthoringIoException
 import app.linkpoint.core.MaterialAuthoringValidationException
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.chat.AutoReplaceImportFailureReason
 import app.linkpoint.core.inventory.DirectDeliveryClient
 import app.linkpoint.core.inventory.DirectDeliveryError
@@ -72,6 +73,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -85,6 +87,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class LocalizedCoreMessagesTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val context: Application
         get() = ApplicationProvider.getApplicationContext()
@@ -315,6 +319,8 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.WornItemCannotDelete("Demo Shirt"))
             add(SessionNoticeReason.WornItemCannotShare(null))
             add(SessionNoticeReason.WornItemCannotShare("Demo Shirt"))
+            add(SessionNoticeReason.WornItemCannotAddToObject(null))
+            add(SessionNoticeReason.WornItemCannotAddToObject("Demo Shirt"))
             app.linkpoint.core.model.WornItemBlockedAction.entries.forEach { action ->
                 add(SessionNoticeReason.AncestorContainsWornItem("Drafts", "Demo Shirt", action))
             }
@@ -568,6 +574,17 @@ class LocalizedCoreMessagesTest {
         assertEquals(context.getString(R.string.core_error_capability_unavailable), missingCap)
         assertFalse(missingCap.contains("ViewerAsset"))
         assertFalse(missingCap.contains("11111111-2222-3333-4444-555555555555"))
+
+        val missingExtEnv = IOException("This region does not advertise ExtEnvironment")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_capability_unavailable), missingExtEnv)
+        assertFalse(missingExtEnv.contains("ExtEnvironment"))
+
+        val extEnvHttpFailure = IOException("ExtEnvironment update failed (HTTP 503)")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_server_request_failed), extEnvHttpFailure)
+        assertFalse(extEnvHttpFailure.contains("ExtEnvironment"))
+        assertFalse(extEnvHttpFailure.contains("503"))
 
         val invFetchCapMissing = InventoryFetchException(
             message = "FetchInventoryDescendents2 capability is not available.",

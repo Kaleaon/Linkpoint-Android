@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ui.CrtScanlineOverlay
 import app.linkpoint.viewer.ui.FloaterCaptionButton
@@ -39,6 +40,9 @@ import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 class SystemHighContrastComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -410,7 +414,8 @@ class SystemHighContrastComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
         composeRule.onNodeWithText("CRT ON").assertDoesNotExist()
-        val _ = composeRule.onNodeWithText("CRT OFF").assertExists()
+        composeRule.onNodeWithText("CRT OFF").assertDoesNotExist()
+        val _ = composeRule.onNodeWithText("CRT PAUSED").assertExists()
 
         highContrastOverride = false
         composeRule.waitForIdle()
@@ -501,7 +506,8 @@ class SystemHighContrastComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
             composeRule.onNodeWithText("CRT ON").assertDoesNotExist()
-            val _ = composeRule.onNodeWithText("CRT OFF").assertExists()
+            composeRule.onNodeWithText("CRT OFF").assertDoesNotExist()
+            val _ = composeRule.onNodeWithText("CRT PAUSED").assertExists()
 
             val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
             resolver.notifyChange(scaleUri, null)

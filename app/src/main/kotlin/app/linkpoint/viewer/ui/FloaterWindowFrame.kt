@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +17,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,19 +55,23 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -71,8 +79,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.linkpoint.viewer.R
@@ -373,6 +383,15 @@ internal fun FloaterWindowFrame(
     val resizeOutsetPx = with(density) { resizeOutset.roundToPx() }
     val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
     var focusedByPointer by remember(panelId) { mutableStateOf(false) }
+    val currentFocusRequester by rememberUpdatedState(focusRequester)
+    val focusFromPointer: () -> Unit = {
+        currentOnFocus()
+        if (!hasComposeFocus) {
+            focusedByPointer = true
+            val _ = runCatching { currentFocusRequester.requestFocus() }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
     var activeResizeEdge by remember(panelId) { mutableStateOf<FloaterResizeEdge?>(null) }
     val isGeometricSteppedChrome = chrome.isGeometricStepped &&
         !isSharpBevel &&
@@ -381,7 +400,7 @@ internal fun FloaterWindowFrame(
 
     Box(
         modifier = modifier
-            .offset { IntOffset(offsetXPx - resizeOutsetPx, offsetYPx - resizeOutsetPx) }
+            .absoluteOffset { IntOffset(offsetXPx - resizeOutsetPx, offsetYPx - resizeOutsetPx) }
             .zIndex(stackIndex.toFloat())
             .width(clampedRect.widthDp.dp + resizeOutset * 2)
             .then(
@@ -390,7 +409,28 @@ internal fun FloaterWindowFrame(
                 } else {
                     Modifier.height(clampedRect.heightDp.dp + resizeOutset * 2)
                 },
-            ),
+            )
+            .pointerInput(panelId) {
+                awaitEachGesture {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Press) {
+                        val isPrimaryOrTouch = event.changes.any { change ->
+                            change.pressed && isPrimaryOrTouchPointerPress(change, event.buttons)
+                        }
+                        if (isPrimaryOrTouch) {
+                            focusFromPointer()
+                        }
+                    }
+                    // Consume any unconsumed events in Main pass (after children) so drags/scrolls never leak to the 3D world.
+                    while (true) {
+                        val mainEvent = awaitPointerEvent(PointerEventPass.Main)
+                        mainEvent.changes.forEach { change ->
+                            if (!change.isConsumed) change.consume()
+                        }
+                        if (mainEvent.changes.none { it.pressed }) break
+                    }
+                }
+            },
     ) {
         Box(
             modifier = Modifier
@@ -447,32 +487,6 @@ internal fun FloaterWindowFrame(
                             currentOnMinimise()
                         },
                     )
-                }
-                .pointerInput(panelId) {
-                    awaitEachGesture {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.type == PointerEventType.Press) {
-                            val isPrimaryOrTouch = event.changes.any { change ->
-                                change.pressed && isPrimaryOrTouchPointerPress(change, event.buttons)
-                            }
-                            if (isPrimaryOrTouch) {
-                                currentOnFocus()
-                                if (!hasComposeFocus) {
-                                    focusedByPointer = true
-                                    val _ = runCatching { focusRequester.requestFocus() }
-                                        .onFailure { if (it is CancellationException) throw it }
-                                }
-                            }
-                        }
-                        // Consume any unconsumed events in Main pass (after children) so drags/scrolls never leak to the 3D world.
-                        while (true) {
-                            val mainEvent = awaitPointerEvent(PointerEventPass.Main)
-                            mainEvent.changes.forEach { change ->
-                                if (!change.isConsumed) change.consume()
-                            }
-                            if (mainEvent.changes.none { it.pressed }) break
-                        }
-                    }
                 }
                 .testTag("desktop_floater_$panelId"),
         ) {
@@ -622,14 +636,20 @@ internal fun FloaterWindowFrame(
                                 )
                             }
 
-                            DesktopHeaderStyle.RULE -> Modifier.drawBehind {
-                                val stroke = (if (chrome.isActive) 2.dp else 1.dp).toPx()
-                                drawLine(
-                                    color = chrome.headerAccentRuleColor,
-                                    start = Offset(0f, size.height - stroke / 2f),
-                                    end = Offset(size.width, size.height - stroke / 2f),
-                                    strokeWidth = stroke,
+                            DesktopHeaderStyle.RULE -> {
+                                val ruleStrokeWidth = resolveRuleHeaderStrokeWidth(
+                                    isActive = chrome.isActive,
+                                    highContrast = look.highContrast,
                                 )
+                                Modifier.drawBehind {
+                                    val stroke = ruleStrokeWidth.toPx()
+                                    drawLine(
+                                        color = chrome.headerAccentRuleColor,
+                                        start = Offset(0f, size.height - stroke / 2f),
+                                        end = Offset(size.width, size.height - stroke / 2f),
+                                        strokeWidth = stroke,
+                                    )
+                                }
                             }
 
                             DesktopHeaderStyle.EDITORIAL -> {
@@ -757,6 +777,7 @@ internal fun FloaterWindowFrame(
                                 panelId = panelId,
                                 chrome = chrome,
                                 isFocused = isFocused,
+                                shaded = shaded,
                                 canClose = canClose,
                                 canMinimise = canMinimise && !useCompactOverflow,
                                 showShade = !useCompactOverflow,
@@ -1201,7 +1222,7 @@ internal fun FloaterWindowFrame(
                 currentViewport = { currentViewport },
                 currentShaded = { currentShaded },
                 currentHeaderHeightDp = { currentShadedHeaderHeightDp },
-                onFocus = { currentOnFocus() },
+                onFocus = focusFromPointer,
                 onRectChange = { updated -> currentOnRectChange(updated) },
                 onTransientRectChange = { updated -> (currentOnTransientRectChange ?: currentOnRectChange).invoke(updated) },
                 onRectCommit = { currentOnRectCommit?.invoke() },
@@ -1213,11 +1234,27 @@ internal fun FloaterWindowFrame(
     }
 }
 
+internal val MacAquaTrafficLightVisibleGlyphKey =
+    SemanticsPropertyKey<MacAquaTrafficLightGlyph?>("MacAquaTrafficLightVisibleGlyph")
+
+private data class MacAquaTrafficLightSlot(
+    val dotColor: Color,
+    val contentDescription: String,
+    val stateDescription: String? = null,
+    val chromeTestTag: String,
+    val testTag: String,
+    val sound: UiInteractionSound,
+    val glyph: MacAquaTrafficLightGlyph,
+    val interactionSource: MutableInteractionSource,
+    val onClick: () -> Unit,
+)
+
 @Composable
 private fun FloaterAquaTrafficLightsRow(
     panelId: String,
     chrome: ResolvedFloaterChrome,
     isFocused: Boolean,
+    shaded: Boolean,
     canClose: Boolean,
     canMinimise: Boolean,
     closeCd: String,
@@ -1232,68 +1269,202 @@ private fun FloaterAquaTrafficLightsRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val visibleCount = (if (canClose) 1 else 0) + (if (canMinimise) 1 else 0) + (if (showShade) 1 else 0)
-    var slotIndex = 0
+    val layoutDirection = LocalLayoutDirection.current
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
-    fun nextOrbPlacement(): Pair<Alignment, PaddingValues> {
-        val current = slotIndex++
-        return when {
-            visibleCount <= 1 -> Alignment.Center to PaddingValues(0.dp)
-            current == 0 -> Alignment.CenterEnd to PaddingValues(end = 4.dp)
-            current == visibleCount - 1 -> Alignment.CenterStart to PaddingValues(start = 4.dp)
-            else -> Alignment.Center to PaddingValues(0.dp)
-        }
-    }
+    val rowInteractionSource = remember(panelId) { MutableInteractionSource() }
+    val isClusterHovered by rowInteractionSource.collectIsHoveredAsState()
+    val closeInteractionSource = remember(panelId) { MutableInteractionSource() }
+    val minimiseInteractionSource = remember(panelId) { MutableInteractionSource() }
+    val shadeInteractionSource = remember(panelId) { MutableInteractionSource() }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.testTag("floater_aqua_traffic_lights_$panelId"),
-    ) {
+    val slots = buildList {
         if (canClose) {
-            val (orbAlignment, orbPadding) = nextOrbPlacement()
-            MacAquaTrafficLightButton(
-                chrome = chrome,
-                dotColor = if (isFocused) cs.error else cs.outlineVariant,
-                contentDescription = closeCd,
-                chromeTestTag = "floater_close_chrome_$panelId",
-                sound = UiInteractionSound.DRAWER_CLOSE,
-                orbAlignment = orbAlignment,
-                orbPadding = orbPadding,
-                onClick = onClose,
-                modifier = Modifier.testTag("floater_close_$panelId"),
+            add(
+                MacAquaTrafficLightSlot(
+                    dotColor = if (isFocused) cs.error else cs.outlineVariant,
+                    contentDescription = closeCd,
+                    chromeTestTag = "floater_close_chrome_$panelId",
+                    testTag = "floater_close_$panelId",
+                    sound = UiInteractionSound.DRAWER_CLOSE,
+                    glyph = MacAquaTrafficLightGlyph.CLOSE,
+                    interactionSource = closeInteractionSource,
+                    onClick = onClose,
+                ),
             )
         }
         if (canMinimise) {
-            val (orbAlignment, orbPadding) = nextOrbPlacement()
-            MacAquaTrafficLightButton(
-                chrome = chrome,
-                dotColor = if (isFocused) lp.warn else cs.outlineVariant,
-                contentDescription = minimiseCd,
-                chromeTestTag = "floater_minimise_chrome_$panelId",
-                sound = UiInteractionSound.DRAWER_CLOSE,
-                orbAlignment = orbAlignment,
-                orbPadding = orbPadding,
-                onClick = onMinimise,
-                modifier = Modifier.testTag("floater_minimise_$panelId"),
+            add(
+                MacAquaTrafficLightSlot(
+                    dotColor = if (isFocused) lp.warn else cs.outlineVariant,
+                    contentDescription = minimiseCd,
+                    chromeTestTag = "floater_minimise_chrome_$panelId",
+                    testTag = "floater_minimise_$panelId",
+                    sound = UiInteractionSound.DRAWER_CLOSE,
+                    glyph = MacAquaTrafficLightGlyph.MINIMISE,
+                    interactionSource = minimiseInteractionSource,
+                    onClick = onMinimise,
+                ),
             )
         }
         if (showShade) {
-            val (orbAlignment, orbPadding) = nextOrbPlacement()
-            MacAquaTrafficLightButton(
-                chrome = chrome,
-                dotColor = if (isFocused) lp.ok else cs.outlineVariant,
-                contentDescription = shadeCd,
-                stateDescription = shadeStateDescription,
-                chromeTestTag = "floater_shade_chrome_$panelId",
-                sound = UiInteractionSound.SELECTION_TICK,
-                orbAlignment = orbAlignment,
-                orbPadding = orbPadding,
-                onClick = {
-                    onFocus()
-                    onToggleShade()
-                },
-                modifier = Modifier.testTag("floater_shade_$panelId"),
+            add(
+                MacAquaTrafficLightSlot(
+                    dotColor = if (isFocused) lp.ok else cs.outlineVariant,
+                    contentDescription = shadeCd,
+                    stateDescription = shadeStateDescription,
+                    chromeTestTag = "floater_shade_chrome_$panelId",
+                    testTag = "floater_shade_$panelId",
+                    sound = UiInteractionSound.SELECTION_TICK,
+                    glyph = if (shaded) {
+                        MacAquaTrafficLightGlyph.SHADE_EXPAND
+                    } else {
+                        MacAquaTrafficLightGlyph.SHADE_COLLAPSE
+                    },
+                    interactionSource = shadeInteractionSource,
+                    onClick = {
+                        onFocus()
+                        onToggleShade()
+                    },
+                ),
             )
+        }
+    }
+    if (slots.isEmpty()) return
+
+    val currentSlots by rememberUpdatedState(slots)
+    val showClusterGlyphs = !isFocused || isClusterHovered
+    val look = LocalLinkpointLook.current
+    val minTouchTarget = look.densityTokens.minTouchTarget
+    val orbPitch = MAC_AQUA_ORB_DIAMETER + MAC_AQUA_ORB_GAP
+    val leadingInset = chrome.titleBarPadding.calculateStartPadding(layoutDirection)
+    val clusterWidth = resolveMacAquaTrafficLightClusterWidth(slots.size)
+    val minChildX = -leadingInset
+    val maxChildX = maxOf(
+        minChildX,
+        2.dp,
+        clusterWidth + chrome.titleBarGap - minTouchTarget + 2.dp,
+    )
+    val slotOffsets = slots.indices.map { index ->
+        val orbLeft = orbPitch * index
+        val orbCenter = orbLeft + (MAC_AQUA_ORB_DIAMETER / 2)
+        val rawChildX = orbCenter - (minTouchTarget / 2)
+        val childX = rawChildX.coerceIn(minChildX, maxChildX)
+        val orbStartPadding = (orbLeft - childX).coerceAtLeast(0.dp)
+        childX to orbStartPadding
+    }
+
+    Box(
+        modifier = Modifier
+            .hoverable(interactionSource = rowInteractionSource)
+            .then(
+                if (slots.size > 1) {
+                    Modifier.pointerInput(panelId, slots.size, layoutDirection) {
+                        val orbDiameterPx = MAC_AQUA_ORB_DIAMETER.toPx()
+                        val orbGapPx = MAC_AQUA_ORB_GAP.toPx()
+                        val isRtl = layoutDirection == LayoutDirection.Rtl
+                        awaitEachGesture {
+                            val down = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial,
+                            )
+                            if (!isPrimaryOrTouchPointerPress(down, currentEvent.buttons)) {
+                                return@awaitEachGesture
+                            }
+                            val activeSlots = currentSlots
+                            val slotIndex = resolveMacAquaTrafficLightSlotIndex(
+                                xPx = down.position.x,
+                                slotCount = activeSlots.size,
+                                orbDiameterPx = orbDiameterPx,
+                                orbGapPx = orbGapPx,
+                                layoutWidthPx = size.width.toFloat(),
+                                isRtl = isRtl,
+                            )
+                            val slot = activeSlots.getOrNull(slotIndex) ?: return@awaitEachGesture
+                            down.consume()
+                            val press = PressInteraction.Press(down.position)
+                            val _ = slot.interactionSource.tryEmit(press)
+                            var releasedInSlot = false
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        val inVerticalBounds = change.position.y in 0f..size.height.toFloat()
+                                        val inHorizontalBounds = change.position.x in 0f..size.width.toFloat()
+                                        val releaseSlotIndex = resolveMacAquaTrafficLightSlotIndex(
+                                            xPx = change.position.x,
+                                            slotCount = currentSlots.size,
+                                            orbDiameterPx = orbDiameterPx,
+                                            orbGapPx = orbGapPx,
+                                            layoutWidthPx = size.width.toFloat(),
+                                            isRtl = isRtl,
+                                        )
+                                        releasedInSlot = inVerticalBounds &&
+                                            inHorizontalBounds &&
+                                            releaseSlotIndex == slotIndex
+                                        change.consume()
+                                        break
+                                    }
+                                    change.consume()
+                                }
+                            } finally {
+                                val _ = slot.interactionSource.tryEmit(
+                                    if (releasedInSlot) {
+                                        PressInteraction.Release(press)
+                                    } else {
+                                        PressInteraction.Cancel(press)
+                                    },
+                                )
+                            }
+                            if (releasedInSlot) {
+                                currentPerformUiAudio(slot.sound)
+                                slot.onClick()
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .testTag("floater_aqua_traffic_lights_$panelId"),
+    ) {
+        Layout(
+            modifier = Modifier.testTag("floater_aqua_traffic_lights_allow_sibling_overlap_$panelId"),
+            content = {
+                slots.forEachIndexed { index, slot ->
+                    val (_, orbStartPadding) = slotOffsets[index]
+                    MacAquaTrafficLightButton(
+                        chrome = chrome,
+                        dotColor = slot.dotColor,
+                        contentDescription = slot.contentDescription,
+                        stateDescription = slot.stateDescription,
+                        chromeTestTag = slot.chromeTestTag,
+                        sound = slot.sound,
+                        orbAlignment = Alignment.CenterStart,
+                        orbPadding = PaddingValues(start = orbStartPadding),
+                        glyph = slot.glyph,
+                        forceShowGlyph = showClusterGlyphs,
+                        interactionSource = slot.interactionSource,
+                        onClick = slot.onClick,
+                        modifier = Modifier.testTag(slot.testTag),
+                    )
+                }
+            },
+        ) { measurables, constraints ->
+            val clusterWidthPx = clusterWidth.roundToPx()
+            val childConstraints = constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity)
+            val placeables = measurables.map { it.measure(childConstraints) }
+            val layoutHeight = placeables.maxOfOrNull { it.height } ?: 0
+            layout(width = clusterWidthPx, height = layoutHeight) {
+                placeables.forEachIndexed { index, placeable ->
+                    val (childX, _) = slotOffsets[index]
+                    val x = childX.roundToPx()
+                    val y = (layoutHeight - placeable.height) / 2
+                    placeable.placeRelative(x = x, y = y)
+                }
+            }
         }
     }
 }
@@ -1363,6 +1534,9 @@ private fun MacAquaTrafficLightButton(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     orbAlignment: Alignment = Alignment.Center,
     orbPadding: PaddingValues = PaddingValues(0.dp),
+    glyph: MacAquaTrafficLightGlyph? = null,
+    forceShowGlyph: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
 ) {
     val look = LocalLinkpointLook.current
     val minTouchTarget = look.densityTokens.minTouchTarget
@@ -1381,13 +1555,17 @@ private fun MacAquaTrafficLightButton(
         sound = sound,
         orbAlignment = orbAlignment,
         orbPadding = orbPadding,
+        glyph = glyph,
+        forceShowGlyph = forceShowGlyph,
+        interactionSource = interactionSource,
     )
 }
 
 /**
  * Interactive Mac OS X Aqua circular gel orb button with a `12.dp` gel sphere, WCAG AA chrome
- * contrast rim, keyboard focus ring, and minimum touch target hit box. Shared between
- * [FloaterWindowFrame] traffic-light controls and [DesktopCameraHud] close chrome.
+ * contrast rim, stateful contrast-calibrated glyph, keyboard focus ring, and minimum touch target
+ * hit box. Shared between [FloaterWindowFrame] traffic-light controls and [DesktopCameraHud] close
+ * chrome.
  */
 internal fun resolveMacAquaTrafficLightRimColor(
     outline: Color,
@@ -1398,6 +1576,79 @@ internal fun resolveMacAquaTrafficLightRimColor(
     bg = rimBackground,
     minRatio = policy.chromeFloor,
 )
+
+private fun DrawScope.drawMacAquaTrafficLightGlyph(
+    glyph: MacAquaTrafficLightGlyph,
+    color: Color,
+) {
+    val strokeWidth = 1.35.dp.toPx().coerceAtLeast(1.25f)
+    val w = size.width
+    val h = size.height
+    when (glyph) {
+        MacAquaTrafficLightGlyph.CLOSE -> {
+            drawLine(
+                color = color,
+                start = Offset(w * 0.30f, h * 0.30f),
+                end = Offset(w * 0.70f, h * 0.70f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = color,
+                start = Offset(w * 0.70f, h * 0.30f),
+                end = Offset(w * 0.30f, h * 0.70f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        MacAquaTrafficLightGlyph.MINIMISE -> {
+            drawLine(
+                color = color,
+                start = Offset(w * 0.26f, h * 0.50f),
+                end = Offset(w * 0.74f, h * 0.50f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        MacAquaTrafficLightGlyph.SHADE_COLLAPSE -> {
+            val apex = Offset(w * 0.50f, h * 0.36f)
+            drawLine(
+                color = color,
+                start = Offset(w * 0.28f, h * 0.58f),
+                end = apex,
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = color,
+                start = apex,
+                end = Offset(w * 0.72f, h * 0.58f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        MacAquaTrafficLightGlyph.SHADE_EXPAND -> {
+            val apex = Offset(w * 0.50f, h * 0.64f)
+            drawLine(
+                color = color,
+                start = Offset(w * 0.28f, h * 0.42f),
+                end = apex,
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = color,
+                start = apex,
+                end = Offset(w * 0.72f, h * 0.42f),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun MacAquaTrafficLightOrbButton(
@@ -1414,6 +1665,9 @@ internal fun MacAquaTrafficLightOrbButton(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     orbAlignment: Alignment = Alignment.Center,
     orbPadding: PaddingValues = PaddingValues(0.dp),
+    glyph: MacAquaTrafficLightGlyph? = null,
+    forceShowGlyph: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
@@ -1421,12 +1675,25 @@ internal fun MacAquaTrafficLightOrbButton(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
     val stateTokens = rememberThemedControlStateTokens()
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-    val isPressed by interactionSource.collectIsPressedAsState()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isHovered by resolvedInteractionSource.collectIsHoveredAsState()
+    val isPressed by resolvedInteractionSource.collectIsPressedAsState()
+    val isKeyboardFocused by resolvedInteractionSource.collectIsFocusedAsState()
+    val visibleGlyph = glyph?.takeIf {
+        forceShowGlyph ||
+            isHovered ||
+            isPressed ||
+            isKeyboardFocused ||
+            aquaPolicy.highContrast
+    }
     val rimColor = resolveMacAquaTrafficLightRimColor(
         outline = cs.outline,
         rimBackground = rimBackground,
+        policy = aquaPolicy,
+    )
+    val glyphColor = resolveMacAquaTrafficLightGlyphColor(
+        dotColor = dotColor,
+        preferred = cs.onSurface,
         policy = aquaPolicy,
     )
 
@@ -1448,15 +1715,16 @@ internal fun MacAquaTrafficLightOrbButton(
                 if (stateDescription != null) {
                     this.stateDescription = stateDescription
                 }
+                this[MacAquaTrafficLightVisibleGlyphKey] = visibleGlyph
             }
             .linkpointFocusable(
                 shape = look.buttonShape,
-                interactionSource = interactionSource,
+                interactionSource = resolvedInteractionSource,
             )
-            .hoverable(interactionSource = interactionSource)
+            .hoverable(interactionSource = resolvedInteractionSource)
             .themedPointerHoverIcon(enabled = true, icon = PointerIcon.Hand)
             .audioClickable(
-                interactionSource = interactionSource,
+                interactionSource = resolvedInteractionSource,
                 indication = null,
                 role = Role.Button,
                 sound = sound,
@@ -1467,7 +1735,7 @@ internal fun MacAquaTrafficLightOrbButton(
         Box(
             modifier = Modifier
                 .padding(orbPadding)
-                .size(12.dp)
+                .size(MAC_AQUA_ORB_DIAMETER)
                 .clip(look.statusDotShape)
                 .macAquaGel(
                     base = dotColor,
@@ -1490,7 +1758,17 @@ internal fun MacAquaTrafficLightOrbButton(
                         Modifier
                     },
                 ),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            if (visibleGlyph != null) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawMacAquaTrafficLightGlyph(
+                        glyph = visibleGlyph,
+                        color = glyphColor,
+                    )
+                }
+            }
+        }
     }
 }
 

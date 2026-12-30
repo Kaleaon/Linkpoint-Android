@@ -233,7 +233,7 @@ fun Modifier.adaptiveSheetListHeight(
  * - Preserves [bottomSheetFraction] on non-compact portrait phone bottom sheets while the IME is
  *   closed.
  */
-internal fun resolveAdaptiveSheetFillHeightFraction(
+fun resolveAdaptiveSheetFillHeightFraction(
     presentation: AdaptiveSheetPresentation,
     bottomSheetFraction: Float,
     windowHeightDp: Dp,

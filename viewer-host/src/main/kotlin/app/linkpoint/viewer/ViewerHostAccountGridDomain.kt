@@ -20,6 +20,7 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.LoginCredentialGateway
@@ -43,6 +44,7 @@ import java.util.UUID
 
 interface ViewerHostAccountGridDomain {
     fun evictAllHttpIdleConnections()
+    fun clearGridHealthProbeCache()
     fun endpointPolicyForGrid(grid: Grid): EndpointPolicy
     val savedPasswordCount: MutableStateFlow<Int>
     val biometricPaymentConfirmEnabled: MutableStateFlow<Boolean>
@@ -215,8 +217,13 @@ internal class ViewerHostAccountGridDomainImpl(
 
     override fun evictAllHttpIdleConnections() {
         with(host) {
+            val sharedPool = runtime.sharedHttpConnectionPool
+            sharedPool?.evictAll()
+            runtime.evictFallbackHttpPoolIfInitialized()
             for (client in activeHttpClients) {
-                client.evictIdleConnections()
+                if (sharedPool == null || (client as? OkHttpViewerHttp)?.activeConnectionPool !== sharedPool) {
+                    client.evictIdleConnections()
+                }
             }
         }
     }
@@ -1017,6 +1024,12 @@ internal class ViewerHostAccountGridDomainImpl(
 
     @androidx.annotation.VisibleForTesting
     override var gridHealthProberOverride: (suspend (List<Grid>) -> Map<String, GridHealthProbeResult>)? = null
+
+    override fun clearGridHealthProbeCache() {
+        synchronized(gridHealthStateLock) {
+            gridHealthProbeCache.invalidateAll()
+        }
+    }
 
     internal fun invalidateGridHealthState(vararg gridKeys: String) {
         val normalizedKeys = gridKeys

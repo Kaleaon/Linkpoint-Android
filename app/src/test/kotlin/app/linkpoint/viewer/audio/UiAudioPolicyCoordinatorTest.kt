@@ -1,9 +1,20 @@
 package app.linkpoint.viewer.audio
 
+import android.app.Application
 import android.app.NotificationManager
+import android.content.Context
 import android.media.AudioManager
 import android.os.Build
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.voice.VoiceAudioFocusController
@@ -19,15 +30,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.nio.file.Files
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UiAudioPolicyCoordinatorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeSystemAudioBridge :
         SystemAudioPolicyGate.PolicyBridge,
@@ -1315,16 +1332,12 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(viewerHostSrc.contains("audioFocusCoordinator = audioFocusCoordinator"))
         assertTrue(viewerHostSrc.contains("incomingCallRingtone.isRinging.value"))
         assertTrue(viewerHostSrc.contains("audioFocusCoordinator.isRingtoneFocusActive"))
-        assertTrue(
-            viewerHostSrc.contains("onPlayAlertSound = { record -> with(host) { foregroundAlertRouter.onNotificationPresented(record) } }"),
-        )
         assertTrue(viewerHostSrc.contains("uiSoundPolicy.canPlay("))
         assertTrue(viewerHostSrc.contains("uiSounds.play("))
         assertTrue(viewerHostSrc.contains("uiSoundPolicy.recordPlayed(cooldownBucket)"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.startObserving()"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.stopObserving()"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.warmUpAsync()"))
-        assertTrue(viewerHostSrc.contains("onAudioModeChanged = { with(host) { systemAudioPolicyGate.warmUpAsync() } }"))
 
         val soundScreenSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)"))
@@ -1562,5 +1575,72 @@ class UiAudioPolicyCoordinatorTest {
         policyGate.stopObserving()
         assertEquals(1, unregisterCount)
         assertEquals(0, pendingRefreshTasks.size)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class UiAudioPolicyViewerHostWiringTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readOnAudioModeChanged(host: ViewerHost): () -> Unit {
+        val field = host.voiceEngine.javaClass.getDeclaredField("onAudioModeChanged").apply { isAccessible = true }
+        return checkNotNull(field.get(host.voiceEngine)) as () -> Unit
+    }
+
+    @Test
+    fun viewerHostWiresAlertPresentationToForegroundAlertRouterAndVoiceModeChangeToPolicyWarmUp() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("ui_audio_policy_wiring_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+        try {
+            // 1. Warm up systemAudioPolicyGate via voiceEngine.onAudioModeChanged and verify revision advances.
+            val revisionBefore = host.systemAudioPolicyGate.policyState.value.revision
+            val onAudioModeChanged = readOnAudioModeChanged(host)
+            onAudioModeChanged()
+            val deadlineNs = System.nanoTime() + 5_000_000_000L
+            while (host.systemAudioPolicyGate.policyState.value.revision <= revisionBefore && System.nanoTime() < deadlineNs) {
+                Thread.sleep(10L)
+            }
+            assertTrue(
+                "voiceEngine.onAudioModeChanged must trigger systemAudioPolicyGate.warmUpAsync() (before=$revisionBefore, after=${host.systemAudioPolicyGate.policyState.value.revision})",
+                host.systemAudioPolicyGate.policyState.value.revision > revisionBefore,
+            )
+
+            // 2. Presenting a notification through notificationPresentation invokes onPlayAlertSound ->
+            // foregroundAlertRouter.onNotificationPresented(record) -> playUiSound -> uiSoundPolicy.recordPlayed.
+            host.onActivityStarted()
+            assertTrue(
+                "Alert cooldown bucket must be clear before presenting notification",
+                host.uiSoundPolicy.canPlay(
+                    effect = UiSoundEffect.ALERT,
+                    settings = host.audioSettings.value,
+                    cooldownBucket = UiSoundCooldownBucket.ALERT,
+                ),
+            )
+            val alertRecord = NotificationRecord(
+                id = "audio-wiring-${UUID.randomUUID()}",
+                kind = NotificationKind.SIMULATOR_ALERT,
+                category = NotificationCategory.ALERTS,
+                title = "System Alert",
+                body = "Wiring check",
+                timestampMs = 1_000L,
+                status = NotificationStatus.UNREAD,
+            )
+            host.notificationPresentation.onLiveNotification(alertRecord)
+            assertEquals(1, host.notificationPresentation.activeAlertToasts.value.size)
+            assertFalse(
+                "onPlayAlertSound must forward to foregroundAlertRouter and record alert cooldown in uiSoundPolicy",
+                host.uiSoundPolicy.canPlay(
+                    effect = UiSoundEffect.ALERT,
+                    settings = host.audioSettings.value,
+                    cooldownBucket = UiSoundCooldownBucket.ALERT,
+                ),
+            )
+        } finally {
+            host.close()
+        }
     }
 }

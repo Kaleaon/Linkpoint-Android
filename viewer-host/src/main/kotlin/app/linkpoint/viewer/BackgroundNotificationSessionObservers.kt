@@ -161,7 +161,12 @@ internal fun BackgroundNotificationManager.observeOffers() {
             val strings = stringsProvider()
             for (key in added) {
                 val offer = currentByKey[key] ?: continue
-                val line = formatOfferLine(offer, strings, canShowNames = canShowNames())
+                val line = formatOfferLine(
+                    offer = offer,
+                    strings = strings,
+                    canShowNames = canShowNames(),
+                    canShowLocation = canShowLocation(),
+                )
                 when (AlertEventClassifier.classifyOffer(offer).backgroundChannel) {
                     AlertBackgroundChannel.INVENTORY_OFFERS -> onNewInventoryOffer(key, line)
                     else -> onNewWorldAlert(key, line)
@@ -311,7 +316,16 @@ internal fun BackgroundNotificationManager.observeNotifications() {
                         )
                     if (muted) continue
                 }
-                onNewWorldAlert(key, formatNotificationRecordLine(record, strings), record.timestampMs)
+                onNewWorldAlert(
+                    key,
+                    formatNotificationRecordLine(
+                        record = record,
+                        strings = strings,
+                        canShowNames = canShowNames(),
+                        canShowLocation = canShowLocation(),
+                    ),
+                    record.timestampMs,
+                )
             }
             activeUnreadKeys = unreadByKey.keys
         }
@@ -321,8 +335,20 @@ internal fun BackgroundNotificationManager.observeNotifications() {
 internal fun BackgroundNotificationManager.observeLogoutForTrackedReplies() {
     scope.launch {
         sessionStateFlow.collect { state ->
-            if (state == ConnectionState.LOGGING_OUT) {
-                clearTrackedDirectReplies()
+            when (state) {
+                ConnectionState.LOGGING_OUT -> {
+                    clearTrackedDirectReplies()
+                    clearAllPendingGroupDigests()
+                }
+
+                ConnectionState.CONNECTED -> {
+                    flushPendingGroupDigests()
+                }
+
+                ConnectionState.DISCONNECTED,
+                ConnectionState.CONNECTING,
+                ConnectionState.RECONNECTING,
+                -> Unit
             }
         }
     }

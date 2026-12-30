@@ -84,7 +84,6 @@ fun FavoritesBar(
                         role = ThemedSurfaceRole.CARD,
                         shape = LocalLinkpointLook.current.chipShape,
                         color = cs.surfaceContainerHigh,
-                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -125,7 +124,6 @@ fun FavoritesBar(
                                 role = ThemedSurfaceRole.CARD,
                                 shape = LocalLinkpointLook.current.chipShape,
                                 color = cs.surfaceContainerHigh,
-                                border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("favorites_bar_chip_${item.id}"),
@@ -153,7 +151,6 @@ fun FavoritesBar(
                     role = ThemedSurfaceRole.CARD,
                     shape = LocalLinkpointLook.current.chipShape,
                     color = cs.surfaceContainerHigh,
-                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("favorites_bar_places_button"),

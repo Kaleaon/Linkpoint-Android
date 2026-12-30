@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.wear
 
 import android.content.Context
+import app.linkpoint.core.acceptOfferResult
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.sendInstantMessageResult
+import app.linkpoint.core.teleportHomeResult
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
@@ -26,6 +30,7 @@ import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -51,9 +56,7 @@ fun handleWearImReply(
     peerId: String,
     message: String,
     peerName: String?,
-    sendIm: (UUID, String, String?) -> Unit = { toId, text, name ->
-        host.session.sendInstantMessage(toId = toId, text = text, peerName = name)
-    },
+    sendIm: ((UUID, String, String?) -> Unit)? = null,
 ): Boolean {
     val targetUuid = runCatching { UUID.fromString(peerId) }.getOrNull() ?: return false
     if (host.session.state.value != ConnectionState.CONNECTED) return false
@@ -65,23 +68,27 @@ fun handleWearImReply(
     ) {
         return false
     }
-    return runCatching {
-        sendIm(targetUuid, message, peerName)
-    }.isSuccess
+    return if (sendIm != null) {
+        runCatching {
+            sendIm(targetUuid, message, peerName)
+        }.isSuccess
+    } else {
+        runCatching {
+            host.session.sendInstantMessageResult(toId = targetUuid, text = message, peerName = peerName).isExecuted
+        }.getOrDefault(false)
+    }
 }
+
+fun handleWearTeleportHome(host: ViewerHost): Boolean = runCatching {
+    host.session.teleportHomeResult().isExecuted
+}.getOrDefault(false)
 
 fun handleWearRespondToOffer(
     context: Context,
     host: ViewerHost,
     offerId: String,
     accept: Boolean,
-    respondAction: (PendingOffer, Boolean) -> Unit = { offer, shouldAccept ->
-        if (shouldAccept) {
-            host.session.acceptOffer(offer)
-        } else {
-            host.session.declineOffer(offer)
-        }
-    },
+    respondAction: ((PendingOffer, Boolean) -> Unit)? = null,
 ): Boolean {
     val session = host.session
     val state = session.state.value
@@ -101,9 +108,20 @@ fun handleWearRespondToOffer(
     }
     val targetUuid = runCatching { UUID.fromString(offerId) }.getOrNull() ?: return false
     val offer = session.offers.value.firstOrNull { it.id == targetUuid } ?: return false
-    val succeeded = runCatching {
-        respondAction(offer, accept)
-    }.isSuccess
+    val succeeded = if (respondAction != null) {
+        runCatching {
+            respondAction(offer, accept)
+        }.isSuccess
+    } else {
+        runCatching {
+            if (accept) {
+                host.session.acceptOfferResult(offer).isExecuted
+            } else {
+                host.session.declineOffer(offer)
+                true
+            }
+        }.getOrDefault(false)
+    }
     if (succeeded) {
         val updatedOffers = WearCompanionSnapshotMapper.mapPendingOffers(
             connectionState = session.state.value,
@@ -119,6 +137,11 @@ fun handleWearRespondToOffer(
     }
     return succeeded
 }
+
+private val INVENTORY_TOUCHING_ROUTINE_TOOLS = setOf(
+    "wear_or_detach_inventory",
+    "get_inventory_summary",
+)
 
 fun handleWearRunQuickRoutine(
     context: Context,
@@ -145,6 +168,11 @@ fun handleWearRunQuickRoutine(
         return false
     }
     val routine = host.allRoutines.value.firstOrNull { it.id == routineId } ?: return false
+    if (privacyPolicy.hideInventory &&
+        routine.steps.any { it.toolName.trim().lowercase(Locale.ROOT) in INVENTORY_TOUCHING_ROUTINE_TOOLS }
+    ) {
+        return false
+    }
     if (host.quickRoutineRunner.status.value is QuickRoutineStatus.Running) {
         return false
     }
@@ -160,7 +188,7 @@ fun handleWearSavedOutfit(
 ): Boolean {
     val state = host.session.state.value
     val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
-    if (state != ConnectionState.CONNECTED || privacyPolicy.privacyShieldActive) {
+    if (state != ConnectionState.CONNECTED || privacyPolicy.privacyShieldActive || privacyPolicy.hideInventory) {
         val _ = WearCompanionPublisher.publishSavedOutfits(
             context = context,
             snapshot = WearCompanionSnapshotMapper.mapSavedOutfits(
@@ -382,8 +410,8 @@ class LinkpointWearableListenerService : WearableListenerService() {
             readMutedAfterToggle = { host?.session?.voice?.microphoneMuted?.value ?: false },
             onSetPresenceStatus = { status -> host?.setPresenceStatus(status) },
             onTeleportHome = {
-                val session = host?.session
-                session != null && runCatching { session.teleportHome() }.isSuccess
+                val activeHost = host
+                activeHost != null && handleWearTeleportHome(activeHost)
             },
             onSendImReply = { peerId, message, peerName ->
                 val activeHost = host ?: return@execute false
@@ -443,28 +471,12 @@ class LinkpointWearableListenerService : WearableListenerService() {
     private fun triggerRemoteWearOutfit(host: ViewerHost, folderId: UUID, replace: Boolean) {
         val appContext = applicationContext ?: this
         val _ = host.scope.launch {
-            try {
-                if (host.currentWearCompanionPrivacyPolicy().privacyShieldActive) {
-                    return@launch
-                }
-                val _ = host.session.wearOutfitFolderResult(folderId = folderId, replace = replace)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Throwable) {
-                // Safety errors are surfaced via ViewerSession notices; always resync outfits below.
-            } finally {
-                val updatedOutfits = WearCompanionSnapshotMapper.mapSavedOutfits(
-                    connectionState = host.session.state.value,
-                    snapshot = host.session.outfitsInventorySnapshot.value,
-                    privacyPolicy = host.currentWearCompanionPrivacyPolicy(),
-                )
-                val _ = WearCompanionPublisher.publishSavedOutfits(
-                    context = appContext,
-                    snapshot = updatedOutfits,
-                    forceImmediate = true,
-                    alreadyNormalized = true,
-                )
-            }
+            val _ = executeRemoteWearOutfit(
+                context = appContext,
+                host = host,
+                folderId = folderId,
+                replace = replace,
+            )
         }
     }
 
@@ -509,6 +521,42 @@ class LinkpointWearableListenerService : WearableListenerService() {
     }
 
     private fun resolveViewerHost(): ViewerHost? = ViewerHostBridge.hostOrNull(application)
+}
+
+internal suspend fun executeRemoteWearOutfit(
+    context: Context,
+    host: ViewerHost,
+    folderId: UUID,
+    replace: Boolean,
+    wearOutfit: suspend (UUID, Boolean) -> OutfitActionResult = { id, shouldReplace ->
+        host.session.wearOutfitFolderResult(folderId = id, replace = shouldReplace)
+    },
+): Boolean {
+    try {
+        val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
+        if (privacyPolicy.privacyShieldActive || privacyPolicy.hideInventory) {
+            return false
+        }
+        val _ = wearOutfit(folderId, replace)
+        return true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        // Safety errors are surfaced via ViewerSession notices; always resync outfits below.
+        return false
+    } finally {
+        val updatedOutfits = WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = host.session.state.value,
+            snapshot = host.session.outfitsInventorySnapshot.value,
+            privacyPolicy = host.currentWearCompanionPrivacyPolicy(),
+        )
+        val _ = WearCompanionPublisher.publishSavedOutfits(
+            context = context,
+            snapshot = updatedOutfits,
+            forceImmediate = true,
+            alreadyNormalized = true,
+        )
+    }
 }
 
 internal suspend fun executeRemoteSnapshotCapture(

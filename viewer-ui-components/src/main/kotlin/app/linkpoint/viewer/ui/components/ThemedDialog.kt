@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -125,6 +127,7 @@ const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_
 const val THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG = "themed_dialog_terminal_footer_divider"
 const val THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG = "themed_dialog_swiss_footer_divider"
 const val THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG = "themed_dialog_art_deco_footer_divider"
+const val THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG = "themed_dialog_cyberpunk_footer_divider"
 const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -150,6 +153,7 @@ fun resolveThemedDialogFooterChrome(
         DialogFooterDividerKind.BRUTALIST -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.SWISS_HAIRLINE -> THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.ART_DECO_RULE -> THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.CYBERPUNK_RULE -> THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
     }
     return ThemedDialogFooterChrome(
         showDivider = tokens.showDivider || isTerminal,
@@ -818,68 +822,93 @@ fun ThemedModalDialog(
                 } else {
                     keyDispatchModifier
                 }
-                val dialogBody: @Composable () -> Unit = {
-                    val safeAreaModifier = when {
-                        !applySafeAreaInsets -> Modifier
+                val safeAreaModifier = when {
+                    !applySafeAreaInsets -> Modifier
 
-                        renderSoftKeyBar -> Modifier.safeAreaChromePadding(
-                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                        )
-
-                        else -> Modifier.safeAreaChromePadding()
-                    }
-                    val insetModifier = safeAreaModifier.then(
-                        if (applyImePadding) Modifier.imePadding() else Modifier,
+                    renderSoftKeyBar -> Modifier.safeAreaChromePadding(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                     )
-                    if (hingeSafe) {
-                        HingeSafeModalFrame(
-                            paneContentAlignment = paneContentAlignment,
-                            fillWindowWhenUnconstrained = false,
-                            onScrimClick = if (properties.dismissOnClickOutside) {
-                                {
-                                    if (currentCanDismiss || currentOnDismissBlocked != null) {
-                                        handleDismiss()
-                                    }
+
+                    else -> Modifier.safeAreaChromePadding()
+                }
+                val insetModifier = safeAreaModifier.then(
+                    if (applyImePadding) Modifier.imePadding() else Modifier,
+                )
+                if (hingeSafe) {
+                    HingeSafeModalFrame(
+                        modifier = rootModifier,
+                        paneContentAlignment = paneContentAlignment,
+                        fillWindowWhenUnconstrained = false,
+                        onScrimClick = if (properties.dismissOnClickOutside) {
+                            {
+                                if (currentCanDismiss || currentOnDismissBlocked != null) {
+                                    handleDismiss()
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        paneTestTag = paneTestTag,
+                    ) { safePane ->
+                        // Keep a single stable Column -> Box tree inside HingeSafeModalFrame so
+                        // toggling ModalSoftKeyBar visibility on IME open/close never detaches
+                        // FocusTargetNode or TextInputSession while bounding ModalSoftKeyBar to
+                        // the hinge-safe modal pane.
+                        Column(
+                            modifier = if (safePane.isConstrained) Modifier.fillMaxSize() else Modifier,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f, fill = safePane.isConstrained)
+                                    .then(if (safePane.isConstrained) Modifier.fillMaxWidth() else Modifier),
+                                contentAlignment = if (safePane.isConstrained) {
+                                    paneContentAlignment
+                                } else {
+                                    Alignment.TopStart
+                                },
+                            ) {
+                                Box(
+                                    modifier = insetModifier.then(
+                                        if (safePane.isConstrained && properties.dismissOnClickOutside) {
+                                            Modifier.pointerInput(Unit) {
+                                                // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
+                                                detectTapGestures {}
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                                ) {
+                                    content(handleDismiss)
+                                }
+                            }
+                            if (renderSoftKeyBar) {
+                                ModalSoftKeyBar(
+                                    applySystemBarPadding = !properties.decorFitsSystemWindows,
+                                    clampToBookLeadingPane = false,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Keep a single stable Column -> Box tree around dialog content so toggling
+                    // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
+                    // or TextInputSession.
+                    Column(modifier = rootModifier) {
+                        Box(modifier = Modifier.weight(1f, fill = false)) {
+                            if (applySafeAreaInsets || applyImePadding) {
+                                Box(modifier = insetModifier) {
+                                    content(handleDismiss)
                                 }
                             } else {
-                                null
-                            },
-                            paneTestTag = paneTestTag,
-                        ) { safePane ->
-                            Box(
-                                modifier = insetModifier.then(
-                                    if (safePane.isConstrained && properties.dismissOnClickOutside) {
-                                        Modifier.pointerInput(Unit) {
-                                            // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
-                                            detectTapGestures {}
-                                        }
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
-                            ) {
                                 content(handleDismiss)
                             }
                         }
-                    } else if (applySafeAreaInsets || applyImePadding) {
-                        Box(modifier = insetModifier) {
-                            content(handleDismiss)
+                        if (renderSoftKeyBar) {
+                            ModalSoftKeyBar(
+                                applySystemBarPadding = !properties.decorFitsSystemWindows,
+                            )
                         }
-                    } else {
-                        content(handleDismiss)
-                    }
-                }
-                // Keep a single stable Column -> Box tree around dialogBody() so toggling
-                // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
-                // or TextInputSession.
-                Column(modifier = rootModifier) {
-                    Box(modifier = Modifier.weight(1f, fill = false)) {
-                        dialogBody()
-                    }
-                    if (renderSoftKeyBar) {
-                        ModalSoftKeyBar(
-                            applySystemBarPadding = !properties.decorFitsSystemWindows,
-                        )
                     }
                 }
             }
@@ -1414,26 +1443,41 @@ fun ThemedDialog(
                                         chromeProfile = resolvedLook.chromeProfile,
                                     )
                                     if (footerChrome.showDivider) {
-                                        if (resolvedLook.dialogFooterChrome.dividerKind == DialogFooterDividerKind.ART_DECO_RULE) {
-                                            ArtDecoRuleHeaderDivider(
-                                                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                metallic = lp.metallic,
-                                                fallbackAccent = accentColor,
-                                                showSteppedTicks = true,
-                                                surfaceBackground = tokens.opaqueSurfaceRef,
-                                            )
-                                        } else {
-                                            val footerRule = resolveThemedDividerStyle(
-                                                look = resolvedLook,
-                                                style = ThemedDividerStyle.SINGLE,
-                                                surfaceColor = tokens.opaqueSurfaceRef,
-                                                highContrast = resolvedLook.highContrast,
-                                            )
-                                            ThemedHorizontalDivider(
-                                                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                thickness = footerRule.thickness,
-                                                color = footerRule.color,
-                                            )
+                                        when (resolvedLook.dialogFooterChrome.dividerKind) {
+                                            DialogFooterDividerKind.ART_DECO_RULE -> {
+                                                ArtDecoRuleHeaderDivider(
+                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                    metallic = lp.metallic,
+                                                    fallbackAccent = accentColor,
+                                                    showSteppedTicks = true,
+                                                    surfaceBackground = tokens.opaqueSurfaceRef,
+                                                )
+                                            }
+
+                                            DialogFooterDividerKind.CYBERPUNK_RULE -> {
+                                                CyberpunkTelemetryHeaderRule(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(4.dp)
+                                                        .then(footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+                                                    accentColor = accentColor,
+                                                    surfaceBackground = tokens.opaqueSurfaceRef,
+                                                )
+                                            }
+
+                                            else -> {
+                                                val footerRule = resolveThemedDividerStyle(
+                                                    look = resolvedLook,
+                                                    style = ThemedDividerStyle.SINGLE,
+                                                    surfaceColor = tokens.opaqueSurfaceRef,
+                                                    highContrast = resolvedLook.highContrast,
+                                                )
+                                                ThemedHorizontalDivider(
+                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                    thickness = footerRule.thickness,
+                                                    color = footerRule.color,
+                                                )
+                                            }
                                         }
                                     }
                                     val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp

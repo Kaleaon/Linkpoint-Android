@@ -254,7 +254,7 @@ object CatalogScreenRegistry {
             displayName = "World Map",
             tier = "core",
             composableName = "MapScreen",
-            primaryRootTag = "map_jump_grid_button",
+            primaryRootTag = "map_controls_button",
             splitDestination = NavDestination.MAP,
             setup = { app ->
                 seedConnectedSessionBaseline(app)

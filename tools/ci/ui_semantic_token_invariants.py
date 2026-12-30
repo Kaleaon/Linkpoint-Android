@@ -1173,6 +1173,188 @@ def find_themed_button_or_surface_circle_shape_violations(source: str, display_p
     return violations
 
 
+_THEMED_SURFACE_OR_CLICKABLE_CALL_RE = re.compile(
+    r"(?<![A-Za-z0-9_])"
+    r"(ThemedSurface|ThemedClickableSurface|ThemedStatusCard|ThemedViewportOverlay|themedBorder)\s*\("
+)
+_LOCAL_VAL_DECL_RE = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=\n]+)?=[ \t]*(\n[ \t]*[^\n]+|[^\n]+)"
+)
+_THEMED_SURFACE_BORDER_GUARDED_CALL_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(ThemedSurface|ThemedClickableSurface|ThemedCard)\s*\("
+)
+_MATERIAL_THEME_SHAPES_REF_RE = re.compile(r"\bMaterialTheme\s*\.\s*shapes\s*\.")
+_OUTLINE_VARIANT_TOKEN_RE = re.compile(r"\boutlineVariant\b")
+_CLIP_CALL_RE = re.compile(r"\.\s*clip\s*\(")
+
+
+def _extract_named_arg_from_call(args_masked: str, param_name: str) -> str:
+    """Extract the top-level named argument value for ``param_name = ...`` from masked call args."""
+    depth_p = depth_b = depth_s = 0
+    start = 0
+    parts: list[str] = []
+    for idx, ch in enumerate(args_masked):
+        if ch == "(":
+            depth_p += 1
+        elif ch == ")":
+            depth_p -= 1
+        elif ch == "{":
+            depth_b += 1
+        elif ch == "}":
+            depth_b -= 1
+        elif ch == "[":
+            depth_s += 1
+        elif ch == "]":
+            depth_s -= 1
+        elif ch == "," and depth_p == 0 and depth_b == 0 and depth_s == 0:
+            parts.append(args_masked[start:idx])
+            start = idx + 1
+    parts.append(args_masked[start:])
+    named_re = re.compile(rf"^\s*{re.escape(param_name)}\s*=\s*(.*)$", re.DOTALL)
+    for part in parts:
+        match = named_re.match(part)
+        if match is not None:
+            return match.group(1)
+    return ""
+
+
+def find_themed_surface_material_shapes_violations(source: str, display_path: str) -> list[str]:
+    """Flag themed container/border calls passing shape = MaterialTheme.shapes.* (directly or via local val)."""
+    if "MaterialTheme.shapes" not in source and "shapes." not in source:
+        return []
+    if (
+        "ThemedSurface" not in source
+        and "ThemedClickableSurface" not in source
+        and "ThemedStatusCard" not in source
+        and "ThemedViewportOverlay" not in source
+        and "themedBorder" not in source
+    ):
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+
+    events: list[tuple[int, int, object, object]] = []
+    for idx, ch in enumerate(masked):
+        if ch == "{":
+            events.append((idx, 0, "{", None))
+        elif ch == "}":
+            events.append((idx, 0, "}", None))
+    for vm in _LOCAL_VAL_DECL_RE.finditer(masked):
+        is_material_shape = _MATERIAL_THEME_SHAPES_REF_RE.search(vm.group(2)) is not None
+        events.append((vm.start(), 1, vm.group(1), is_material_shape))
+    for cm in _THEMED_SURFACE_OR_CLICKABLE_CALL_RE.finditer(masked):
+        events.append((cm.start(), 2, cm, None))
+    events.sort(key=lambda item: (item[0], item[1]))
+
+    scopes: list[dict[str, bool]] = [{}]
+    for _, kind, payload, extra in events:
+        if kind == 0:
+            if payload == "{":
+                scopes.append({})
+            elif len(scopes) > 1:
+                scopes.pop()
+        elif kind == 1:
+            scopes[-1][str(payload)] = bool(extra)
+        else:
+            match = payload
+            assert isinstance(match, re.Match)
+            close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+            if close_idx == -1:
+                continue
+            shape_arg = _extract_named_arg_from_call(masked[match.end() : close_idx], "shape")
+            if not shape_arg.strip():
+                continue
+            matched_material_shape = _MATERIAL_THEME_SHAPES_REF_RE.search(shape_arg) is not None
+            if not matched_material_shape:
+                resolved_vars: dict[str, bool] = {}
+                for scope in scopes:
+                    resolved_vars.update(scope)
+                for var_name, is_mat in resolved_vars.items():
+                    if not is_mat:
+                        continue
+                    if (
+                        re.search(
+                            rf"(?<![A-Za-z0-9_.]){re.escape(var_name)}(?![A-Za-z0-9_])",
+                            shape_arg,
+                        )
+                        is not None
+                    ):
+                        matched_material_shape = True
+                        break
+            if matched_material_shape:
+                line_idx = _line_index_for_offset(line_starts, match.start())
+                trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                control = match.group(1)
+                violations.append(
+                    f"{display_path}:{line_idx + 1}: {control} overrides layout-pack shape with "
+                    f"MaterialTheme.shapes.* (omit shape to inherit ThemedSurfaceRole defaults or "
+                    f"use look.*Shape): {trimmed}"
+                )
+    return violations
+
+
+def find_themed_surface_outline_variant_border_violations(source: str, display_path: str) -> list[str]:
+    """Flag ThemedSurface/ThemedClickableSurface/ThemedCard calls passing outlineVariant borders."""
+    if "outlineVariant" not in source:
+        return []
+    if (
+        "ThemedSurface" not in source
+        and "ThemedClickableSurface" not in source
+        and "ThemedCard" not in source
+    ):
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _THEMED_SURFACE_BORDER_GUARDED_CALL_RE.finditer(masked):
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        args_text = masked[match.end() : close_idx]
+        border_arg = _extract_named_arg_from_call(args_text, "border")
+        border_color_arg = _extract_named_arg_from_call(args_text, "borderColor")
+        if (
+            _OUTLINE_VARIANT_TOKEN_RE.search(border_arg) is not None
+            or _OUTLINE_VARIANT_TOKEN_RE.search(border_color_arg) is not None
+        ):
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            control = match.group(1)
+            violations.append(
+                f"{display_path}:{line_idx + 1}: {control} overrides look.cardBorder with "
+                f"outlineVariant (omit border/borderColor or pass null to inherit layout-pack "
+                f"border tokens): {trimmed}"
+            )
+    return violations
+
+
+def find_clip_material_shapes_violations(source: str, display_path: str) -> list[str]:
+    """Flag .clip(MaterialTheme.shapes.*) calls that bypass layout-pack geometry."""
+    if "clip" not in source or "shapes" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _CLIP_CALL_RE.finditer(masked):
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        inner = masked[match.end() : close_idx]
+        if _MATERIAL_THEME_SHAPES_REF_RE.search(inner) is not None:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: .clip(MaterialTheme.shapes.*) bypasses "
+                f"layout-pack geometry (use look.tileShape, look.cardShape, or look.badgeShape): "
+                f"{trimmed}"
+            )
+    return violations
+
+
 def find_corner_large_clamp_and_percent_shape_violations(source: str, display_path: str) -> list[str]:
     masked = mask_kotlin_strings_and_comments_fast(source)
     has_clamp = "cornerLarge" in masked
@@ -1728,6 +1910,148 @@ def find_raw_modifier_border_violations(
                     f"{display_path}:{idx + 1}: raw Modifier.border( call outside core chrome wrappers "
                     f"(use ThemedSurface, ThemedCard, or LocalLinkpointLook.current.borderStroke): {raw_line}"
                 )
+    return violations
+
+
+_SKIN_CONTROL_BORDER_FILES = frozenset(
+    {
+        "components/SkinCheckboxControl.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
+    }
+)
+_SKIN_CONTROL_BORDER_CALL_RE = re.compile(r"\.\s*border\s*\(")
+_SKIN_CONTROL_STROKE_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])Stroke\s*\(")
+_SKIN_CONTROL_LITERAL_DP_RE = re.compile(r"\b\d+(?:\.\d+)?\s*\.\s*dp\b")
+_SKIN_CONTROL_LITERAL_DP_TO_PX_RE = re.compile(r"\b\d+(?:\.\d+)?\s*\.\s*dp\s*\.\s*toPx\s*\(\s*\)")
+_SKIN_CONTROL_LITERAL_STROKE_VAL_RE = re.compile(
+    r"\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*Float\s*)?=\s*\d+(?:\.\d+)?\s*\.\s*dp\s*\.\s*toPx\s*\(\s*\)"
+)
+_SKIN_CONTROL_TOKENIZED_WIDTH_HELPER_RE = re.compile(
+    r"(?:\bresolveSkinControlBorderWidth|\bresolveEditorialRadioBorderWidth|\.\s*coerceAtLeast)\s*\("
+)
+
+
+def _find_matching_paren(text: str, open_paren_idx: int) -> int:
+    depth = 0
+    for idx in range(open_paren_idx, len(text)):
+        ch = text[idx]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def _split_top_level_args(args_text: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for idx, ch in enumerate(args_text):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth > 0:
+                depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(args_text[start:idx].strip())
+            start = idx + 1
+    tail = args_text[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _strip_tokenized_width_helper_calls(expr: str) -> str:
+    result = expr
+    while True:
+        match = _SKIN_CONTROL_TOKENIZED_WIDTH_HELPER_RE.search(result)
+        if match is None:
+            return result
+        open_idx = match.end() - 1
+        close_idx = _find_matching_paren(result, open_idx)
+        if close_idx < 0:
+            return result
+        result = result[: match.start()] + " " + result[close_idx + 1 :]
+
+
+def _extract_named_or_first_arg(args_text: str, arg_name: str) -> str | None:
+    parts = _split_top_level_args(args_text)
+    if not parts:
+        return None
+    named_re = re.compile(rf"^{re.escape(arg_name)}\s*=\s*(.+)$", re.DOTALL)
+    for part in parts:
+        named_match = named_re.match(part)
+        if named_match is not None:
+            return named_match.group(1).strip()
+    first = parts[0]
+    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*=", first) is not None:
+        return None
+    return first
+
+
+def find_skin_control_hardcoded_border_width_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str | None = None,
+) -> list[str]:
+    """Flag literal .dp widths in Modifier.border(...) and structural Stroke(...) calls in Skin*Control.kt files."""
+    if rel_ui is not None and rel_ui not in _SKIN_CONTROL_BORDER_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".border" not in masked and "Stroke" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+
+    for match in _SKIN_CONTROL_BORDER_CALL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_paren(masked, open_idx)
+        if close_idx < 0:
+            continue
+        args_text = masked[open_idx + 1 : close_idx]
+        width_expr = _extract_named_or_first_arg(args_text, "width")
+        if width_expr is None:
+            continue
+        stripped_expr = _strip_tokenized_width_helper_calls(width_expr)
+        if _SKIN_CONTROL_LITERAL_DP_RE.search(stripped_expr) is not None:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: hardcoded literal .dp border width in Skin*Control "
+                f"(use resolveSkinControlBorderWidth(resolved, ...)): {raw_line}"
+            )
+
+    literal_px_vars = {
+        m.group(1) for m in _SKIN_CONTROL_LITERAL_STROKE_VAL_RE.finditer(masked)
+    }
+    for match in _SKIN_CONTROL_STROKE_CALL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_paren(masked, open_idx)
+        if close_idx < 0:
+            continue
+        args_text = masked[open_idx + 1 : close_idx]
+        width_expr = _extract_named_or_first_arg(args_text, "width")
+        if width_expr is None:
+            continue
+        has_literal_px = _SKIN_CONTROL_LITERAL_DP_TO_PX_RE.search(width_expr) is not None
+        has_literal_var = any(
+            re.search(rf"\b{re.escape(var_name)}\b", width_expr) is not None
+            for var_name in literal_px_vars
+        )
+        if has_literal_px or has_literal_var:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: hardcoded literal .dp.toPx() Stroke width in Skin*Control "
+                f"(use resolveSkinControlBorderWidth(resolved).toPx() / resolveSkinSliderTrackStrokeWidth): {raw_line}"
+            )
+
     return violations
 
 
@@ -3635,6 +3959,7 @@ def _evaluate_ratcheted_count_map(
     display_prefix_for_key,
     strict_manifest_checks: bool,
     enforce_count_ceiling: bool = False,
+    prune_stale_entries: bool = False,
 ) -> list[str]:
     """Evaluate a per-file allowlist map.
 
@@ -3642,14 +3967,25 @@ def _evaluate_ratcheted_count_map(
     enforces exact-count zero-slack ratcheting: unlisted files, growth above
     budget, stale zero-hit entries, and over-sized budgets all fail.
     Otherwise, rejects hits in unlisted files while exempting listed files
-    without a count ceiling (preserving commit a8f7389877 policy).
+    without a count ceiling (preserving commit a8f7389877 policy); when
+    ``prune_stale_entries`` is True (and ``strict_manifest_checks`` is True),
+    also fails on allowlisted entries that have reached 0 remaining hits so
+    cleaned-up files are pruned promptly.
     """
     violations: list[str] = []
     if not enforce_count_ceiling:
-        _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
         for key, hits in sorted(observed_by_key.items()):
             if hits and key not in allowlist:
                 violations.extend(hits)
+        if strict_manifest_checks and prune_stale_entries:
+            for key in sorted(allowlist):
+                if len(observed_by_key.get(key, ())) == 0:
+                    display = display_prefix_for_key(key)
+                    violations.append(
+                        f"{display}:1: stale {allowlist_name} entry "
+                        f"(0 remaining {label} sites; remove entry from "
+                        f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                    )
         return violations
 
     for key, hits in sorted(observed_by_key.items()):
@@ -3993,6 +4329,11 @@ def check_ui_semantic_token_invariants(
                 source, display, wrapper_files=manifest.core_chrome_wrapper_files, rel_ui=rel_ui
             )
         )
+        violations.extend(
+            find_skin_control_hardcoded_border_width_violations(
+                source, display, rel_ui=rel_ui
+            )
+        )
 
         # 19 & 20. Non-zero shadowElevation / tonalElevation literals
         violations.extend(find_non_zero_shadow_elevation_literal_violations(source, display))
@@ -4136,10 +4477,9 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_low_alpha_semantic_border_violations(source, display))
 
         # Unguarded sub-opaque Brutalist UI washes on containerColor, borderColor, borderStroke,
-        # .themedBorder, .background, and bubbleBorder under app/src/main/kotlin/app/linkpoint/viewer/ui/
+        # .themedBorder, .background, and bubbleBorder across all manifest ui_kotlin_source_roots
         if (
-            display.startswith(_UI_PREFIX)
-            and rel_ui not in manifest.core_chrome_wrapper_files
+            rel_ui not in manifest.core_chrome_wrapper_files
             and rel_ui not in _BRUTALIST_UI_WASH_CLASSIC_SHELL_FILES
             and rel_ui not in manifest.brutalist_ui_wash_exempt_canvas_overlays
         ):
@@ -4236,6 +4576,11 @@ def check_ui_semantic_token_invariants(
         override_hits = find_inline_spacing_override_markers(source, display)
         if override_hits:
             observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
+
+        # Zero-exemption layout-pack shape, outlineVariant border, and .clip(MaterialTheme.shapes.*) bans
+        violations.extend(find_themed_surface_material_shapes_violations(source, display))
+        violations.extend(find_themed_surface_outline_variant_border_violations(source, display))
+        violations.extend(find_clip_material_shapes_violations(source, display))
 
         # Interactive state guardrails: zero raw click modifiers on SafeListItem,
         # zero missing themedInteractiveState in audited shared component wrappers,

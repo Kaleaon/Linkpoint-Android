@@ -90,7 +90,7 @@ internal fun WorldActionSharedMediaBanner(
     ThemedClickableSurface(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         border = resolveWorldActionTileBorder(
             look = LocalLinkpointLook.current,
             borderColor = cs.primary,
@@ -142,6 +142,10 @@ internal fun WorldActionAccordionSection(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     count: Int? = null,
+    activeCount: Int = 0,
+    activeBadgeContentDescription: String? = null,
+    countBadgeContentDescription: String? = null,
+    isHeading: Boolean = true,
     isDanger: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -152,6 +156,10 @@ internal fun WorldActionAccordionSection(
         modifier = modifier,
         icon = icon,
         count = count,
+        activeCount = activeCount,
+        activeBadgeContentDescription = activeBadgeContentDescription,
+        countBadgeContentDescription = countBadgeContentDescription,
+        isHeading = isHeading,
         isDanger = isDanger,
         content = content,
     )
@@ -405,7 +413,7 @@ internal fun WorldActionInlineDeleteConfirmDrawer(
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSurface(
         containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
     ) {
         Column(

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -29,14 +31,17 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
+import app.linkpoint.viewer.ui.LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
 import app.linkpoint.viewer.ui.LocalWindowLayoutClass
 import app.linkpoint.viewer.ui.WindowLayoutClass
 import app.linkpoint.viewer.ui.currentLinkpointWindowClass
+import app.linkpoint.viewer.ui.resolveAdaptiveTileColumnCount
 
 /**
  * Minimum visible body viewport height required before [ThemedToolPanel] unpins its header and
@@ -248,7 +253,7 @@ fun Modifier.viewportBoundedAspectRatio(
  * Portrait phones and tablets remain full-width (or [widthFraction]) at their natural [aspectRatio].
  */
 @Composable
-internal fun ViewportBoundedPreviewContainer(
+fun ViewportBoundedPreviewContainer(
     aspectRatio: Float,
     compactHeightFraction: Float,
     modifier: Modifier = Modifier,
@@ -358,7 +363,7 @@ internal const val ADAPTIVE_GRID_FONT_SCALE_MAX: Float = 2.0f
  * [effectiveFontScale] clamped to `1.0f..2.0f` so grids preserve their 1.0x column count on
  * standard text sizes and smoothly reduce column count as accessibility font scale grows.
  */
-internal fun resolveAdaptiveGridMinCellSize(
+fun resolveAdaptiveGridMinCellSize(
     baseMinSize: Dp,
     effectiveFontScale: Float,
 ): Dp {
@@ -376,7 +381,7 @@ internal fun resolveAdaptiveGridMinCellSize(
  * `effectiveFontScale` so adaptive grids collapse to fewer columns as text grows.
  */
 @Composable
-internal fun adaptiveGridMinCellSize(baseMinSize: Dp): Dp = resolveAdaptiveGridMinCellSize(
+fun adaptiveGridMinCellSize(baseMinSize: Dp): Dp = resolveAdaptiveGridMinCellSize(
     baseMinSize = baseMinSize,
     effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
 )
@@ -384,7 +389,10 @@ internal fun adaptiveGridMinCellSize(baseMinSize: Dp): Dp = resolveAdaptiveGridM
 /**
  * Shared compact-aware adaptive grid container.
  *
- * Renders a [LazyVerticalGrid] with [GridCells.Adaptive] when enclosing chrome is pinned
+ * Resolves column counts via [resolveAdaptiveTileColumnCount] (bounded by [maxColumns], collapsing
+ * to a single column when `effectiveFontScale >= collapseFontScale` unless [collapseFontScale] is
+ * `null`), subtracting horizontal [contentPadding] from available width. Renders a
+ * [LazyVerticalGrid] with [GridCells.Fixed] when enclosing chrome is pinned
  * (`LocalCompactChromeUnifiedScroll.current == false`), and switches to a non-lazy [Column] of
  * equal-weight [Row]s when unified vertical scrolling is active so grid cells remain visible,
  * scrollable, and crash-free inside compact-height viewports.
@@ -397,17 +405,39 @@ fun <T> CompactChromeAdaptiveGrid(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
     verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
+    maxColumns: Int = 4,
+    collapseFontScale: Float? = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
     itemContent: @Composable (T) -> Unit,
 ) {
-    val scaledMinCellSize = adaptiveGridMinCellSize(minCellSize)
-    if (LocalCompactChromeUnifiedScroll.current) {
-        BoxWithConstraints(modifier = modifier) {
-            val step = (scaledMinCellSize + horizontalSpacing).coerceAtLeast(1.dp)
-            val columns = if (maxWidth.isSpecified && maxWidth != Dp.Infinity) {
-                ((maxWidth + horizontalSpacing) / step).toInt().coerceAtLeast(1)
-            } else {
-                1
-            }
+    val effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale
+    val scaledMinCellSize = resolveAdaptiveGridMinCellSize(
+        baseMinSize = minCellSize,
+        effectiveFontScale = effectiveFontScale,
+    )
+    val layoutDirection = LocalLayoutDirection.current
+    val horizontalContentPadding =
+        contentPadding.calculateStartPadding(layoutDirection) +
+            contentPadding.calculateEndPadding(layoutDirection)
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+
+    BoxWithConstraints(
+        modifier = modifier,
+        propagateMinConstraints = true,
+    ) {
+        val availableWidth = if (maxWidth.isSpecified) {
+            (maxWidth - horizontalContentPadding).coerceAtLeast(0.dp)
+        } else {
+            0.dp
+        }
+        val columns = resolveAdaptiveTileColumnCount(
+            containerWidth = availableWidth,
+            effectiveFontScale = if (collapseFontScale != null) effectiveFontScale else 1.0f,
+            minColumnWidth = scaledMinCellSize,
+            horizontalSpacing = horizontalSpacing,
+            maxColumns = maxColumns,
+            collapseFontScale = collapseFontScale ?: LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+        )
+        if (unifiedScroll) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -446,39 +476,39 @@ fun <T> CompactChromeAdaptiveGrid(
                     }
                 }
             }
-        }
-    } else {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = scaledMinCellSize),
-            contentPadding = contentPadding,
-            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-            modifier = modifier,
-        ) {
-            for (section in sections) {
-                section.header?.let { headerContent ->
-                    item(
-                        key = "header_${section.id}",
-                        span = { GridItemSpan(maxLineSpan) },
-                    ) {
-                        headerContent()
-                    }
-                }
-                if (section.items.isEmpty()) {
-                    section.emptyContent?.let { empty ->
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                contentPadding = contentPadding,
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                for (section in sections) {
+                    section.header?.let { headerContent ->
                         item(
-                            key = "empty_${section.id}",
+                            key = "header_${section.id}",
                             span = { GridItemSpan(maxLineSpan) },
                         ) {
-                            empty()
+                            headerContent()
                         }
                     }
-                } else {
-                    items(
-                        items = section.items,
-                        key = section.key,
-                    ) { entry ->
-                        itemContent(entry)
+                    if (section.items.isEmpty()) {
+                        section.emptyContent?.let { empty ->
+                            item(
+                                key = "empty_${section.id}",
+                                span = { GridItemSpan(maxLineSpan) },
+                            ) {
+                                empty()
+                            }
+                        }
+                    } else {
+                        items(
+                            items = section.items,
+                            key = section.key,
+                        ) { entry ->
+                            itemContent(entry)
+                        }
                     }
                 }
             }

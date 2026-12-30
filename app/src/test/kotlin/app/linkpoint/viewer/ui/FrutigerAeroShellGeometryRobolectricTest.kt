@@ -35,6 +35,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
@@ -60,6 +61,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FrutigerAeroShellGeometryRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -139,6 +142,9 @@ class FrutigerAeroShellGeometryRobolectricTest {
             onLogout = onLogout,
             selectedDestination = NavDestination.WORLD,
             onSelectDestination = {},
+            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+            // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
             layout = layout,
             look = LocalLinkpointLook.current,
             packGeometry = LpLayoutModel.geometryFor("frutiger_aero"),

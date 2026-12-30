@@ -1,15 +1,41 @@
 package app.linkpoint.viewer.groups
 
+import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
+import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.NotificationDeepLink
+import app.linkpoint.viewer.NotificationDestination
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
+import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.loadCustomGrids
+import app.linkpoint.viewer.host.ViewerHostBridge
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -17,13 +43,19 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import java.util.UUID
+import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 class ScheduledGroupNoticeCoordinatorRobolectricTest {
     @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
     val tempFolder = TemporaryFolder()
 
+    private lateinit var app: TestLinkpointApp
     private lateinit var context: Context
     private lateinit var store: GroupNoticeComposerStore
 
@@ -35,10 +67,11 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         override var isConnected: Boolean = true,
         override var rlvaBlocksShare: Boolean = false,
         private val items: Map<UUID, InventoryItem> = emptyMap(),
+        override val inventoryState: InventoryState = InventoryState(),
     ) : ScheduledNoticeSessionAdapter {
         val sentNotices = mutableListOf<Triple<UUID, String, InventoryItem?>>()
 
-        override fun findInventoryItem(itemId: UUID): InventoryItem? = items[itemId]
+        override fun findInventoryItem(itemId: UUID): InventoryItem? = items[itemId] ?: inventoryState.findItem(itemId)
 
         override fun sendGroupNotice(
             groupId: UUID,
@@ -50,9 +83,18 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         }
     }
 
+    private fun setSessionConnectionState(host: ViewerHost, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = field.get(host.session) as MutableStateFlow<ConnectionState>
+        stateFlow.value = state
+    }
+
     @Before
     fun setUp() {
-        context = ApplicationProvider.getApplicationContext()
+        app = ApplicationProvider.getApplicationContext()
+        context = app
         store = GroupNoticeComposerStore(tempFolder.newFolder("sched_notice_store"))
         ScheduledGroupNoticeCoordinator.resetForTesting(storeOverride = store)
         ScheduledGroupNoticeCoordinator.workEnqueuer = { _, _, _ -> }
@@ -216,5 +258,585 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         )
         assertEquals(1, permReport.failedCount)
         assertTrue(fakeSession.sentNotices.isEmpty())
+    }
+
+    @Test
+    fun libraryTrashAndCurrentOutfitAttachmentsFailScheduledDispatch() {
+        val rootFolderId = UUID.randomUUID()
+        val regularFolderId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val trashFolderId = UUID.randomUUID()
+        val currentOutfitFolderId = UUID.randomUUID()
+
+        fun fullPermItem(parentId: UUID, name: String) = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = parentId,
+            name = name,
+            assetType = 7,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+
+        val libraryItem = fullPermItem(libraryRootId, "Library Flyer")
+        val trashItem = fullPermItem(trashFolderId, "Trashed Flyer")
+        val currentOutfitItem = fullPermItem(currentOutfitFolderId, "Outfit Flyer")
+        val regularItem = fullPermItem(regularFolderId, "Regular Flyer")
+
+        val inventoryState = InventoryState(
+            rootId = rootFolderId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                rootFolderId to InventoryFolder(rootFolderId, null, "My Inventory", 8, 1),
+                regularFolderId to InventoryFolder(regularFolderId, rootFolderId, "Notecards", 7, 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                trashFolderId to InventoryFolder(trashFolderId, rootFolderId, "Trash", 14, 1),
+                currentOutfitFolderId to InventoryFolder(currentOutfitFolderId, rootFolderId, "Current Outfit", 46, 1),
+            ),
+            items = mapOf(
+                regularFolderId to listOf(regularItem),
+                libraryRootId to listOf(libraryItem),
+                trashFolderId to listOf(trashItem),
+                currentOutfitFolderId to listOf(currentOutfitItem),
+            ),
+        )
+        val fakeSession = FakeSessionAdapter(
+            accountScope = accountScope,
+            isConnected = true,
+            rlvaBlocksShare = false,
+            inventoryState = inventoryState,
+        )
+        ScheduledGroupNoticeCoordinator.activeSessionProvider = { fakeSession }
+
+        val libraryNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Library Attachment",
+            body = "Should fail",
+            attachmentItemId = libraryItem.id.toString(),
+            attachmentName = libraryItem.name,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        val trashNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Trash Attachment",
+            body = "Should fail",
+            attachmentItemId = trashItem.id.toString(),
+            attachmentName = trashItem.name,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        val currentOutfitNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Current Outfit Attachment",
+            body = "Should fail",
+            attachmentItemId = currentOutfitItem.id.toString(),
+            attachmentName = currentOutfitItem.name,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        val validNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Valid Attachment",
+            body = "Should send",
+            attachmentItemId = regularItem.id.toString(),
+            attachmentName = regularItem.name,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(1, report.sentCount)
+        assertEquals(3, report.failedCount)
+        assertEquals(0, report.queuedOfflineCount)
+        assertEquals(1, fakeSession.sentNotices.size)
+        assertEquals(regularItem.id, fakeSession.sentNotices.single().third?.id)
+
+        val storedById = store.loadScheduledNotices(accountScope, groupId).associateBy { it.id }
+        val storedLibrary = storedById.getValue(libraryNotice.id)
+        assertEquals(ScheduledNoticeStatus.FAILED, storedLibrary.status)
+        assertTrue(storedLibrary.lastError.orEmpty().contains("Library"))
+
+        val storedTrash = storedById.getValue(trashNotice.id)
+        assertEquals(ScheduledNoticeStatus.FAILED, storedTrash.status)
+        assertTrue(storedTrash.lastError.orEmpty().contains("Trash"))
+
+        val storedCurrentOutfit = storedById.getValue(currentOutfitNotice.id)
+        assertEquals(ScheduledNoticeStatus.FAILED, storedCurrentOutfit.status)
+        assertTrue(storedCurrentOutfit.lastError.orEmpty().contains("Current Outfit"))
+
+        val storedValid = storedById.getValue(validNotice.id)
+        assertEquals(ScheduledNoticeStatus.SENT, storedValid.status)
+        assertNull(storedValid.lastError)
+    }
+
+    @Test
+    fun defaultAccountScopeNoticeNeverAutoDispatchesOnLiveSession() {
+        val postedNotifications = mutableListOf<ScheduledGroupNotice>()
+        ScheduledGroupNoticeCoordinator.notificationPoster = { _, notice ->
+            postedNotifications += notice
+            true
+        }
+        val liveSession = FakeSessionAdapter(
+            accountScope = "agni_${"a".repeat(64)}",
+            isConnected = true,
+        )
+        ScheduledGroupNoticeCoordinator.activeSessionProvider = { liveSession }
+
+        val scheduled = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Legacy Unscoped Notice",
+            body = "Must not auto-dispatch on any live grid",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(0, report.sentCount)
+        assertEquals(1, report.queuedOfflineCount)
+        assertTrue(liveSession.sentNotices.isEmpty())
+        assertEquals(1, postedNotifications.size)
+        assertEquals(scheduled.id, postedNotifications.single().id)
+        assertEquals(
+            ScheduledNoticeStatus.DUE_OFFLINE,
+            store.loadScheduledNotices(GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE, groupId).single().status,
+        )
+    }
+
+    @Test
+    fun blankOrDefaultActiveSessionScopeRejectsAutoDispatch() {
+        val noticeScope = "agni_${"b".repeat(64)}"
+        val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = noticeScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Scoped Notice",
+            body = "Requires matching non-default live scope",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        ScheduledGroupNoticeCoordinator.notificationPoster = { _, _ -> true }
+
+        val blankSession = FakeSessionAdapter(accountScope = "   ", isConnected = true)
+        val blankReport = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+            sessionOverride = blankSession,
+        )
+        assertEquals(0, blankReport.sentCount)
+        assertEquals(1, blankReport.queuedOfflineCount)
+        assertTrue(blankSession.sentNotices.isEmpty())
+        assertEquals(
+            ScheduledNoticeStatus.DUE_OFFLINE,
+            store.loadScheduledNotices(noticeScope, groupId).single().status,
+        )
+    }
+
+    @Test
+    fun dynamicAdapterTracksLiveAccountSwitchAndUnregisterActiveHostClearsProvider() {
+        val prefsName = "sched_coord_dynamic_${UUID.randomUUID()}"
+        val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val secrets = SecretStore(sp, alias = "test_$prefsName") { key }
+        val prefs = Prefs(sp = sp, deviceTierDefaults = DeviceTierDefaults.STANDARD, secrets = secrets)
+        val customGrid = Grid(
+            key = "grid_b_switch_test",
+            label = "Grid B Switch Test",
+            loginUrl = "https://grid-b-switch.example.org/login/",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+        val host = ViewerHost(app = app, prefs = prefs)
+        val otherHost = ViewerHost(app = app, prefs = prefs)
+        try {
+            host.customGrids.value = prefs.loadCustomGrids()
+            prefs.gridKey = Grid.AGNI.key
+            prefs.rememberedName = "Alice Agni"
+            val scopeA = host.activeAccountKey()
+
+            // Without storeOverride, coordinator reuses the registered ViewerHost's store instance.
+            ScheduledGroupNoticeCoordinator.resetForTesting()
+            ScheduledGroupNoticeCoordinator.workEnqueuer = { _, _, _ -> }
+            ScheduledGroupNoticeCoordinator.workCanceller = { _, _ -> }
+            ScheduledGroupNoticeCoordinator.notificationPoster = { _, _ -> true }
+            ScheduledGroupNoticeCoordinator.registerActiveHost(host)
+            assertSame(host.groupNoticeComposerStore, ScheduledGroupNoticeCoordinator.store(app))
+
+            val adapter = ViewerHostScheduledNoticeAdapter(host)
+            assertEquals(scopeA, adapter.accountScope)
+
+            val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+                context = app,
+                accountScope = scopeA,
+                groupId = groupId,
+                groupName = "Agni Guild",
+                subject = "Grid A Notice",
+                body = "Must not send on Grid B",
+                attachmentItemId = null,
+                attachmentName = null,
+                scheduledAtMs = 5_000L,
+                nowMs = 1_000L,
+            )
+
+            // Switch host to Grid B / Account B without re-registering host.
+            prefs.gridKey = customGrid.key
+            prefs.rememberedName = "Bob GridB"
+            val scopeB = host.activeAccountKey()
+            assertTrue("Expected live scope to change after grid/account switch", scopeA != scopeB)
+            assertEquals(scopeB, adapter.accountScope)
+
+            // Even with a connected session adapter for scopeB, scopeA's notice transitions to DUE_OFFLINE.
+            val connectedGridBSession = FakeSessionAdapter(accountScope = adapter.accountScope, isConnected = true)
+            val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+                context = app,
+                nowMs = 6_000L,
+                sessionOverride = connectedGridBSession,
+            )
+            assertEquals(0, report.sentCount)
+            assertEquals(1, report.queuedOfflineCount)
+            assertTrue(connectedGridBSession.sentNotices.isEmpty())
+            assertEquals(
+                ScheduledNoticeStatus.DUE_OFFLINE,
+                host.groupNoticeComposerStore.loadScheduledNotices(scopeA, groupId).single().status,
+            )
+
+            // Unregistering a different host leaves the active provider intact.
+            assertNotNull(ScheduledGroupNoticeCoordinator.activeSessionProvider)
+            ScheduledGroupNoticeCoordinator.unregisterActiveHost(otherHost)
+            assertNotNull(ScheduledGroupNoticeCoordinator.activeSessionProvider)
+
+            // Unregistering the registered host clears activeSessionProvider on logout.
+            ScheduledGroupNoticeCoordinator.unregisterActiveHost(host)
+            assertNull(ScheduledGroupNoticeCoordinator.activeSessionProvider)
+        } finally {
+            val _ = host.groupNoticeComposerStore.clearAllGrids()
+            otherHost.close()
+            host.close()
+        }
+    }
+
+    @Test
+    fun processDueNoticesDispatchesViaViewerHostBridgeWithoutRegisterActiveHost() {
+        val host = app.host
+        host.prefs.gridKey = "agni"
+        host.prefs.rememberedName = "Alice Resident"
+        setSessionConnectionState(host, ConnectionState.CONNECTED)
+
+        val liveScope = ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
+        val sent = mutableListOf<Triple<UUID, String, String>>()
+        // Never call registerActiveHost — verify ViewerHostBridge.hostOrNull resolves the live host dynamically.
+        assertNull(ScheduledGroupNoticeCoordinator.activeSessionProvider)
+        ScheduledGroupNoticeCoordinator.hostAdapterFactory = { resolvedHost ->
+            val delegate = ViewerHostScheduledNoticeAdapter(resolvedHost)
+            object : ScheduledNoticeSessionAdapter by delegate {
+                override fun sendGroupNotice(
+                    groupId: UUID,
+                    subject: String,
+                    body: String,
+                    attachment: InventoryItem?,
+                ) {
+                    sent += Triple(groupId, subject, body)
+                }
+            }
+        }
+
+        val baseNowMs = System.currentTimeMillis() + 60_000L
+        val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = liveScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Background Dispatch",
+            body = "Sent without opening GroupDetailView",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = baseNowMs + 5_000L,
+            nowMs = baseNowMs,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = baseNowMs + 10_000L,
+        )
+        assertEquals(1, report.sentCount)
+        assertEquals(0, report.queuedOfflineCount)
+        assertEquals(0, report.failedCount)
+        assertEquals(1, sent.size)
+        assertEquals(groupId, sent.single().first)
+        assertEquals("Background Dispatch", sent.single().second)
+        assertEquals(ScheduledNoticeStatus.SENT, store.loadScheduledNotices(liveScope, groupId).single().status)
+    }
+
+    @Test
+    fun switchingSingletonViewerHostPreventsCrossAccountDispatchAndMarksDueOffline() {
+        val host = app.host
+        host.prefs.gridKey = "agni"
+        host.prefs.rememberedName = "Alice Resident"
+        setSessionConnectionState(host, ConnectionState.CONNECTED)
+        val accountAScope = ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
+
+        // Even if a caller previously registered the host under Account A, switching clears cached providers
+        // and ViewerHostScheduledNoticeAdapter reads accountScope dynamically from the live host.
+        val adapter = ViewerHostScheduledNoticeAdapter(host)
+        assertEquals(accountAScope, adapter.accountScope)
+        ScheduledGroupNoticeCoordinator.registerActiveHost(host)
+        assertNotNull(ScheduledGroupNoticeCoordinator.activeSessionProvider)
+
+        val baseNowMs = System.currentTimeMillis() + 60_000L
+        val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountAScope,
+            groupId = groupId,
+            groupName = "Alice Guild",
+            subject = "Account A Only",
+            body = "Must never send as Account B",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = baseNowMs + 5_000L,
+            nowMs = baseNowMs,
+        )
+
+        val postedReminders = mutableListOf<ScheduledGroupNotice>()
+        ScheduledGroupNoticeCoordinator.notificationPoster = { _, notice ->
+            postedReminders += notice
+            true
+        }
+        val sent = mutableListOf<String>()
+        ScheduledGroupNoticeCoordinator.hostAdapterFactory = { resolvedHost ->
+            val delegate = ViewerHostScheduledNoticeAdapter(resolvedHost)
+            object : ScheduledNoticeSessionAdapter by delegate {
+                override fun sendGroupNotice(
+                    groupId: UUID,
+                    subject: String,
+                    body: String,
+                    attachment: InventoryItem?,
+                ) {
+                    sent += subject
+                }
+            }
+        }
+
+        // Switch the singleton ViewerHost to Account B (disconnected before switch -> updates prefs immediately).
+        setSessionConnectionState(host, ConnectionState.DISCONNECTED)
+        host.switchToSavedAccount(
+            SavedAccountProfile(
+                gridKey = "agni",
+                gridLabel = "Second Life",
+                residentName = "Bob Resident",
+                startLocation = "last",
+            ),
+        )
+        assertNull(
+            "switchToSavedAccount must clear cached activeSessionProvider",
+            ScheduledGroupNoticeCoordinator.activeSessionProvider,
+        )
+        // Account B connects on the same singleton ViewerHost.
+        setSessionConnectionState(host, ConnectionState.CONNECTED)
+        val accountBScope = ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
+        assertFalse(accountAScope == accountBScope)
+        assertEquals(accountBScope, adapter.accountScope)
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = baseNowMs + 10_000L,
+        )
+        assertEquals(0, report.sentCount)
+        assertEquals(1, report.queuedOfflineCount)
+        assertTrue(sent.isEmpty())
+        assertEquals(1, postedReminders.size)
+        assertEquals(ScheduledNoticeStatus.DUE_OFFLINE, store.loadScheduledNotices(accountAScope, groupId).single().status)
+    }
+
+    @Test
+    fun offlineReminderNotificationRedactsUnderPrivacyShieldWhenHostInitialized() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(true)
+        setSessionConnectionState(host, ConnectionState.DISCONNECTED)
+
+        val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Secret Builders Guild",
+            subject = "Confidential Launch Plan",
+            body = "Details",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(1, report.queuedOfflineCount)
+
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val posted = Shadows.shadowOf(nm).allNotifications.single()
+        val title = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+        val text = posted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty()
+        assertEquals(context.getString(R.string.privacy_shield_redacted_notification_title), title)
+        assertEquals(context.getString(R.string.privacy_shield_redacted_notification_body), text)
+        assertFalse(title.contains("Secret Builders Guild"))
+        assertFalse(text.contains("Confidential Launch Plan"))
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
+
+        val launchIntent = Shadows.shadowOf(posted.contentIntent).savedIntent
+        val deepLink = NotificationDeepLink.parseFromIntent(launchIntent)
+        assertNotNull(deepLink)
+        assertEquals(NotificationDestination.GROUP_CHAT, deepLink!!.destination)
+        assertEquals(groupId, deepLink.targetId)
+        assertTrue(deepLink.showNotices)
+        assertNull(deepLink.displayName)
+    }
+
+    @Test
+    fun offlineReminderNotificationRedactsUsingPersistedPrivacyShieldWithoutInitializingHost() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertNull(app.hostOrNull)
+        assertNull(ViewerHostBridge.hostOrNull(context))
+        context.getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE).edit(commit = true) {
+            putBoolean(Prefs.KEY_PRIVACY_SHIELD_MANUAL_ENABLED, true)
+        }
+
+        val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Offline Secret Group",
+            subject = "Private Offline Subject",
+            body = "Details",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(1, report.queuedOfflineCount)
+        assertNull(
+            "Offline reminder must not force ViewerHost initialization",
+            app.hostOrNull,
+        )
+
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val posted = Shadows.shadowOf(nm).allNotifications.single()
+        val title = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+        val text = posted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty()
+        assertEquals(context.getString(R.string.privacy_shield_redacted_notification_title), title)
+        assertEquals(context.getString(R.string.privacy_shield_redacted_notification_body), text)
+        assertFalse(title.contains("Offline Secret Group"))
+        assertFalse(text.contains("Private Offline Subject"))
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
+    }
+
+    @Test
+    fun offlineReminderNotificationRedactsUnderRlvaShowNamesRestriction() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(UUID.randomUUID(), "Collar", "@shownames=n")
+        assertFalse(host.session.rlva.canShowNames())
+        setSessionConnectionState(host, ConnectionState.DISCONNECTED)
+
+        val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Hidden Guild",
+            subject = "Hidden Subject",
+            body = "Details",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(1, report.queuedOfflineCount)
+
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val posted = Shadows.shadowOf(nm).allNotifications.single()
+        val title = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+        val text = posted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty()
+        assertFalse(title.contains("Hidden Guild"))
+        assertFalse(text.contains("Hidden Subject"))
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
+    }
+
+    @Test
+    fun offlineReminderNotificationAttachesGroupNoticesDeepLinkWhenUnrestricted() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertNull(app.hostOrNull)
+
+        val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Weekly Meetup",
+            body = "See you at 5pm",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(1, report.queuedOfflineCount)
+
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val posted = Shadows.shadowOf(nm).allNotifications.single()
+        val title = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+        val text = posted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty()
+        assertTrue(title.contains("Builders Guild"))
+        assertTrue(text.contains("Weekly Meetup"))
+
+        val launchIntent = Shadows.shadowOf(posted.contentIntent).savedIntent
+        val deepLink = NotificationDeepLink.parseFromIntent(launchIntent)
+        assertNotNull(deepLink)
+        assertEquals(NotificationDestination.GROUP_CHAT, deepLink!!.destination)
+        assertEquals(groupId, deepLink.targetId)
+        assertEquals("Builders Guild", deepLink.displayName)
+        assertTrue(deepLink.showNotices)
     }
 }

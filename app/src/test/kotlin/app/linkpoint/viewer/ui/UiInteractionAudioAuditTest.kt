@@ -20,13 +20,34 @@ class UiInteractionAudioAuditTest {
 
     @Test
     fun zeroRawClickableSelectableOrToggleableInUiScreens() {
-        val viewerRoot = UiInteractionAudioScanner.resolveViewerRoot()
-        val violations = UiInteractionAudioScanner.scanDirectory(viewerRoot)
+        val violations = if (isExplicitSlimExport(File("."))) {
+            UiInteractionAudioScanner.scanDirectory(UiInteractionAudioScanner.resolveLocalViewerRoot())
+        } else {
+            val viewerRoots = UiInteractionAudioScanner.resolveViewerRoots()
+            UiInteractionAudioScanner.scanDirectories(viewerRoots)
+        }
 
         assertTrue(
-            "UI interaction audio violations found in app/src/main/kotlin/app/linkpoint/viewer/:\n" +
+            "UI interaction audio violations found across viewer roots:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun everyAllowedAudioPrimitiveFileExistsAcrossScannedViewerRoots() {
+        Assume.assumeTrue(
+            "Full repository checkout required to verify ALLOWED_AUDIO_PRIMITIVE_FILES across sibling modules",
+            !isExplicitSlimExport(File(".")),
+        )
+        val viewerRoots = UiInteractionAudioScanner.resolveViewerRoots()
+        val missingPrimitiveFiles = UiInteractionAudioScanner.findMissingAllowedAudioPrimitiveFiles(viewerRoots)
+
+        assertTrue(
+            "ALLOWED_AUDIO_PRIMITIVE_FILES entries not found on disk across scanned viewer roots " +
+                "${viewerRoots.map { it.invariantSeparatorsPath }}:\n" +
+                missingPrimitiveFiles.joinToString("\n"),
+            missingPrimitiveFiles.isEmpty(),
         )
     }
 
@@ -1189,5 +1210,118 @@ class UiInteractionAudioAuditTest {
             listOf(UiInteractionAudioScanner.SILENT_SEMANTICS_CLICK_VIOLATION),
             UiInteractionAudioScanner.scanSource("RegularScreen.kt", primitiveSample).map { it.modifierName },
         )
+    }
+
+    @Test
+    fun scannerAcceptsThemedAudioModifiersAndRejectsDoubleFiringWithDetectTapGestures() {
+        val approvedSample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.semantics.Role
+            fun ThemedAudioSampleScreen() {
+                val a = Modifier.themedAudioClickable(role = Role.Button) { }
+                val b = Modifier.themedAudioSelectable(selected = true, role = Role.Tab) { }
+                val c = Modifier.themedAudioToggleable(value = false, role = Role.Switch) { }
+            }
+            """.trimIndent()
+        assertTrue(
+            "themedAudioClickable, themedAudioSelectable, and themedAudioToggleable must be accepted",
+            UiInteractionAudioScanner.scanSource("ThemedAudioSampleScreen.kt", approvedSample).isEmpty(),
+        )
+
+        val doubleFireSample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.foundation.gestures.detectTapGestures
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.input.pointer.pointerInput
+            fun DoubleFireThemedAudioScreen() {
+                val badForward = Modifier
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { performUiAudio(UiInteractionSound.BUTTON_TAP) })
+                    }
+                    .themedAudioClickable { }
+                val badBackward = Modifier
+                    .themedAudioClickable { }
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { performUiAudio(UiInteractionSound.BUTTON_TAP) })
+                    }
+            }
+            """.trimIndent()
+        val doubleFireViolations = UiInteractionAudioScanner.scanSource("DoubleFireThemedAudioScreen.kt", doubleFireSample)
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.DOUBLE_FIRING_GESTURE_VIOLATION,
+                UiInteractionAudioScanner.DOUBLE_FIRING_GESTURE_VIOLATION,
+            ),
+            doubleFireViolations.map { it.modifierName },
+        )
+    }
+
+    @Test
+    fun scannerReportsModuleQualifiedViolationPathsAndDetectsAllowlistDrift() {
+        val tempRoot = File.createTempFile("ui_audio_multi_module_", "")
+        assertTrue(tempRoot.delete())
+        assertTrue(tempRoot.mkdirs())
+        try {
+            val appViewer = File(tempRoot, "app/src/main/kotlin/app/linkpoint/viewer")
+            val componentsViewer = File(tempRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer")
+            val studioViewer = File(tempRoot, "feature-build-studio/src/main/kotlin/app/linkpoint/viewer")
+            assertTrue(File(appViewer, "ui").mkdirs())
+            assertTrue(File(componentsViewer, "ui/components").mkdirs())
+            assertTrue(File(studioViewer, "ui").mkdirs())
+
+            File(appViewer, "ui/CleanAppScreen.kt").writeText("package app.linkpoint.viewer.ui\nfun CleanAppScreen() {}\n")
+            File(studioViewer, "ui/RawStudioScreen.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+                import androidx.compose.ui.Modifier
+                fun RawStudioScreen() {
+                    val m = Modifier.clickable(onClick = {})
+                }
+                """.trimIndent(),
+            )
+
+            // Populate all but one allowed primitive file to verify allowlist drift detection.
+            val omittedPrimitive = UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES.sorted().first()
+            for (allowed in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
+                if (allowed == omittedPrimitive) continue
+                val primitiveFile = File(componentsViewer, "ui/$allowed")
+                assertTrue(requireNotNull(primitiveFile.parentFile).exists() || primitiveFile.parentFile.mkdirs())
+                primitiveFile.writeText("package app.linkpoint.viewer.ui.components\nfun Ok() {}\n")
+            }
+
+            val roots = listOf(appViewer, componentsViewer, studioViewer)
+            assertEquals(
+                listOf(omittedPrimitive),
+                UiInteractionAudioScanner.findMissingAllowedAudioPrimitiveFiles(roots),
+            )
+
+            val violations = UiInteractionAudioScanner.scanDirectories(roots)
+            val studioViolation = violations.firstOrNull { it.modifierName == "clickable" }
+            assertEquals("feature-build-studio:ui/RawStudioScreen.kt", studioViolation?.filePath)
+
+            val staleViolations = violations.filter {
+                it.modifierName == UiInteractionAudioScanner.STALE_ALLOWLIST_VIOLATION
+            }
+            assertEquals(listOf(omittedPrimitive), staleViolations.map { it.filePath })
+            assertTrue(
+                "Stale allowlist violation message must not claim a raw modifier: ${staleViolations.single()}",
+                !staleViolations.single().toString().contains("raw .stale-allowlist"),
+            )
+
+            // Adding the omitted primitive file clears allowlist drift while preserving the studio violation.
+            val restoredPrimitive = File(componentsViewer, "ui/$omittedPrimitive")
+            restoredPrimitive.writeText("package app.linkpoint.viewer.ui.components\nfun Restored() {}\n")
+            assertTrue(UiInteractionAudioScanner.findMissingAllowedAudioPrimitiveFiles(roots).isEmpty())
+            val remainingViolations = UiInteractionAudioScanner.scanDirectories(roots)
+            assertEquals(
+                listOf("feature-build-studio:ui/RawStudioScreen.kt"),
+                remainingViolations.map { it.filePath },
+            )
+        } finally {
+            val _ = tempRoot.deleteRecursively()
+        }
     }
 }
