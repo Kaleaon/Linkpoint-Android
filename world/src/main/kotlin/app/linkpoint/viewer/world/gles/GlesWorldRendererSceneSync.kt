@@ -405,7 +405,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     val _ = skyIblManager?.pollAndUpload(allowDynamicUpload = allowDynamicIblRebuild)
     val rippleConfig = resolveGlesWaterRippleConfig(
         deviceTier = deviceTier,
-        presetLevel = currentGraphicsPreset().level,
+        effectsBudgetTier = effectsBudgetTier,
         batterySaverEnabled = effectiveBatterySaver,
         thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,
         appliedThermalTier = appliedThermalTier,
@@ -464,25 +464,21 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             thermalThrottling = terrainThermalThrottling,
             gpuOverloaded = framePacing.isGpuOverloaded,
         )
-        val activePreset = currentGraphicsPreset()
         val terrainTriplanar = resolveGlesTerrainTriplanarEnabled(
             es3Pipeline = es3Pipeline,
             allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
             batterySaverEnabled = effectiveBatterySaver,
             budgetTier = currentBudget.tier,
-            preset = activePreset,
+            preset = currentGraphicsPreset(),
             deviceTier = deviceTier,
             thermalThrottling = terrainThermalThrottling,
             gpuOverloaded = framePacing.isGpuOverloaded,
             terrainTriplanarRequested = terrainTriplanarEnabled,
         )
-        val triplanarBoundsPreset = if (activePreset.terrainTriplanarFadeEndMeters > 0f) {
-            activePreset
-        } else {
-            GraphicsPreset.HIGH
-        }
-        val triplanarFadeStart = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeStartMeters else 0f
-        val triplanarFadeEnd = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeEndMeters else 0f
+        val (triplanarFadeStart, triplanarFadeEnd) = WorldRenderOptimization.resolveTerrainTriplanarFadeBounds(
+            enabled = terrainTriplanar,
+            deviceTier = deviceTier,
+        )
         val regionSnapshots = app.linkpoint.viewer.world.TerrainEdgeStitcher.buildRegionSnapshots(
             rootHandle = region.handle,
             rootRegion = region,
