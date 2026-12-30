@@ -1,5 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,17 +16,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
@@ -58,6 +72,16 @@ class PhotoPickerModalStateRestorationRobolectricTest {
         val field = ViewerSession::class.java.getDeclaredField("_inventory")
         field.isAccessible = true
         (field.get(session) as MutableStateFlow<InventoryState>).value = state
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionTaskInventories(
+        session: ViewerSession,
+        inventories: Map<UUID, List<TaskInventoryItem>>,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField("_taskInventories")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>).value = inventories
     }
 
     @Test
@@ -283,6 +307,7 @@ class PhotoPickerModalStateRestorationRobolectricTest {
     fun inventoryModalSaveableStatesSurviveRecreationAndClearDeletedTarget() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val folderId = UUID.fromString("77777777-7777-4777-8777-000000000701")
+        val scriptId = UUID.fromString("77777777-7777-4777-8777-000000000702")
         val folder = InventoryFolder(
             id = folderId,
             parentId = UUID(0L, 0L),
@@ -290,9 +315,23 @@ class PhotoPickerModalStateRestorationRobolectricTest {
             typeDefault = 0,
             version = 1,
         )
+        val scriptItem = InventoryItem(
+            id = scriptId,
+            parentId = folderId,
+            name = "DoorController.lsl",
+            assetType = 10,
+            invType = 10,
+            description = "",
+            assetId = null,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+        )
         setSessionInventory(
             app.host.session,
-            InventoryState(rootId = folderId, folders = mapOf(folderId to folder)),
+            InventoryState(
+                rootId = folderId,
+                folders = mapOf(folderId to folder),
+                items = mapOf(folderId to listOf(scriptItem)),
+            ),
         )
 
         lateinit var captured: InventoryModalSaveableStates
@@ -307,6 +346,8 @@ class PhotoPickerModalStateRestorationRobolectricTest {
             captured.showAssetUploadState.value = true
             captured.launchBulkPickerOnOpenState.value = true
             captured.uploadTargetFolderIdState.value = folderId
+            captured.editingScriptState.value = scriptItem
+            captured.editingScriptIsNewState.value = true
         }
         composeRule.waitForIdle()
 
@@ -317,14 +358,46 @@ class PhotoPickerModalStateRestorationRobolectricTest {
         assertTrue(captured.showAssetUploadState.value)
         assertTrue(captured.launchBulkPickerOnOpenState.value)
         assertEquals(folderId, captured.uploadTargetFolderIdState.value)
+        assertEquals(scriptItem, captured.editingScriptState.value)
+        assertTrue(captured.editingScriptIsNewState.value)
 
-        // Deleting the folder before recreation clears changeThumbnailTarget cleanly
+        // Deleting the folder and script before recreation clears targets cleanly
         setSessionInventory(app.host.session, InventoryState())
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
 
         assertNull(captured.changeThumbnailTargetState.value)
+        assertNull(captured.editingScriptState.value)
         assertTrue(captured.showAssetUploadState.value)
+    }
+
+    @Test
+    fun inventoryItemSaverRoundTripsItemAndClearsMissingOrMalformedPayloads() {
+        val folderId = UUID.fromString("77777777-7777-4777-8777-000000000710")
+        val scriptId = UUID.fromString("77777777-7777-4777-8777-000000000711")
+        val scriptItem = InventoryItem(
+            id = scriptId,
+            parentId = folderId,
+            name = "Helper.lsl",
+            assetType = 10,
+            invType = 10,
+            description = "",
+            assetId = null,
+        )
+        var items = mapOf(scriptId to scriptItem)
+        val saver = inventoryItemSaver { items[it] }
+
+        val saved = with(saver) { allowAllSaverScope.save(scriptItem) }
+        assertEquals(scriptId.toString(), saved)
+        assertEquals(scriptItem, saver.restore(saved!!))
+
+        val savedNull = with(saver) { allowAllSaverScope.save(null) }
+        assertNull(saver.restore(savedNull!!))
+
+        items = emptyMap()
+        assertNull(saver.restore(saved))
+        assertNull(saver.restore("not-a-uuid"))
+        assertNull(saver.restore(123))
     }
 
     @Test
@@ -519,5 +592,275 @@ class PhotoPickerModalStateRestorationRobolectricTest {
 
         assertEquals(ActiveWorldTool.BUILD_STUDIO, activeToolState.value)
         assertNull(buildStudioTargetState.value)
+    }
+
+    @Test
+    fun buildStudioSheetTaskScriptEditorSurvivesRecreationAndClearsWhenRemoved() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val objAId = UUID.fromString("99999999-9999-4999-8999-000000000901")
+        val objA = SimObject(
+            localId = 901L,
+            fullId = objAId,
+            position = Vec3(10f, 20f, 30f),
+        )
+        val objB = SimObject(
+            localId = 902L,
+            fullId = UUID.fromString("99999999-9999-4999-8999-000000000902"),
+            position = Vec3(12f, 22f, 32f),
+        )
+        val scriptItem = TaskInventoryItem(
+            itemId = UUID.fromString("99999999-9999-4999-8999-000000000911"),
+            parentId = objAId,
+            assetId = UUID.fromString("99999999-9999-4999-8999-000000000912"),
+            name = "PrimScript.lsl",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+        )
+        setSessionTaskInventories(app.host.session, mapOf(objAId to listOf(scriptItem)))
+        var selectedObject by mutableStateOf<SimObject?>(objA)
+
+        try {
+            val restorationTester = StateRestorationTester(composeRule)
+            restorationTester.setContent {
+                LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+                    BuildStudioSheet(
+                        host = app.host,
+                        selectedObject = selectedObject,
+                        initialTab = BuildStudioTab.CONTENTS,
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("contents_edit_script")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("lsl_running_toggle").assertIsDisplayed()
+
+            // Emulate Activity recreation: task script editor remains mounted.
+            restorationTester.emulateSavedInstanceStateRestore()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("lsl_running_toggle").assertIsDisplayed()
+
+            // Switching selected object clears editingScriptId keyed by objId.
+            composeRule.runOnUiThread { selectedObject = objB }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("lsl_running_toggle").assertDoesNotExist()
+
+            // Re-select objA, reopen script, then remove it before recreation: editor closes cleanly.
+            composeRule.runOnUiThread { selectedObject = objA }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("contents_edit_script")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("lsl_running_toggle").assertIsDisplayed()
+
+            setSessionTaskInventories(app.host.session, mapOf(objAId to emptyList()))
+            restorationTester.emulateSavedInstanceStateRestore()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("lsl_running_toggle").assertDoesNotExist()
+        } finally {
+            setSessionTaskInventories(app.host.session, emptyMap())
+        }
+    }
+
+    @Test
+    fun lslScriptEditorPreprocessedSafExportRecomputesAfterRecreation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previousConfig = app.host.lslPreprocessorConfig.value
+        val exportFile = File(app.cacheDir, "preproc_export_${UUID.randomUUID()}.lsl")
+        val exportUri = Uri.fromFile(exportFile)
+        var pendingRequestCode: Int? = null
+        val deferredRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                pendingRequestCode = requestCode
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = deferredRegistry
+        }
+        val scriptItem = InventoryItem(
+            id = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-000000000a01"),
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000001"),
+            name = "ExportMacro.lsl",
+            assetType = 10,
+            invType = 10,
+            description = "",
+            assetId = null,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+        )
+
+        app.host.updateLslPreprocessorConfig {
+            LslPreprocessorConfig(enabled = true)
+        }
+        try {
+            val restorationTester = StateRestorationTester(composeRule)
+            restorationTester.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LslScriptEditorDialog(
+                            host = app.host,
+                            inventoryItem = scriptItem,
+                            onDismiss = {},
+                            readOnly = false,
+                            isNewScript = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            sourceInput.performTextClearance()
+            sourceInput.performTextInput(
+                "#define EXPORT_CHANNEL 777\n" +
+                    "default { state_entry() { llSay(EXPORT_CHANNEL, \"ok\"); } }\n",
+            )
+            composeRule.waitForIdle()
+
+            // Wait until initial preprocessing enables the Save Preprocessed action.
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                val _ = composeRule.onNodeWithTag("lsl_file_menu_button").performClick()
+                composeRule.waitForIdle()
+                val enabled = runCatching {
+                    val _ = composeRule.onNodeWithTag("lsl_file_save_preprocessed_item").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+                if (!enabled) {
+                    // Dismiss menu before retrying
+                    val _ = composeRule.onNodeWithTag("lsl_file_menu_button").performClick()
+                    composeRule.waitForIdle()
+                }
+                enabled
+            }
+
+            val _ = composeRule.onNodeWithTag("lsl_file_save_preprocessed_item").performClick()
+            composeRule.waitForIdle()
+            val capturedRequestCode = requireNotNull(pendingRequestCode) {
+                "Expected CreateDocument launcher to capture a request code"
+            }
+
+            // Emulate Activity recreation while SAF CreateDocument picker is open;
+            // preprocResult resets to null while pendingExportKind & source restore.
+            restorationTester.emulateSavedInstanceStateRestore()
+
+            // Deliver SAF destination URI immediately after recreation.
+            composeRule.runOnUiThread {
+                val _ = deferredRegistry.dispatchResult(capturedRequestCode, exportUri)
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                exportFile.exists() && exportFile.length() > 0L
+            }
+            val written = exportFile.readText()
+            assertTrue("Expected expanded macro value in exported file, got:\n$written", written.contains("777"))
+            assertFalse("Expected #define macro to be expanded, got:\n$written", written.contains("#define EXPORT_CHANNEL"))
+        } finally {
+            app.host.updateLslPreprocessorConfig { previousConfig }
+            val _ = exportFile.delete()
+        }
+    }
+
+    @Test
+    fun lslScriptEditorPreprocessedSafExportReportsErrorWhenRecomputeFailsAfterRecreation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previousConfig = app.host.lslPreprocessorConfig.value
+        val exportFile = File(app.cacheDir, "preproc_export_err_${UUID.randomUUID()}.lsl")
+        val exportUri = Uri.fromFile(exportFile)
+        var pendingRequestCode: Int? = null
+        val deferredRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                pendingRequestCode = requestCode
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = deferredRegistry
+        }
+        val scriptItem = InventoryItem(
+            id = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-000000000a02"),
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000001"),
+            name = "BrokenMacro.lsl",
+            assetType = 10,
+            invType = 10,
+            description = "",
+            assetId = null,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+        )
+
+        app.host.updateLslPreprocessorConfig {
+            LslPreprocessorConfig(enabled = true)
+        }
+        try {
+            val restorationTester = StateRestorationTester(composeRule)
+            restorationTester.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LslScriptEditorDialog(
+                            host = app.host,
+                            inventoryItem = scriptItem,
+                            onDismiss = {},
+                            readOnly = false,
+                            isNewScript = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            sourceInput.performTextClearance()
+            sourceInput.performTextInput(
+                "#define\n" +
+                    "default { state_entry() { llSay(0, \"err\"); } }\n",
+            )
+            composeRule.waitForIdle()
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                val _ = composeRule.onNodeWithTag("lsl_file_menu_button").performClick()
+                composeRule.waitForIdle()
+                val enabled = runCatching {
+                    val _ = composeRule.onNodeWithTag("lsl_file_save_preprocessed_item").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+                if (!enabled) {
+                    val _ = composeRule.onNodeWithTag("lsl_file_menu_button").performClick()
+                    composeRule.waitForIdle()
+                }
+                enabled
+            }
+
+            val _ = composeRule.onNodeWithTag("lsl_file_save_preprocessed_item").performClick()
+            composeRule.waitForIdle()
+            val capturedRequestCode = requireNotNull(pendingRequestCode)
+
+            restorationTester.emulateSavedInstanceStateRestore()
+            composeRule.runOnUiThread {
+                val _ = deferredRegistry.dispatchResult(capturedRequestCode, exportUri)
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("lsl_status_banner").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            assertFalse("Failed recompute should not write output file", exportFile.exists() && exportFile.length() > 0L)
+        } finally {
+            app.host.updateLslPreprocessorConfig { previousConfig }
+            val _ = exportFile.delete()
+        }
     }
 }
