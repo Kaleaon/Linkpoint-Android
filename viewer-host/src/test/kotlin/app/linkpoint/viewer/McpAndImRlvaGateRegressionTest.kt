@@ -12,8 +12,10 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.PCode
@@ -30,6 +32,8 @@ import app.linkpoint.viewer.notifications.DirectReplyOutcome
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import app.linkpoint.viewer.wear.handleWearImReply
+import app.linkpoint.viewer.wear.handleWearRespondToOffer
+import app.linkpoint.viewer.wear.handleWearTeleportHome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -45,6 +49,8 @@ import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -758,5 +764,302 @@ class McpAndImRlvaGateRegressionTest {
             ?: error("Expected Vault Island entry")
         assertEquals("Vault Island", vaultEntry["regionName"]?.jsonPrimitive?.content)
         assertEquals(64, vaultEntry["x"]?.jsonPrimitive?.int)
+    }
+
+    @Test
+    fun mcpEditObjectDeleteTakeAndReturnEnforceRlvaEditRestriction() = runTest {
+        val host = newHost("mcp_edit_object_actions")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@edit=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        for (action in listOf("delete", "take", "return")) {
+            val blocked = bridge.executeTool(
+                "edit_object",
+                buildJsonObject {
+                    put("action", action)
+                    put("localId", 101L)
+                },
+            )
+            assertTrue("Expected isError=true for edit_object($action) under @edit=n, got ${blocked.text}", blocked.isError)
+        }
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        for (action in listOf("delete", "take", "return")) {
+            val allowed = bridge.executeTool(
+                "edit_object",
+                buildJsonObject {
+                    put("action", action)
+                    put("localId", 101L)
+                },
+            )
+            assertFalse("Expected edit_object($action) to succeed after @clear, got ${allowed.text}", allowed.isError)
+        }
+    }
+
+    @Test
+    fun mcpSendLocalChatEnforcesSecondaryRlvaChatRestrictions() = runTest {
+        val host = newHost("mcp_send_local_chat_rlva")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val bridge = McpSessionBridgeImpl(host)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@sendchannel=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "ping")
+                    put("channel", 99)
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,chatshout=n,chatnormal=n,chatwhisper=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "loud")
+                    put("range", "shout")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,chatnormal=n,chatwhisper=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "normal")
+                    put("range", "say")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,chatwhisper=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "quiet")
+                    put("range", "whisper")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,emote=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "/me waves")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertFalse(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "hello world")
+                },
+            ).isError,
+        )
+    }
+
+    @Test
+    fun mcpGroupChatEnforcesStartImAndRecvImRestrictions() = runTest {
+        val host = newHost("mcp_group_chat_rlva")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val bridge = McpSessionBridgeImpl(host)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@startim=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_social_message",
+                buildJsonObject {
+                    put("mode", "group_chat")
+                    put("targetUuid", groupId.toString())
+                    put("message", "Blocked startim")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,recvim=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_social_message",
+                buildJsonObject {
+                    put("mode", "group_chat")
+                    put("targetUuid", groupId.toString())
+                    put("message", "Blocked recvim")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertFalse(
+            bridge.executeTool(
+                "send_social_message",
+                buildJsonObject {
+                    put("mode", "group_chat")
+                    put("targetUuid", groupId.toString())
+                    put("message", "Allowed group message")
+                },
+            ).isError,
+        )
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun mcpTeleportHistoryActionEnforcesSeatedUnsitAndDistinguishesEmptyHistory() = runTest {
+        val host = newHost("mcp_tp_history_rlva")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val bridge = McpSessionBridgeImpl(host)
+
+        // Empty history reports empty-history error.
+        val emptyBack = bridge.executeTool("teleport_history_action", buildJsonObject { put("action", "back") })
+        assertTrue(emptyBack.isError)
+        assertTrue("Expected empty history message, got ${emptyBack.text}", emptyBack.text.contains("No earlier teleport history"))
+
+        val entry = TeleportHistoryEntry(
+            regionName = "Ahern",
+            regionHandle = ((1000L * 256L) shl 32) or (1000L * 256L),
+            x = 128f,
+            y = 128f,
+            z = 30f,
+            timestampMs = 1_000L,
+        )
+        val historyField = ViewerSession::class.java.getDeclaredField("_teleportHistory")
+        historyField.isAccessible = true
+        (historyField.get(host.session) as MutableStateFlow<TeleportHistoryState>).value = TeleportHistoryState(
+            backStack = listOf(entry),
+            forwardStack = listOf(entry),
+            recentLocations = listOf(entry),
+        )
+        host.recentTeleportLocations.value = listOf(entry)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@unsit=n")
+        val seatedField = ViewerSession::class.java.getDeclaredField("_isSeated")
+        seatedField.isAccessible = true
+        (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = true
+
+        for (action in listOf("home", "back", "forward", "teleport_recent")) {
+            val blocked = bridge.executeTool("teleport_history_action", buildJsonObject { put("action", action) })
+            assertTrue("Expected isError=true for $action while seated under @unsit=n", blocked.isError)
+            assertTrue(
+                "Expected RLVa error text for $action, got: ${blocked.text}",
+                blocked.text.contains("RLVa", ignoreCase = true),
+            )
+        }
+
+        // Clearing restrictions allows all four actions.
+        (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = false
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        for (action in listOf("home", "back", "forward", "teleport_recent")) {
+            val allowed = bridge.executeTool("teleport_history_action", buildJsonObject { put("action", action) })
+            assertFalse("Expected $action to succeed after @clear, got: ${allowed.text}", allowed.isError)
+        }
+    }
+
+    @Test
+    fun mcpSetCameraPresetEnforcesForcedMouselookRestriction() = runTest {
+        val host = newHost("mcp_camera_preset_mouselook")
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@camdistmax:0=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        val blocked = bridge.executeTool(
+            "set_camera_preset",
+            buildJsonObject { put("preset", "behind") },
+        )
+        assertTrue("Expected isError=true for set_camera_preset under @camdistmax:0=n", blocked.isError)
+        assertNull("Forced mouselook must not queue pendingCameraPreset", host.pendingCameraPreset.value)
+
+        // Also verify direct host.requestCameraPreset respects forced mouselook.
+        host.requestCameraPreset("overhead")
+        assertNull("Direct requestCameraPreset must not queue while mouselook is forced", host.pendingCameraPreset.value)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        val allowed = bridge.executeTool(
+            "set_camera_preset",
+            buildJsonObject { put("preset", "behind") },
+        )
+        assertFalse("Expected set_camera_preset to succeed after @clear, got ${allowed.text}", allowed.isError)
+        assertNotNull(host.pendingCameraPreset.value)
+        assertEquals("behind", host.pendingCameraPreset.value?.second)
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun wearImReplyRespondToOfferAndTeleportHomeReturnFalseWhenRlvaBlocks() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = newHost("wear_rlva_action_results")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+
+        // 1. handleWearImReply under @startim=n (no active IM thread) returns false; allowed after @clear.
+        val peerId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@startim=n")
+        assertFalse(
+            "Wear IM reply starting a new thread under @startim=n must return false",
+            handleWearImReply(host, peerId.toString(), "Hello from watch", "Bob Resident"),
+        )
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertTrue(
+            "Wear IM reply must return true when RLVa permits it",
+            handleWearImReply(host, peerId.toString(), "Hello from watch", "Bob Resident"),
+        )
+
+        // 2. handleWearRespondToOffer under @tplure=n returns false; allowed after @clear.
+        val lure = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Bob Resident",
+            text = "TP here",
+            fromAgentId = UUID.randomUUID(),
+        )
+        val offersField = ViewerSession::class.java.getDeclaredField("_offers")
+        offersField.isAccessible = true
+        (offersField.get(host.session) as MutableStateFlow<List<PendingOffer>>).value = listOf(lure)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@tplure=n")
+        assertFalse(
+            "Wear offer accept for restricted lure must return false",
+            handleWearRespondToOffer(app, host, lure.id.toString(), accept = true),
+        )
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertTrue(
+            "Wear offer accept must return true when RLVa permits it",
+            handleWearRespondToOffer(app, host, lure.id.toString(), accept = true),
+        )
+
+        // 3. handleWearTeleportHome while seated under @unsit=n returns false; allowed when unseated/cleared.
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@unsit=n")
+        val seatedField = ViewerSession::class.java.getDeclaredField("_isSeated")
+        seatedField.isAccessible = true
+        (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = true
+        assertFalse(
+            "Wear teleport home while seated under @unsit=n must return false",
+            handleWearTeleportHome(host),
+        )
+
+        (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = false
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertTrue(
+            "Wear teleport home must return true when RLVa permits it",
+            handleWearTeleportHome(host),
+        )
     }
 }

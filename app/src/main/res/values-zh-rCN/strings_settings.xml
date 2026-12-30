@@ -857,6 +857,7 @@
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_gesture_soundboard_label">手势快捷面板</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid 护照</string>
     <string name="settings_cache_shared_inbound_shares_label">接收的共享图片</string>
     <string name="settings_cache_shared_inventory_item_tags_label">物品栏项目标签</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">物品栏智能合集</string>
@@ -1687,9 +1688,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">简单剪影</string>
     <string name="settings_graphics_avatar_silhouette_title">虚拟形象加载剪影</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">动态分辨率缩放需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 Filament PBR 引擎</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影和后期特效需要 ES 3.0+；天空 IBL 和抗锯齿需要 Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 天空 IBL 和抗锯齿需要 Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影、天空 IBL 和后期特效需要 ES 3.0+；抗锯齿需要 Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 抗锯齿需要 Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">方向 CSM + 接触阴影 + 聚光投影</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 上的单贴图 PCF 方向光和聚光投影阴影</string>
     <string name="settings_graphics_backend_status_line">检测到的 GPU：%1$s · 已启用：%2$s · %3$s</string>

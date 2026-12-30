@@ -124,6 +124,7 @@ const val THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG = "themed_dialog_editorial_
 const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_footer_divider"
 const val THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG = "themed_dialog_terminal_footer_divider"
 const val THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG = "themed_dialog_swiss_footer_divider"
+const val THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG = "themed_dialog_art_deco_footer_divider"
 const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -148,6 +149,7 @@ fun resolveThemedDialogFooterChrome(
         DialogFooterDividerKind.EDITORIAL -> THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.BRUTALIST -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.SWISS_HAIRLINE -> THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.ART_DECO_RULE -> THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG
     }
     return ThemedDialogFooterChrome(
         showDivider = tokens.showDivider || isTerminal,
@@ -573,7 +575,8 @@ fun modalChromeTokens(
     val rawDragHandleColor = when {
         resolved.chromeProfile == ChromeProfile.TERMINAL_CRT ||
             pack.look.card == CardStyle.CAP ||
-            pack.look.card == CardStyle.CHAMFER -> accentColor
+            pack.look.card == CardStyle.CHAMFER ||
+            pack.navChrome == NavChrome.LEFT_RAIL -> accentColor
 
         else -> colorScheme.outline
     }
@@ -1411,17 +1414,27 @@ fun ThemedDialog(
                                         chromeProfile = resolvedLook.chromeProfile,
                                     )
                                     if (footerChrome.showDivider) {
-                                        val footerRule = resolveThemedDividerStyle(
-                                            look = resolvedLook,
-                                            style = ThemedDividerStyle.SINGLE,
-                                            surfaceColor = tokens.opaqueSurfaceRef,
-                                            highContrast = resolvedLook.highContrast,
-                                        )
-                                        ThemedHorizontalDivider(
-                                            modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                            thickness = footerRule.thickness,
-                                            color = footerRule.color,
-                                        )
+                                        if (resolvedLook.dialogFooterChrome.dividerKind == DialogFooterDividerKind.ART_DECO_RULE) {
+                                            ArtDecoRuleHeaderDivider(
+                                                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                metallic = lp.metallic,
+                                                fallbackAccent = accentColor,
+                                                showSteppedTicks = true,
+                                                surfaceBackground = tokens.opaqueSurfaceRef,
+                                            )
+                                        } else {
+                                            val footerRule = resolveThemedDividerStyle(
+                                                look = resolvedLook,
+                                                style = ThemedDividerStyle.SINGLE,
+                                                surfaceColor = tokens.opaqueSurfaceRef,
+                                                highContrast = resolvedLook.highContrast,
+                                            )
+                                            ThemedHorizontalDivider(
+                                                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                thickness = footerRule.thickness,
+                                                color = footerRule.color,
+                                            )
+                                        }
                                     }
                                     val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
                                     ThemedFlowActionRow(
