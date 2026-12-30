@@ -64,7 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
@@ -786,7 +786,7 @@ fun TransactionsScreen(
                     )
                 }
                 item(key = "search_input") {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },

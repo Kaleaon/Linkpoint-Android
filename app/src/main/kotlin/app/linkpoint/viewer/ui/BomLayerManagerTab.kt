@@ -154,6 +154,13 @@ fun BomLayerManagerTab(
 
     var categoryFilter by remember { mutableStateOf(LayerManagerCategory.ALL) }
     var selectedBakeSlot by remember { mutableStateOf<Int?>(null) }
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive == true
+    LaunchedEffect(splitSelection, isSplitDetailPaneActive, selectedBakeSlot) {
+        if (isSplitDetailPaneActive) {
+            splitSelection.selectBomChannel(selectedBakeSlot)
+        }
+    }
     var sketchpadTargetSlot by remember { mutableStateOf<Int?>(null) }
     var alphaBodyMapOpen by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }

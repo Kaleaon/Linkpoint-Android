@@ -67,8 +67,8 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -277,7 +277,7 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
         }
     }
 
-    ThemedTextField(
+    ThemedSearchTextField(
         value = query,
         onValueChange = { query = it },
         label = { Text(stringResource(R.string.my_environments_search_label)) },
