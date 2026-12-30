@@ -1991,8 +1991,6 @@
     <string name="shell_root_tp_back">TP 退后( T)</string>
     <string name="shell_root_tp_forward">TP 前进</string>
     <string name="shell_root_uid">用户编号: %1$s</string>
-    <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
-    <string name="shell_root_voice_status_cd">语音控制</string>
     <string name="shell_saf_open_destination_failed">无法打开目标文件</string>
     <string name="shell_script_debug_clipboard_label">脚本调试</string>
     <string name="shell_side_pane_hide">隐藏侧边面板</string>
@@ -2093,10 +2091,7 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">你从这里传送或到达的区域请到这里。</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">搜索区域或坐标…</string>
     <string name="shell_teleport_history_dropd_show_all">显示全部( %1$s)</string>
-    <string name="shell_topbar_account_hub">账户中心 (%1$s)</string>
     <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
-    <string name="shell_topbar_teleport_back">返回传送</string>
-    <string name="shell_topbar_teleport_forward">前进传送</string>
     <string name="shell_undo_action">撤销</string>
     <string name="shell_update_available_body">您正在使用 v%1$s。 从项目 GitHub 的版本中新建的下载, 并安装在这个版本上 —— 您的设置被保存 。</string>
     <string name="shell_update_available_title">更新可用</string>
@@ -2148,8 +2143,6 @@
     <string name="split_detail_action_pin">置顶</string>
     <string name="split_detail_action_rez">放置</string>
     <string name="split_detail_action_unpin">取消置顶</string>
-    <string name="split_detail_chat_no_messages">此会话中没有最近消息。</string>
-    <string name="split_detail_chat_reply_hint">回复会话…</string>
     <string name="split_detail_empty_inventory">选择一个物品栏项目以查看其权限和操作。</string>
     <string name="split_detail_empty_mute_list">选择一个已屏蔽的居民、物体或声音以查看静音规则。</string>
     <string name="split_detail_empty_objects">选择一个附近的物体以查看其详情和操作。</string>

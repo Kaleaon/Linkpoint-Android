@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -48,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -90,8 +93,47 @@ internal fun toggleMoreSectionCollapsed(
     section: MoreSection,
 ): Set<MoreSection> = if (section in collapsed) collapsed - section else collapsed + section
 
+/**
+ * Computes the adaptive Metro (`NavChrome.TOP_PIVOT`) live tile column count from the available
+ * container width, active [fontScale], and optional [densityTokens]:
+ * - `< SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT` (`360.dp`) or `fontScale >= 1.5f` -> 1 column
+ * - `360.dp..599.dp` -> 2 columns (phone)
+ * - `600.dp..839.dp` -> 3 columns (medium / foldable)
+ * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
+ *
+ * Delegates to [moreHubTileColumnsForWidth] so looser [densityTokens] padding steps down columns
+ * whenever remaining per-tile text width falls below [MORE_HUB_TILE_MIN_TEXT_WIDTH].
+ */
+internal fun metroMoreTileColumnsForWidth(
+    availableWidth: Dp,
+    fontScale: Float = 1f,
+    densityTokens: ResolvedDensityTokens? = null,
+): Int = moreHubTileColumnsForWidth(
+    availableWidth = availableWidth,
+    fontScale = fontScale,
+    densityTokens = densityTokens,
+)
+
+internal fun metroMoreTileColorPairs(cs: ColorScheme): List<Pair<Color, Color>> = listOf(
+    cs.primary to cs.onPrimary,
+    cs.secondary to cs.onSecondary,
+    cs.tertiary to cs.onTertiary,
+    cs.primaryContainer to cs.onPrimaryContainer,
+)
+
+internal fun resolveMetroTileSubtitleColor(
+    contentColor: Color,
+    backgroundColor: Color,
+    alpha: Float = 0.88f,
+    minContrast: Double = ColorContrast.WCAG_AA_TEXT,
+): Color {
+    val opaqueBg = backgroundColor.copy(alpha = 1f)
+    val dimmed = ColorContrast.compositeOver(contentColor.copy(alpha = alpha), opaqueBg)
+    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, minContrast)
+}
+
 internal val MORE_HUB_TILE_ICON_BOX_SIZE: Dp = 36.dp
-internal val MORE_HUB_TILE_MIN_TEXT_WIDTH: Dp = 80.dp
+private val MORE_HUB_TILE_MIN_TEXT_WIDTH: Dp = 80.dp
 
 /**
  * Computes the adaptive tile grid column count for the More hub tile grids across all layout packs

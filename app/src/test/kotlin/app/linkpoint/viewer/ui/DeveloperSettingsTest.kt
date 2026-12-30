@@ -286,7 +286,7 @@ class DeveloperSettingsTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/MoreHubTileGrid.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/MetroMoreTileGrid.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/MoreUtilityRoutes.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt",
         )

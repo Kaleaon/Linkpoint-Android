@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,56 +33,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-
-/**
- * Computes the adaptive Metro (`NavChrome.TOP_PIVOT`) live tile column count from the available
- * container width, active [fontScale], and optional [densityTokens]:
- * - `< SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT` (`360.dp`) or `fontScale >= 1.5f` -> 1 column
- * - `360.dp..599.dp` -> 2 columns (phone)
- * - `600.dp..839.dp` -> 3 columns (medium / foldable)
- * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
- *
- * Delegates to [moreHubTileColumnsForWidth] so looser [densityTokens] padding steps down columns
- * whenever remaining per-tile text width falls below [MORE_HUB_TILE_MIN_TEXT_WIDTH].
- */
-internal fun metroMoreTileColumnsForWidth(
-    availableWidth: Dp,
-    fontScale: Float = 1f,
-    densityTokens: ResolvedDensityTokens? = null,
-): Int = moreHubTileColumnsForWidth(
-    availableWidth = availableWidth,
-    fontScale = fontScale,
-    densityTokens = densityTokens,
-)
-
-internal fun metroMoreTileColorPairs(cs: ColorScheme): List<Pair<Color, Color>> = listOf(
-    cs.primary to cs.onPrimary,
-    cs.secondary to cs.onSecondary,
-    cs.tertiary to cs.onTertiary,
-    cs.primaryContainer to cs.onPrimaryContainer,
-)
-
-internal fun resolveMetroTileSubtitleColor(
-    contentColor: Color,
-    backgroundColor: Color,
-    alpha: Float = 0.88f,
-    minContrast: Double = ColorContrast.WCAG_AA_TEXT,
-): Color {
-    val opaqueBg = backgroundColor.copy(alpha = 1f)
-    val dimmed = ColorContrast.compositeOver(contentColor.copy(alpha = alpha), opaqueBg)
-    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, minContrast)
-}
 
 internal data class MetroMoreTileModel(
     val testTag: String,

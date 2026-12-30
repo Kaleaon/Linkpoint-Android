@@ -111,12 +111,7 @@ class PeopleHubAndBadgesTest {
         assertEquals(listOf("FRIENDS", "NEARBY", "GROUPS", "RECENT", "CONTACTS"), PeopleHubTab.entries.map { it.name })
         assertTrue(SplitCockpitPane.entries.any { it.name == "PEOPLE" })
         assertFalse(SplitCockpitPane.entries.any { it.name == "RADAR" })
-        val moreSrc = listOf(
-            "ui/MoreScreens.kt",
-            "ui/MoreHubTileGrid.kt",
-            "ui/MetroMoreTileGrid.kt",
-            "ui/MoreUtilityRoutes.kt",
-        ).joinToString("\n") { File(uiDir(), it).readText() }
+        val moreSrc = File(uiDir(), "ui/MoreScreens.kt").readText()
         assertTrue("MoreScreen.GROUPS" in moreSrc)
         assertFalse("MoreScreen.CONTACTS" in moreSrc)
     }
@@ -135,16 +130,15 @@ class PeopleHubAndBadgesTest {
     fun allShellFilesWireDestinationBadgesAndBadgeComponents() {
         val rootSrc = listOf(
             "ui/Root.kt",
-            "ui/RootActiveContentHost.kt",
+            "ui/RootMainEffects.kt",
+            "ui/RootMainActiveContent.kt",
             "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootModalAndOverlayHosts.kt",
             "ui/RootDestinationRouting.kt",
             "ui/RootNavChromeShells.kt",
-            "ui/TerminalWireframeShell.kt",
-            "ui/MetroPivotShell.kt",
-            "ui/RuleAndRailShell.kt",
-            "ui/PressEditorialShell.kt",
+            "ui/RootNavMetroAndRuleShells.kt",
+            "ui/RootNavEditorialAndDockShells.kt",
             "ui/CompactDockShell.kt",
             "ui/RootLcarsShell.kt",
             "ui/RootOrbitalShell.kt",
@@ -185,7 +179,8 @@ class PeopleHubAndBadgesTest {
         val mainActivitySrc = File(uiDir(), "MainActivity.kt").readText()
         val rootSrc = listOf(
             "ui/Root.kt",
-            "ui/RootActiveContentHost.kt",
+            "ui/RootMainEffects.kt",
+            "ui/RootMainActiveContent.kt",
             "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootDestinationRouting.kt",

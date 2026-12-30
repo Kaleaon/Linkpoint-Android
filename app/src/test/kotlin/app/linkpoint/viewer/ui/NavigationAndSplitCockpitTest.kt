@@ -389,10 +389,8 @@ class NavigationAndSplitCockpitTest {
         )
         listOf(
             "RootNavChromeShells.kt",
-            "TerminalWireframeShell.kt",
-            "MetroPivotShell.kt",
-            "RuleAndRailShell.kt",
-            "PressEditorialShell.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
             "CompactDockShell.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
@@ -440,12 +438,7 @@ class NavigationAndSplitCockpitTest {
         assertTrue(destSrc.contains("fun OfflineGridScreen("))
         assertTrue(destSrc.contains("fun GridConsoleScreen("))
 
-        val moreSrc = listOf(
-            "MoreScreens.kt",
-            "MoreHubTileGrid.kt",
-            "MetroMoreTileGrid.kt",
-            "MoreUtilityRoutes.kt",
-        ).joinToString("\n") { uiSource(it) }
+        val moreSrc = uiSource("MoreScreens.kt")
         assertTrue(moreSrc.contains("MoreScreen.TRANSACTIONS"))
         assertTrue(moreSrc.contains("MoreScreen.PLACES"))
         assertTrue(moreSrc.contains("MoreScreen.OFFLINE_GRID"))

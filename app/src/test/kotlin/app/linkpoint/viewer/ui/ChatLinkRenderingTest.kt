@@ -25,7 +25,8 @@ class ChatLinkRenderingTest {
         val worldChatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val rootSrc = listOf(
             "ui/Root.kt",
-            "ui/RootActiveContentHost.kt",
+            "ui/RootMainEffects.kt",
+            "ui/RootMainActiveContent.kt",
             "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootModalAndOverlayHosts.kt",

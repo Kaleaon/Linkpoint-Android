@@ -470,11 +470,9 @@ class FontScaleAdaptiveShellTest {
     fun allCompactShellBars_adoptAdaptiveCompactNavBarAndM3ExpressiveSwitches() {
         val rootNav = listOf(
             "RootNavChromeShells.kt",
-            "TerminalWireframeShell.kt",
-            "MetroPivotShell.kt",
-            "RuleAndRailShell.kt",
-            "PressEditorialShell.kt",
-        ).joinToString("\n") { uiFile(it) }
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiPackageSource()
@@ -576,11 +574,9 @@ class FontScaleAdaptiveShellTest {
     fun allShellRails_useAdaptiveWidthAndAllowTwoLineWrapping() {
         val rootNav = listOf(
             "RootNavChromeShells.kt",
-            "TerminalWireframeShell.kt",
-            "MetroPivotShell.kt",
-            "RuleAndRailShell.kt",
-            "PressEditorialShell.kt",
-        ).joinToString("\n") { uiFile(it) }
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootLcars = uiFile("RootLcarsShell.kt")
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
@@ -1091,11 +1087,9 @@ class FontScaleAdaptiveShellTest {
     fun frostedAndModernShells_useSharedHeaderCollapseResolver() {
         val rootNav = listOf(
             "RootNavChromeShells.kt",
-            "TerminalWireframeShell.kt",
-            "MetroPivotShell.kt",
-            "RuleAndRailShell.kt",
-            "PressEditorialShell.kt",
-        ).joinToString("\n") { uiFile(it) }
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val design = uiPackageSource()

@@ -176,7 +176,11 @@ internal fun DesktopTaskbar(
     } else {
         null
     }
-    val stargateColors = if (isStargateCommand) stargateTacticalColors(cs, surfaceBackground = barContainerColor) else null
+    val stargateColors = if (isStargateCommand) {
+        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+    } else {
+        null
+    }
     val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
     val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
     val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
@@ -342,6 +346,7 @@ internal fun DesktopTaskbar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = taskbarMinHeight)
+                            // ui-audio-quiet: Escape returns keyboard focus to the 3D world viewport
                             .onKeyEvent { keyEvent ->
                                 if (keyEvent.type == KeyEventType.KeyDown &&
                                     keyEvent.key == Key.Escape &&
@@ -613,8 +618,12 @@ private fun DesktopTaskbarOverflowStrip(
     content: @Composable RowScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
-    val canScrollBackward by remember(scrollState) { derivedStateOf { scrollState.canScrollBackward } }
-    val canScrollForward by remember(scrollState) { derivedStateOf { scrollState.canScrollForward } }
+    val canScrollBackward by remember(scrollState) {
+        derivedStateOf { scrollState.canScrollBackward }
+    }
+    val canScrollForward by remember(scrollState) {
+        derivedStateOf { scrollState.canScrollForward }
+    }
     Box(
         modifier = modifier.desktopDockFlatOverflowEdgeDividers(
             showStart = canScrollBackward,

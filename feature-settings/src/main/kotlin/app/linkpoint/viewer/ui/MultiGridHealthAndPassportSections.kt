@@ -232,8 +232,8 @@ fun HypergridPassportPanel(
     onTogglePin: (String) -> Unit,
     onRemoveEntry: (String) -> Unit,
     onClearAll: () -> Unit,
-    copiedNotice: String? = null,
     modifier: Modifier = Modifier,
+    copiedNotice: String? = null,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val itemSpacing = LocalLinkpointDensity.current.itemSpacing

@@ -75,7 +75,8 @@ class ShellErgonomicsAndA11yContractTest {
 
     private fun rootShellSources(): String = listOf(
         "Root.kt",
-        "RootActiveContentHost.kt",
+        "RootMainEffects.kt",
+        "RootMainActiveContent.kt",
         "RootMainShellHost.kt",
         "RootNavigationEffects.kt",
         "RootModalAndOverlayHosts.kt",
@@ -685,11 +686,9 @@ class ShellErgonomicsAndA11yContractTest {
         val rootSrc = rootShellSources()
         val rootNavSrc = listOf(
             "RootNavChromeShells.kt",
-            "TerminalWireframeShell.kt",
-            "MetroPivotShell.kt",
-            "RuleAndRailShell.kt",
-            "PressEditorialShell.kt",
-        ).joinToString("\n") { uiFile(it) }
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootLcarsSectionsSrc = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
@@ -956,11 +955,9 @@ class ShellErgonomicsAndA11yContractTest {
         val rootSrc = rootShellSources()
         val rootNavSrc = listOf(
             "RootNavChromeShells.kt",
-            "TerminalWireframeShell.kt",
-            "MetroPivotShell.kt",
-            "RuleAndRailShell.kt",
-            "PressEditorialShell.kt",
-        ).joinToString("\n") { uiFile(it) }
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
@@ -1453,16 +1450,15 @@ class ShellErgonomicsAndA11yContractTest {
     fun everyShellRenderingCompactRailHeader_wiresMergedHeaderChromeBudget() {
         val shellFiles = listOf(
             "Root.kt",
-            "RootActiveContentHost.kt",
+            "RootMainEffects.kt",
+            "RootMainActiveContent.kt",
             "RootMainShellHost.kt",
             "RootNavigationEffects.kt",
             "RootModalAndOverlayHosts.kt",
             "RootDestinationRouting.kt",
             "RootNavChromeShells.kt",
-            "TerminalWireframeShell.kt",
-            "MetroPivotShell.kt",
-            "RuleAndRailShell.kt",
-            "PressEditorialShell.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
             "CompactDockShell.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
@@ -1606,7 +1602,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun metroPivotShell_passesMatchingOverflowFadeColorAndEnforcesWcagChevronContrast() {
-        val rootNavSrc = uiFile("MetroPivotShell.kt")
+        val rootNavSrc = uiFile("RootNavMetroAndRuleShells.kt")
         val metroBody = sliceFunction(rootNavSrc, "internal fun MetroPivotShell(")
 
         val pivotNavBarMatch = Regex(

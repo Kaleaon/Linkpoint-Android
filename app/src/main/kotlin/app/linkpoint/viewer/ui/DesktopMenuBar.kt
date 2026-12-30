@@ -148,7 +148,11 @@ internal fun DesktopMenuBar(
     } else {
         null
     }
-    val stargateColors = if (isStargateCommand) stargateTacticalColors(cs, surfaceBackground = barContainerColor) else null
+    val stargateColors = if (isStargateCommand) {
+        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+    } else {
+        null
+    }
     val aquaMenuColors = if (isAquaPorcelain) {
         resolveMacAquaMenuBarColors(
             colorScheme = cs,

@@ -26,7 +26,8 @@ class KeyboardAvoidanceSourceTest {
     fun allRootShellsAndZenModeApplyImeSafeInsets() {
         val root = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/RootActiveContentHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainEffects.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainActiveContent.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootMainShellHost.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
         ).joinToString("\n", transform = ::readAppSource)
@@ -57,10 +58,8 @@ class KeyboardAvoidanceSourceTest {
         )
         val rootShellsSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/TerminalWireframeShell.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/MetroPivotShell.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/RuleAndRailShell.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/PressEditorialShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavMetroAndRuleShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavEditorialAndDockShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CompactDockShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",
         ).joinToString("\n", transform = ::readAppSource)

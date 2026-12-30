@@ -1154,6 +1154,187 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             )
             self.assertNotIn("world_oxp_backup_summary_counts", result.stderr)
 
+    def test_arabic_rtl_bidi_detector_unit(self) -> None:
+        synthetic_bad = guard.find_arabic_rtl_bidi_violations(
+            file_name="strings_synthetic.xml",
+            localized_strings={
+                "ascii_arrow": "أنت -> /%1$d",
+                "unicode_arrow": "سحب التركيز A → B",
+                "unisolated_linden": "تأكيد الرفع (L$%1$d)",
+                "unisolated_bare_linden": "دفع L$",
+                "unisolated_signed_linden": "تم بلوغ الحد اليومي (+L$ %1$d إضافي)",
+                "unisolated_signed_placeholder_d": "+%1$d",
+                "unisolated_signed_placeholder_s": "+%1$s",
+                "unisolated_signed_digit": "+15 د",
+                "unisolated_lrm_only_negative": "مثل 99 أو \u200e-420",
+                "unbalanced_lri_only": "\u2066+2.00 m",
+            },
+            localized_plurals={
+                "unisolated_plural": {"other": "المطلوب L$%1$d"},
+            },
+        )
+        formatted = [v.format() for v in synthetic_bad]
+        self.assertTrue(any("[unflipped_rtl_arrow]" in v and "string:ascii_arrow" in v for v in formatted))
+        self.assertTrue(any("[unflipped_rtl_arrow]" in v and "string:unicode_arrow" in v for v in formatted))
+        self.assertTrue(any("[unisolated_rtl_currency]" in v and "string:unisolated_linden" in v for v in formatted))
+        self.assertTrue(
+            any("[unisolated_rtl_currency]" in v and "string:unisolated_bare_linden" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_currency]" in v and "string:unisolated_signed_linden" in v for v in formatted)
+        )
+        self.assertTrue(
+            any(
+                "[unisolated_rtl_signed_number]" in v and "string:unisolated_signed_placeholder_d" in v
+                for v in formatted
+            )
+        )
+        self.assertTrue(
+            any(
+                "[unisolated_rtl_signed_number]" in v and "string:unisolated_signed_placeholder_s" in v
+                for v in formatted
+            )
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_signed_number]" in v and "string:unisolated_signed_digit" in v for v in formatted)
+        )
+        self.assertTrue(
+            any(
+                "[unisolated_rtl_signed_number]" in v and "string:unisolated_lrm_only_negative" in v
+                for v in formatted
+            )
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_signed_number]" in v and "string:unbalanced_lri_only" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_currency]" in v and "plurals:unisolated_plural[other]" in v for v in formatted)
+        )
+
+        synthetic_good = guard.find_arabic_rtl_bidi_violations(
+            file_name="strings_synthetic.xml",
+            localized_strings={
+                "flipped_arrow": "سحب التركيز A ← B",
+                "flipped_outbound": "أنت ← /%1$d",
+                "isolated_linden": "تأكيد الرفع (\u2066L$%1$d\u2069)",
+                "isolated_bare_linden": "دفع \u2066L$\u2069",
+                "isolated_signed_linden": "تم بلوغ الحد اليومي (\u2066+L$ %1$d\u2069 إضافي)",
+                "isolated_signed_placeholder_d": "\u2066+%1$d\u2069",
+                "isolated_signed_placeholder_s": "\u2066+%1$s\u2069",
+                "isolated_signed_digit": "\u2066+15\u2069 د",
+                "isolated_negative": "مثل 99 أو \u2066-420\u2069",
+                "isolated_decimal": "\u2066+2.00 m\u2069",
+            },
+            localized_plurals={
+                "isolated_plural": {"other": "المطلوب \u2066L$%1$d\u2069"},
+            },
+        )
+        self.assertEqual(synthetic_good, [])
+
+    def test_rejects_arabic_rtl_bidi_violations_in_app_and_wear_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            _append_case_string(
+                res_dir,
+                name="bidi_arrow_bad",
+                base_text="Pull A → B",
+                target_locale="values-ar",
+                target_text="سحب التركيز A → B",
+            )
+            _append_case_string(
+                res_dir,
+                name="bidi_ascii_arrow_bad",
+                base_text="You -&gt; /%1$d",
+                target_locale="values-ar",
+                target_text="أنت -&gt; /%1$d",
+            )
+            _append_case_string(
+                res_dir,
+                name="bidi_currency_bad",
+                base_text="Confirm Upload (L$%1$d)",
+                target_locale="values-ar",
+                target_text="تأكيد الرفع (L$%1$d)",
+            )
+            _append_case_string(
+                res_dir,
+                name="bidi_signed_bad",
+                base_text="+15m",
+                target_locale="values-ar",
+                target_text="+15 د",
+            )
+            _append_case_string(
+                res_dir,
+                name="bidi_good",
+                base_text="Confirm Upload (L$%1$d)",
+                target_locale="values-ar",
+                target_text="تأكيد الرفع (&#x2066;L$%1$d&#x2069;) ← &#x2066;+15&#x2069; د",
+            )
+
+            # Also inject an unisolated L$ into a values-ar plural item.
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="other">لدى %1$s عدد %2$d عنصر</item>',
+                    '<item quantity="other">لدى %1$s عدد L$%2$d عنصر</item>',
+                ),
+                encoding="utf-8",
+            )
+
+            # Add a minimal :wear catalog whose values-ar has an unisolated currency token.
+            wear_res_dir = root / "wear/src/main/res"
+            wear_allowlist = root / "wear/src/test/resources/localization/english_passthrough_allowlist.txt"
+            wear_allowlist.parent.mkdir(parents=True, exist_ok=True)
+            wear_allowlist.write_text("[global]\n", encoding="utf-8")
+            (wear_res_dir / "values").mkdir(parents=True, exist_ok=True)
+            (wear_res_dir / "values/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="wear_fee">Fee L$%1$d</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            for locale in guard.TIER1_LOCALES:
+                loc_dir = wear_res_dir / locale
+                loc_dir.mkdir(parents=True, exist_ok=True)
+                text = "الرسوم L$%1$d" if locale == "values-ar" else f"{_FILLER_BY_LOCALE[locale]} %1$d"
+                (loc_dir / "strings.xml").write_text(
+                    '<?xml version="1.0" encoding="utf-8"?>\n'
+                    "<resources>\n"
+                    f'    <string name="wear_fee">{text}</string>\n'
+                    "</resources>\n",
+                    encoding="utf-8",
+                )
+
+            result = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[unflipped_rtl_arrow] values-ar/strings.xml:string:bidi_arrow_bad", result.stderr)
+            self.assertIn("[unflipped_rtl_arrow] values-ar/strings.xml:string:bidi_ascii_arrow_bad", result.stderr)
+            self.assertIn("[unisolated_rtl_currency] values-ar/strings.xml:string:bidi_currency_bad", result.stderr)
+            self.assertIn("[unisolated_rtl_signed_number] values-ar/strings.xml:string:bidi_signed_bad", result.stderr)
+            self.assertIn(
+                "[unisolated_rtl_currency] values-ar/strings.xml:plurals:items_count[other]", result.stderr
+            )
+            self.assertIn(
+                "[unisolated_rtl_currency] wear/src/main/res/values-ar/strings.xml:string:wear_fee",
+                result.stderr,
+            )
+            self.assertNotIn("bidi_good", result.stderr)
+
+            # Fix the :wear violation with LRI/PDI and verify :wear passes.
+            wear_ar_xml = wear_res_dir / "values-ar/strings.xml"
+            wear_ar_xml.write_text(
+                wear_ar_xml.read_text(encoding="utf-8").replace(
+                    "الرسوم L$%1$d",
+                    "الرسوم &#x2066;L$%1$d&#x2069;",
+                ),
+                encoding="utf-8",
+            )
+            after_wear_fix = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(after_wear_fix.returncode, 0)
+            self.assertNotIn("wear/src/main/res/values-ar/strings.xml:string:wear_fee", after_wear_fix.stderr)
+
     def test_rejects_zh_cn_nmt_hallucinations_trailing_name_and_separator_corruption(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

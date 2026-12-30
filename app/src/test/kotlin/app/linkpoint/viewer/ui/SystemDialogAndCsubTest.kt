@@ -899,7 +899,8 @@ class SystemDialogAndCsubTest {
     fun `root, notification center, and migrated screens wire unified shell csub bar and parity views`() {
         val root = listOf(
             "app/linkpoint/viewer/ui/Root.kt",
-            "app/linkpoint/viewer/ui/RootActiveContentHost.kt",
+            "app/linkpoint/viewer/ui/RootMainEffects.kt",
+            "app/linkpoint/viewer/ui/RootMainActiveContent.kt",
             "app/linkpoint/viewer/ui/RootMainShellHost.kt",
             "app/linkpoint/viewer/ui/RootNavigationEffects.kt",
             "app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
@@ -1056,8 +1057,8 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_MUTE_LIST to "app/linkpoint/viewer/ui/BlockedListScreen.kt",
             ScreenSubViewRegistry.SCREEN_SEARCH to "app/linkpoint/viewer/ui/GridSearchScreen.kt",
             ScreenSubViewRegistry.SCREEN_SETTINGS to "app/linkpoint/viewer/ui/SettingsScreen.kt",
-            ScreenSubViewRegistry.SCREEN_CACHE to "app/linkpoint/viewer/ui/MoreUtilityRoutes.kt",
-            ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreUtilityRoutes.kt",
+            ScreenSubViewRegistry.SCREEN_CACHE to "app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
+            ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
             ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/OfflineGridScreen.kt",
             ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/GridConsoleScreen.kt",
         )
