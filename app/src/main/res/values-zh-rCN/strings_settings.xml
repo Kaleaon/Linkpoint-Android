@@ -3249,7 +3249,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">打开渠道设置</string>
     <string name="sound_notif_dnd_rotation_guard_title">忽略勿扰模式将被重置</string>
     <string name="sound_notif_os_settings">系统设置</string>
-    <string name="sound_notif_panel_subtitle">5 个统一的 Android 渠道</string>
+    <string name="sound_notif_panel_subtitle">15 个统一的 Android 渠道</string>
     <string name="sound_notif_panel_title">通知提醒与提示音</string>
     <string name="sound_notif_picker_title">为 %1$s 选择提示音</string>
     <string name="sound_notif_preview">试听</string>

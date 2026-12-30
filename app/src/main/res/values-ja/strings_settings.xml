@@ -3249,7 +3249,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">チャンネル設定を開く</string>
     <string name="sound_notif_dnd_rotation_guard_title">サイレントモードのオーバーライドがリセットされます</string>
     <string name="sound_notif_os_settings">OS設定</string>
-    <string name="sound_notif_panel_subtitle">5つの統合Androidチャンネル</string>
+    <string name="sound_notif_panel_subtitle">15個の統合Androidチャンネル</string>
     <string name="sound_notif_panel_title">通知アラートと通知音</string>
     <string name="sound_notif_picker_title">%1$sの通知音を選択</string>
     <string name="sound_notif_preview">試聴</string>
