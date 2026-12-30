@@ -280,7 +280,7 @@ class WorldInputController(
     private val expiryScope: CoroutineScope? = null,
     private val connectedGamepadsProvider: () -> List<String> = ::querySystemConnectedGamepads,
     private val connectedGamepadIdsProvider: () -> List<Int> = ::querySystemConnectedGamepadIds,
-) {
+) : TextInputFocusOwner {
     companion object {
         const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
         private const val FALLBACK_GAMEPAD_DEVICE_KEY: Int = 0
@@ -411,13 +411,13 @@ class WorldInputController(
     class TextInputFocusLease internal constructor(
         private val controller: WorldInputController,
         private val token: Any,
-    ) : AutoCloseable {
+    ) : app.linkpoint.viewer.input.TextInputFocusLease {
         private val released = AtomicBoolean(false)
 
-        val isActive: Boolean
+        override val isActive: Boolean
             get() = !released.get()
 
-        fun release() {
+        override fun release() {
             if (released.compareAndSet(false, true)) {
                 controller.releaseTextInputFocus(token)
             }
@@ -433,11 +433,11 @@ class WorldInputController(
 
     /** True while any TextField / IME editor holds an active focus lease; prevents WASD from moving while typing. */
     @Volatile private var _textInputFocused: Boolean = false
-    val textInputFocused: Boolean
+    override val textInputFocused: Boolean
         get() = _textInputFocused
 
     /** Number of currently active text-input focus leases held on this controller. */
-    val activeTextInputFocusCount: Int
+    override val activeTextInputFocusCount: Int
         get() = synchronized(textInputFocusLock) { activeTextInputFocusTokens.size }
 
     /**
@@ -445,7 +445,7 @@ class WorldInputController(
      * [textInputFocused] and [textInputFocusedState] remain `true`. Transitioning from 0 to 1
      * active leases clears any held 3D movement inputs via [clearHeld].
      */
-    fun acquireTextInputFocus(): TextInputFocusLease {
+    override fun acquireTextInputFocus(): TextInputFocusLease {
         val token = Any()
         var transitionedToFocused = false
         synchronized(textInputFocusLock) {

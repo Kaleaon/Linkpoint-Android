@@ -227,6 +227,27 @@ object AppWorldHostBridge {
         ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_AUTO_SHORT_LABEL -> R.string.enum_filament_graphics_api_auto_short_label
         ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_OPENGL_ES_SHORT_LABEL -> R.string.enum_filament_graphics_api_opengl_es_short_label
         ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_VULKAN_SHORT_LABEL -> R.string.enum_filament_graphics_api_vulkan_short_label
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_HIGH -> R.string.enum_graphics_preset_high
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_HIGH_SHORT_LABEL -> R.string.enum_graphics_preset_high_short_label
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_HIGH_SUMMARY -> R.string.enum_graphics_preset_high_summary
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA -> R.string.enum_graphics_preset_high_ultra
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_high_ultra_short_label
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SUMMARY -> R.string.enum_graphics_preset_high_ultra_summary
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_LOW -> R.string.enum_graphics_preset_low
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_LOW_MID -> R.string.enum_graphics_preset_low_mid
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SHORT_LABEL -> R.string.enum_graphics_preset_low_mid_short_label
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SUMMARY -> R.string.enum_graphics_preset_low_mid_summary
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL -> R.string.enum_graphics_preset_low_short_label
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY -> R.string.enum_graphics_preset_low_summary
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_MID -> R.string.enum_graphics_preset_mid
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH -> R.string.enum_graphics_preset_mid_high
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SHORT_LABEL -> R.string.enum_graphics_preset_mid_high_short_label
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SUMMARY -> R.string.enum_graphics_preset_mid_high_summary
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_MID_SHORT_LABEL -> R.string.enum_graphics_preset_mid_short_label
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_MID_SUMMARY -> R.string.enum_graphics_preset_mid_summary
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_ULTRA -> R.string.enum_graphics_preset_ultra
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_ultra_short_label
+        ViewerContractStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY -> R.string.enum_graphics_preset_ultra_summary
         ViewerContractStringKey.ENUM_RENDER_ENGINE_BACKEND_FILAMENT_SHORT_LABEL -> R.string.enum_render_engine_backend_filament_short_label
         ViewerContractStringKey.ENUM_RENDER_ENGINE_BACKEND_OPENGL_ES_SHORT_LABEL -> R.string.enum_render_engine_backend_opengl_es_short_label
         ViewerContractStringKey.ENUM_SNAPSHOT_FORMAT_JPEG -> R.string.enum_snapshot_format_jpeg

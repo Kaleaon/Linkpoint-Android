@@ -191,9 +191,11 @@ object KotlinPackageSourceLookup {
                 File(repoRoot, "app/$relativePath"),
                 File(repoRoot, "app/src/main/kotlin/$relativePath"),
                 File(repoRoot, "viewer-ui-components/$relativePath"),
+                File(repoRoot, "viewer-host-ui/$relativePath"),
                 File(repoRoot, "feature-settings/$relativePath"),
                 File(repoRoot, "feature-build-studio/$relativePath"),
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/$relativePath"),
+                File(repoRoot, "viewer-host-ui/src/main/kotlin/$relativePath"),
             )
         val file =
             candidates.firstOrNull { it.isFile }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Static CI guardrail for module compile-ABI boundaries and pruned :app dependencies.
 
-Enforces two invariants across Gradle build scripts (after stripping comments):
+Enforces three invariants across Gradle build scripts (after stripping comments):
   1. `world/build.gradle.kts` must not re-export `libs.filament.android` or
      `libs.filamat.android` via `api(...)` (keep them as `implementation(...)`).
   2. `app/build.gradle.kts` must not re-introduce main `implementation(...)` or
@@ -15,6 +15,9 @@ Enforces two invariants across Gradle build scripts (after stripping comments):
        - `libs.media3.datasource.okhttp`
        - `libs.coil.network.okhttp`
      (`testImplementation` and `androidTestImplementation` remain allowed.)
+  3. `viewer-ui-components/build.gradle.kts` must not depend on `:world`,
+     `:media-audio`, or `:viewer-host` so `:viewer-ui-components` stays
+     decoupled and compiles in parallel with engine/host modules.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
 
 WORLD_BUILD_REL_PATH = Path("world/build.gradle.kts")
 APP_BUILD_REL_PATH = Path("app/build.gradle.kts")
+VIEWER_UI_COMPONENTS_BUILD_REL_PATH = Path("viewer-ui-components/build.gradle.kts")
 
 FORBIDDEN_WORLD_API_DEPS: tuple[str, ...] = (
     "libs.filament.android",
@@ -50,6 +54,13 @@ FORBIDDEN_APP_MAIN_DEPS: tuple[str, ...] = (
     "libs.media3.datasource.okhttp",
     "libs.coil.network.okhttp",
 )
+
+FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS: tuple[str, ...] = (
+    ":world",
+    ":media-audio",
+    ":viewer-host",
+)
+
 
 def _find_dependency_calls(
     stripped_source: str,
@@ -68,8 +79,22 @@ def _find_dependency_calls(
     return hits
 
 
+def _find_project_dependency_refs(
+    stripped_source: str,
+    project_path: str,
+) -> list[int]:
+    """Find any `project(":foo")` or `project(path = ":foo")` references and return line numbers."""
+    pattern = re.compile(
+        rf"""(?<![A-Za-z0-9_])project\s*\(\s*(?:path\s*=\s*)?["']{re.escape(project_path)}["']"""
+    )
+    return [
+        stripped_source.count("\n", 0, match.start()) + 1
+        for match in pattern.finditer(stripped_source)
+    ]
+
+
 def check_module_abi_guardrails(repo_root: Path) -> list[str]:
-    """Validate :world and :app Gradle ABI boundaries and return any violation messages."""
+    """Validate :world, :app, and :viewer-ui-components Gradle boundaries and return violations."""
     violations: list[str] = []
 
     world_build = repo_root / WORLD_BUILD_REL_PATH
@@ -93,6 +118,20 @@ def check_module_abi_guardrails(repo_root: Path) -> list[str]:
                     f"{APP_BUILD_REL_PATH.as_posix()}:{line_no}: forbidden main dependency "
                     f"'{cfg}({dep})' widens the :app compile classpath; keep it out of main "
                     f"dependencies (testImplementation/androidTestImplementation is allowed if needed)"
+                )
+
+    ui_components_build = repo_root / VIEWER_UI_COMPONENTS_BUILD_REL_PATH
+    if ui_components_build.is_file():
+        ui_components_stripped = strip_gradle_comments(
+            ui_components_build.read_text(encoding="utf-8")
+        )
+        for project_path in FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS:
+            for line_no in _find_project_dependency_refs(ui_components_stripped, project_path):
+                violations.append(
+                    f"{VIEWER_UI_COMPONENTS_BUILD_REL_PATH.as_posix()}:{line_no}: forbidden "
+                    f"project dependency 'project(\"{project_path}\")' couples :viewer-ui-components "
+                    f"to engine/host modules; move host-bound widgets to :viewer-host-ui or depend "
+                    f"on narrow contracts in :viewer-contracts instead"
                 )
 
     return violations

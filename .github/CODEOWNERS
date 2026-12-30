@@ -65,6 +65,7 @@
 /viewer-theme/build.gradle.kts @Kaleaon
 /viewer-ui-state/build.gradle.kts @Kaleaon
 /viewer-ui-components/build.gradle.kts @Kaleaon
+/viewer-host-ui/build.gradle.kts @Kaleaon
 /feature-build-studio/build.gradle.kts @Kaleaon
 /feature-settings/build.gradle.kts @Kaleaon
 /wear-contract/build.gradle.kts @Kaleaon

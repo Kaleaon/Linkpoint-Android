@@ -53,13 +53,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
-import app.linkpoint.viewer.ChatConversationKey
-import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.input.TextInputFocusOwner
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -298,41 +295,6 @@ class TranscriptSearchState(
     }
 }
 
-@Composable
-fun rememberPersistedTranscriptSearchState(
-    store: ChatNavigationStateStore,
-    conversationKey: ChatConversationKey,
-): TranscriptSearchState {
-    val resetEpoch by store.resetEpoch.collectAsStateWithLifecycle()
-    val navState by store.state.collectAsStateWithLifecycle()
-    val state = remember(store, conversationKey, resetEpoch) {
-        val persisted = store.transcriptSearchFor(conversationKey)
-        TranscriptSearchState(
-            initialOpen = persisted.isOpen,
-            initialQuery = persisted.query,
-            initialActiveMatchIndex = persisted.activeMatchIndex,
-            onStateChanged = { isOpen, query, activeMatchIndex ->
-                store.setTranscriptSearch(
-                    key = conversationKey,
-                    isOpen = isOpen,
-                    query = query,
-                    activeMatchIndex = activeMatchIndex,
-                    expectedResetEpoch = resetEpoch,
-                )
-            },
-        )
-    }
-    val persistedOpen = navState.transcriptSearchStates[conversationKey]?.isOpen ?: false
-    LaunchedEffect(state, persistedOpen) {
-        if (persistedOpen && !state.isOpen) {
-            state.open()
-        } else if (!persistedOpen && state.isOpen) {
-            state.close()
-        }
-    }
-    return state
-}
-
 /**
  * Hardware keyboard shortcut modifier: `Ctrl+F` opens inline search; `Escape` closes it when open.
  */
@@ -478,7 +440,7 @@ fun InlineTranscriptSearchBar(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onClose: () -> Unit,
-    worldInput: WorldInputController,
+    worldInput: TextInputFocusOwner,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
     showSearchOlderLogs: Boolean = false,
@@ -867,7 +829,7 @@ fun matchesConferenceInviteInboxQuery(
 fun ImInboxFilterBar(
     query: String,
     onQueryChange: (String) -> Unit,
-    worldInput: WorldInputController,
+    worldInput: TextInputFocusOwner,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = LocalLinkpointDensity.current.screenPadding,
 ) {

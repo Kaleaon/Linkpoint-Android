@@ -3483,6 +3483,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             (
                 "app/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui",
                 "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
@@ -5480,6 +5481,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             Path("viewer-theme/src/test/kotlin"),
             Path("viewer-ui-state/src/test/kotlin"),
             Path("viewer-ui-components/src/test/kotlin"),
+            Path("viewer-host-ui/src/test/kotlin"),
             Path("feature-build-studio/src/test/kotlin"),
             Path("feature-settings/src/test/kotlin"),
         }

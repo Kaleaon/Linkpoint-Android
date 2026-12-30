@@ -28,6 +28,7 @@ dependencies {
     api(project(":viewer-theme"))
     api(project(":viewer-ui-state"))
     api(project(":viewer-ui-components"))
+    api(project(":viewer-host-ui"))
     implementation(project(":core"))
     implementation(project(":world"))
     implementation(project(":viewer-data"))

@@ -38,7 +38,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.input.TextInputFocusLease
+import app.linkpoint.viewer.input.TextInputFocusOwner
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -657,15 +658,15 @@ fun shouldRouteOverlayEscapeToDismissHandler(
 /**
  * Per-field reference-counted focus handle backing [Modifier.worldTextInputFocus].
  *
- * Ensures [WorldInputController.textInputFocused] remains `true` while any tracked text field is
+ * Ensures [TextInputFocusOwner.textInputFocused] remains `true` while any tracked text field is
  * focused (including overlapping focus transfers where the next field focuses before the previous
  * field blurs or leaves composition), and immediately clears it once the last focused field blurs
  * or is disposed.
  */
 class WorldTextInputFocusHandle(
-    private val worldInput: WorldInputController,
+    private val worldInput: TextInputFocusOwner,
 ) {
-    private var lease: WorldInputController.TextInputFocusLease? = null
+    private var lease: TextInputFocusLease? = null
 
     fun onFocusChanged(isFocused: Boolean) {
         if (isFocused) {
@@ -684,13 +685,13 @@ class WorldTextInputFocusHandle(
     }
 
     companion object {
-        fun activeFocusCount(worldInput: WorldInputController): Int = worldInput.activeTextInputFocusCount
+        fun activeFocusCount(worldInput: TextInputFocusOwner): Int = worldInput.activeTextInputFocusCount
     }
 }
 
 /**
- * CompositionLocal exposing the active [WorldInputController] so text inputs (such as
+ * CompositionLocal exposing the active [TextInputFocusOwner] so text inputs (such as
  * `ThemedTextField` and raw `BasicTextField` inputs) automatically guard hardware soft keys
  * and 3D movement hotkeys while focused without threading `host.worldInput` manually.
  */
-val LocalWorldInputController = staticCompositionLocalOf<WorldInputController?> { null }
+val LocalWorldInputController = staticCompositionLocalOf<TextInputFocusOwner?> { null }

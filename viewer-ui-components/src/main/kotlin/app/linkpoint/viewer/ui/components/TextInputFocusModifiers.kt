@@ -6,15 +6,15 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
-import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.input.TextInputFocusOwner
 
 /**
- * Tracks focus on a Compose text input and updates [WorldInputController.textInputFocused] so
+ * Tracks focus on a Compose text input and updates [TextInputFocusOwner.textInputFocused] so
  * typing never triggers 3D movement keys (WASD / Space / E / C), while guaranteeing cleanup via
  * [Modifier.Node.onDetach] if the field leaves composition while focused and guarding multi-field
  * focus handoffs with a reference counter.
  */
-fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = this then WorldTextInputFocusElement(worldInput = worldInput)
+fun Modifier.worldTextInputFocus(worldInput: TextInputFocusOwner): Modifier = this then WorldTextInputFocusElement(worldInput = worldInput)
 
 /**
  * Automatically tracks focus on a Compose text input against [LocalWorldInputController] and
@@ -89,7 +89,7 @@ private class SoftKeyTextInputFocusNode(
 }
 
 private data class WorldTextInputFocusElement(
-    val worldInput: WorldInputController,
+    val worldInput: TextInputFocusOwner,
 ) : ModifierNodeElement<WorldTextInputFocusNode>() {
 
     override fun create(): WorldTextInputFocusNode = WorldTextInputFocusNode(worldInput = worldInput)
@@ -105,14 +105,14 @@ private data class WorldTextInputFocusElement(
 }
 
 private class WorldTextInputFocusNode(
-    private var worldInput: WorldInputController,
+    private var worldInput: TextInputFocusOwner,
 ) : Modifier.Node(),
     FocusEventModifierNode {
 
     private var handle: WorldTextInputFocusHandle = WorldTextInputFocusHandle(worldInput)
     private var lastFocused: Boolean = false
 
-    fun update(worldInput: WorldInputController) {
+    fun update(worldInput: TextInputFocusOwner) {
         if (this.worldInput !== worldInput) {
             val wasFocused = lastFocused
             handle.onDispose()

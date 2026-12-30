@@ -17,6 +17,7 @@ if str(CI_DIR) not in sys.path:
 
 from check_module_abi_guardrails import (  # noqa: E402
     FORBIDDEN_APP_MAIN_DEPS,
+    FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS,
     FORBIDDEN_WORLD_API_DEPS,
     check_module_abi_guardrails,
     main,
@@ -106,6 +107,53 @@ class CheckModuleAbiGuardrailsTest(unittest.TestCase):
             joined = "\n".join(violations)
             for dep in FORBIDDEN_APP_MAIN_DEPS:
                 self.assertIn(f"implementation({dep})", joined)
+
+    def test_allows_decoupled_viewer_ui_components_build_script(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_file(
+                root,
+                "viewer-ui-components/build.gradle.kts",
+                "\n".join(
+                    [
+                        "dependencies {",
+                        '    api(project(":viewer-contracts"))',
+                        '    api(project(":viewer-theme"))',
+                        '    api(project(":viewer-ui-state"))',
+                        '    implementation(project(":core"))',
+                        '    implementation(project(":viewer-data"))',
+                        '    // implementation(project(":world"))',
+                        '    /* implementation(project(":media-audio")) */',
+                        '    // testImplementation(project(":viewer-host"))',
+                        "}",
+                    ]
+                )
+                + "\n",
+            )
+            self.assertEqual(check_module_abi_guardrails(root), [])
+
+    def test_rejects_forbidden_viewer_ui_components_project_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_file(
+                root,
+                "viewer-ui-components/build.gradle.kts",
+                "\n".join(
+                    [
+                        "dependencies {",
+                        '    implementation(project(":world"))',
+                        '    api(project(path = ":media-audio"))',
+                        '    testImplementation(testFixtures(project(":viewer-host")))',
+                        "}",
+                    ]
+                )
+                + "\n",
+            )
+            violations = check_module_abi_guardrails(root)
+            self.assertEqual(len(violations), len(FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS))
+            joined = "\n".join(violations)
+            for project_path in FORBIDDEN_VIEWER_UI_COMPONENTS_PROJECT_DEPS:
+                self.assertIn(f'project("{project_path}")', joined)
 
     def test_cli_main_and_live_repository_pass(self) -> None:
         stdout_buf = io.StringIO()
