@@ -55,6 +55,10 @@ class KeyboardAvoidanceSourceTest {
         )
         val rootShellsSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/TerminalWireframeShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MetroPivotShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RuleAndRailShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PressEditorialShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CompactDockShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",
         ).joinToString("\n", transform = ::readAppSource)

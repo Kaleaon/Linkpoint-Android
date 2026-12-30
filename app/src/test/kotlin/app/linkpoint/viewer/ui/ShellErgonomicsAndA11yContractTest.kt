@@ -681,7 +681,13 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun allTwentyOneShells_shareStateContractTokensTopBarBannerHeadingsScrollableRailsBadgesAndLocalizedLabels() {
         val rootSrc = rootShellSources()
-        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootNavSrc = listOf(
+            "RootNavChromeShells.kt",
+            "TerminalWireframeShell.kt",
+            "MetroPivotShell.kt",
+            "RuleAndRailShell.kt",
+            "PressEditorialShell.kt",
+        ).joinToString("\n") { uiFile(it) }
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootLcarsSectionsSrc = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
@@ -946,7 +952,13 @@ class ShellErgonomicsAndA11yContractTest {
     fun shellBottomBarInsetOrderingPackRulesWideRailsAndParcelAudioBarContractsHold() {
         val primitivesSrc = shellChromeSources()
         val rootSrc = rootShellSources()
-        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootNavSrc = listOf(
+            "RootNavChromeShells.kt",
+            "TerminalWireframeShell.kt",
+            "MetroPivotShell.kt",
+            "RuleAndRailShell.kt",
+            "PressEditorialShell.kt",
+        ).joinToString("\n") { uiFile(it) }
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
@@ -1443,6 +1455,10 @@ class ShellErgonomicsAndA11yContractTest {
             "RootModalAndOverlayHosts.kt",
             "RootDestinationRouting.kt",
             "RootNavChromeShells.kt",
+            "TerminalWireframeShell.kt",
+            "MetroPivotShell.kt",
+            "RuleAndRailShell.kt",
+            "PressEditorialShell.kt",
             "CompactDockShell.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
@@ -1586,7 +1602,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun metroPivotShell_passesMatchingOverflowFadeColorAndEnforcesWcagChevronContrast() {
-        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootNavSrc = uiFile("MetroPivotShell.kt")
         val metroBody = sliceFunction(rootNavSrc, "internal fun MetroPivotShell(")
 
         val pivotNavBarMatch = Regex(
