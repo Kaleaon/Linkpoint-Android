@@ -25,6 +25,9 @@ class ViewerHostDocumentAudioPolicyTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun sampleDocument(id: String = "doc-1") = DocumentAudioDocument(
         id = id,
         title = "Welcome Notecard",

@@ -21,6 +21,9 @@ class RegionTrackerStoreTest {
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
     val tempFolder = TemporaryFolder()
 
     @Test
