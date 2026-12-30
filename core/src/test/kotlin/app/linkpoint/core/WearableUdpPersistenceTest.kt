@@ -30,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
@@ -45,6 +46,8 @@ import java.util.concurrent.atomic.AtomicReference
  * COF link sync -> appearance bake.
  */
 class WearableUdpPersistenceTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val bodyPartsId = UUID.fromString("00000000-0000-4000-8000-000000000013")

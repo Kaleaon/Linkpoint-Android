@@ -1,0 +1,99 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class HairlineChipTabTokensTest {
+
+    @Test
+    fun resolveHairlineChipTabTokensScalesUnderlineWidthInHighContrast() {
+        val palette = Palettes.byKey("material_design_light")
+        val stdScheme = buildLinkpointColorScheme(palette, LayoutPacks.SWISS, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS, stdScheme, highContrast = false)
+        val stdLook = LookResolver.resolve(
+            layout = LayoutPacks.SWISS,
+            colorScheme = stdScheme,
+            extra = stdExtra,
+            paletteEffects = palette.effects,
+            paletteDesktopAdaptation = palette.desktopAdaptation,
+            highContrast = false,
+        )
+
+        val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.SWISS, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS, hcScheme, highContrast = true)
+        val hcLook = LookResolver.resolve(
+            layout = LayoutPacks.SWISS,
+            colorScheme = hcScheme,
+            extra = hcExtra,
+            paletteEffects = palette.effects,
+            paletteDesktopAdaptation = palette.desktopAdaptation,
+            highContrast = true,
+        )
+
+        val stdTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = true,
+            look = stdLook,
+            colorScheme = stdScheme,
+        )
+        assertEquals(2.dp, stdTokens.underlineWidth)
+        assertNotNull(stdTokens.underlineColor)
+
+        val hcViaLookTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = true,
+            look = hcLook,
+            colorScheme = hcScheme,
+        )
+        assertEquals(3.dp, hcViaLookTokens.underlineWidth)
+        assertNotNull(hcViaLookTokens.underlineColor)
+
+        val hcViaParamTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = true,
+            look = stdLook,
+            colorScheme = stdScheme,
+            highContrast = true,
+        )
+        assertEquals(3.dp, hcViaParamTokens.underlineWidth)
+
+        val hcViaBothTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = true,
+            look = hcLook,
+            colorScheme = hcScheme,
+            highContrast = true,
+        )
+        assertEquals(3.dp, hcViaBothTokens.underlineWidth)
+
+        val unselectedTokens = resolveHairlineChipTabTokens(
+            selected = false,
+            enabled = true,
+            look = hcLook,
+            colorScheme = hcScheme,
+        )
+        assertNull(unselectedTokens.underlineColor)
+        assertEquals(3.dp, unselectedTokens.underlineWidth)
+    }
+
+    @Test
+    fun directConstructorDefaultsUnderlineWidthTo2dp() {
+        val tokens = HairlineChipTabTokens(
+            containerColor = Color.Transparent,
+            contentColor = Color.Black,
+            underlineColor = Color.Red,
+            shape = RectangleShape,
+        )
+        assertEquals(2.dp, tokens.underlineWidth)
+    }
+}

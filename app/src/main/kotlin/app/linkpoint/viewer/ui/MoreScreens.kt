@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.localizedLabel
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
@@ -81,6 +82,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
@@ -1097,7 +1099,7 @@ internal fun MoreHubTile(
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
-                    chamferSize = 5.dp,
+                    chamferSize = resolveChamferCutSize(layout, ChamferSurfaceRole.TILE),
                 )
             }
 
@@ -1106,7 +1108,7 @@ internal fun MoreHubTile(
                     accentColor = cs.primary,
                     containerColor = tileSurfaceColor,
                     colorScheme = cs,
-                    cutSize = 5.dp,
+                    cutSize = resolveChamferCutSize(layout, ChamferSurfaceRole.TILE),
                     highContrast = LocalLinkpointLook.current.highContrast,
                 )
             }

@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
@@ -21,6 +22,9 @@ import java.util.UUID
  * React-Linkpoint's interactions layer, and what the session does with them.
  */
 class ScriptDialogTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val obj = UUID.fromString("0b0b0b0b-0000-4000-8000-000000000002")
     private val image = UUID.fromString("11111111-2222-4333-8444-555555555555")
     private val owner = UUID.fromString("0c0c0c0c-0000-4000-8000-000000000003")

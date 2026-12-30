@@ -542,6 +542,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">All (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Started Buy Tour with %1$d stops</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">Unable to start Buy Tour — no Buy items have a valid store location.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Wishlist</string>
     <string name="commerce_wishlist_close_cd">Close Shopping Wishlist</string>
@@ -560,6 +561,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Unlink Demo</string>
     <string name="commerce_wishlist_empty_body">Pin vendors from World or Area Search to compare demos, track planned spend, and launch a Buy Tour.</string>
     <string name="commerce_wishlist_empty_title">No pinned vendors yet</string>
+    <string name="commerce_wishlist_item_removed_undo">Removed %1$s from wishlist</string>
     <string name="commerce_wishlist_launch_buy_tour">Launch Buy Tour (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Link Demo</string>
     <string name="commerce_wishlist_mark_purchased_body">You just bought \"%1$s\". Mark it as Purchased on your Shopping Wishlist?</string>
@@ -573,6 +575,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Remove %1$s from wishlist</string>
     <string name="commerce_wishlist_teleport_cd">Teleport to %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">Unable to teleport to %1$s — no valid store location.</string>
     <string name="commerce_wishlist_title">Shopping Wishlist</string>
     <string name="commerce_wishlist_today_spent">Today: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -581,8 +584,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">No non-worn skipped demos available to trash.</string>
     <string name="commerce_wishlist_trash_skipped">Trash Skipped (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Trashing…</string>
     <string name="commerce_wishlist_wear_demo">Wear Demo</string>
     <string name="commerce_wishlist_wear_demo_started">Wearing demo: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Wearing…</string>
     <string name="enum_classified_category_employment">Employment</string>
     <string name="enum_classified_category_land_rental">Land Rental</string>
     <string name="enum_classified_category_new_products">New Products</string>

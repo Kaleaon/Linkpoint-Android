@@ -538,6 +538,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">Alle (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Kauftour mit %1$d Stopps gestartet</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">Kauftour konnte nicht gestartet werden – keine Kaufartikel haben einen gültigen Ladenstandort.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Wunschliste</string>
     <string name="commerce_wishlist_close_cd">Einkaufswunschliste schließen</string>
@@ -556,6 +557,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Demo trennen</string>
     <string name="commerce_wishlist_empty_body">Pinne Verkäufer aus der Welt oder Bereichssuche, um Demos zu vergleichen, geplante Ausgaben zu prüfen und eine Kauftour zu starten.</string>
     <string name="commerce_wishlist_empty_title">Noch keine Verkäufer gepinnt</string>
+    <string name="commerce_wishlist_item_removed_undo">%1$s von der Wunschliste entfernt</string>
     <string name="commerce_wishlist_launch_buy_tour">Kauftour starten (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Demo verknüpfen</string>
     <string name="commerce_wishlist_mark_purchased_body">Du hast gerade \"%1$s\" gekauft. Auf deiner Einkaufswunschliste als Gekauft markieren?</string>
@@ -569,6 +571,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">%1$s von der Wunschliste entfernen</string>
     <string name="commerce_wishlist_teleport_cd">Zu %1$s teleportieren</string>
+    <string name="commerce_wishlist_teleport_unavailable">Teleport zu %1$s nicht möglich – kein gültiger Ladenstandort.</string>
     <string name="commerce_wishlist_title">Einkaufswunschliste</string>
     <string name="commerce_wishlist_today_spent">Heute: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -577,8 +580,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Keine ungetragenen übersprungenen Demos zum Löschen vorhanden.</string>
     <string name="commerce_wishlist_trash_skipped">Übersprungene löschen (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Wird gelöscht…</string>
     <string name="commerce_wishlist_wear_demo">Demo tragen</string>
     <string name="commerce_wishlist_wear_demo_started">Demo wird getragen: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Wird angezogen…</string>
     <string name="enum_classified_category_employment">Arbeit</string>
     <string name="enum_classified_category_land_rental">Landvermietung</string>
     <string name="enum_classified_category_new_products">Neue Produkte</string>
