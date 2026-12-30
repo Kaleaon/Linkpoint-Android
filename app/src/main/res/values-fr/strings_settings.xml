@@ -1283,6 +1283,8 @@
     <string name="settings_controller_stick_deflection_right">droite %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">haut %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, touche secondaire de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Maintenez Sauter au sol pour commencer à voler, ou maintenez S\'accroupir en vol pour atterrir</string>
+    <string name="settings_controls_automatic_fly_title">Maintenir sauter ou s\'accroupir pour voler</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Assigné</string>
     <string name="settings_controls_binding_pad_none">Manette —</string>
@@ -1333,6 +1335,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Manette %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Haptique tactile active · Contrôles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Haptique tactile désactivée · Contrôles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Appuyez deux fois et maintenez Avancer sur le clavier ou la manette pour sprinter temporairement</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Double appui maintenu pour courir</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Utiliser le cockpit divisé en deux volets sur les écrans de 1440dp ou plus</string>

@@ -1087,6 +1087,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controller_stick_deflection_right" -> R.string.settings_controller_stick_deflection_right
     "settings_controller_stick_deflection_up" -> R.string.settings_controller_stick_deflection_up
     "settings_controls_alternate_key_cd" -> R.string.settings_controls_alternate_key_cd
+    "settings_controls_automatic_fly_summary" -> R.string.settings_controls_automatic_fly_summary
+    "settings_controls_automatic_fly_title" -> R.string.settings_controls_automatic_fly_title
     "settings_controls_binding_add_alt" -> R.string.settings_controls_binding_add_alt
     "settings_controls_binding_bound" -> R.string.settings_controls_binding_bound
     "settings_controls_binding_pad_none" -> R.string.settings_controls_binding_pad_none
@@ -1137,6 +1139,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controls_subtitle_gamepad" -> R.string.settings_controls_subtitle_gamepad
     "settings_controls_subtitle_haptics_active" -> R.string.settings_controls_subtitle_haptics_active
     "settings_controls_subtitle_haptics_off" -> R.string.settings_controls_subtitle_haptics_off
+    "settings_controls_tap_tap_hold_run_summary" -> R.string.settings_controls_tap_tap_hold_run_summary
+    "settings_controls_tap_tap_hold_run_title" -> R.string.settings_controls_tap_tap_hold_run_title
     "settings_controls_unit_multiplier" -> R.string.settings_controls_unit_multiplier
     "settings_controls_unit_rad_per_sec" -> R.string.settings_controls_unit_rad_per_sec
     "settings_desktop_floaters_summary_off" -> R.string.settings_desktop_floaters_summary_off

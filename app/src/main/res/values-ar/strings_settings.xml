@@ -1382,6 +1382,8 @@
     <string name="settings_controller_stick_deflection_right">يمين %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">أعلى %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s، المفتاح البديل لـ %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">اضغط مطولاً على القفز على الأرض لبدء الطيران، أو على الجلوس أثناء الطيران للهبوط</string>
+    <string name="settings_controls_automatic_fly_title">الضغط المطوّل على القفز أو الجلوس للطيران</string>
     <string name="settings_controls_binding_add_alt">+ بديل</string>
     <string name="settings_controls_binding_bound">مرتبط</string>
     <string name="settings_controls_binding_pad_none">وحدة تحكم —</string>
@@ -1432,6 +1434,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · وحدة تحكم %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">الاهتزاز اللمسي نشط · تحكم SL (%1$s)</string>
     <string name="settings_controls_subtitle_haptics_off">الاهتزاز اللمسي متوقف · تحكم SL (%1$s)</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">انقر مرتين مع الاستمرار على التقدم في لوحة المفاتيح أو وحدة التحكم للركض مؤقتاً</string>
+    <string name="settings_controls_tap_tap_hold_run_title">النقر المزدوج مع الاستمرار للجري</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">استخدم قمرة القيادة المقسمة إلى جزأين على الشاشات بعرض 1440dp فأكثر</string>
