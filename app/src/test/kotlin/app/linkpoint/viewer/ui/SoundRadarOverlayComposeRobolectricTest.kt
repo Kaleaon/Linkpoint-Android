@@ -1182,19 +1182,19 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
-        // 2. Tapping Mute Session emits TOGGLE_ON, and tapping Unmute emits TOGGLE_OFF.
+        // 2. Tapping Mute Session emits TOGGLE_OFF, and tapping Unmute emits TOGGLE_ON.
         val muteBtn = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG)
         captured.clear()
         val _ = muteBtn.performClick()
         composeRule.waitForIdle()
         assertTrue(overridesFlow.value.isMuted(boomboxId))
-        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
         captured.clear()
         val _ = muteBtn.performClick()
         composeRule.waitForIdle()
         assertTrue(!overridesFlow.value.isMuted(boomboxId))
-        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
 
         // 3. Tapping popover Close emits only DRAWER_CLOSE (no BUTTON_TAP).
         captured.clear()

@@ -1463,6 +1463,8 @@ internal fun resolveStringResChunk20(name: String): Int = when (name) {
     "theme_studio_void_override_banner_dark" -> R.string.theme_studio_void_override_banner_dark
     "theme_studio_void_override_banner_light" -> R.string.theme_studio_void_override_banner_light
     "theme_studio_void_override_layout_fallback" -> R.string.theme_studio_void_override_layout_fallback
+    "time_picker_switch_to_dial_cd" -> R.string.time_picker_switch_to_dial_cd
+    "time_picker_switch_to_input_cd" -> R.string.time_picker_switch_to_input_cd
     "try_on_action_copy_and_try_on" -> R.string.try_on_action_copy_and_try_on
     "unpack_done_with_wear_warning" -> R.string.unpack_done_with_wear_warning
     "upload_camera_capturing" -> R.string.upload_camera_capturing
