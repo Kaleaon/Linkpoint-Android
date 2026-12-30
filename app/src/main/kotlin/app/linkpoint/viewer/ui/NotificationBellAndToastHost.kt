@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -111,6 +112,18 @@ fun NotificationBellButton(
                 },
             )
             if (badgeLabel != null) {
+                val effectiveFontScale = currentEffectiveFontScale()
+                val baseOffsetPadding = LocalLinkpointDensity.current.menuItemHorizontalPadding
+                val badgeBottomPadding = if (effectiveFontScale > 1.0f) {
+                    (baseOffsetPadding - baseOffsetPadding * (effectiveFontScale - 1.0f)).coerceAtLeast(0.dp)
+                } else {
+                    baseOffsetPadding
+                }
+                val badgeStartPadding = if (effectiveFontScale > 1.5f) {
+                    LocalLinkpointDensity.current.listSpacing
+                } else {
+                    baseOffsetPadding
+                }
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
@@ -119,7 +132,7 @@ fun NotificationBellButton(
                     useDefaultBorder = false,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemHorizontalPadding)
+                        .padding(start = badgeStartPadding, bottom = badgeBottomPadding)
                         .testTag("${testTagName}_badge"),
                 ) {
                     Text(

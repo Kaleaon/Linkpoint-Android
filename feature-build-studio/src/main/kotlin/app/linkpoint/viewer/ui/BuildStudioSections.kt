@@ -414,7 +414,9 @@ private fun BuildStudioDeedConfirmDialog(
     val deededStatusMsg = viewerStringResource("world_build_studio_perms_deed_status", "Deeded object to %1\$s", targetGroupName)
     ConfirmDestructiveDialog(
         title = viewerStringResource("world_build_studio_perms_deed_confirm_title", "Deed Object to Group?"),
-        message = viewerStringResource("world_build_studio_perms_deed_confirm_message", "Deeding \"%1\$s\" permanently transfers ownership to %2\$s. You will no longer personally own this object and this cannot be undone.",
+        message = viewerStringResource(
+            "world_build_studio_perms_deed_confirm_message",
+            "Deeding \"%1\$s\" permanently transfers ownership to %2\$s. You will no longer personally own this object and this cannot be undone.",
             objectLabel,
             targetGroupName,
         ),

@@ -75,7 +75,10 @@ fun OfflineBuildViewportFallbackCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = viewerPluralStringResource("offline_build_studio_prim_count", "%1\$d prim · %2\$d selected", "%1\$d prims · %2\$d selected",
+                text = viewerPluralStringResource(
+                    "offline_build_studio_prim_count",
+                    "%1\$d prim · %2\$d selected",
+                    "%1\$d prims · %2\$d selected",
                     primCount,
                     primCount,
                     selectedCount,
