@@ -3036,7 +3036,10 @@ class SkinControlProfileComposeRobolectricTest {
                 assertTrue("non-glass(checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
                 assertTrue("non-glass(checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
                 val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
-                assertEquals("non-glass(checked=$state) $tag border width", 1.dp, widths.firstOrNull())
+                assertTrue("non-glass(checked=$state) $tag expected border widths", widths.isNotEmpty())
+                for (width in widths) {
+                    assertEquals("non-glass(checked=$state) $tag border width", 1.dp, width)
+                }
             }
         }
 
@@ -3056,7 +3059,131 @@ class SkinControlProfileComposeRobolectricTest {
                     assertTrue("high-contrast(glass=$glass, checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
                     assertTrue("high-contrast(glass=$glass, checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
                     val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
-                    assertEquals("high-contrast(glass=$glass, checked=$state) $tag border width", 2.dp, widths.firstOrNull())
+                    assertTrue("high-contrast(glass=$glass, checked=$state) $tag expected border widths", widths.isNotEmpty())
+                    for (width in widths) {
+                        assertEquals("high-contrast(glass=$glass, checked=$state) $tag border width", 2.dp, width)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun allLayoutPacksHonorHighContrastAndCustomControlBorderWidthsAcrossStates() {
+        assertEquals(21, LayoutPacks.ALL.size)
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.ALL.first())
+        var glassEnabled by mutableStateOf(true)
+        var highContrast by mutableStateOf(true)
+        var checked by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = activePack,
+                    highContrastOverride = highContrast,
+                ) {
+                    capturedLook = LocalLinkpointLook.current
+                    Column {
+                        Box(modifier = Modifier.testTag("all_packs_audit_switch")) {
+                            SkinSwitchIndicator(checked = checked, enabled = true)
+                        }
+                        Box(modifier = Modifier.testTag("all_packs_audit_checkbox")) {
+                            SkinCheckboxIndicator(checked = checked, enabled = true)
+                        }
+                        Box(modifier = Modifier.testTag("all_packs_audit_radio")) {
+                            SkinRadioIndicator(selected = checked, enabled = true)
+                        }
+                        Box(modifier = Modifier.width(200.dp).testTag("all_packs_audit_slider")) {
+                            SkinSlider(value = if (checked) 0.75f else 0.25f, onValueChange = {})
+                        }
+                    }
+                }
+            }
+        }
+
+        val controlTags = listOf(
+            "all_packs_audit_switch",
+            "all_packs_audit_checkbox",
+            "all_packs_audit_radio",
+            "all_packs_audit_slider",
+        )
+        // Win95 and Winamp render 3D bevel frames via drawWithContent instead of Modifier.border.
+        val bevelOnlyPacks = setOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)
+
+        for (pack in LayoutPacks.ALL) {
+            // 1. High Contrast mode across both glassEnabled = true/false and checked = false/true
+            for (glass in listOf(true, false)) {
+                for (state in listOf(false, true)) {
+                    composeRule.runOnUiThread {
+                        activePack = pack
+                        glassEnabled = glass
+                        highContrast = true
+                        checked = state
+                    }
+                    composeRule.waitForIdle()
+                    val look = requireNotNull(capturedLook)
+                    assertTrue(
+                        "pack=${pack.key} HC(glass=$glass, checked=$state) controlBorderWidth=${look.controlBorderWidth} must be >= 2.dp",
+                        look.controlBorderWidth >= 2.dp,
+                    )
+                    val observedWidths = mutableListOf<Dp>()
+                    for (tag in controlTags) {
+                        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                        node.assertExists()
+                        val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                        for (width in widths) {
+                            assertTrue(
+                                "pack=${pack.key} HC(glass=$glass, checked=$state) $tag border width $width must be >= 2.dp (all=$widths)",
+                                width >= 2.dp,
+                            )
+                        }
+                        observedWidths.addAll(widths)
+                    }
+                    if (pack.key !in bevelOnlyPacks) {
+                        assertTrue(
+                            "pack=${pack.key} HC(glass=$glass, checked=$state) expected at least one Modifier.border width",
+                            observedWidths.isNotEmpty(),
+                        )
+                    }
+                }
+            }
+
+            // 2. Custom 3.dp borderWidth in non-glass mode scales every control border cleanly to >= 3.dp
+            for (state in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    activePack = pack.copy(borderWidth = 3.dp)
+                    glassEnabled = false
+                    highContrast = false
+                    checked = state
+                }
+                composeRule.waitForIdle()
+                val look = requireNotNull(capturedLook)
+                assertEquals(
+                    "pack=${pack.key} custom-3dp(checked=$state) controlBorderWidth",
+                    3.dp,
+                    look.controlBorderWidth,
+                )
+                val observedWidths = mutableListOf<Dp>()
+                for (tag in controlTags) {
+                    val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                    node.assertExists()
+                    val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                    for (width in widths) {
+                        assertTrue(
+                            "pack=${pack.key} custom-3dp(checked=$state) $tag border width $width must be >= 3.dp (all=$widths)",
+                            width >= 3.dp,
+                        )
+                    }
+                    observedWidths.addAll(widths)
+                }
+                if (pack.key !in bevelOnlyPacks) {
+                    assertTrue(
+                        "pack=${pack.key} custom-3dp(checked=$state) expected at least one Modifier.border width",
+                        observedWidths.isNotEmpty(),
+                    )
                 }
             }
         }

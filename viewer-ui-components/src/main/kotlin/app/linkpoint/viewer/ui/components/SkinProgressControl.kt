@@ -98,6 +98,8 @@ data class HairlineSliderTrackColors(
     val endTickColor: Color,
 )
 
+fun resolveSkinControlBorderWidth(resolved: ResolvedLook, baseWidth: Dp = 1.dp): Dp = resolved.controlBorderWidth.coerceAtLeast(baseWidth)
+
 fun resolveBrutalistControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
 
 fun resolveEditorialControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth

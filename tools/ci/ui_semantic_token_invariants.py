@@ -1859,6 +1859,148 @@ def find_raw_modifier_border_violations(
     return violations
 
 
+_SKIN_CONTROL_BORDER_FILES = frozenset(
+    {
+        "components/SkinCheckboxControl.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
+    }
+)
+_SKIN_CONTROL_BORDER_CALL_RE = re.compile(r"\.\s*border\s*\(")
+_SKIN_CONTROL_STROKE_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])Stroke\s*\(")
+_SKIN_CONTROL_LITERAL_DP_RE = re.compile(r"\b\d+(?:\.\d+)?\s*\.\s*dp\b")
+_SKIN_CONTROL_LITERAL_DP_TO_PX_RE = re.compile(r"\b\d+(?:\.\d+)?\s*\.\s*dp\s*\.\s*toPx\s*\(\s*\)")
+_SKIN_CONTROL_LITERAL_STROKE_VAL_RE = re.compile(
+    r"\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*Float\s*)?=\s*\d+(?:\.\d+)?\s*\.\s*dp\s*\.\s*toPx\s*\(\s*\)"
+)
+_SKIN_CONTROL_TOKENIZED_WIDTH_HELPER_RE = re.compile(
+    r"(?:\bresolveSkinControlBorderWidth|\bresolveEditorialRadioBorderWidth|\.\s*coerceAtLeast)\s*\("
+)
+
+
+def _find_matching_paren(text: str, open_paren_idx: int) -> int:
+    depth = 0
+    for idx in range(open_paren_idx, len(text)):
+        ch = text[idx]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def _split_top_level_args(args_text: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for idx, ch in enumerate(args_text):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth > 0:
+                depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(args_text[start:idx].strip())
+            start = idx + 1
+    tail = args_text[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _strip_tokenized_width_helper_calls(expr: str) -> str:
+    result = expr
+    while True:
+        match = _SKIN_CONTROL_TOKENIZED_WIDTH_HELPER_RE.search(result)
+        if match is None:
+            return result
+        open_idx = match.end() - 1
+        close_idx = _find_matching_paren(result, open_idx)
+        if close_idx < 0:
+            return result
+        result = result[: match.start()] + " " + result[close_idx + 1 :]
+
+
+def _extract_named_or_first_arg(args_text: str, arg_name: str) -> str | None:
+    parts = _split_top_level_args(args_text)
+    if not parts:
+        return None
+    named_re = re.compile(rf"^{re.escape(arg_name)}\s*=\s*(.+)$", re.DOTALL)
+    for part in parts:
+        named_match = named_re.match(part)
+        if named_match is not None:
+            return named_match.group(1).strip()
+    first = parts[0]
+    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*=", first) is not None:
+        return None
+    return first
+
+
+def find_skin_control_hardcoded_border_width_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str | None = None,
+) -> list[str]:
+    """Flag literal .dp widths in Modifier.border(...) and structural Stroke(...) calls in Skin*Control.kt files."""
+    if rel_ui is not None and rel_ui not in _SKIN_CONTROL_BORDER_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if ".border" not in masked and "Stroke" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+
+    for match in _SKIN_CONTROL_BORDER_CALL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_paren(masked, open_idx)
+        if close_idx < 0:
+            continue
+        args_text = masked[open_idx + 1 : close_idx]
+        width_expr = _extract_named_or_first_arg(args_text, "width")
+        if width_expr is None:
+            continue
+        stripped_expr = _strip_tokenized_width_helper_calls(width_expr)
+        if _SKIN_CONTROL_LITERAL_DP_RE.search(stripped_expr) is not None:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: hardcoded literal .dp border width in Skin*Control "
+                f"(use resolveSkinControlBorderWidth(resolved, ...)): {raw_line}"
+            )
+
+    literal_px_vars = {
+        m.group(1) for m in _SKIN_CONTROL_LITERAL_STROKE_VAL_RE.finditer(masked)
+    }
+    for match in _SKIN_CONTROL_STROKE_CALL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_paren(masked, open_idx)
+        if close_idx < 0:
+            continue
+        args_text = masked[open_idx + 1 : close_idx]
+        width_expr = _extract_named_or_first_arg(args_text, "width")
+        if width_expr is None:
+            continue
+        has_literal_px = _SKIN_CONTROL_LITERAL_DP_TO_PX_RE.search(width_expr) is not None
+        has_literal_var = any(
+            re.search(rf"\b{re.escape(var_name)}\b", width_expr) is not None
+            for var_name in literal_px_vars
+        )
+        if has_literal_px or has_literal_var:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: hardcoded literal .dp.toPx() Stroke width in Skin*Control "
+                f"(use resolveSkinControlBorderWidth(resolved).toPx() / resolveSkinSliderTrackStrokeWidth): {raw_line}"
+            )
+
+    return violations
+
+
 def find_non_zero_shadow_elevation_literal_violations(source: str, display_path: str) -> list[str]:
     masked = mask_kotlin_strings_and_comments_fast(source)
     if "shadowElevation" not in masked:
@@ -4131,6 +4273,11 @@ def check_ui_semantic_token_invariants(
         violations.extend(
             find_raw_modifier_border_violations(
                 source, display, wrapper_files=manifest.core_chrome_wrapper_files, rel_ui=rel_ui
+            )
+        )
+        violations.extend(
+            find_skin_control_hardcoded_border_width_violations(
+                source, display, rel_ui=rel_ui
             )
         )
 
