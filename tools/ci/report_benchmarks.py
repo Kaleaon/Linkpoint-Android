@@ -218,6 +218,45 @@ def validate_workload_contract(
             raise ValueError(
                 f"Baseline file {source!r} workloadContract.pendingCalibration must be a JSON object"
             )
+        target_manifest_sha = pending.get("targetManifestSha256")
+        if not is_valid_sha256_hex(target_manifest_sha):
+            raise ValueError(
+                f"Baseline file {source!r} workloadContract.pendingCalibration.targetManifestSha256 "
+                f"must be a 64-character lowercase hexadecimal SHA-256 digest (got {target_manifest_sha!r})"
+            )
+        if target_manifest_sha != expected_manifest_sha:
+            raise ValueError(
+                f"Baseline file {source!r} workloadContract.pendingCalibration.targetManifestSha256 "
+                f"({target_manifest_sha}) is stale; does not match "
+                f"tools/ci/canonical_workloads.json ({expected_manifest_sha})"
+            )
+        if "targetTierFingerprints" in pending:
+            target_tier_fps = pending["targetTierFingerprints"]
+            if not isinstance(target_tier_fps, dict):
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration.targetTierFingerprints "
+                    "must be a JSON object"
+                )
+            if required_tiers is None and set(target_tier_fps.keys()) != set(expected_fingerprints.keys()):
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration.targetTierFingerprints keys "
+                    f"{sorted(target_tier_fps.keys())} do not match canonical tiers "
+                    f"{sorted(expected_fingerprints.keys())}"
+                )
+            for tier_id, expected_digest in expected_fingerprints.items():
+                target_digest = target_tier_fps.get(tier_id)
+                if not is_valid_sha256_hex(target_digest):
+                    raise ValueError(
+                        f"Baseline file {source!r} workloadContract.pendingCalibration."
+                        f"targetTierFingerprints[{tier_id!r}] must be a 64-character lowercase "
+                        f"hexadecimal SHA-256 digest (got {target_digest!r})"
+                    )
+                if target_digest != expected_digest:
+                    raise ValueError(
+                        f"Baseline file {source!r} workloadContract.pendingCalibration."
+                        f"targetTierFingerprints[{tier_id!r}] ({target_digest}) is stale; "
+                        f"expected {expected_digest}"
+                    )
         if warnings is not None:
             reason = str(pending.get("reason") or "").strip()
             reason_suffix = f" ({reason})" if reason else ""

@@ -229,7 +229,9 @@ fun SimulatorPhysicsBreakdownCard(
                     higherIsBetter = false,
                     warnThreshold = primMeterMax * 0.8f,
                     criticalThreshold = primMeterMax * 0.95f,
-                    contentDescription = viewerStringResource("diagnostics_prim_meter_cd", "Region prim usage: %1\$s",
+                    contentDescription = viewerStringResource(
+                        "diagnostics_prim_meter_cd",
+                        "Region prim usage: %1\$s",
                         primCapacityText,
                     ),
                     modifier = Modifier.testTag("diagnostics_prim_capacity_meter"),

@@ -490,7 +490,7 @@ internal class AvatarRenderer(
         rm: RenderableManager,
     ) {
         weights.writeToFloatArray(morphWeightsScratch)
-        WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
+        WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity, drawn.headEntity) { ent ->
             val inst = rm.getInstance(ent)
             if (inst != 0) {
                 rm.setMorphWeights(inst, morphWeightsScratch, 0)
@@ -1000,7 +1000,8 @@ internal class AvatarRenderer(
     ) {
         if (!drawn.isGpuSkinned || drawn.boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES) return
         val skinningBuffer = drawn.skinningBuffer
-        val targetUsesSharedBuffer = skinningBuffer != null && (entity == drawn.entity || entity == drawn.blendEntity)
+        val targetUsesSharedBuffer = skinningBuffer != null &&
+            (entity == drawn.entity || entity == drawn.blendEntity || entity == drawn.headEntity)
         val ri = if (targetUsesSharedBuffer) 0 else rm.getInstance(entity)
         if (!targetUsesSharedBuffer && ri == 0) return
         val slice = drawn.skinningSlice
@@ -1080,6 +1081,7 @@ internal class AvatarRenderer(
         }
         val skinningBuffer = drawn.skinningBuffer
         val blendRi = if (skinningBuffer == null && drawn.blendEntity != 0) rm.getInstance(drawn.blendEntity) else 0
+        val headRi = if (skinningBuffer == null && drawn.headEntity != 0) rm.getInstance(drawn.headEntity) else 0
         val uploaded = uploadStagedBonePalette(
             coordinator = coordinator,
             staging = boneStaging,
@@ -1089,7 +1091,7 @@ internal class AvatarRenderer(
             activeJointIndices = drawn.activeJointIndices,
             hasSkinningBuffer = skinningBuffer != null,
             hasPrimaryRenderable = true,
-            hasBlendRenderable = blendRi != 0,
+            hasBlendRenderable = blendRi != 0 || headRi != 0,
             uploadToSkinningBuffer = { buf, count, _ ->
                 skinningBuffer!!.setBonesAsMatrices(engine, buf, count, drawn.skinningBufferOffset)
             },
@@ -1097,7 +1099,8 @@ internal class AvatarRenderer(
                 rm.setBonesAsMatrices(ri, buf, count, 0)
             },
             uploadToBlendRenderable = { buf, count, _ ->
-                rm.setBonesAsMatrices(blendRi, buf, count, 0)
+                if (blendRi != 0) rm.setBonesAsMatrices(blendRi, buf, count, 0)
+                if (headRi != 0) rm.setBonesAsMatrices(headRi, buf, count, 0)
             },
         )
         if (!uploaded) return
@@ -1147,7 +1150,7 @@ internal class AvatarRenderer(
                     posedBoundsScratch[5],
                 )
             }
-            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
+            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity, drawn.headEntity) { ent ->
                 val inst = rm.getInstance(ent)
                 if (inst != 0) {
                     rm.setAxisAlignedBoundingBox(inst, box)
@@ -1310,7 +1313,7 @@ internal class AvatarRenderer(
         if (drawn.isAnimesh) {
             drawn.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(cx, cy, cz, hx, hy, hz)
         }
-        WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
+        WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity, drawn.headEntity) { ent ->
             val ri = rm.getInstance(ent)
             if (ri != 0) {
                 rm.setAxisAlignedBoundingBox(ri, box)

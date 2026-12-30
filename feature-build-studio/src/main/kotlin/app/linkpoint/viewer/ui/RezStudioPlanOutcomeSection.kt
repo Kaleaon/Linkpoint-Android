@@ -1,162 +1,30 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioPlanRezOutcome
-import app.linkpoint.core.scene.StudioPlanRezPhase
-import app.linkpoint.core.scene.StudioPlanRezProgress
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
-@Composable
-fun RezStudioPlanProgressSection(
-    progress: StudioPlanRezProgress,
-) {
-    val density = LocalLinkpointLook.current.densityTokens
-    val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
-    val fraction = if (progress.totalSteps > 0) {
-        (progress.currentStep.toFloat() / progress.totalSteps.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val phaseText = when (progress.phase) {
-        StudioPlanRezPhase.PREFLIGHT ->
-            viewerStringResource("world_build_rez_studio_plan_section_preflight", "Parcel Preflight")
-
-        StudioPlanRezPhase.UPLOADING_TEXTURES ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_uploading",
-                "Uploading texture %1\$d of %2\$d: %3\$s",
-                (progress.uploadedTexturesCount + 1).coerceAtMost(progress.totalTexturesCount.coerceAtLeast(1)),
-                progress.totalTexturesCount.coerceAtLeast(1),
-                progress.activeLabel,
-            )
-
-        StudioPlanRezPhase.UPLOADING_MATERIALS ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_uploading_materials",
-                "Uploading PBR material %1\$d of %2\$d: %3\$s",
-                (progress.uploadedMaterialsCount + 1).coerceAtMost(progress.totalMaterialsCount.coerceAtLeast(1)),
-                progress.totalMaterialsCount.coerceAtLeast(1),
-                progress.activeLabel,
-            )
-
-        StudioPlanRezPhase.REZZING_PRIMS ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_rezzing",
-                "Rezzing prim %1\$d of %2\$d: %3\$s",
-                (progress.rezzedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
-                progress.totalPrimsCount.coerceAtLeast(1),
-                progress.activeLabel,
-            )
-
-        StudioPlanRezPhase.UPDATING_PRIMS ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_updating",
-                "Updating prim %1\$d of %2\$d: %3\$s",
-                (progress.updatedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
-                progress.totalPrimsCount.coerceAtLeast(1),
-                progress.activeLabel,
-            )
-
-        StudioPlanRezPhase.LINKING ->
-            viewerStringResource(
-                "world_build_rez_studio_plan_phase_linking",
-                "Linking linkset: %1\$s",
-                progress.activeLabel,
-            )
-    }
-
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("rez_studio_plan_progress_card"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                CrystalLoader(
-                    modifier = Modifier.size(20.dp),
-                    variant = CrystalLoaderVariant.Inline,
-                )
-                Text(
-                    text = phaseText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
-                    modifier = Modifier.testTag("rez_studio_plan_phase_text"),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(look.tileShape)
-                    .background(cs.surfaceVariant)
-                    .testTag("rez_studio_plan_progress_bar")
-                    .semantics(mergeDescendants = true) {
-                        progressBarRangeInfo =
-                            ProgressBarRangeInfo(current = fraction, range = 0f..1f)
-                    },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(8.dp)
-                        .clip(look.tileShape)
-                        .background(cs.primary),
-                )
-            }
-            Text(
-                text = viewerStringResource(
-                    "world_build_rez_studio_plan_progress_step",
-                    "Step %1\$d of %2\$d",
-                    progress.currentStep.coerceAtLeast(1),
-                    progress.totalSteps.coerceAtLeast(1),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("rez_studio_plan_progress_step_text"),
-            )
-        }
-    }
-}
-
+/**
+ * The studio-plan rez outcome section, extracted verbatim from
+ * RezStudioPlanWizardDialog.kt so that file stays within the 2000-line
+ * file-size ceiling. Same package; callers unchanged.
+ */
 @Composable
 internal fun RezStudioPlanOutcomeSection(
     outcome: StudioPlanRezOutcome,

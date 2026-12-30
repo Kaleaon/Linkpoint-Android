@@ -1321,8 +1321,8 @@
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
     <string name="world_action_buy_linden_price">以 L$%1$d 购买</string>
     <string name="world_action_creator_fallback">创建者</string>
-    <string name="world_action_derender_perm">德伦德( Perm)</string>
-    <string name="world_action_derender_temp">德伦德 (Temp)</string>
+    <string name="world_action_derender_perm">永久隐藏渲染</string>
+    <string name="world_action_derender_temp">临时隐藏渲染</string>
     <string name="world_action_drop_desc">丢弃到世界地面</string>
     <string name="world_action_error_request_failed">请求失败</string>
     <string name="world_action_inspect_attachments">检查穿戴附件</string>
@@ -1387,7 +1387,7 @@
     <string name="world_action_unpack_chip">解包</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
     <string name="world_always_run_off_cd">始终奔跑已禁用。点击以奔跑</string>
-    <string name="world_always_run_on_cd">总是启用运行。 磁带可走</string>
+    <string name="world_always_run_on_cd">始终奔跑已启用。点击切换行走</string>
     <string name="world_always_run_state_locked">已被 RLVa 锁定</string>
     <string name="world_always_run_state_off">关闭</string>
     <string name="world_always_run_state_on">打开</string>
@@ -2538,7 +2538,7 @@
     <string name="world_build_studio_pbr_base_material_uuid">基础材料 UUID</string>
     <string name="world_build_studio_pbr_blank_material">空白材质</string>
     <string name="world_build_studio_pbr_blue">蓝色</string>
-    <string name="world_build_studio_pbr_capability_unavailable">目前区域没有PBR材料编辑(缺少MeterialParams能力)。</string>
+    <string name="world_build_studio_pbr_capability_unavailable">当前区域不支持 PBR 材质编辑（缺少 ModifyMaterialParams 能力）。</string>
     <string name="world_build_studio_pbr_clear">清除</string>
     <string name="world_build_studio_pbr_clear_override">清除覆盖</string>
     <string name="world_build_studio_pbr_double_sided">双边</string>
@@ -3063,7 +3063,7 @@
     <string name="world_confirm_delete_locked_object_message">“%1$s”已锁定以防误操作。确定要将其从区域中删除吗？</string>
     <string name="world_confirm_delete_locked_object_title">删除已锁定的对象？</string>
     <string name="world_confirm_delete_object_message">删除区域中的\"%1$s\", 如果您有权限, 将其发送到回收站。 此动作运行在模拟器上 。</string>
-    <string name="world_confirm_delete_object_title">删除 Inter- World 对象 ?</string>
+    <string name="world_confirm_delete_object_title">删除世界内对象？</string>
     <string name="world_confirm_derender_perm_action">取消渲染（永久）</string>
     <string name="world_confirm_derender_perm_message">从您的 3D 视图中永久隐藏“%1$s”，并将其加入本地资产黑名单，直到您将其移除。</string>
     <string name="world_confirm_derender_perm_title">永久取消渲染？</string>
@@ -3620,7 +3620,7 @@
     <string name="world_inventory_restored_to_last_position">已将 %1$s 恢复到上次位置</string>
     <string name="world_inventory_rez_in_world">世界的雷兹</string>
     <string name="world_inventory_rez_in_world_desc">将对象放置在您的外观前</string>
-    <string name="world_joystick_mode_strafe">斯特拉夫语Name</string>
+    <string name="world_joystick_mode_strafe">平移</string>
     <string name="world_joystick_mode_strafe_cd">Joystick 水平模式: Strafe. 要切换到回合的磁盘</string>
     <string name="world_joystick_mode_turn">转弯</string>
     <string name="world_joystick_mode_turn_cd">Joystick 水平模式: 翻转。 踢入切换到 Strafe</string>
@@ -3944,7 +3944,7 @@
     <string name="world_lsl_script_editor_status_reset_sent">已发送脚本重置</string>
     <string name="world_lsl_script_editor_status_running">· %1$s 运行中</string>
     <string name="world_lsl_script_editor_status_save_failed">保存失败</string>
-    <string name="world_lsl_script_editor_status_stopped">已停止 ^ %1$s</string>
+    <string name="world_lsl_script_editor_status_stopped">已停止 · %1$s</string>
     <string name="world_lsl_script_editor_stopped">已停止</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">插入 %1$s</string>
     <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
@@ -3990,7 +3990,7 @@
     <string name="world_map_friend_refresh">刷新( R)</string>
     <string name="world_map_friend_teleport">传送到 %1$s</string>
     <string name="world_map_friend_unavailable">%1$s已下线或没有共享地图位置.</string>
-    <string name="world_map_fwd">福德语Name</string>
+    <string name="world_map_fwd">前进</string>
     <string name="world_map_go">走开</string>
     <string name="world_map_grid_coords_fallback">网格 %1$d, %2$d</string>
     <string name="world_map_grid_description">以当前区域 %1$s 为中心的 5×5 区域地图</string>
@@ -4618,11 +4618,11 @@
     <string name="world_phototools_passthrough_unavailable_permission">使用相机透视需要相机权限。</string>
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
-    <string name="world_phototools_quality_battery_saver_note">SASAO,TAA,SSR在电池自救器活动时被暂停.</string>
+    <string name="world_phototools_quality_battery_saver_note">省电模式开启时，SSAO、TAA 和 SSR 将暂停。</string>
     <string name="world_phototools_quality_es2_note">SSAO 和 SSR 需要 OpenGL ES 3.0+；抗锯齿需要 Filament PBR。</string>
     <string name="world_phototools_quality_gles_note">抗锯齿覆盖需要 Filament PBR；SSAO 和 SSR 在 OpenGL ES 3.0 上保持启用。</string>
     <string name="world_phototools_quality_overrides">快照质量覆盖</string>
-    <string name="world_phototools_quality_ssao_label">环境渗透(SASAO)</string>
+    <string name="world_phototools_quality_ssao_label">环境光遮蔽 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>
     <string name="world_phototools_quality_ssr_title">屏幕-空间反射(SSR)</string>
     <string name="world_phototools_quality_thermal_note">温控保护生效期间，SSAO、TAA 和 SSR 已暂停。</string>
@@ -5717,7 +5717,7 @@
     <string name="world_world_jump">跳下来</string>
     <string name="world_world_loading_meshes_textures">装入: %1$s meshes, %2$s 纹理</string>
     <string name="world_world_menu">菜单</string>
-    <string name="world_world_minimap_tap_walk_hold_tp">磁带:走 · 握住 : TP</string>
+    <string name="world_world_minimap_tap_walk_hold_tp">点击：行走 · 长按：传送</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 物体%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">阿凡达人:%1$s → ATT:%2$s → GPU-皮肤:%3$s → Jelly:%4$s</string>
     <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
@@ -5726,7 +5726,7 @@
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · 卡顿: %4$s</string>
     <string name="world_world_performance_perf_fps">性能 [%1$s] · %2$s/%3$s FPS · %4$s</string>
     <string name="world_world_performance_phases_sync_skin_ui_swap">阶段: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
-    <string name="world_world_performance_queue_m_t_fail_ptcl">队列: %1$sm/%2$st(%3$s故障) ^ Ptcl: %4$s → 预装: %5$s/%6$s → 3D HUD%7$s</string>
+    <string name="world_world_performance_queue_m_t_fail_ptcl">队列：%1$sm/%2$st（%3$s 失败） · 粒子：%4$s · 预加载：%5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">场景:%1$s/%2$s取出(%3$s culled) · %4$s灯 · %5$s取出水</string>
     <string name="world_world_performance_source_render_loop">渲染循环</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">显存: %1$s/%2$sMB · 同步: %3$s · CSM=%4$s · IBL=%5$s</string>

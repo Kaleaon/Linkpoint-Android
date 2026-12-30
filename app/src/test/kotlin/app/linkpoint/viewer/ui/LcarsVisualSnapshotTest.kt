@@ -97,6 +97,10 @@ object LcarsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val SNAPSHOT_FOLDABLE_BOOK_720DP_TNG_SHELL = "lcars_foldable_book_720dp_tng_shell.png"
     const val SNAPSHOT_FOLDABLE_TABLETOP_720DP_TNG_SHELL = "lcars_foldable_tabletop_720dp_tng_shell.png"
     const val SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED = "lcars_tablet_1024dp_tng_desktop_workspace_rtl_scaled.png"
+    const val SNAPSHOT_PHONE_TNG_SHELL_HIGH_CONTRAST = "lcars_phone_360dp_tng_shell_high_contrast.png"
+    const val SNAPSHOT_TABLET_TNG_SHELL_HIGH_CONTRAST = "lcars_tablet_1024dp_tng_shell_high_contrast.png"
+    const val SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD = "lcars_tablet_1024dp_tng_desktop_camera_hud.png"
+    const val SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST = "lcars_tablet_1024dp_tng_desktop_camera_hud_high_contrast.png"
 
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_PHONE_TNG_SHELL,
@@ -123,6 +127,10 @@ object LcarsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_FOLDABLE_BOOK_720DP_TNG_SHELL,
         SNAPSHOT_FOLDABLE_TABLETOP_720DP_TNG_SHELL,
         SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED,
+        SNAPSHOT_PHONE_TNG_SHELL_HIGH_CONTRAST,
+        SNAPSHOT_TABLET_TNG_SHELL_HIGH_CONTRAST,
+        SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD,
+        SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST,
     )
 
     override val expectedSnapshotFileNames: List<String>
@@ -226,6 +234,7 @@ class LcarsVisualSnapshotTest {
         palette: PaletteDef,
         fontScale: Float = 1.0f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        highContrast: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
@@ -235,7 +244,11 @@ class LcarsVisualSnapshotTest {
             LocalDecorativeMotionAllowed provides false,
             LocalReduceMotionPreference provides true,
         ) {
-            LinkpointTheme(palette = palette, layout = lcarsPack) {
+            LinkpointTheme(
+                palette = palette,
+                layout = lcarsPack,
+                highContrastOverride = if (highContrast) true else null,
+            ) {
                 content()
             }
         }
@@ -251,6 +264,7 @@ class LcarsVisualSnapshotTest {
         selectedDestination: NavDestination = NavDestination.CHAT,
         fontScale: Float = 1.0f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        highContrast: Boolean = false,
         title: String = "Local Chat",
         subtitle: String = "Sector 001 · 128,128",
         content: @Composable () -> Unit,
@@ -259,6 +273,7 @@ class LcarsVisualSnapshotTest {
             palette = palette,
             fontScale = fontScale,
             layoutDirection = layoutDirection,
+            highContrast = highContrast,
         ) {
             val state = ShellChromeState(
                 title = title,
@@ -1025,5 +1040,95 @@ class LcarsVisualSnapshotTest {
             LcarsDesktopFloaterSnapshotFixture(fontScale = 1.0f, layoutDirection = LayoutDirection.Rtl)
         }
         captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngShellHighContrast() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = false,
+                highContrast = true,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS TNG HIGH CONTRAST",
+                    subtitle = "Compact Phone High-Contrast Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_SHELL_HIGH_CONTRAST)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngShellHighContrast() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = true,
+                highContrast = true,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS TNG HIGH CONTRAST",
+                    subtitle = "Tablet High-Contrast Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_SHELL_HIGH_CONTRAST)
+    }
+
+    @Composable
+    private fun LcarsDesktopCameraHudSnapshotFixture(
+        highContrast: Boolean = false,
+    ) {
+        LcarsDeterministicFixture(
+            palette = lcarsTngPalette,
+            highContrast = highContrast,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngDesktopCameraHud() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDesktopCameraHudSnapshotFixture(highContrast = false)
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngDesktopCameraHudHighContrast() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDesktopCameraHudSnapshotFixture(highContrast = true)
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST)
     }
 }
