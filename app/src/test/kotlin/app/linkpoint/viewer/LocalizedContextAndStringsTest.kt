@@ -1040,6 +1040,9 @@ class LocalizedContextAndStringsTest {
             File(repoRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-host/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "feature-settings/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/$relPath"),
         )
         return candidates.firstOrNull { it.isFile } ?: candidates.first()
     }
@@ -1070,6 +1073,9 @@ class LocalizedContextAndStringsTest {
 
         private val AUDITED_UI_SCREEN_FILES = listOf(
             "ui/Root.kt",
+            "ui/RootMainEffects.kt",
+            "ui/RootMainActiveContent.kt",
+            "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootModalAndOverlayHosts.kt",
             "ui/RootDestinationRouting.kt",

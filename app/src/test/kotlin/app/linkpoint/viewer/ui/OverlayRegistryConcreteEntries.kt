@@ -2591,12 +2591,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 102. BatchTeleportConfirmDialog.kt#BatchTeleportConfirmDialog
+        // 102. BatchTeleportConfirmDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "batch_teleport_confirm_dialog",
             displayName = "Batch Teleport Confirm Dialog",
             relativeFilePath = "BatchTeleportConfirmDialog.kt",
-            composableSymbol = "BatchTeleportConfirmDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { _ ->
@@ -2618,12 +2617,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 103. TeleportMessageDialog.kt#TeleportMessageDialog
+        // 103. TeleportMessageDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "teleport_message_dialog",
             displayName = "Teleport Message Dialog",
             relativeFilePath = "TeleportMessageDialog.kt",
-            composableSymbol = "TeleportMessageDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { _ ->
@@ -2670,12 +2668,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 105. FriendsTeleportRallyOverlays.kt#TeleportRallyDetailSheet
+        // 105. FriendsTeleportRallyOverlays.kt
         ConcreteOverlayEntry(
             surfaceId = "teleport_rally_detail_sheet",
             displayName = "Teleport Rally Detail Sheet",
             relativeFilePath = "FriendsTeleportRallyOverlays.kt",
-            composableSymbol = "TeleportRallyDetailSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { _ ->
@@ -2706,12 +2703,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 106. InventoryTexturePreviewDialog.kt#InventoryTexturePreviewDialog
+        // 106. InventoryTexturePreviewDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "inventory_texture_preview_dialog",
             displayName = "Inventory Texture Preview Dialog",
             relativeFilePath = "InventoryTexturePreviewDialog.kt",
-            composableSymbol = "InventoryTexturePreviewDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->
@@ -2723,12 +2719,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 107. NotecardEditorDialog.kt#NotecardEditorDialog
+        // 107. NotecardEditorDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "notecard_editor_dialog",
             displayName = "Notecard Editor Dialog",
             relativeFilePath = "NotecardEditorDialog.kt",
-            composableSymbol = "NotecardEditorDialog",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
             content = { host ->
@@ -4180,46 +4175,6 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 169. GroupRoleAndBanDialogs.kt#RoleEditorDialog
-        ConcreteOverlayEntry(
-            surfaceId = "group_role_and_ban_dialogs",
-            displayName = "Group Role Editor Dialog",
-            relativeFilePath = "GroupRoleAndBanDialogs.kt",
-            composableSymbol = "RoleEditorDialog",
-            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            rendersAsDialog = true,
-            content = { host ->
-                RoleEditorDialog(
-                    host = host,
-                    groupId = OverlayFixtureFactory.GROUP_ID,
-                    existingRole = null,
-                    isOwnersRole = false,
-                    effectivePowers = GroupPowers.ROLE_PROPERTIES or GroupPowers.ROLE_CHANGE_ACTIONS,
-                    onDismiss = {},
-                )
-            },
-        ),
-        // 170. GroupSettingsDialogs.kt#EditGroupInfoDialog
-        ConcreteOverlayEntry(
-            surfaceId = "group_settings_dialogs",
-            displayName = "Edit Group Info Dialog",
-            relativeFilePath = "GroupSettingsDialogs.kt",
-            composableSymbol = "EditGroupInfoDialog",
-            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            rendersAsDialog = true,
-            content = { host ->
-                EditGroupInfoDialog(
-                    host = host,
-                    group = GroupInfo(
-                        id = OverlayFixtureFactory.GROUP_ID,
-                        name = "Linkpoint Builders",
-                        acceptNotices = true,
-                    ),
-                    profile = null,
-                    onDismiss = {},
-                )
-            },
-        ),
         // 171. InventoryLinkManagerPickerSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "inventory_link_manager_picker_sheet",
@@ -4275,63 +4230,6 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     scanDispatcher = Dispatchers.Unconfined,
                     onSelect = {},
                     onDismiss = {},
-                )
-            },
-        ),
-        // 172. SystemDialogOfferAndPermissionSheets.kt
-        ConcreteOverlayEntry(
-            surfaceId = "system_dialog_offer_and_permission_sheets",
-            displayName = "System Dialog Offer Sheet",
-            relativeFilePath = "SystemDialogOfferAndPermissionSheets.kt",
-            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
-            rootTag = "pending_offers_banner",
-            content = { host ->
-                OfferSheetContent(
-                    host = host,
-                    offer = PendingOffer.Friend(
-                        id = OverlayFixtureFactory.OBJECT_ID,
-                        fromName = "Ariane Resident",
-                        text = "Would you like to be friends?",
-                        fromAgentId = OverlayFixtureFactory.PARTNER_ID,
-                    ),
-                    queueSize = 1,
-                    isConnected = true,
-                    disconnectedMsg = "Disconnected",
-                    reconnectingNotice = null,
-                    onDisconnected = {},
-                )
-            },
-        ),
-        // 173. SystemDialogRestartAndAlertSheets.kt
-        ConcreteOverlayEntry(
-            surfaceId = "system_dialog_restart_and_alert_sheets",
-            displayName = "Region Restart Evacuation Sheet",
-            relativeFilePath = "SystemDialogRestartAndAlertSheets.kt",
-            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
-            rootTag = "region_restart_sheet",
-            content = { _ ->
-                RegionRestartEvacuationSheet(
-                    record = NotificationRecord(
-                        id = "restart_1",
-                        category = NotificationCategory.ALERTS,
-                        kind = NotificationKind.SIMULATOR_ALERT,
-                        title = "Region Restart",
-                        body = "Ahern will restart in 5 minutes.",
-                        timestampMs = OverlayFixtureFactory.BASE_EPOCH_MS,
-                    ),
-                    restartState = RegionRestartState(
-                        regionName = "Ahern",
-                        restartAtMs = OverlayFixtureFactory.BASE_EPOCH_MS + 300_000L,
-                        rawMessage = "Ahern will restart in 5 minutes.",
-                        notificationId = "restart_1",
-                        updatedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
-                    ),
-                    landmarks = emptyList(),
-                    onTeleportToLandmark = {},
-                    onTeleportHome = {},
-                    onStay = {},
-                    onDismiss = {},
-                    nowMsProvider = { OverlayFixtureFactory.BASE_EPOCH_MS },
                 )
             },
         ),

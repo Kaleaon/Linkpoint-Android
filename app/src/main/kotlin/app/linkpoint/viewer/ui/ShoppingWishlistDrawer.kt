@@ -601,6 +601,7 @@ private fun ShoppingWishlistOpenDrawerHost(
 internal fun ShoppingWishlistDrawerContent(
     items: List<ShoppingWishlistItem>,
     budgetRollup: ShoppingWishlistBudgetRollup,
+    modifier: Modifier = Modifier,
     statusMessage: String? = null,
     statusIsError: Boolean = false,
     wearingDemoItemId: String? = null,
@@ -612,7 +613,6 @@ internal fun ShoppingWishlistDrawerContent(
     onRemoveItem: (ShoppingWishlistItem) -> Unit,
     onLaunchBuyTour: () -> Unit,
     onRequestTrashSkipped: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current

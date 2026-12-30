@@ -1256,6 +1256,24 @@ fun resolveThemedSurfaceContainerColor(
             }
         }
     }
+    if (
+        look.chromeProfile == ChromeProfile.BRUTALIST &&
+        containerColor != Color.Transparent &&
+        containerColor != Color.Unspecified &&
+        containerColor.alpha > 0f &&
+        containerColor.alpha < 1f
+    ) {
+        val opaqueBackdrop = if (
+            defaultContainer != Color.Transparent &&
+            defaultContainer != Color.Unspecified &&
+            defaultContainer.alpha > 0f
+        ) {
+            defaultContainer.copy(alpha = 1f)
+        } else {
+            colorScheme.surface.copy(alpha = 1f)
+        }
+        return ColorContrast.compositeOver(containerColor, opaqueBackdrop).copy(alpha = 1f)
+    }
     return containerColor
 }
 

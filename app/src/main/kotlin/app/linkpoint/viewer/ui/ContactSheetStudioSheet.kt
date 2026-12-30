@@ -85,6 +85,7 @@ fun ContactSheetStudioSheet(
     tiles: List<ContactSheetTile>,
     preset: TurnaroundPreset,
     studioBackdrop: StudioBackdropMode,
+    modifier: Modifier = Modifier,
     snapshotMetadata: SnapshotMetadata? = null,
     selectedFormat: SnapshotFormat = SnapshotFormat.PNG,
     retakingTileIndex: Int? = null,
@@ -95,7 +96,6 @@ fun ContactSheetStudioSheet(
     onStatusMessage: (String) -> Unit = {},
     onCanDismissChange: (Boolean) -> Unit = {},
     quoteProviderOverride: (suspend (String, String) -> AssetUploadQuote)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     val look = LocalLinkpointLook.current

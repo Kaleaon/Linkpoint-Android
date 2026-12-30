@@ -885,7 +885,6 @@
     <string name="radar_action_derender">Скрыть</string>
     <string name="radar_action_estate_ban">Заблокировать в имении</string>
     <string name="radar_action_freeze">Заморозить</string>
-    <string name="radar_action_moderation">Модерация</string>
     <string name="radar_action_mute_owner">Заглушить владельца</string>
     <string name="radar_always_render_toggle_enable">Всегда отрисовывать</string>
     <string name="radar_always_render_toggle_enable_cd">Всегда отрисовывать %1$s полностью</string>
@@ -972,7 +971,6 @@
     <string name="region_restart_from_my_landmarks">Из Моих закладок</string>
     <string name="region_restart_landmark_fallback_name">Закладка</string>
     <string name="region_restart_landmark_selector_cd">Выбрать сохранённую закладку назначения</string>
-    <string name="region_restart_remaining">осталось</string>
     <string name="region_restart_stay">ОСТАТЬСЯ</string>
     <string name="region_restart_teleport_home">ТЕЛЕПОРТ ДОМОЙ</string>
     <string name="region_restart_teleport_landmark">Телепортироваться к закладке</string>
