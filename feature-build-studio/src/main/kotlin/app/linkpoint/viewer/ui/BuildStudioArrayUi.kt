@@ -120,7 +120,6 @@ fun BuildStudioArrayTab(
     val look = LocalLinkpointLook.current
     val spacing = look.densityTokens.listSpacing
     val cardPad = look.densityTokens.cardPadding
-    val cs = MaterialTheme.colorScheme
 
     Column(
         modifier = modifier
@@ -482,6 +481,7 @@ fun BuildStudioArrayTab(
                 .fillMaxWidth()
                 .testTag("build_array_preflight_card"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing),
@@ -502,7 +502,7 @@ fun BuildStudioArrayTab(
                             remainingParcelPrims,
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("build_array_parcel_capacity"),
                     )
                 }

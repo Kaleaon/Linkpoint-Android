@@ -91,6 +91,7 @@ fun BuildStudioMaterialSwatchTray(
             .fillMaxWidth()
             .testTag("build_material_swatch_tray"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -105,7 +106,7 @@ fun BuildStudioMaterialSwatchTray(
                     Text(
                         text = viewerStringResource("world_build_studio_swatch_tray_title", "Material Swatches"),
                         style = MaterialTheme.typography.titleMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -154,7 +155,7 @@ fun BuildStudioMaterialSwatchTray(
                 Text(
                     text = viewerStringResource("world_build_studio_swatch_empty_hint", "Tap Pick Face or Save to store up to 12 reusable materials"),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("build_swatch_empty_hint"),
                 )
             } else {
@@ -189,7 +190,7 @@ fun BuildStudioMaterialSwatchTray(
                                     BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier.testTag("build_swatch_count"),
                             )
                         },
@@ -379,6 +380,7 @@ private fun MaterialSwatchTile(
                 contentDescription = tileCd
             },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(densityTokens.compactSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
@@ -388,7 +390,7 @@ private fun MaterialSwatchTile(
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .clip(look.tileShape)
-                    .background(cs.surfaceContainerLowest),
+                    .background(contentCs.surfaceContainerLowest),
             ) {
                 MaterialPreviewSphere(
                     rgba = swatch.previewRgba(),
@@ -400,7 +402,7 @@ private fun MaterialSwatchTile(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
-                        containerColor = cs.hudOverlaySurface(look, baseColor = cs.surface),
+                        containerColor = contentCs.hudOverlaySurface(look, baseColor = contentCs.surface),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(densityTokens.microSpacing)
@@ -413,7 +415,7 @@ private fun MaterialSwatchTile(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Pin,
                                 contentDescription = null,
-                                tint = cs.primaryContainer,
+                                tint = contentCs.primaryContainer,
                                 modifier = Modifier.size(12.dp),
                             )
                         }
@@ -422,7 +424,7 @@ private fun MaterialSwatchTile(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
-                    containerColor = cs.hudOverlaySurface(look, baseColor = cs.surface),
+                    containerColor = contentCs.hudOverlaySurface(look, baseColor = contentCs.surface),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(densityTokens.microSpacing),
@@ -431,7 +433,7 @@ private fun MaterialSwatchTile(
                         text = modeBadgeText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = if (swatch.hasPbr) cs.primary else cs.onSurfaceVariant,
+                        color = if (swatch.hasPbr) contentCs.primary else contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = densityTokens.microSpacing, vertical = 1.dp),
@@ -441,7 +443,7 @@ private fun MaterialSwatchTile(
             Text(
                 text = displayLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                color = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -527,6 +529,7 @@ fun BuildStudioFaceDropperBar(
             .heightIn(min = 48.dp)
             .testTag("build_face_dropper_bar"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(densityTokens.itemSpacing),
@@ -535,13 +538,13 @@ fun BuildStudioFaceDropperBar(
             Icon(
                 imageVector = LinkpointIcons.World.TargetCrosshair,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = viewerStringResource("world_build_studio_face_dropper_prompt", "Tap any face to sample material"),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -555,7 +558,7 @@ fun BuildStudioFaceDropperBar(
                 Icon(
                     imageVector = LinkpointIcons.Action.Close,
                     contentDescription = viewerStringResource("world_build_studio_face_dropper_cancel_cd", "Cancel face sampling"),
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }

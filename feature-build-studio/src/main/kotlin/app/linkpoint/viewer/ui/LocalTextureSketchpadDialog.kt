@@ -267,7 +267,6 @@ fun LocalTextureSketchpadDialog(
     hotReloadThrottler: LocalTextureHotReloadThrottler = remember { LocalTextureHotReloadThrottler() },
     copySnapshot: (Bitmap) -> Bitmap? = { bitmap -> bitmap.copy(Bitmap.Config.ARGB_8888, false) },
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val scope = rememberCoroutineScope()
@@ -647,6 +646,7 @@ fun LocalTextureSketchpadDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -662,7 +662,7 @@ fun LocalTextureSketchpadDialog(
                     maxTierDim,
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("sketchpad_resolution_badge"),
             )
 
@@ -728,7 +728,7 @@ fun LocalTextureSketchpadDialog(
                     Icon(
                         LinkpointIcons.Action.ClearList,
                         contentDescription = viewerStringResource("sketchpad_clear_cd", "Clear sketchpad canvas"),
-                        tint = if (canClear) cs.error else stateTokens.destructiveDisabledContentColor,
+                        tint = if (canClear) contentCs.error else stateTokens.destructiveDisabledContentColor,
                     )
                 }
                 ThemedIconButton(
@@ -808,7 +808,7 @@ fun LocalTextureSketchpadDialog(
                 ) {
                     Text(
                         text = err,
-                        color = cs.error,
+                        color = contentCs.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
                             .weight(1f)
@@ -999,7 +999,7 @@ fun LocalTextureSketchpadDialog(
                         .testTag("sketchpad_canvas"),
                 ) {
                     val rev = canvasRevision
-                    val overlayColor = cs.primary.copy(alpha = 0.72f)
+                    val overlayColor = contentCs.primary.copy(alpha = 0.72f)
                     val uvPolylines = remember(uvOverlay) { SecondLifeUvTemplates.polylinesFor(uvOverlay) }
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         // 1. Alpha transparency checkerboard backdrop
@@ -1068,7 +1068,7 @@ fun LocalTextureSketchpadDialog(
                     val swatchCd = viewerStringResource("sketchpad_color_swatch_cd", "Select brush color %1\$s", swatchName)
                     val swatchColor = Color(swatch.argb)
                     val checkTint = ColorContrast.ensureMinContrast(
-                        fg = cs.onPrimary,
+                        fg = contentCs.onPrimary,
                         bg = swatchColor,
                         minRatio = ColorContrast.WCAG_AA_TEXT,
                     )
@@ -1095,7 +1095,7 @@ fun LocalTextureSketchpadDialog(
                             shape = swatchShape,
                             containerColor = swatchColor,
                             border = look.borderStroke(
-                                color = if (isSelected) cs.primary else cs.outline,
+                                color = if (isSelected) contentCs.primary else contentCs.outline,
                                 width = if (isSelected) 3.dp else 1.dp,
                             ),
                             applySurfaceTreatment = false,
@@ -1147,7 +1147,7 @@ fun LocalTextureSketchpadDialog(
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier
                     .linkpointPoliteStatus()
                     .testTag("sketchpad_live_status"),

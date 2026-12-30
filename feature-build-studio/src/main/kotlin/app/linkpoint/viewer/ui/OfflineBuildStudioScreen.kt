@@ -142,7 +142,6 @@ fun OfflineBuildStudioScreen(
     outboxTierDefaults: DeviceTierDefaults? = null,
     onRequestExit: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val uiDensity = LocalDensity.current.density
@@ -781,6 +780,7 @@ fun OfflineBuildStudioScreen(
                 }
             },
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Text(
                 text = stringResource(
                     if (isRecover) {
@@ -790,7 +790,7 @@ fun OfflineBuildStudioScreen(
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("offline_build_pfs_overwrite_dialog"),

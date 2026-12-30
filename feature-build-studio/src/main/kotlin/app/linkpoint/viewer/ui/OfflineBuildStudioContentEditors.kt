@@ -185,7 +185,6 @@ fun OfflineLslScriptEditorModal(
     onDismiss: () -> Unit,
     onSave: (source: String, onError: (String) -> Unit) -> Boolean,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val savedSource = remember(initialSource) { initialSource }
     var editorValue by remember(initialSource) {
@@ -288,6 +287,7 @@ fun OfflineLslScriptEditorModal(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -318,7 +318,7 @@ fun OfflineLslScriptEditorModal(
                 Text(
                     text = viewerPluralStringResource("world_script_debug_line_count", "%1\$d line", "%1\$d lines", lineCount, lineCount),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .align(Alignment.CenterVertically)
                         .testTag("offline_script_editor_line_count"),
@@ -327,7 +327,7 @@ fun OfflineLslScriptEditorModal(
                     Text(
                         text = viewerStringResource("world_lsl_script_editor_unsaved_changes", "Unsaved changes"),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         modifier = Modifier.align(Alignment.CenterVertically),
                     )
                 }
@@ -507,7 +507,7 @@ fun OfflineLslScriptEditorModal(
                 Text(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier
                         .linkpointAssertiveAlert()
                         .testTag("offline_script_editor_error"),
@@ -546,7 +546,6 @@ fun OfflineNotecardEditorModal(
     onDismiss: () -> Unit,
     onSave: (body: String, onError: (String) -> Unit) -> Boolean,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     var body by remember(initialBody) { mutableStateOf(initialBody) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -595,6 +594,7 @@ fun OfflineNotecardEditorModal(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -637,14 +637,14 @@ fun OfflineNotecardEditorModal(
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isOverLimit) cs.error else cs.onSurfaceVariant,
+                    color = if (isOverLimit) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("offline_notecard_editor_byte_count"),
                 )
                 if (isDirty) {
                     Text(
                         text = viewerStringResource("commerce_notecard_unsaved_changes", "Unsaved changes"),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = contentCs.primary,
                     )
                 }
             }
@@ -658,7 +658,7 @@ fun OfflineNotecardEditorModal(
                 Text(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier
                         .linkpointAssertiveAlert()
                         .testTag("offline_notecard_editor_error"),

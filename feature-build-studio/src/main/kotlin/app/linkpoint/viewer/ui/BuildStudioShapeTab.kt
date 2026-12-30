@@ -260,6 +260,7 @@ fun BuildStudioShapeTab(
                 .fillMaxWidth()
                 .testTag("build_shape_foliage_info_card"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
@@ -267,12 +268,12 @@ fun BuildStudioShapeTab(
                 Text(
                     text = viewerStringResource("world_build_studio_shape_foliage_title", "Linden Foliage"),
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Text(
                     text = viewerStringResource("world_build_studio_shape_foliage_read_only", "Linden foliage species is set at creation time. Geometric prim shape parameters do not apply."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -281,12 +282,12 @@ fun BuildStudioShapeTab(
                     Text(
                         text = viewerStringResource("world_build_studio_shape_foliage_kind_label", "Object Kind"),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     Text(
                         text = kindLabel,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.testTag("build_shape_foliage_kind"),
                     )
                 }
@@ -297,12 +298,12 @@ fun BuildStudioShapeTab(
                     Text(
                         text = viewerStringResource("world_build_foliage_species_label", "Species"),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     Text(
                         text = speciesName,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.testTag("build_shape_foliage_species"),
                     )
                 }
@@ -313,12 +314,12 @@ fun BuildStudioShapeTab(
                     Text(
                         text = viewerStringResource("world_build_studio_shape_foliage_canopy_label", "Canopy Style"),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     Text(
                         text = canopyStyleLabel,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.testTag("build_shape_foliage_canopy"),
                     )
                 }
@@ -390,6 +391,7 @@ fun BuildStudioShapeTab(
                 .fillMaxWidth()
                 .testTag("build_shape_local_mesh_card"),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
@@ -397,7 +399,7 @@ fun BuildStudioShapeTab(
                 Text(
                     text = viewerStringResource("world_local_mesh_title", "Local Mesh Manager (L\$0)"),
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = frostedCs.onSurface,
                 )
                 Text(
                     text = if (hasLocalMeshOverride) {
@@ -406,7 +408,7 @@ fun BuildStudioShapeTab(
                         viewerStringResource("world_local_mesh_entry_hint", "Preview .dae, .gltf, or .glb meshes locally on this object at zero L\$ cost.")
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = frostedCs.onSurfaceVariant,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
@@ -459,10 +461,11 @@ fun BuildStudioShapeTab(
                 .fillMaxWidth()
                 .testTag("build_shape_mesh_readonly_notice"),
         ) {
+            val innerCs = MaterialTheme.colorScheme
             Text(
                 text = viewerStringResource("world_build_studio_shape_mesh_read_only", "Uploaded mesh objects have read-only shape geometry and cannot be modified here."),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = innerCs.onSurfaceVariant,
             )
         }
     } else if (!canModifyObject) {
@@ -471,10 +474,11 @@ fun BuildStudioShapeTab(
                 .fillMaxWidth()
                 .testTag("build_shape_readonly_notice"),
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             Text(
                 text = readOnlyMsg,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = surfaceCs.onSurfaceVariant,
             )
         }
     }

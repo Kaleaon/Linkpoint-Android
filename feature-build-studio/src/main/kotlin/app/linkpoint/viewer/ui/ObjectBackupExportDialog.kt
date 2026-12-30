@@ -410,7 +410,6 @@ private fun OxpBackupSummaryCard(
     includeContents: Boolean,
     onIncludeContentsChange: (Boolean) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val badgeTone = when {
         report.isFullyPermitted -> StatusBadgeTone.POSITIVE
@@ -433,6 +432,7 @@ private fun OxpBackupSummaryCard(
             .fillMaxWidth()
             .testTag("oxp_backup_summary_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -446,7 +446,7 @@ private fun OxpBackupSummaryCard(
                     text = report.rootName.ifBlank { fallbackName },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
@@ -468,7 +468,7 @@ private fun OxpBackupSummaryCard(
                     report.contentEntries.size,
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("oxp_backup_summary_counts"),
             )
             ThemedHorizontalDivider()
@@ -485,7 +485,6 @@ private fun OxpBackupSummaryCard(
 
 @Composable
 private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
-    val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
 
@@ -508,6 +507,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                 .fillMaxWidth()
                 .testTag("oxp_backup_restricted_list"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -525,7 +525,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                         Icon(
                             imageVector = LinkpointIcons.Action.BlockBan,
                             contentDescription = null,
-                            tint = cs.error,
+                            tint = contentCs.error,
                             modifier = Modifier.size(16.dp),
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -533,14 +533,14 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                                 text = label,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = exportDenyReasonLabel(reason),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.error,
+                                color = contentCs.error,
                             )
                         }
                     }
@@ -554,6 +554,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                 .fillMaxWidth()
                 .testTag("oxp_backup_permitted_list"),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -573,7 +574,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                         Text(
                             text = prim.name,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurface,
+                            color = frostedCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -592,7 +593,6 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
 
 @Composable
 private fun OxpBackupProgressCard(progress: OxpExportProgress) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val phaseText = when (progress.phase) {
         OxpExportPhase.AUDITING_PROPERTIES ->
@@ -617,6 +617,7 @@ private fun OxpBackupProgressCard(progress: OxpExportProgress) {
             .fillMaxWidth()
             .testTag("oxp_backup_progress_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -629,7 +630,7 @@ private fun OxpBackupProgressCard(progress: OxpExportProgress) {
             Text(
                 text = phaseText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.weight(1f),
             )
         }

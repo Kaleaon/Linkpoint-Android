@@ -783,6 +783,7 @@ fun LocalMeshManagerSheet(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
@@ -818,13 +819,13 @@ fun LocalMeshManagerSheet(
                             text = sheetTitle,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             modifier = Modifier.testTag("local_mesh_title"),
                         )
                         Text(
                             text = viewerStringResource("world_local_mesh_subtitle", "Preview .dae, .gltf, or .glb meshes on live prims and rigged attachments at zero L\$ cost. Only you see Local Meshes until upload."),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
 
@@ -891,7 +892,7 @@ fun LocalMeshManagerSheet(
                     Text(
                         text = targetCaption,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (activeTarget != null) cs.primary else cs.onSurfaceVariant,
+                        color = if (activeTarget != null) contentCs.primary else contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("local_mesh_target_caption"),
@@ -1029,18 +1030,18 @@ fun LocalMeshManagerSheet(
                                 Icon(
                                     imageVector = LinkpointIcons.Inventory.Object,
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = contentCs.primary,
                                     modifier = Modifier.size(32.dp),
                                 )
                                 Text(
                                     text = viewerStringResource("world_local_mesh_empty_title", "No Local Meshes loaded"),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                 )
                                 Text(
                                     text = viewerStringResource("world_local_mesh_empty_body", "Tap Add Mesh to load a .dae, .gltf, or .glb file for zero-cost local preview."),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -1101,7 +1102,6 @@ private fun LocalMeshEntryCard(
     onRemove: () -> Unit,
     badgeShape: androidx.compose.ui.graphics.Shape,
 ) {
-    val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val density = LocalLinkpointLook.current.densityTokens
     val highTris = entry.lodTriangleCounts[MeshLodTier.HIGH] ?: 0
@@ -1120,6 +1120,7 @@ private fun LocalMeshEntryCard(
             .fillMaxWidth()
             .testTag("local_mesh_card_${entry.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1134,13 +1135,13 @@ private fun LocalMeshEntryCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(badgeShape)
-                        .background(cs.primaryContainer),
+                        .background(contentCs.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Inventory.Object,
                         contentDescription = null,
-                        tint = cs.onPrimaryContainer,
+                        tint = contentCs.onPrimaryContainer,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -1156,7 +1157,7 @@ private fun LocalMeshEntryCard(
                             text = entry.displayName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -1165,7 +1166,7 @@ private fun LocalMeshEntryCard(
                             Text(
                                 text = viewerStringResource("world_local_mesh_active_badge", "Active"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
+                                color = contentCs.primary,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -1173,7 +1174,7 @@ private fun LocalMeshEntryCard(
                     Text(
                         text = statsLine,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

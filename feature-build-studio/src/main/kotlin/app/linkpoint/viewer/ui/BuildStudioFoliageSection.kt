@@ -99,7 +99,6 @@ fun BuildStudioFoliageSection(
     onStatus: (String, Boolean) -> Unit,
 ) {
     val resources = LocalContext.current.resources
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     var speciesMenuExpanded by remember { mutableStateOf(false) }
 
@@ -142,6 +141,7 @@ fun BuildStudioFoliageSection(
             .fillMaxWidth()
             .testTag("build_foliage_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -252,7 +252,7 @@ fun BuildStudioFoliageSection(
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .padding(horizontal = density.compactSpacing)
                         .testTag("build_foliage_catalog_hint"),

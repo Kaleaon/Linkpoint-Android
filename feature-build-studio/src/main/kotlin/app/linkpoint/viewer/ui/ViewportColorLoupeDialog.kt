@@ -78,7 +78,6 @@ fun ViewportColorLoupeDialog(
     onDismiss: () -> Unit,
     recycleOnDispose: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
 
     DisposableEffect(snapshotBitmap, recycleOnDispose) {
@@ -178,6 +177,7 @@ fun ViewportColorLoupeDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -187,7 +187,7 @@ fun ViewportColorLoupeDialog(
             // Compact live color readout bar
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                containerColor = cs.surfaceContainerHigh,
+                containerColor = contentCs.surfaceContainerHigh,
                 shape = LocalLinkpointLook.current.cardShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -204,7 +204,7 @@ fun ViewportColorLoupeDialog(
                         role = ThemedSurfaceRole.TILE,
                         containerColor = Color(sampledColor.r, sampledColor.g, sampledColor.b, 1f),
                         shape = LocalLinkpointLook.current.badgeShape,
-                        borderColor = cs.outline,
+                        borderColor = contentCs.outline,
                         allowRuleBorderRouting = false,
                         modifier = Modifier
                             .size(36.dp)
@@ -214,13 +214,13 @@ fun ViewportColorLoupeDialog(
                         Text(
                             text = hexLabel,
                             style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             modifier = Modifier.testTag("viewport_loupe_hex_readout"),
                         )
                         Text(
                             text = rgbLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("viewport_loupe_rgb_readout"),
                         )
                     }
@@ -230,7 +230,7 @@ fun ViewportColorLoupeDialog(
             // Interactive frozen viewport frame with touch-drag magnified loupe
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                containerColor = cs.scrim,
+                containerColor = contentCs.scrim,
                 shape = LocalLinkpointLook.current.cardShape,
                 allowRuleBorderRouting = false,
                 modifier = Modifier
@@ -315,8 +315,8 @@ fun ViewportColorLoupeDialog(
 
                         val touchX = normX * size.width
                         val touchY = normY * size.height
-                        val crosshairColor = cs.inverseOnSurface
-                        val crosshairShadow = cs.scrim.copy(alpha = 0.65f)
+                        val crosshairColor = contentCs.inverseOnSurface
+                        val crosshairShadow = contentCs.scrim.copy(alpha = 0.65f)
 
                         // Touch point reticle
                         val reticleRadius = 10.dp.toPx()
