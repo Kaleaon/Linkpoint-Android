@@ -130,7 +130,7 @@ class AvatarQualityAndQuickPrefsGovernorComposeRobolectricTest {
                 userAvatarLodFactor = userAvatarLod,
                 worldPbrMaterialsEnabled = true,
                 userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
-                worldDrawDistanceMeters = effectiveWorldDraw,
+                worldDrawDistanceMeters = userWorldDraw,
                 userAvatarDrawDistanceMeters = userAvatarDraw,
                 userMaxAttachmentsPerAvatar = userAttachments,
             )

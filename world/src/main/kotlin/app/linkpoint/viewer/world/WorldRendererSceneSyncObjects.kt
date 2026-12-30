@@ -12,6 +12,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.RETIRED_RECLAIM_THRESH
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
@@ -111,11 +112,15 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val avatarQuality = resolveAvatarQualityPolicy(budget)
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
+            val skinDrawDist = SharedAvatarQualityPolicy.resolveCullFarPlaneMeters(
+                worldDrawDistanceMeters = drawDist,
+                effectiveAvatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            )
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
                 deviceTier = deviceTier,
                 budgetTier = budget.tier,
                 batterySaverEnabled = effectiveBatterySaver,
-                drawDistanceMeters = drawDist,
+                drawDistanceMeters = skinDrawDist,
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
             )

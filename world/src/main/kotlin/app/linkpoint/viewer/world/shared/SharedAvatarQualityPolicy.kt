@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
 
 /**
@@ -109,15 +110,38 @@ object SharedAvatarQualityPolicy {
         val secondaryMapsClampedBySafetyCeiling = userWantsAvatarSecondaryMaps && !safetyAllowsSecondaryMaps
         val avatarPbrExtendedPassesAllowed = avatarPbrEnabled && avatarSecondaryMapsAllowed
 
-        // 3. Effective remote avatar draw distance (clamped by world draw distance & intersected with RLVa).
+        // 3. Effective remote avatar draw distance (scaled independently by governor
+        //    avatarDrawDistanceScale from unscaled world/user limits & intersected with RLVa).
         val clampedWorldDraw = if (worldDrawDistanceMeters.isFinite() && worldDrawDistanceMeters > 0f) {
             worldDrawDistanceMeters
         } else {
             RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS
         }
+        val safeAvatarDrawScale = if (budget.avatarDrawDistanceScale.isNaN()) {
+            1.0f
+        } else {
+            budget.avatarDrawDistanceScale.coerceIn(0.1f, 1.0f)
+        }
+        val safeWorldDrawScale = if (budget.drawDistanceScale.isNaN()) {
+            1.0f
+        } else {
+            budget.drawDistanceScale.coerceIn(0.1f, 1.0f)
+        }
         val clampedUserAvatarDraw = RenderSettingBounds.clampAvatarDrawDistance(userAvatarDrawDistanceMeters)
         val userAvatarDrawLimit = if (clampedUserAvatarDraw > RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
-            minOf(clampedUserAvatarDraw, clampedWorldDraw)
+            val requestedAvatarDraw = minOf(clampedUserAvatarDraw, clampedWorldDraw)
+            if (safeAvatarDrawScale >= 0.999f) {
+                requestedAvatarDraw
+            } else {
+                requestedAvatarDraw * safeAvatarDrawScale
+            }
+        } else if (safeAvatarDrawScale < 0.999f || safeWorldDrawScale < 0.999f) {
+            if (safeAvatarDrawScale >= 0.999f) {
+                clampedWorldDraw
+            } else {
+                val floor = minOf(clampedWorldDraw, WorldRenderOptimization.MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS)
+                (clampedWorldDraw * safeAvatarDrawScale).coerceAtLeast(floor)
+            }
         } else {
             null
         }
@@ -166,6 +190,27 @@ object SharedAvatarQualityPolicy {
             secondaryMapsClampedBySafetyCeiling = secondaryMapsClampedBySafetyCeiling,
             attachmentsClampedBySafetyCeiling = attachmentsClampedBySafetyCeiling,
         )
+    }
+
+    /**
+     * Resolves the effective far plane for frustum culling or projected world labels so remote
+     * avatars within [effectiveAvatarDrawDistanceMeters] are not clipped when the governor shrinks
+     * [worldDrawDistanceMeters] below the avatar draw distance.
+     */
+    fun resolveCullFarPlaneMeters(
+        worldDrawDistanceMeters: Float,
+        effectiveAvatarDrawDistanceMeters: Float?,
+        marginMeters: Float = 0f,
+    ): Float {
+        val safeWorld = if (worldDrawDistanceMeters.isFinite() && worldDrawDistanceMeters > 0f) {
+            worldDrawDistanceMeters
+        } else {
+            RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS
+        }
+        val validAvatar = effectiveAvatarDrawDistanceMeters?.takeIf { it.isFinite() && it >= 0f }
+        val base = if (validAvatar != null) maxOf(safeWorld, validAvatar) else safeWorld
+        val safeMargin = if (marginMeters.isFinite() && marginMeters > 0f) marginMeters else 0f
+        return base + safeMargin
     }
 
     /**

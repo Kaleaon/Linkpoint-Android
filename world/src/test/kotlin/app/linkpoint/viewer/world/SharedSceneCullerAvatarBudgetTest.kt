@@ -241,4 +241,76 @@ class SharedSceneCullerAvatarBudgetTest {
         )
         assertDrawDistance(unindexed)
     }
+
+    @Test
+    fun `maxAvatarDistanceMeters exceeding drawDistanceMeters keeps remote avatars and body attachments while culling world prims`() {
+        val selfId = UUID.randomUUID()
+        val midAvatarId = UUID.randomUUID()
+        val tooFarAvatarId = UUID.randomUUID()
+
+        val selfAv = avatar(localId = 100L, fullId = selfId, pos = Vec3(128f, 128f, 25f))
+        // Remote avatar at 90m: beyond shrunk world drawDistanceMeters (64m), within maxAvatarDistanceMeters (108.8m).
+        val protectedAv = avatar(localId = 200L, fullId = midAvatarId, pos = Vec3(218f, 128f, 25f))
+        val protectedAtt = prim(localId = 201L, parentId = protectedAv.localId, pos = Vec3.ZERO, attachmentPoint = 2)
+        // Remote avatar at 120m: beyond maxAvatarDistanceMeters (108.8m).
+        val tooFarAv = avatar(localId = 300L, fullId = tooFarAvatarId, pos = Vec3(248f, 128f, 25f))
+        val tooFarAtt = prim(localId = 301L, parentId = tooFarAv.localId, pos = Vec3.ZERO, attachmentPoint = 2)
+        // World prim at 90m: beyond world drawDistanceMeters (64m), must still be culled.
+        val farWorldPrim = prim(localId = 400L, pos = Vec3(218f, 130f, 25f))
+        // World prim at 40m: within world drawDistanceMeters (64m), must stay visible.
+        val nearWorldPrim = prim(localId = 401L, pos = Vec3(168f, 128f, 25f))
+
+        val scene = SceneStore().apply {
+            listOf(selfAv, protectedAv, protectedAtt, tooFarAv, tooFarAtt, farWorldPrim, nearWorldPrim).forEach {
+                putForTest(it)
+            }
+        }
+
+        fun assertDecoupledCulling(result: SceneCullingResult) {
+            val drawnIds = result.candidates.map { it.obj.localId }.toSet()
+            assertTrue("Self avatar stays visible", selfAv.localId in drawnIds)
+            assertTrue("Protected remote avatar beyond world drawDist stays visible", protectedAv.localId in drawnIds)
+            assertTrue("Protected remote avatar attachment beyond world drawDist stays visible", protectedAtt.localId in drawnIds)
+            assertFalse("Remote avatar beyond maxAvatarDistanceMeters is culled", tooFarAv.localId in drawnIds)
+            assertFalse("Remote attachment beyond maxAvatarDistanceMeters is culled", tooFarAtt.localId in drawnIds)
+            assertTrue("Remote avatar beyond maxAvatarDistanceMeters recorded in culledAvatarIds", tooFarAv.localId in result.culledAvatarIds)
+            assertFalse("World prim beyond shrunk world drawDistanceMeters is culled", farWorldPrim.localId in drawnIds)
+            assertTrue("World prim within shrunk world drawDistanceMeters stays visible", nearWorldPrim.localId in drawnIds)
+        }
+
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 128f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 64f,
+            culler = null,
+            filter = RenderDebugFilter(),
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            maxAvatarDistanceMeters = 108.8f,
+        )
+        assertDecoupledCulling(indexed)
+
+        val unindexed = SharedSceneCuller.collectCandidates(
+            all = scene.snapshot(),
+            scene = scene,
+            camX = 128f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 64f,
+            culler = null,
+            filter = RenderDebugFilter(),
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            maxAvatarDistanceMeters = 108.8f,
+        )
+        assertDecoupledCulling(unindexed)
+    }
 }

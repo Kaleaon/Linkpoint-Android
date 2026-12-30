@@ -353,8 +353,9 @@ object SharedSceneCuller {
             val dz = pz - camZ
             val d2 = dx * dx + dy * dy + dz * dz
             val isIsolated = filter.isolatedLocalId == o.localId
-            val exceedsAvatarLimit = maxAvatarDistSq != null && o.localId != selfLocalId && d2 > maxAvatarDistSq
-            if (!isIsolated && (d2 > maxDistSq || exceedsAvatarLimit)) {
+            val isSelfAv = o.localId == selfLocalId
+            val effectiveLimitSq = if (!isSelfAv && maxAvatarDistSq != null) maxAvatarDistSq else maxDistSq
+            if (!isIsolated && d2 > effectiveLimitSq) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += o.localId
                 continue
@@ -390,7 +391,6 @@ object SharedSceneCuller {
             if (inReflectionOnly) {
                 reflectionOnlyAvatarMasks[o.localId] = visMask
             }
-            val isSelfAv = o.localId == selfLocalId
             val isFriendAv = !isSelfAv && o.fullId != null && o.fullId in friendAvatarIds
             val drawAvatarInMain = filter.shouldDrawObject(
                 localId = o.localId,
@@ -504,8 +504,8 @@ object SharedSceneCuller {
                 val dz = posBuf[2] - camZ
                 val d2 = dx * dx + dy * dy + dz * dz
                 val isSelfAtt = ownerAvatar.localId == selfLocalId
-                val exceedsAvatarLimit = maxAvatarDistSq != null && !isSelfAtt && d2 > maxAvatarDistSq
-                if (!isIsolated && (d2 > maxDistSq || exceedsAvatarLimit)) continue
+                val effectiveLimitSq = if (!isSelfAtt && maxAvatarDistSq != null) maxAvatarDistSq else maxDistSq
+                if (!isIsolated && d2 > effectiveLimitSq) continue
                 val isFriendAtt = !isSelfAtt && ownerAvatar.fullId != null && ownerAvatar.fullId in friendAvatarIds
                 val isRiggedHeadAtt = isSelfAtt && attachRoot.localId in selfHeadRiggedRootIds
                 val isNonMirrorProbeAtt = o.isReflectionProbe && o.reflectionProbe?.isMirror != true
@@ -834,8 +834,9 @@ object SharedSceneCuller {
             val dy = py - camY
             val dz = pz - camZ
             val d2 = dx * dx + dy * dy + dz * dz
-            val exceedsAvatarLimit = maxAvatarDistSq != null && av.localId != selfLocalId && d2 > maxAvatarDistSq
-            if (d2 > maxDistSq || exceedsAvatarLimit) {
+            val isSelfAv = av.localId == selfLocalId
+            val effectiveLimitSq = if (!isSelfAv && maxAvatarDistSq != null) maxAvatarDistSq else maxDistSq
+            if (d2 > effectiveLimitSq) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += av.localId
                 continue
@@ -869,7 +870,6 @@ object SharedSceneCuller {
                 continue
             }
             var avWt: Pair<Vec3, Quat>? = null
-            val isSelfAv = av.localId == selfLocalId
             val isFriendAv = !isSelfAv && av.fullId != null && av.fullId in friendAvatarIds
             if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }

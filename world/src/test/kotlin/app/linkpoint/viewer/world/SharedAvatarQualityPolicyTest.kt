@@ -489,6 +489,171 @@ class SharedAvatarQualityPolicyTest {
     }
 
     @Test
+    fun `effectiveAvatarDrawDistanceMeters is largest in PROTECT_AVATARS and smallest in PROTECT_WORLD while honoring floors and RLVa`() {
+        val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+
+        // BALANCED tier — MATCH_WORLD with 128m unscaled world draw distance.
+        val balAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val balDefault = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val balWorld = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+
+        val matchBalAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        )
+        val matchBalDefault = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balDefault,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        )
+        val matchBalWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balWorld,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        )
+        assertEquals(128.0f, matchBalAvatars.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertEquals(102.4f, matchBalDefault.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertEquals(83.2f, matchBalWorld.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertTrue(matchBalAvatars.effectiveAvatarDrawDistanceMeters > matchBalDefault.effectiveAvatarDrawDistanceMeters)
+        assertTrue(matchBalDefault.effectiveAvatarDrawDistanceMeters > matchBalWorld.effectiveAvatarDrawDistanceMeters)
+
+        // CONSERVE tier — MATCH_WORLD applies MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS (64m) floor.
+        val conAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val conDefault = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val conWorld = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+
+        val matchConAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        )
+        val matchConDefault = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conDefault,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        )
+        val matchConWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conWorld,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        )
+        assertEquals(108.8f, matchConAvatars.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertEquals(76.8f, matchConDefault.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertEquals(WorldRenderOptimization.MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS, matchConWorld.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertTrue(matchConAvatars.effectiveAvatarDrawDistanceMeters > matchConDefault.effectiveAvatarDrawDistanceMeters)
+        assertTrue(matchConDefault.effectiveAvatarDrawDistanceMeters > matchConWorld.effectiveAvatarDrawDistanceMeters)
+
+        // Explicit user avatar draw distance (96m) in BALANCED and CONSERVE.
+        val expBalAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 96f,
+        )
+        val expBalDefault = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balDefault,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 96f,
+        )
+        val expBalWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balWorld,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 96f,
+        )
+        assertEquals(96.0f, expBalAvatars.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertEquals(76.8f, expBalDefault.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertEquals(62.4f, expBalWorld.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+
+        val expConAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 96f,
+        )
+        val expConDefault = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conDefault,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 96f,
+        )
+        val expConWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conWorld,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 96f,
+        )
+        assertEquals(81.6f, expConAvatars.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertEquals(57.6f, expConDefault.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+        assertEquals(46.08f, expConWorld.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+
+        // Explicit user avatar draw distance below 64m stays untouched by the 64m MATCH_WORLD floor.
+        val explicitSubFloor = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 32f,
+        )
+        assertEquals(32.0f, explicitSubFloor.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+
+        // RLVa hard ceiling strictly caps PROTECT_AVATARS in both BALANCED and CONSERVE.
+        val rlvaCapped = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+            rlvaMaxAvatarDistanceMeters = 18f,
+        )
+        assertEquals(18.0f, rlvaCapped.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+    }
+
+    @Test
     fun `maxAttachmentsPerAvatar enforces AUTO, UNLIMITED, explicit caps, and CONSTRAINED or CONSERVE ceilings`() {
         val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
         val fullBudget = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD).currentSnapshot

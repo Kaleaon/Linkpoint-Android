@@ -1236,7 +1236,7 @@ class WorldRenderer(
         userAvatarLodFactor = avatarLodFactor,
         worldPbrMaterialsEnabled = pbrMaterialsEnabled,
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
         rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,

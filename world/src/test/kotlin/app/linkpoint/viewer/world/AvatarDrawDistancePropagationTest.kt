@@ -12,6 +12,8 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.ClassicVertexMorphWeights
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
@@ -22,6 +24,7 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.world.gles.GlesAvatarSyncCoordinator
 import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
 import app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput
@@ -592,6 +595,126 @@ class AvatarDrawDistancePropagationTest {
                 nowNanos = 1_000_000_000L,
                 maxAvatarDistanceMeters = null,
             ).any { it.localId == farAv.localId },
+        )
+    }
+
+    @Test
+    fun `PROTECT_AVATARS expands frustum far plane, avatar skinning distances, and projected labels beyond shrunk world draw distance`() {
+        val tierPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val userWorldDraw = 128f
+        val budget = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val effectiveWorldDraw = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+            userDrawDistanceMeters = userWorldDraw,
+            drawDistanceScale = budget.drawDistanceScale,
+        )
+        val quality = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = tierPolicy,
+            budget = budget,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = userWorldDraw,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        )
+        assertEquals(83.2f, effectiveWorldDraw, 1e-4f)
+        assertEquals(128.0f, quality.effectiveAvatarDrawDistanceMeters!!, 1e-4f)
+
+        // 1. Frustum far plane expansion (GLES: 0m margin; Filament: +32m margin) keeps a 92m avatar inside the frustum.
+        val pose = CameraPose(
+            eye = Vec3(0f, 0f, 2.5f),
+            center = Vec3(10f, 0f, 2.5f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val shrunkFrustum = FrustumCuller.fromCamera(pose = pose, aspect = 16f / 9f, near = 0.1f, far = effectiveWorldDraw)
+        val glesExpandedFar = SharedAvatarQualityPolicy.resolveCullFarPlaneMeters(
+            worldDrawDistanceMeters = effectiveWorldDraw,
+            effectiveAvatarDrawDistanceMeters = quality.effectiveAvatarDrawDistanceMeters,
+        )
+        val filamentExpandedFar = SharedAvatarQualityPolicy.resolveCullFarPlaneMeters(
+            worldDrawDistanceMeters = effectiveWorldDraw,
+            effectiveAvatarDrawDistanceMeters = quality.effectiveAvatarDrawDistanceMeters,
+            marginMeters = 32f,
+        )
+        assertEquals(128.0f, glesExpandedFar, 1e-4f)
+        assertEquals(160.0f, filamentExpandedFar, 1e-4f)
+
+        val glesExpandedFrustum = FrustumCuller.fromCamera(pose = pose, aspect = 16f / 9f, near = 0.1f, far = glesExpandedFar)
+        val filamentExpandedFrustum = FrustumCuller.fromCamera(pose = pose, aspect = 16f / 9f, near = 0.1f, far = filamentExpandedFar)
+        assertFalse("Shrunk world frustum clips 92m avatar", shrunkFrustum.intersectsSphere(92f, 0f, 2.5f, 2.2f))
+        assertTrue("GLES expanded frustum keeps 92m avatar", glesExpandedFrustum.intersectsSphere(92f, 0f, 2.5f, 2.2f))
+        assertTrue("Filament expanded frustum keeps 92m avatar", filamentExpandedFrustum.intersectsSphere(92f, 0f, 2.5f, 2.2f))
+
+        // 2. Avatar skinning distances resolved against avatar draw ceiling keep full 96m GPU skinning instead of clamping to 83.2m.
+        val filamentAvatarSkin = WorldRenderOptimization.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = budget.tier,
+            batterySaverEnabled = false,
+            drawDistanceMeters = quality.effectiveAvatarDrawDistanceMeters,
+        )
+        val glesAvatarSkin = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = budget.tier,
+            batterySaverEnabled = false,
+            drawDistanceMeters = glesExpandedFar,
+        )
+        assertEquals(96f, filamentAvatarSkin.gpuDistanceMeters, 1e-4f)
+        assertEquals(96f, glesAvatarSkin.gpuDistanceMeters, 1e-4f)
+
+        // 3. ProjectedWorldLabels displays nameplate for a 92m remote avatar when farPlane is expanded to 128m.
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val remoteId = UUID.randomUUID()
+        val selfAv = SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(0f, 0f, 2.5f), scale = Vec3(0.5f, 0.5f, 1.8f))
+        val remoteAv = SimObject(localId = 2L, fullId = remoteId, pcode = PCode.AVATAR, position = Vec3(92f, 0f, 2.5f), scale = Vec3(0.5f, 0.5f, 1.8f))
+        scene.putForTest(selfAv)
+        scene.putForTest(remoteAv)
+
+        val labelsWithShrunkFar = WorldLabelProjector.projectLabels(
+            scene = scene,
+            selfAvatarId = selfId,
+            knownNameProvider = { "Protected Resident" },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = effectiveWorldDraw,
+            selfLocalId = selfAv.localId,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = true,
+            nowNanos = 1_000_000_000L,
+            maxDistanceMeters = 128f,
+            maxAvatarDistanceMeters = quality.effectiveAvatarDrawDistanceMeters,
+        )
+        val labelsWithExpandedFar = WorldLabelProjector.projectLabels(
+            scene = scene,
+            selfAvatarId = selfId,
+            knownNameProvider = { "Protected Resident" },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = glesExpandedFar,
+            selfLocalId = selfAv.localId,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = true,
+            nowNanos = 1_000_000_000L,
+            maxDistanceMeters = 128f,
+            maxAvatarDistanceMeters = quality.effectiveAvatarDrawDistanceMeters,
+        )
+        assertFalse(
+            "Shrunk world farPlane clips 92m remote avatar nameplate",
+            labelsWithShrunkFar.any { it.localId == remoteAv.localId && it.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE },
+        )
+        assertTrue(
+            "Expanded farPlane keeps 92m remote avatar nameplate visible",
+            labelsWithExpandedFar.any { it.localId == remoteAv.localId && it.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE },
         )
     }
 }

@@ -440,7 +440,7 @@ class GlesWorldRenderer(
         userAvatarLodFactor = avatarLodFactor,
         worldPbrMaterialsEnabled = pbrMaterialsEnabled,
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
         rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
@@ -867,12 +867,20 @@ class GlesWorldRenderer(
 
     internal fun resolveAvatarSkinDistances(
         maxAvatarDistanceMeters: Float? = null,
-    ): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
-        deviceTier = deviceTier,
-        budgetTier = currentBudget.tier,
-        batterySaverEnabled = effectiveBatterySaver,
-        drawDistanceMeters = effectiveDrawDistanceMeters(),
-    ).clampedToMaxDistance(maxAvatarDistanceMeters)
+        avatarDrawDistanceCeilingMeters: Float? = maxAvatarDistanceMeters,
+    ): WorldRenderOptimization.AvatarSkinDistances {
+        val effectiveDrawDist = effectiveDrawDistanceMeters()
+        val skinDrawDist = app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolveCullFarPlaneMeters(
+            worldDrawDistanceMeters = effectiveDrawDist,
+            effectiveAvatarDrawDistanceMeters = avatarDrawDistanceCeilingMeters,
+        )
+        return GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = deviceTier,
+            budgetTier = currentBudget.tier,
+            batterySaverEnabled = effectiveBatterySaver,
+            drawDistanceMeters = skinDrawDist,
+        ).clampedToMaxDistance(maxAvatarDistanceMeters)
+    }
 
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects = maxDrawnObjects,

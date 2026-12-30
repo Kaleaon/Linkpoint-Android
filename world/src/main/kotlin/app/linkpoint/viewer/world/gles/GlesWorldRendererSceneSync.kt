@@ -47,6 +47,7 @@ import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
@@ -188,7 +189,12 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     }
     val activeCubemapPose = activeFrameCubemapToken.pose
     val activePose = activeCubemapPose ?: pose
-    val drawDistForCull = effectiveDrawDistanceMeters()
+    val effectiveDrawDist = effectiveDrawDistanceMeters()
+    val frustumAvatarQuality = resolveAvatarQualityPolicy()
+    val drawDistForCull = SharedAvatarQualityPolicy.resolveCullFarPlaneMeters(
+        worldDrawDistanceMeters = effectiveDrawDist,
+        effectiveAvatarDrawDistanceMeters = frustumAvatarQuality.effectiveAvatarDrawDistanceMeters,
+    )
     frustumCuller =
         if (activeCubemapPose != null) {
             occlusionViewProjValid = false
@@ -543,7 +549,13 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
 
     val frameAvatarQuality = resolveAvatarQualityPolicy()
     val frameIsolatedLocalId = renderDebugFilter.isolatedLocalId
-    val frameSkinDistances = if (!frozen) resolveAvatarSkinDistances() else null
+    val frameSkinDistances = if (!frozen) {
+        resolveAvatarSkinDistances(
+            avatarDrawDistanceCeilingMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
+        )
+    } else {
+        null
+    }
     if (frameSkinDistances != null) {
         val avatarPoseStartNs = System.nanoTime()
         val effectiveMaxArc = effectiveMaxAvatarComplexity()
@@ -709,13 +721,17 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     val labelsStartNs = System.nanoTime()
     val labelEffectsBudget = resolveEffectsBudget()
     lastSelfAvatarLocalId = selfAv?.localId
+    val labelFarPlane = SharedAvatarQualityPolicy.resolveCullFarPlaneMeters(
+        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        effectiveAvatarDrawDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
+    )
     glesTraceSection("Linkpoint.ProjectedLabels") {
         projectedLabels.update(
             session = session,
             pose = pose,
             fovDegrees = fovDegrees,
             nearPlane = CAMERA_NEAR,
-            farPlane = effectiveDrawDistanceMeters(),
+            farPlane = labelFarPlane,
             selfLocalId = selfAv?.localId,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
