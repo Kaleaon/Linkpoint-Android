@@ -895,6 +895,7 @@ fun <T> ThemedSegmentedSelector(
         applySurfaceTreatment = applyContainerSurfaceTreatment,
         bevelRaised = false,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val innerPadding = when {
             isPipBoy -> 0.dp
             segStyle == SegStyle.FILL && compact -> (densityTokens.controlVerticalPadding / 2).coerceAtMost(4.dp)
@@ -1047,7 +1048,7 @@ fun <T> ThemedSegmentedSelector(
         // Scrolling keeps every label whole (Vince, 2.0.490 Friends panel).
         // Avoid BoxWithConstraints (SubcomposeLayout) so IntrinsicSize.Min parents (e.g. LCARS
         // PanelSpineContainer) can measure safely without throwing.
-        val frostedTint = if (useHudScrim) cs.hudOverlaySurface(look) else inactiveContainer
+        val frostedTint = if (useHudScrim) contentCs.hudOverlaySurface(look) else inactiveContainer
         val widthModifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier
         Column(modifier = widthModifier) {
             if (isPipBoy) {
@@ -1134,9 +1135,9 @@ fun <T> ThemedSegmentedSelector(
                             resolveMacAquaSegmentedTabGel(
                                 containerColor = activeContainer,
                                 contentColor = activeContent,
-                                primary = cs.primary,
-                                scrim = cs.scrim,
-                                onSurface = cs.onSurface,
+                                primary = contentCs.primary,
+                                scrim = contentCs.scrim,
+                                onSurface = contentCs.onSurface,
                                 specularHighlight = lp.specularHighlight,
                                 policy = MacAquaAccessibilityPolicy.from(
                                     highContrast = stateTokens.highContrast || look.highContrast,
@@ -1145,7 +1146,7 @@ fun <T> ThemedSegmentedSelector(
                                     chromeFloor = if (stateTokens.highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else look.chromeFloor,
                                 ),
                                 enabled = enabled,
-                                surface = cs.surface,
+                                surface = contentCs.surface,
                             )
                         } else {
                             null

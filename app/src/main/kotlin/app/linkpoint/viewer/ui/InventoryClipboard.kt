@@ -830,6 +830,7 @@ internal fun InventoryClipboardBar(
             .fillMaxWidth()
             .testTag("inventory_clipboard_bar"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -844,13 +845,13 @@ internal fun InventoryClipboardBar(
                 Icon(
                     imageVector = LinkpointIcons.Action.Paste,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = stringResource(R.string.inventory_clipboard_bar_item, clipboardSummary),
                     style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -863,7 +864,7 @@ internal fun InventoryClipboardBar(
                     Text(
                         text = stringResource(R.string.inventory_clipboard_readonly_folder),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("inventory_clipboard_readonly_hint"),
@@ -874,7 +875,7 @@ internal fun InventoryClipboardBar(
                     Text(
                         text = stringResource(R.string.inventory_clipboard_open_folder_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("inventory_clipboard_no_target_hint"),

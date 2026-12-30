@@ -60,6 +60,7 @@ internal fun ParcelMediaConfigCard(
             .fillMaxWidth()
             .testTag("parcel_media_config_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
@@ -72,7 +73,7 @@ internal fun ParcelMediaConfigCard(
                 Text(
                     text = stringResource(R.string.settings_parcel_admin_media_cap_unsupported),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("parcel_media_cap_unsupported_note"),
                 )
             }

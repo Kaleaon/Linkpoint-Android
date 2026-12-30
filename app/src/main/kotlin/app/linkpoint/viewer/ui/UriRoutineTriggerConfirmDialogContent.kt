@@ -88,15 +88,16 @@ internal fun UriRoutineTriggerConfirmDialogContent(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (isKnownRoutine) {
             Text(
                 text = stringResource(R.string.uri_routine_confirm_body, sourceLabel),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             ThemedSurface(
                 shape = LocalLinkpointLook.current.cardShape,
-                containerColor = cs.surfaceContainerLowest,
+                containerColor = contentCs.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -106,26 +107,26 @@ internal fun UriRoutineTriggerConfirmDialogContent(
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                     displaySummary?.let { summary ->
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                     if (displaySteps.isNotEmpty()) {
                         Text(
                             text = stringResource(R.string.uri_routine_confirm_steps_header, displaySteps.size),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         displaySteps.forEachIndexed { index, stepLabel ->
                             Text(
                                 text = "${index + 1}. $stepLabel",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                         }
                     }
@@ -139,7 +140,7 @@ internal fun UriRoutineTriggerConfirmDialogContent(
                     sourceLabel,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
         }
     }

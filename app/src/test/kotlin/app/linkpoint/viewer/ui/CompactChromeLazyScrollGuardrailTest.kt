@@ -986,4 +986,113 @@ class CompactChromeLazyScrollGuardrailTest {
             legitimateViolations.isEmpty(),
         )
     }
+
+    @Test
+    fun scannerFlagsUnguardedSheetStateWithCanDismissAndAcceptsGuardedVariants() {
+        val unguardedLocalVar =
+            """
+            @Composable
+            fun BadGuardedSheet(isSubmitting: Boolean, onDismiss: () -> Unit) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    sheetState = sheetState,
+                    title = "Submitting",
+                    canDismiss = !isSubmitting,
+                ) {
+                    Text("Body")
+                }
+            }
+            """.trimIndent()
+
+        val unguardedInline =
+            """
+            @Composable
+            fun BadInlineSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    paneTitleText = "Locked",
+                    canDismiss = false,
+                    compactHeightScrollAdaptive = false,
+                ) {
+                    Text("Body")
+                }
+            }
+            """.trimIndent()
+
+        val guardedHelper =
+            """
+            @Composable
+            fun GoodHelperSheet(isSubmitting: Boolean, onDismiss: () -> Unit) {
+                val sheetState = rememberGuardedThemedBottomSheetState(canDismiss = !isSubmitting)
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    sheetState = sheetState,
+                    title = "Submitting",
+                    canDismiss = !isSubmitting,
+                ) {
+                    Text("Body")
+                }
+            }
+            """.trimIndent()
+
+        val manualConfirmGuard =
+            """
+            @Composable
+            fun GoodManualSheet(isSubmitting: Boolean, onDismiss: () -> Unit) {
+                val sheetState = rememberModalBottomSheetState(
+                    skipPartiallyExpanded = true,
+                    confirmValueChange = { target -> !(target == SheetValue.Hidden && isSubmitting) },
+                )
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    sheetState = sheetState,
+                    title = "Submitting",
+                    canDismiss = !isSubmitting,
+                ) {
+                    Text("Body")
+                }
+            }
+            """.trimIndent()
+
+        val omittedSheetState =
+            """
+            @Composable
+            fun GoodDefaultSheet(isSubmitting: Boolean, onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Submitting",
+                    canDismiss = !isSubmitting,
+                ) {
+                    Text("Body")
+                }
+            }
+            """.trimIndent()
+
+        val localViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadGuardedSheet.kt", unguardedLocalVar)
+        assertFalse(
+            "Expected unguarded local sheetState with canDismiss to fail",
+            localViolations.isEmpty(),
+        )
+
+        val inlineViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadInlineSheet.kt", unguardedInline)
+        assertFalse(
+            "Expected unguarded inline rememberModalBottomSheetState with canDismiss to fail",
+            inlineViolations.isEmpty(),
+        )
+
+        assertTrue(
+            "Expected rememberGuardedThemedBottomSheetState to pass",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("GoodHelperSheet.kt", guardedHelper).isEmpty(),
+        )
+        assertTrue(
+            "Expected manual confirmValueChange guard to pass",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("GoodManualSheet.kt", manualConfirmGuard).isEmpty(),
+        )
+        assertTrue(
+            "Expected omitted sheetState to pass",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("GoodDefaultSheet.kt", omittedSheetState).isEmpty(),
+        )
+    }
 }

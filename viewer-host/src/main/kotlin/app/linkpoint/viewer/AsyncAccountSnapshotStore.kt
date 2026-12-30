@@ -38,7 +38,11 @@ internal class AsyncAccountSnapshotStore<S>(
         val snapshot: S,
     )
 
-    private val serializedIoDispatcher: CoroutineDispatcher? = scope?.let { ioDispatcher.limitedParallelism(1) }
+    // Dispatchers.Unconfined does not support limitedParallelism; it already runs
+    // launched work inline on the caller thread, so use it as-is (test hosts inject it).
+    private val serializedIoDispatcher: CoroutineDispatcher? = scope?.let {
+        if (ioDispatcher == Dispatchers.Unconfined) ioDispatcher else ioDispatcher.limitedParallelism(1)
+    }
     private var boundAccountScope: String? = null
     private var hydratedAccountScope: String? = null
     private var hydratingAccountScope: String? = null

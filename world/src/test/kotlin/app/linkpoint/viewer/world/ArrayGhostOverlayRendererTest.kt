@@ -16,6 +16,7 @@ class ArrayGhostOverlayRendererTest {
         val renderer = FilamentArrayGhostOverlayRenderer()
         assertEquals(0L, renderer.estimatedGeometryBytes)
         assertEquals(0, renderer.activeEntityCount)
+        assertTrue(renderer.entities.isEmpty())
 
         val initialHandles = HashSet<Long>()
         renderer.collectActiveMaterialHandles(
@@ -29,6 +30,7 @@ class ArrayGhostOverlayRendererTest {
         renderer.abandonCpuOnly()
         assertEquals(0L, renderer.estimatedGeometryBytes)
         assertEquals(0, renderer.activeEntityCount)
+        assertTrue(renderer.entities.isEmpty())
 
         val handlesAfterAbandon = HashSet<Long>()
         renderer.collectActiveMaterialHandles(
@@ -38,6 +40,119 @@ class ArrayGhostOverlayRendererTest {
             materialHandleAt = { _, _ -> error("No materials should be queried after abandonCpuOnly") },
         )
         assertTrue(handlesAfterAbandon.isEmpty())
+    }
+
+    @Test
+    fun trimAndGpuCacheFlushClearGhostOverlayBeforeMaterialReclamationAndSkipOnFlushTimeout() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val coordinator = BuildStudioTrimCoordinator(controller)
+
+        val fillMat = FakeOverlayMaterial("array_ghost_fill", nativeHandle = 0xBB01L)
+        val wireMat = FakeOverlayMaterial("array_ghost_wire", nativeHandle = 0xBB02L)
+        val activeGhostEntities = mutableListOf(41, 42)
+        val activeGhostMaterials = mutableListOf(fillMat, wireMat)
+        val retired = mutableListOf<FakeOverlayMaterial>()
+        val destroyed = mutableListOf<FakeOverlayMaterial>()
+        var flushSucceeds = false
+        val events = mutableListOf<String>()
+
+        val host = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() = Unit
+
+            override fun flushAndWait(reason: String): Boolean {
+                val _ = events.add("flush:$flushSucceeds")
+                return flushSucceeds
+            }
+
+            override fun clearSceneGeometry() {
+                val _ = events.add("clearSceneGeometry")
+                activeGhostEntities.clear()
+                activeGhostMaterials.clear()
+            }
+
+            override fun onBeforeDestroyTexture(texture: String) = Unit
+
+            override fun destroyTexture(texture: String) = Unit
+
+            override fun trimMaterials(aggressive: Boolean) {
+                val _ = events.add("trimMaterials")
+                val _ = retired.add(fillMat)
+                val _ = retired.add(wireMat)
+            }
+
+            override fun reclaimRetiredMaterials() {
+                val _ = events.add("reclaimRetired")
+                val activeHandles = HashSet<Long>()
+                collectRetainedAndRenderableMaterialHandles(
+                    retainedMaterials = activeGhostMaterials,
+                    entities = activeGhostEntities,
+                    out = activeHandles,
+                    materialNativeObjectOf = { it.nativeHandle },
+                    instanceOf = { it },
+                    primitiveCountOf = { 1 },
+                    materialHandleAt = { ri, _ -> if (ri == 41) fillMat.nativeHandle else wireMat.nativeHandle },
+                )
+                val _ = MaterialRetirementLogic.reclaimUnused(
+                    retired = retired,
+                    activeNativeObjects = activeHandles,
+                    nativeObjectOf = { it.nativeHandle },
+                    onDestroy = {
+                        val _ = destroyed.add(it)
+                        true
+                    },
+                )
+            }
+
+            override fun clearStagingPool() = Unit
+
+            override fun clearSessionCaches() = Unit
+
+            override fun releaseScratchBuffers() = Unit
+
+            override fun markSceneGeometryDirty() = Unit
+
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) = Unit
+        }
+
+        // On flush timeout, ghost entities and materials must NOT be cleared while GPU may still read them.
+        val timedOutTrim = coordinator.executeNormalTrim(host = host)
+        assertFalse(timedOutTrim.completed)
+        assertEquals(listOf(41, 42), activeGhostEntities)
+        assertEquals(listOf(fillMat, wireMat), activeGhostMaterials)
+        assertTrue(destroyed.isEmpty())
+
+        // Once flush succeeds, normal trim clears ghost geometry before trimMaterials and reclaims both materials.
+        events.clear()
+        flushSucceeds = true
+        val trimResult = coordinator.executeNormalTrim(host = host)
+        assertTrue(trimResult.completed)
+        assertTrue(activeGhostEntities.isEmpty())
+        assertTrue(retired.isEmpty())
+        assertEquals(listOf(fillMat, wireMat), destroyed)
+        assertEquals(
+            listOf("flush:true", "clearSceneGeometry", "trimMaterials", "reclaimRetired"),
+            events,
+        )
+
+        // GPU cache flush also clears re-populated ghost geometry before retiring and reclaiming materials.
+        val _ = activeGhostEntities.addAll(listOf(41, 42))
+        val _ = activeGhostMaterials.addAll(listOf(fillMat, wireMat))
+        destroyed.clear()
+        events.clear()
+        val flushResult = coordinator.executeGpuCacheFlush(
+            flushTextures = false,
+            flushGeometry = true,
+            host = host,
+        )
+        assertTrue(flushResult.completed)
+        assertTrue(activeGhostEntities.isEmpty())
+        assertTrue(retired.isEmpty())
+        assertEquals(listOf(fillMat, wireMat), destroyed)
+        assertEquals(
+            listOf("clearSceneGeometry", "trimMaterials", "reclaimRetired"),
+            events,
+        )
     }
 
     @Test

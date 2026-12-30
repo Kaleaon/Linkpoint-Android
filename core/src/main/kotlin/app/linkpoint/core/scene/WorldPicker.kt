@@ -296,6 +296,8 @@ object WorldPicker {
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.INACTIVE,
         candidateFilter: ((SimObject) -> Boolean)? = null,
         ignoreClickActionIgnore: Boolean = false,
+        localHalfExtentsProvider: ((SimObject) -> Vec3?)? = null,
+        usesNormalizedUnitSpaceProvider: ((SimObject) -> Boolean)? = null,
     ): PickHit? {
         val candidates = ArrayList<ObbCandidate>()
         val hideAllSelfInMouselook =
@@ -306,8 +308,11 @@ object WorldPicker {
             hideAllSelfInMouselook -> mouselookSelfVisibility.selfLocalId
             else -> null
         }
+        val includeExtraCandidate: ((SimObject) -> Boolean)? = localHalfExtentsProvider?.let { provider ->
+            { obj -> !obj.isAvatar && provider(obj) != null }
+        }
 
-        for (obj in scene.queryPickCandidates(ray, MIN_PICK_DIST, maxDistance, queryIgnoreId)) {
+        for (obj in scene.queryPickCandidates(ray, MIN_PICK_DIST, maxDistance, queryIgnoreId, includeExtraCandidate)) {
             if (ignoreLocalId != null && obj.localId == ignoreLocalId) continue
             if (ignoreAvatars && obj.isAvatar) continue
             if (obj.isAvatar &&
@@ -377,24 +382,40 @@ object WorldPicker {
                 }
 
                 else -> {
-                    val pad = if (abs(obj.params.shearX) > 1e-4f || abs(obj.params.shearY) > 1e-4f || abs(obj.params.radiusOffset) > 1e-4f) 0.65f else 0.5f
-                    val flexPad = if (obj.pcode == PCode.PRIM && obj.sculpt == null) {
-                        obj.flexible?.let { flex ->
-                            PrimGeometryNormalizer.flexibleLocalBendPadding(
-                                flexible = flex,
-                                scale = obj.scale,
-                                worldRot = worldRot,
-                                includeWindEnvelope = true,
-                            )
-                        }
+                    val customHalfExtents = localHalfExtentsProvider?.invoke(obj)
+                    if (customHalfExtents != null &&
+                        customHalfExtents.x.isFinite() &&
+                        customHalfExtents.y.isFinite() &&
+                        customHalfExtents.z.isFinite() &&
+                        customHalfExtents.x >= 0f &&
+                        customHalfExtents.y >= 0f &&
+                        customHalfExtents.z >= 0f
+                    ) {
+                        Vec3(
+                            customHalfExtents.x.coerceAtLeast(0.025f),
+                            customHalfExtents.y.coerceAtLeast(0.025f),
+                            customHalfExtents.z.coerceAtLeast(0.025f),
+                        )
                     } else {
-                        null
+                        val pad = if (abs(obj.params.shearX) > 1e-4f || abs(obj.params.shearY) > 1e-4f || abs(obj.params.radiusOffset) > 1e-4f) 0.65f else 0.5f
+                        val flexPad = if (obj.pcode == PCode.PRIM && obj.sculpt == null) {
+                            obj.flexible?.let { flex ->
+                                PrimGeometryNormalizer.flexibleLocalBendPadding(
+                                    flexible = flex,
+                                    scale = obj.scale,
+                                    worldRot = worldRot,
+                                    includeWindEnvelope = true,
+                                )
+                            }
+                        } else {
+                            null
+                        }
+                        Vec3(
+                            (abs(obj.scale.x) * pad + (flexPad?.x ?: 0f)).coerceAtLeast(0.025f),
+                            (abs(obj.scale.y) * pad + (flexPad?.y ?: 0f)).coerceAtLeast(0.025f),
+                            (abs(obj.scale.z) * pad + (flexPad?.z ?: 0f)).coerceAtLeast(0.025f),
+                        )
                     }
-                    Vec3(
-                        (abs(obj.scale.x) * pad + (flexPad?.x ?: 0f)).coerceAtLeast(0.025f),
-                        (abs(obj.scale.y) * pad + (flexPad?.y ?: 0f)).coerceAtLeast(0.025f),
-                        (abs(obj.scale.z) * pad + (flexPad?.z ?: 0f)).coerceAtLeast(0.025f),
-                    )
                 }
             }
 
@@ -451,9 +472,10 @@ object WorldPicker {
             }
 
             if (faces != null) {
+                val usesNormalizedUnitSpace = isFlexiblePrim || usesNormalizedUnitSpaceProvider?.invoke(obj) == true
                 val triScale = when {
                     isRiggedProvider?.invoke(obj) == true -> Vec3(1f, 1f, 1f)
-                    isFlexiblePrim -> PrimGeometryNormalizer.positiveScale(obj.scale)
+                    usesNormalizedUnitSpace -> PrimGeometryNormalizer.positiveScale(obj.scale)
                     else -> obj.scale
                 }
                 val triHit = intersectMeshFaces(cand.localOrigin, cand.localDir, triScale, faces, bestDist)

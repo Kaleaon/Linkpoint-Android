@@ -651,6 +651,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 ) { Text(viewerStringResource("settings_cache_settings_cancel", "Cancel")) }
             },
         ) {
+            val contentCs = MaterialTheme.colorScheme
             val dialogView = LocalView.current
             val dialogWindow = remember(dialogView) { findDialogWindow(dialogView) }
             DisposableEffect(dialogWindow, host.worldInput) {
@@ -677,7 +678,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 Text(
                     viewerStringResource("settings_controls_settings_listening_for_hardware_input", "Listening for hardware input…"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    color = contentCs.primary,
                 )
                 if (activeCapture is CaptureTarget.KeyboardSlot) {
                     ThemedFlowActionRow(
@@ -765,6 +766,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 ) { Text(viewerStringResource("settings_controls_settings_overwrite", "Overwrite")) }
             },
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                 val conflictingAction = activeConflict.conflictingAction
                 if (conflictingAction != null) {
@@ -788,7 +790,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             stringResource(conflictingDesktop.labelRes),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
+                        color = frostedCs.error,
                         modifier = Modifier.testTag("controls_desktop_conflict_warning"),
                     )
                 }
@@ -823,6 +825,7 @@ private fun BindingRow(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -880,7 +883,7 @@ private fun BindingRow(
                     accessibilityLabel = gamepadButtonCd,
                     stateDescription = gamepadState,
                     onClickLabel = rebindControllerLabel,
-                    accent = cs.secondary,
+                    accent = contentCs.secondary,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("bind_gamepad_${action.name.lowercase()}"),
@@ -900,7 +903,7 @@ private fun BindingRow(
                         stringResource(conflictEntry.labelRes),
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier.testTag("bind_desktop_conflict_${action.name.lowercase()}"),
                 )
             }

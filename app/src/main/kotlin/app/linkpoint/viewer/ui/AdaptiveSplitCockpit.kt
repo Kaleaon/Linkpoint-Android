@@ -194,19 +194,27 @@ internal fun resolvePostRailSplitCockpitWeights(
     baseWorldWeight: Float = SPLIT_COCKPIT_WORLD_WEIGHT,
     baseDockedWeight: Float = SPLIT_COCKPIT_DOCKED_WEIGHT,
 ): Pair<Float, Float> {
+    val totalBaseWeight = baseWorldWeight + baseDockedWeight
     if (
         splitMode != SplitCockpitMode.WIDE_HORIZONTAL ||
         !containerWidthDp.isFinite() ||
         !floatingStartInsetDp.isFinite() ||
+        !totalBaseWeight.isFinite() ||
+        totalBaseWeight <= 0f ||
         containerWidthDp <= 0f ||
         floatingStartInsetDp <= 0f ||
         floatingStartInsetDp >= containerWidthDp
     ) {
         return baseWorldWeight to baseDockedWeight
     }
-    val postRailWidthDp = containerWidthDp - floatingStartInsetDp
-    val worldWeight = (floatingStartInsetDp + baseWorldWeight * postRailWidthDp) / containerWidthDp
-    val dockedWeight = (baseDockedWeight * postRailWidthDp) / containerWidthDp
+    val leadingPaneWidthDp = resolveWideHorizontalPostRailLeadingPaneWidthDp(
+        containerWidthDp = containerWidthDp,
+        dividerWidthDp = 0f,
+        floatingStartInsetDp = floatingStartInsetDp,
+        baseWorldWeight = baseWorldWeight / totalBaseWeight,
+    )
+    val worldWeight = leadingPaneWidthDp / containerWidthDp
+    val dockedWeight = (containerWidthDp - leadingPaneWidthDp) / containerWidthDp
     return worldWeight to dockedWeight
 }
 

@@ -101,6 +101,16 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      and saveFocusedChild() calls across production Kotlin roots outside
      AccessibleFocusAndTextField.kt and explicit runCatching/try guards
      (Android View.requestFocus() and audio focus calls remain exempt).
+ 25. Direct classifyLinkpointWindowClass(...) calls inside World HUD overlay
+     host files (app/src/main/kotlin/app/linkpoint/viewer/ui/World*.kt) outside
+     WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST (enforcing window-level
+     currentLinkpointWindowClass() instead of classifying BoxWithConstraints
+     pane bounds).
+ 26. Unconfigured search, filter, and find ThemedTextField inputs across UI
+     roots (app, feature-settings, feature-build-studio, viewer-ui-components):
+     editable single-line search/filter/find inputs must use
+     ThemedSearchTextField or explicitly configure ImeAction.Search and
+     KeyboardActions.
 """
 
 from __future__ import annotations
@@ -504,6 +514,14 @@ WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
 # Single-column pickers and readers (such as ChangeThumbnailSheet) must use CONTENT_READER
 # or WORLD_HUD_DRAWER instead of being added here.
 CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset()
+
+_CLASSIFY_WINDOW_CLASS_CALL_RE = re.compile(r"\bclassifyLinkpointWindowClass\s*\(")
+
+# Explicit file-level allowlist of World HUD overlay host files permitted to call
+# classifyLinkpointWindowClass(...) directly. World HUD overlay hosts must read the
+# authoritative window-level class via currentLinkpointWindowClass() instead of
+# classifying BoxWithConstraints pane bounds.
+WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST: frozenset[str] = frozenset()
 
 _IMPORT_DECL_RE = re.compile(
     r"^\s*import\s+([A-Za-z_][A-Za-z0-9_.]*(?:\.\*)?)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?",
@@ -974,6 +992,30 @@ def find_world_hud_drawer_scope_violations(
                 f"{repo_rel_path}:{line_idx + 1}: "
                 f"AdaptiveSheetArchetype.WORLD_HUD_DRAWER is restricted to live 3D World HUD "
                 f"drawers and World-only callers (use CONTENT_READER for 2D/global sheets)"
+            )
+    return violations
+
+
+def find_world_hud_pane_window_class_violations(
+    source: str,
+    repo_rel_path: str,
+    allowlist: frozenset[str] = WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST,
+) -> list[str]:
+    """Reject direct classifyLinkpointWindowClass(...) calls in World HUD overlay host files."""
+    if repo_rel_path in allowlist:
+        return []
+    world_ui_prefix = f"{UI_KOTLIN_REL_PATH.as_posix()}/World"
+    if not repo_rel_path.startswith(world_ui_prefix):
+        return []
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    for line_idx, masked_line in enumerate(masked.splitlines()):
+        if _CLASSIFY_WINDOW_CLASS_CALL_RE.search(masked_line):
+            violations.append(
+                f"{repo_rel_path}:{line_idx + 1}: "
+                f"World HUD overlay host files must not call classifyLinkpointWindowClass(...) "
+                f"directly on pane bounds (read window-level currentLinkpointWindowClass() "
+                f"instead and derive pane-scoped isCompactPane from BoxWithConstraints maxWidth)"
             )
     return violations
 
@@ -2491,6 +2533,7 @@ def check_repo(
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
+        violations.extend(find_unconfigured_search_text_field_violations(source, rel_repo))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
             source,
             rel_repo,
@@ -2544,6 +2587,7 @@ def check_repo(
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
         violations.extend(find_themed_bottom_sheet_archetype_violations(source, rel_repo))
         violations.extend(find_world_hud_drawer_scope_violations(source, rel_repo))
+        violations.extend(find_world_hud_pane_window_class_violations(source, rel_repo))
         violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
@@ -2602,10 +2646,75 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 24 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 26 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
+
+
+_THEMED_TEXT_FIELD_CALL_RE = re.compile(r"(?<!fun )(?<![A-Za-z0-9_])ThemedTextField\s*\(")
+_SEARCH_TEXT_FIELD_SIGNAL_RE = re.compile(
+    r"(?:"
+    r"LinkpointIcons\.Action\.Search"
+    r"|Icons\.Filled\.Search"
+    r"|\bvalue\s*=\s*[^\n,]*(?:search|filter|find|query)"
+    r"|\btestTag\s*\([^)]*(?:search|filter|_find_)"
+    r"|(?:label|placeholder|accessibilityLabel)\s*=\s*[^\n]*(?:search|filter|_find_)"
+    r")",
+    re.IGNORECASE,
+)
+_SEARCH_TEXT_FIELD_REPLACE_RE = re.compile(
+    r"(?:replaceQuery|replace_input|replace_placeholder)",
+    re.IGNORECASE,
+)
+_SEARCH_TEXT_FIELD_NON_SEARCH_QUERY_RE = re.compile(
+    r"\bvalue\s*=\s*query\b",
+)
+
+
+def find_unconfigured_search_text_field_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Flag editable single-line search/filter/find ThemedTextField calls missing IME Search."""
+    if rel_repo.endswith("/ThemedTextFields.kt") or rel_repo == "ThemedTextFields.kt":
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _THEMED_TEXT_FIELD_CALL_RE.finditer(masked):
+        open_idx = masked.find("(", match.start())
+        if open_idx < 0:
+            continue
+        end_idx = _skip_balanced_parens(masked, open_idx)
+        if end_idx < 0:
+            continue
+        call_src = strip_kotlin_comments_preserving_strings(source[open_idx:end_idx])
+        if re.search(r"\breadOnly\s*=\s*true\b", call_src):
+            continue
+        if not re.search(r"\bsingleLine\s*=\s*true\b", call_src):
+            continue
+        if "ImeAction.Search" in call_src and "KeyboardActions" in call_src:
+            continue
+        if re.search(r"\bkeyboardOptions\s*=", call_src):
+            continue
+        if _SEARCH_TEXT_FIELD_REPLACE_RE.search(call_src):
+            continue
+        cleaned = re.sub(r"\.filter(?:Not)?\s*\{[^}]*\}", "", call_src)
+        # Bare `value = query` alone can be reused by non-search inputs (e.g., optional sound name);
+        # require an additional search/filter/find signal when `value = query` is used.
+        if _SEARCH_TEXT_FIELD_NON_SEARCH_QUERY_RE.search(cleaned):
+            without_bare_query = _SEARCH_TEXT_FIELD_NON_SEARCH_QUERY_RE.sub("", cleaned)
+            if not _SEARCH_TEXT_FIELD_SIGNAL_RE.search(without_bare_query):
+                continue
+        elif not _SEARCH_TEXT_FIELD_SIGNAL_RE.search(cleaned):
+            continue
+        line_no = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: editable single-line search/filter/find ThemedTextField "
+            "must use ThemedSearchTextField or configure KeyboardOptions(imeAction = ImeAction.Search) "
+            "and KeyboardActions(onSearch = ...)"
+        )
+    return violations
 
 
 if __name__ == "__main__":

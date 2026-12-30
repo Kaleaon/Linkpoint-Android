@@ -246,6 +246,61 @@ fun Modifier.viewportBoundedAspectRatio(
 }
 
 /**
+ * Resolved `minLines` and `maxLines` bounds for multiline text editor inputs inside modals.
+ */
+data class AdaptiveEditorLineBounds(
+    val minLines: Int,
+    val maxLines: Int,
+)
+
+/**
+ * Pure line-bound resolver for multiline modal text editors (such as `NotecardEditorDialog`).
+ *
+ * Switches to compact [compactMinLines]..[compactMaxLines] bounds when:
+ * - [windowHeightDp] is a finite height strictly below [compactHeightThreshold] (`COMPACT_HEIGHT_MIN_DP.dp`),
+ * - [isImeVisible] is `true`, or
+ * - [effectiveFontScale] is finite and at least [largeFontThreshold] (`LARGE_FONT_COLLAPSE_SCALE_THRESHOLD`, `1.5f`).
+ *
+ * Otherwise preserves [standardMinLines]..[standardMaxLines] on standard portrait phone and tablet
+ * viewports. Returned bounds are always clamped so `1 <= minLines <= maxLines`.
+ */
+fun resolveAdaptiveEditorLineBounds(
+    windowHeightDp: Dp,
+    isImeVisible: Boolean,
+    effectiveFontScale: Float = 1.0f,
+    standardMinLines: Int = 7,
+    standardMaxLines: Int = 14,
+    compactMinLines: Int = 3,
+    compactMaxLines: Int = 6,
+    compactHeightThreshold: Dp = COMPACT_HEIGHT_MIN_DP.dp,
+    largeFontThreshold: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): AdaptiveEditorLineBounds {
+    val safeThreshold = if (compactHeightThreshold.isSpecified) {
+        compactHeightThreshold.coerceAtLeast(0.dp)
+    } else {
+        COMPACT_HEIGHT_MIN_DP.dp
+    }
+    val isCompactHeight = windowHeightDp.isSpecified &&
+        windowHeightDp != Dp.Infinity &&
+        windowHeightDp.coerceAtLeast(0.dp) < safeThreshold
+    val safeFontThreshold = if (largeFontThreshold.isFinite()) {
+        largeFontThreshold
+    } else {
+        LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+    }
+    val isLargeFont = effectiveFontScale.isFinite() && effectiveFontScale >= safeFontThreshold
+    val useCompact = isCompactHeight || isImeVisible || isLargeFont
+    val rawMin = if (useCompact) compactMinLines else standardMinLines
+    val rawMax = if (useCompact) compactMaxLines else standardMaxLines
+    val safeMin = rawMin.coerceAtLeast(1)
+    val safeMax = rawMax.coerceAtLeast(safeMin)
+    return AdaptiveEditorLineBounds(
+        minLines = safeMin,
+        maxLines = safeMax,
+    )
+}
+
+/**
  * Shared aspect-ratio preview container built on [viewportBoundedAspectRatio] that centers a
  * 3D or media preview horizontally while capping its height to `minOf(aspectHeight, maxViewportFraction)`
  * on compact-height landscape viewports and preserving [aspectRatio] without cropping.

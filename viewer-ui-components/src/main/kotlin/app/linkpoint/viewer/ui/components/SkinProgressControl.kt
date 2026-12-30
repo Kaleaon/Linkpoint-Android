@@ -286,7 +286,7 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val resolvedShape = look.progressTrackShape
     val defaultHeight = 12.dp
     val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else defaultHeight / 2
@@ -408,7 +408,7 @@ fun SkinRetroLinearProgressIndicator(
 ) {
     val look = LocalLinkpointLook.current
     val retroBevel = look.retroControlBevel
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
@@ -533,12 +533,12 @@ fun SkinRetroCircularProgressIndicator(
 ) {
     val look = LocalLinkpointLook.current
     val retroBevel = look.retroControlBevel
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
     val segmentCount = 8
-    val activeStep = if (clampedProgress == null && !reducedMotion) {
+    val activeStep = if (clampedProgress == null && !motionCollapsed) {
         val transition = rememberInfiniteTransition(label = "win95_circular_progress")
         val animated by transition.animateFloat(
             initialValue = 0f,
@@ -799,20 +799,23 @@ internal fun rememberIndeterminateProgressPhase(
     active: Boolean,
     durationMillis: Int,
     label: String,
-): Float = if (active) {
-    val transition = rememberInfiniteTransition(label = label)
-    val animated by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "${label}_phase",
-    )
-    animated
-} else {
-    0f
+): Float {
+    val motion = rememberEffectiveLinkpointMotion()
+    return if (active && !motion.isMotionCollapsed) {
+        val transition = rememberInfiniteTransition(label = label)
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "${label}_phase",
+        )
+        animated
+    } else {
+        0f
+    }
 }
 
 @Composable
@@ -820,20 +823,23 @@ internal fun rememberIndeterminateRotationDegrees(
     active: Boolean,
     durationMillis: Int,
     label: String,
-): Float = if (active) {
-    val transition = rememberInfiniteTransition(label = label)
-    val animated by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "${label}_rotation",
-    )
-    animated
-} else {
-    0f
+): Float {
+    val motion = rememberEffectiveLinkpointMotion()
+    return if (active && !motion.isMotionCollapsed) {
+        val transition = rememberInfiniteTransition(label = label)
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "${label}_rotation",
+        )
+        animated
+    } else {
+        0f
+    }
 }
 
 internal fun buildCapsulePath(

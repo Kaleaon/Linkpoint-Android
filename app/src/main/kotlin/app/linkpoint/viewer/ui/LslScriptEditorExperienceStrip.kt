@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -318,7 +319,12 @@ internal fun LslExperienceBindingStrip(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     var dropdownExpanded by remember { mutableStateOf(false) }
 
-    AnimatedVisibility(visible = state.capabilitiesAvailable && state.stripExpanded) {
+    val motion = rememberEffectiveLinkpointMotion()
+    AnimatedVisibility(
+        visible = state.capabilitiesAvailable && state.stripExpanded,
+        enter = motion.expandEnterTransition(),
+        exit = motion.shrinkExitTransition(),
+    ) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
@@ -682,7 +688,6 @@ internal fun ScriptTargetSelectorChip(
     supportsSlua: Boolean,
     onSelectTarget: (ScriptTarget) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
     val targetSelectorCd = stringResource(R.string.world_lsl_script_editor_target_selector_cd, vmLabel)
     Box {
@@ -711,6 +716,7 @@ internal fun ScriptTargetSelectorChip(
             onDismissRequest = { expanded = false },
             modifier = Modifier.testTag("lsl_target_menu"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_lsl_script_editor_target_mono)) },
                 onClick = {
@@ -737,7 +743,7 @@ internal fun ScriptTargetSelectorChip(
                             Text(
                                 text = stringResource(R.string.world_lsl_script_editor_slua_unavailable),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier.testTag("lsl_target_slua_unavailable"),
                             )
                         }

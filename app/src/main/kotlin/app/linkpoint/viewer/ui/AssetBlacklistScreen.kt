@@ -55,7 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -297,7 +297,7 @@ internal fun AssetBlacklistScreen(
                                 )
                             }
                         }
-                        ThemedTextField(
+                        ThemedSearchTextField(
                             value = search,
                             onValueChange = { search = it },
                             label = { Text(stringResource(R.string.blacklist_search_label)) },
@@ -345,12 +345,11 @@ internal fun AssetBlacklistScreen(
                         supportingContent = {
                             Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         },
-                        trailingContent = {
+                        bottomContent = {
                             ThemedFlowActionRow(
                                 horizontalSpacing = density.listSpacing,
                                 verticalSpacing = density.listSpacing,
                                 itemVerticalAlignment = Alignment.CenterVertically,
-                                fillMaxWidth = false,
                             ) {
                                 if (entry.type == AssetBlacklistType.SOUND) {
                                     val isPreviewing = previewingSoundId == entry.id

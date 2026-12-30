@@ -17,10 +17,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
@@ -112,6 +116,55 @@ class SafeListItemInteractiveStateRobolectricTest {
         node.performClick()
         composeRule.waitForIdle()
         assertEquals("Disabled SafeListItem must not invoke onClick", 1, clicks)
+    }
+
+    @Test
+    fun brutalistInteractiveSafeListItemPreservesTouchTargetClicksAndDisabledDimming() {
+        val enabled = mutableStateOf(true)
+        var clicks = 0
+        var expectedDisabledTitle = Color.Unspecified
+        var headlineColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                val tokens = rememberThemedControlStateTokens()
+                SideEffect { expectedDisabledTitle = tokens.listRowDisabledTitleColor }
+                SafeListItem(
+                    headlineContent = {
+                        val color = LocalContentColor.current
+                        SideEffect { headlineColor = color }
+                        Text("Open inventory action")
+                    },
+                    enabled = enabled.value,
+                    playInteractionSound = false,
+                    onClick = { clicks++ },
+                    modifier = Modifier.testTag("brutalist_safe_list_item"),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val node = composeRule.onNodeWithTag("brutalist_safe_list_item")
+        node.assertIsDisplayed()
+        assertTrue(
+            "Interactive SafeListItem in Brutalist mode must preserve >= 48dp touch target",
+            node.getUnclippedBoundsInRoot().height >= 48.dp,
+        )
+
+        node.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clicks)
+
+        composeRule.runOnIdle { enabled.value = false }
+        composeRule.waitForIdle()
+        assertEquals(expectedDisabledTitle, headlineColor)
+
+        node.performClick()
+        composeRule.waitForIdle()
+        assertEquals("Disabled Brutalist SafeListItem must not invoke onClick", 1, clicks)
     }
 
     @Test

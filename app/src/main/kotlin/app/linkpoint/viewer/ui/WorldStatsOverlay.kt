@@ -35,12 +35,12 @@ import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -397,6 +397,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
             val isCyberpunk = layout.navChrome == NavChrome.CYBERPUNK
             val isArtDeco = layout.navChrome == NavChrome.LEFT_RAIL
+            val isTacticalPack = isPipBoy || isStargate || isCyberpunk || isArtDeco
             val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
             val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
             val scaledStatsStyle = MaterialTheme.typography.labelSmall
@@ -410,11 +411,25 @@ internal fun WorldStatsAndPerformanceOverlay(
             } else {
                 Modifier
             }
+            val verticalPadding = (5f * clampedScale).dp
+            val baseHorizontalPadding = (8f * clampedScale).dp
+            val horizontalPadding = if (isTacticalPack) {
+                baseHorizontalPadding
+            } else {
+                maxOf(
+                    baseHorizontalPadding,
+                    LookResolver.resolveCapsuleEndcapHorizontalInset(
+                        barHeight = layout.cornerMedium * 2,
+                        verticalPadding = verticalPadding,
+                    ),
+                )
+            }
             val statsContent: @Composable () -> Unit = {
+                val innerCs = MaterialTheme.colorScheme
                 Column(
                     statsScrollModifier.padding(
-                        horizontal = (8f * clampedScale).dp,
-                        vertical = (5f * clampedScale).dp,
+                        horizontal = horizontalPadding,
+                        vertical = verticalPadding,
                     ),
                 ) {
                     if (telemetryVerbosity == TelemetryVerbosity.SIMPLE) {
@@ -460,7 +475,7 @@ internal fun WorldStatsAndPerformanceOverlay(
                             Text(
                                 text = stringResource(R.string.world_stats_simple_loading),
                                 style = scaledStatsStyle,
-                                color = cs.onSurfaceVariant,
+                                color = innerCs.onSurfaceVariant,
                             )
                         }
                     } else {
@@ -508,14 +523,14 @@ internal fun WorldStatsAndPerformanceOverlay(
                                     stats.texturesPending,
                                 ),
                                 style = scaledStatsStyle,
-                                color = cs.onSurfaceVariant,
+                                color = innerCs.onSurfaceVariant,
                             )
                         }
                     }
                 }
             }
             // Compact telemetry strip (toggled via World Tools -> Stats)
-            if (isPipBoy || isStargate || isCyberpunk || isArtDeco) {
+            if (isTacticalPack) {
                 ThemedHudSurface(
                     modifier = modifier
                         .widthIn(max = maxOverlayWidth)
@@ -527,9 +542,8 @@ internal fun WorldStatsAndPerformanceOverlay(
                 )
             } else {
                 val statsSurface = cs.hudOverlaySurface(look)
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = look.badgeShape,
+                ThemedViewportOverlay(
+                    shape = look.cardShape,
                     containerColor = statsSurface,
                     contentColor = cs.onSurface,
                     border = if (layout.borderWidth > 0.dp) {

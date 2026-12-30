@@ -794,6 +794,7 @@ private fun PerfOverlayAssetSection(
                     .semantics(mergeDescendants = true) { contentDescription = openConsoleCd }
                     .testTag("world_perf_overlay_open_texture_console_button"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -802,13 +803,13 @@ private fun PerfOverlayAssetSection(
                     Icon(
                         imageVector = LinkpointIcons.Inventory.Texture,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = stringResource(R.string.world_perf_overlay_open_texture_console),
                         style = bodyTextStyle.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

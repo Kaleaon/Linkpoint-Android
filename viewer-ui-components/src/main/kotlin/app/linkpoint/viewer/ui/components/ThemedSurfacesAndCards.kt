@@ -934,6 +934,7 @@ fun ThemedSurface(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     contentPadding: PaddingValues? = null,
@@ -959,6 +960,7 @@ fun ThemedSurface(
         border = border,
         borderColor = borderColor,
         useDefaultBorder = useDefaultBorder,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
         contentPadding = contentPadding,
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
@@ -1258,7 +1260,7 @@ fun ThemedCard(
         glassEnabled
     val resolvedContent = contentColor ?: if (becomesFrostedHost || nestedInFrostedHost) {
         look.liquidGlassForeground
-    } else if (containerColor == null && resolvedContainer != look.cardSurface && resolvedContainer != Color.Transparent) {
+    } else if ((containerColor == null || resolvedContainer != containerColor) && resolvedContainer != look.cardSurface && resolvedContainer != Color.Transparent) {
         val contrastBg = if (resolvedContainer.alpha < 1f) {
             resolvedContainer.compositeOver(cs.surface)
         } else {
