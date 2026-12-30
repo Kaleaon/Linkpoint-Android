@@ -10,6 +10,8 @@ enum class ViewerHostStringKey(
     APP_FUNCTIONS_ERROR_CANCELLED("AppFunction execution was cancelled."),
     APP_FUNCTIONS_ERROR_DISABLED("On-device AppFunctions are disabled in Linkpoint's Agent Control Center."),
     APP_FUNCTIONS_ERROR_DISALLOWED_ROUTINE_TOOL("Blocked: Quick Routine '%1\$s' contains tool '%2\$s' which is not permitted via AppFunctions."),
+    APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_TIMEOUT("Routine execution exceeded broadcast wait timeout and continues in background."),
+    APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_UNEXPECTED("Unexpected error while handling external routine broadcast."),
     APP_FUNCTIONS_ERROR_KILL_SWITCH_ENGAGED("Blocked: Linkpoint Emergency Kill Switch is engaged."),
     APP_FUNCTIONS_ERROR_MISSING_ROUTINE_SELECTOR("Provide 'routineId' or 'routineName'. Available routines: %1\$s"),
     APP_FUNCTIONS_ERROR_ROUTINE_ALREADY_RUNNING("Another Quick Routine ('%1\$s') is already running."),

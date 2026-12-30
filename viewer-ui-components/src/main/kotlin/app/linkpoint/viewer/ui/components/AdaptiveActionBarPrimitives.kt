@@ -701,6 +701,7 @@ fun AdaptiveContentActionRow(
     content: @Composable RowScope.() -> Unit,
     actions: @Composable FlowRowScope.() -> Unit,
     modifier: Modifier = Modifier,
+    actionsModifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     verticalSpacing: Dp = (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceAtLeast(4.dp),
@@ -727,6 +728,7 @@ fun AdaptiveContentActionRow(
                     content = content,
                 )
                 ThemedFlowActionRow(
+                    modifier = actionsModifier,
                     fillMaxWidth = false,
                     horizontalSpacing = horizontalSpacing,
                     verticalSpacing = verticalSpacing,
@@ -747,6 +749,7 @@ fun AdaptiveContentActionRow(
                     content = content,
                 )
                 ThemedFlowActionRow(
+                    modifier = actionsModifier,
                     fillMaxWidth = true,
                     horizontalSpacing = horizontalSpacing,
                     verticalSpacing = verticalSpacing,

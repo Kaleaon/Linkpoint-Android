@@ -557,6 +557,11 @@ internal class GlesPlanarReflectionCullingState {
         private set
     var activePlanarMirror: ResolvedPlanarMirror? = null
         private set
+    val hasAnyActivePass: Boolean
+        get() =
+            reflectionFrustumCuller != null ||
+                localProbeCullingVolume != null ||
+                planarMirrorFrustumCuller != null
     val reflectionOnlyLocalIds = HashSet<Long>()
     val waterReflectionOnlyLocalIds = HashSet<Long>()
     val localProbeOnlyLocalIds = HashSet<Long>()
