@@ -53,148 +53,73 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowCountBadge
 import app.linkpoint.viewer.ui.components.ThemedRemovableTagChip
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSelectableChipGroup
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.linkpointSelectableChipGroup
-import java.util.UUID
 
-@StringRes
-internal fun InventoryColorLabel.labelRes(): Int = when (this) {
-    InventoryColorLabel.RED -> R.string.inventory_color_label_red
-    InventoryColorLabel.ORANGE -> R.string.inventory_color_label_orange
-    InventoryColorLabel.YELLOW -> R.string.inventory_color_label_yellow
-    InventoryColorLabel.GREEN -> R.string.inventory_color_label_green
-    InventoryColorLabel.BLUE -> R.string.inventory_color_label_blue
-    InventoryColorLabel.PURPLE -> R.string.inventory_color_label_purple
-    InventoryColorLabel.PINK -> R.string.inventory_color_label_pink
-    InventoryColorLabel.GRAY -> R.string.inventory_color_label_gray
-}
-
-internal fun InventoryColorLabel.swatchColor(colorScheme: ColorScheme): Color = when (this) {
-    InventoryColorLabel.RED -> colorScheme.error
-    InventoryColorLabel.ORANGE -> colorScheme.tertiary
-    InventoryColorLabel.YELLOW -> colorScheme.tertiaryContainer
-    InventoryColorLabel.GREEN -> colorScheme.secondary
-    InventoryColorLabel.BLUE -> colorScheme.primary
-    InventoryColorLabel.PURPLE -> colorScheme.inversePrimary
-    InventoryColorLabel.PINK -> colorScheme.errorContainer
-    InventoryColorLabel.GRAY -> colorScheme.outline
-}
-
-internal fun InventoryColorLabel.containerTone(): ContainerTone = when (this) {
-    InventoryColorLabel.RED -> ContainerTone.ERROR
-    InventoryColorLabel.ORANGE -> ContainerTone.TERTIARY
-    InventoryColorLabel.YELLOW -> ContainerTone.TERTIARY
-    InventoryColorLabel.GREEN -> ContainerTone.SECONDARY
-    InventoryColorLabel.BLUE -> ContainerTone.PRIMARY
-    InventoryColorLabel.PURPLE -> ContainerTone.TERTIARY
-    InventoryColorLabel.PINK -> ContainerTone.ERROR
-    InventoryColorLabel.GRAY -> ContainerTone.SECONDARY
-}
-
-@Composable
-internal fun InventorySmartCollection.localizedDisplayName(): String = when (id) {
-    InventorySmartCollectionStore.STARTER_ID_DEMOS_TO_CLEAN -> stringResource(R.string.inventory_smart_collection_starter_demos)
-    InventorySmartCollectionStore.STARTER_ID_UNPACKED_RECENTLY -> stringResource(R.string.inventory_smart_collection_starter_unpacked)
-    InventorySmartCollectionStore.STARTER_ID_TRANSFERABLE_GIFTS -> stringResource(R.string.inventory_smart_collection_starter_gifts)
-    else -> name
-}
-
-@Composable
-internal fun InventorySmartCollectionsStrip(
-    presets: List<InventorySmartCollection>,
-    activePresetId: String?,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    horizontalPadding: Dp = LocalLinkpointDensity.current.controlHorizontalPadding,
-    onTogglePreset: (InventorySmartCollection) -> Unit,
-    onManagePreset: (InventorySmartCollection) -> Unit,
-) {
-    if (presets.isEmpty()) return
-    val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
-    val toggleLabel = stringResource(R.string.inventory_smart_collection_apply_action)
-    val manageLabel = stringResource(R.string.inventory_smart_collection_manage_action)
-    val groupLabel = stringResource(R.string.inventory_smart_collections_section_title)
-    CompositionLocalProvider(LocalInsideHorizontalScrollStrip provides true) {
-        LazyRow(
-            modifier = modifier
-                .fillMaxWidth()
-                .linkpointSelectableChipGroup(groupContentDescription = groupLabel)
-                .testTag("inventory_smart_collections_strip"),
-            contentPadding = PaddingValues(horizontal = horizontalPadding),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(presets, key = { it.id }) { preset ->
-                val selected = preset.id == activePresetId
-                val displayTitle = preset.localizedDisplayName()
-                val colors = if (selected) {
-                    cs.opaqueContainerColors(ContainerTone.PRIMARY)
-                } else {
-                    null
-                }
-                val chipModifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .linkpointBringIntoViewOnFocus()
-                    .audioCombinedClickable(
-                        enabled = enabled,
-                        role = Role.RadioButton,
-                        onClickLabel = toggleLabel,
-                        onLongClickLabel = if (preset.isStarter) null else manageLabel,
-                        onClick = { onTogglePreset(preset) },
-                        onLongClick = if (preset.isStarter) {
-                            null
-                        } else {
-                            { onManagePreset(preset) }
-                        },
-                    )
-                    .semantics { this.selected = selected }
-                    .testTag("inventory_smart_collection_chip_${preset.id}")
-                val chipSurface: @Composable () -> Unit = {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        containerColor = colors?.container ?: cs.surfaceContainerHigh,
-                        contentColor = colors?.content ?: cs.onSurface,
-                        borderColor = if (selected) cs.primary else null,
-                        modifier = chipModifier,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = density.listSpacing,
-                                vertical = density.microSpacing,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-                        ) {
-                            Icon(
-                                imageVector = if (selected) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Bookmark,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = displayTitle,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                if (preset.isStarter) {
-                    chipSurface()
-                } else {
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("inventory_smart_collections_strip"),
+        contentPadding = PaddingValues(horizontal = horizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(presets, key = { it.id }) { preset ->
+            val selected = preset.id == activePresetId
+            val displayTitle = preset.localizedDisplayName()
+            val colors = if (selected) {
+                cs.opaqueContainerColors(ContainerTone.PRIMARY)
+            } else {
+                null
+            }
+            val contentColor = colors?.content ?: cs.onSurface
+            val chipModifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .audioCombinedClickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClickLabel = toggleLabel,
+                    onLongClickLabel = if (preset.isStarter) null else manageLabel,
+                    onClick = { onTogglePreset(preset) },
+                    onLongClick = if (preset.isStarter) {
+                        null
+                    } else {
+                        { onManagePreset(preset) }
+                    },
+                )
+                .semantics { this.selected = selected }
+                .testTag("inventory_smart_collection_chip_${preset.id}")
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = colors?.container ?: cs.surfaceContainerHigh,
+                contentColor = contentColor,
+                borderColor = if (selected) cs.primary else null,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Row(
+                        modifier = chipModifier.padding(
+                            start = density.listSpacing,
+                            end = if (preset.isStarter) density.listSpacing else density.microSpacing,
+                            top = density.microSpacing,
+                            bottom = density.microSpacing,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                     ) {
-                        chipSurface()
+                        Icon(
+                            imageVector = if (selected) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Bookmark,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = displayTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!preset.isStarter) {
                         ThemedIconButton(
                             onClick = { onManagePreset(preset) },
                             enabled = enabled,
@@ -203,11 +128,9 @@ internal fun InventorySmartCollectionsStrip(
                                 .testTag("inventory_smart_collection_manage_${preset.id}"),
                         ) {
                             Icon(
-                                imageVector = LinkpointIcons.Action.Edit,
-                                contentDescription = stringResource(
-                                    R.string.inventory_smart_collection_manage_cd,
-                                    displayTitle,
-                                ),
+                                imageVector = LinkpointIcons.System.Sliders,
+                                contentDescription = manageLabel,
+                                tint = contentColor,
                                 modifier = Modifier.size(18.dp),
                             )
                         }

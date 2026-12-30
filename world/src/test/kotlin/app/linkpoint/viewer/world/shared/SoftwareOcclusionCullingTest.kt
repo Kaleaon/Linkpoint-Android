@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.HeightmapSnapshot
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -615,6 +616,7 @@ class SoftwareOcclusionCullingTest {
                         filter = RenderDebugFilter(),
                         selfLocalId = null,
                         camForward = fwd,
+                        occlusionEnabled = true,
                     ),
                 ) { "BackgroundFramePrepWorker completed without a fresh scene snapshot" }
             }
@@ -987,6 +989,7 @@ class SoftwareOcclusionCullingTest {
                         filter = RenderDebugFilter(),
                         selfLocalId = null,
                         camForward = fwd,
+                        occlusionEnabled = true,
                     ),
                 ) { "BackgroundFramePrepWorker completed without a fresh scene snapshot" }
             }
@@ -1607,5 +1610,186 @@ class SoftwareOcclusionCullingTest {
         )
         assertEquals("Steep-slope cave camera below overhead surface must skip terrain occlusion", 0, res.occludedCount)
         assertTrue(res.candidates.any { it.obj.localId == 805L })
+    }
+
+    @Test
+    fun policyDisablesOcclusionUnderThermalBatteryAndConserveLimits() {
+        val enabledFilter = RenderDebugFilter(enableOcclusionCulling = true)
+        val disabledFilter = RenderDebugFilter(enableOcclusionCulling = false)
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                SoftwareOcclusionPolicy.isEnabled(
+                    deviceTier = tier,
+                    filter = enabledFilter,
+                    thermalTier = ThermalHeadroomTier.NORMAL,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                ),
+            )
+            assertTrue(
+                SoftwareOcclusionPolicy.isEnabled(
+                    deviceTier = tier,
+                    filter = enabledFilter,
+                    thermalTier = ThermalHeadroomTier.NORMAL,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                ),
+            )
+            assertFalse(
+                SoftwareOcclusionPolicy.isEnabled(
+                    deviceTier = tier,
+                    filter = enabledFilter,
+                    thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                ),
+            )
+            assertFalse(
+                SoftwareOcclusionPolicy.isEnabled(
+                    deviceTier = tier,
+                    filter = enabledFilter,
+                    thermalTier = ThermalHeadroomTier.THROTTLED,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                ),
+            )
+            assertFalse(
+                SoftwareOcclusionPolicy.isEnabled(
+                    deviceTier = tier,
+                    filter = enabledFilter,
+                    thermalTier = ThermalHeadroomTier.NORMAL,
+                    batterySaverEnabled = true,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                ),
+            )
+            assertFalse(
+                SoftwareOcclusionPolicy.isEnabled(
+                    deviceTier = tier,
+                    filter = enabledFilter,
+                    thermalTier = ThermalHeadroomTier.NORMAL,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                ),
+            )
+            assertFalse(
+                SoftwareOcclusionPolicy.isEnabled(
+                    deviceTier = tier,
+                    filter = disabledFilter,
+                    thermalTier = ThermalHeadroomTier.NORMAL,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                ),
+            )
+        }
+
+        assertFalse(
+            SoftwareOcclusionPolicy.isEnabled(
+                deviceTier = DeviceTier.CONSTRAINED,
+                filter = enabledFilter,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+    }
+
+    @Test
+    fun collectCandidatesClearsOcclusionHysteresisWhenOcclusionConfigTransitionsToNull() {
+        val pose = defaultPose()
+        val vp = buildViewProj(pose)
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val scene = SceneStore()
+        val wall = solidBox(901L, Vec3(128f, 112f, 25f), Vec3(16f, 1f, 10f))
+        val hidden = solidBox(902L, Vec3(128f, 128f, 25f), Vec3(2f, 2f, 2f), params = PrimParams(profileHollow = 0.5f))
+        scene.putForTest(wall)
+        scene.putForTest(hidden)
+
+        val scratch = SharedSceneCuller.Scratch()
+        val config = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 2,
+        )
+
+        // Pass 1: records streak = 1 (< hysteresisFrames = 2), so hidden is not occluded yet.
+        val pass1 = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 180f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratch,
+            occlusionConfig = config,
+        )
+        assertEquals(0, pass1.occludedCount)
+        assertEquals(1, pass1.pendingOcclusionCount)
+        assertTrue(pass1.candidates.any { it.obj.localId == 902L })
+
+        // Pass 2: occlusion disabled (occlusionConfig == null) must clear stale hysteresis streaks.
+        val disabledPass = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 180f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratch,
+            occlusionConfig = null,
+        )
+        assertEquals(0, disabledPass.occludedCount)
+        assertEquals(0, disabledPass.pendingOcclusionCount)
+        assertTrue(disabledPass.candidates.any { it.obj.localId == 902L })
+
+        // Pass 3: re-enabling occlusion must start from streak 1 (not immediately occlude from stale streak).
+        val reenabledPass1 = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 180f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratch,
+            occlusionConfig = config,
+        )
+        assertEquals("Re-enabled pass 1 must start fresh hysteresis streak", 0, reenabledPass1.occludedCount)
+        assertEquals(1, reenabledPass1.pendingOcclusionCount)
+        assertTrue(reenabledPass1.candidates.any { it.obj.localId == 902L })
+
+        // Pass 4: second consecutive occluded pass reaches hysteresisFrames = 2 and occludes hidden prim.
+        val reenabledPass2 = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            drawDistanceMeters = 180f,
+            culler = culler,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            scratch = scratch,
+            occlusionConfig = config,
+        )
+        assertEquals(1, reenabledPass2.occludedCount)
+        assertTrue(902L in reenabledPass2.occludedLocalIds)
     }
 }

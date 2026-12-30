@@ -14,15 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TitleCard
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCameraCaptureState
@@ -88,7 +87,7 @@ internal fun WearCameraScreen(
                 Text(
                     text = stringResource(R.string.wear_camera_title),
                     color = palette.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -127,20 +126,26 @@ internal fun WearCameraScreen(
                 norm.state == WearCameraCaptureState.ERROR -> palette.error
                 else -> palette.textSecondary
             }
+            val statusLiveRegion = when {
+                localCountdown > 0 ||
+                    norm.state == WearCameraCaptureState.CAPTURING ||
+                    norm.state == WearCameraCaptureState.SAVED -> LiveRegionMode.Polite
 
-            TitleCard(
-                onClick = {},
-                enabled = false,
-                colors = CardDefaults.cardColors(
-                    containerColor = palette.cardSurface,
-                    contentColor = statusColor,
-                    titleColor = palette.textPrimary,
-                ),
+                norm.state == WearCameraCaptureState.ERROR -> LiveRegionMode.Assertive
+
+                else -> null
+            }
+
+            WearInfoCard(
+                containerColor = palette.cardSurface,
+                contentColor = statusColor,
+                titleColor = palette.textPrimary,
                 transformation = SurfaceTransformation(transformationSpec),
+                liveRegionMode = statusLiveRegion,
                 title = {
                     Text(
                         text = stringResource(R.string.wear_camera_title),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
@@ -170,7 +175,7 @@ internal fun WearCameraScreen(
                 label = {
                     Text(
                         text = stringResource(R.string.wear_camera_take_snapshot),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
@@ -193,7 +198,7 @@ internal fun WearCameraScreen(
                 label = {
                     Text(
                         text = stringResource(R.string.wear_camera_timer_3s),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
@@ -213,7 +218,7 @@ internal fun WearCameraScreen(
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
