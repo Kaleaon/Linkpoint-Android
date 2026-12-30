@@ -1075,6 +1075,30 @@ internal fun PhototoolsLookCompareBarHost(
     )
 }
 
+internal fun shouldShowViewportLookCompareOverlay(
+    liveSplitAvailable: Boolean,
+    splitWipeEnabled: Boolean,
+    bypassActive: Boolean,
+    capturingPhoto: Boolean,
+    capturing360: Boolean,
+    showSnapshotPreview: Boolean,
+    isInPip: Boolean,
+    zenMode: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    hudEditLayoutMode: Boolean,
+    cameraPassthroughActive: Boolean,
+): Boolean = liveSplitAvailable &&
+    splitWipeEnabled &&
+    !bypassActive &&
+    !capturingPhoto &&
+    !capturing360 &&
+    !showSnapshotPreview &&
+    !isInPip &&
+    !zenMode &&
+    !hud2dEditLayoutMode &&
+    !hudEditLayoutMode &&
+    !cameraPassthroughActive
+
 @Composable
 internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
     val liveComparison by state.host.cinematicLookComparison.collectAsStateWithLifecycle()
@@ -1089,13 +1113,19 @@ internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
         capturingPanorama = state.capturing360,
     )
     ViewportLookCompareOverlay(
-        visible = liveSplitAvailability.available &&
-            liveComparison.splitWipeEnabled &&
-            !liveComparison.bypassActive &&
-            !state.capturingPhoto &&
-            !state.capturing360 &&
-            !state.showSnapshotPreview &&
-            !state.isInPip,
+        visible = shouldShowViewportLookCompareOverlay(
+            liveSplitAvailable = liveSplitAvailability.available,
+            splitWipeEnabled = liveComparison.splitWipeEnabled,
+            bypassActive = liveComparison.bypassActive,
+            capturingPhoto = state.capturingPhoto,
+            capturing360 = state.capturing360,
+            showSnapshotPreview = state.showSnapshotPreview,
+            isInPip = state.isInPip,
+            zenMode = state.zenMode,
+            hud2dEditLayoutMode = state.hud2dEditLayoutMode,
+            hudEditLayoutMode = state.hudEditLayoutMode,
+            cameraPassthroughActive = state.cameraPassthroughState.active,
+        ),
         splitRatio = liveComparison.splitRatio,
         beforeLabel = liveComparison.referenceLabel,
         onSplitRatioChange = { state.host.setCinematicLookSplitRatio(it) },
