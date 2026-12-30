@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.input.key.Key
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpViewport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -91,5 +94,79 @@ class DesktopChromeBadgeAndConnectionTest {
         assertEquals("world_environment", offlineWorldItems[nav.activeItemIndex].id)
         nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionUp, floaters, isConnected = false).state
         assertEquals("world_places", offlineWorldItems[nav.activeItemIndex].id)
+    }
+
+    @Test
+    fun resolveNextDesktopFloaterToFocus_matchesCanonicalFocusOnDefaultStateStackIndexTie() {
+        val defaultState = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+
+        assertEquals("friends", resolveFocusedDesktopFloaterId(defaultState))
+        assertEquals(
+            "radar",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = null, reverse = false),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = null, reverse = true),
+        )
+        assertEquals(
+            "radar",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "inventory", reverse = false),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "unknown", reverse = true),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "radar", reverse = false),
+        )
+        assertEquals(
+            "friends",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "radar", reverse = true),
+        )
+    }
+
+    @Test
+    fun resolveNextDesktopFloaterToFocus_breaksSecondaryInventoryStackIndexTiesAndSkipsMinimized() {
+        val base = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+        val closed = base.panels.mapValues { (id, panel) ->
+            if (id == "world_3d") panel else panel.copy(open = false, minimised = false, stackIndex = 0)
+        }
+        assertNull(resolveNextDesktopFloaterToFocus(base.copy(panels = closed), focusedFloaterId = null))
+
+        val baseInv = closed.getValue("inventory")
+        val state = base.copy(
+            panels = closed +
+                ("chat" to closed.getValue("chat").copy(open = true, minimised = false, stackIndex = 1)) +
+                ("inventory" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#4" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#2" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#3" to baseInv.copy(open = true, minimised = true, stackIndex = 4)),
+        )
+
+        assertEquals("inventory#4", resolveFocusedDesktopFloaterId(state))
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = false),
+        )
+        assertEquals(
+            "inventory#2",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = true),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#3", reverse = false),
+        )
+        assertEquals(
+            "inventory#2",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#3", reverse = true),
+        )
     }
 }

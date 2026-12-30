@@ -1203,26 +1203,28 @@ fun resolveDesktopChromeFallbackShortcutAction(
 /**
  * Resolves the next (or previous, when [reverse] is true) open non-minimized desktop floater
  * panel ID in deterministic [resolveDesktopFloaterDefinitions] order (including open secondary
- * inventory floaters). Returns `null` when fewer than two open non-minimized floaters exist.
+ * inventory floaters). When [focusedFloaterId] is `null` or does not refer to an open
+ * non-minimized floater, falls back to [resolveFocusedDesktopFloaterId]. Returns `null` when
+ * fewer than two open non-minimized floaters exist.
  */
 fun resolveNextDesktopFloaterToFocus(
     layoutState: LpLayoutState,
     focusedFloaterId: String?,
     reverse: Boolean = false,
 ): String? {
-    val openVisible = resolveDesktopFloaterDefinitions(layoutState).mapNotNull { def ->
+    val openVisibleIds = resolveDesktopFloaterDefinitions(layoutState).mapNotNull { def ->
         val panel = layoutState.panels[def.id] ?: return@mapNotNull null
         if (!panel.open || panel.minimised) return@mapNotNull null
-        def.id to panel.stackIndex
+        def.id
     }
-    if (openVisible.size < 2) return null
-    val currentId = focusedFloaterId?.takeIf { id -> openVisible.any { it.first == id } }
-        ?: openVisible.maxByOrNull { it.second }?.first
-    val currentIndex = openVisible.indexOfFirst { it.first == currentId }
-    if (currentIndex < 0) return openVisible.first().first
+    if (openVisibleIds.size < 2) return null
+    val currentId = focusedFloaterId?.takeIf { it in openVisibleIds }
+        ?: resolveFocusedDesktopFloaterId(layoutState)
+    val currentIndex = openVisibleIds.indexOf(currentId)
+    if (currentIndex < 0) return openVisibleIds.first()
     val step = if (reverse) -1 else 1
-    val nextIndex = (currentIndex + step + openVisible.size) % openVisible.size
-    return openVisible[nextIndex].first
+    val nextIndex = (currentIndex + step + openVisibleIds.size) % openVisibleIds.size
+    return openVisibleIds[nextIndex]
 }
 
 fun handleDesktopFloatersDestinationSelection(
