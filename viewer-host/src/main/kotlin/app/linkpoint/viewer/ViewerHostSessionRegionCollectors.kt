@@ -882,6 +882,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     lindenLedger.bindAccount(accountKey)
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)
+                    regionTrackerController.bindAccount(accountKey)
                     hypergridPassportController.bindAccount(accountKey)
                     shoppingWishlistController.bindAccount(accountKey)
                     inventoryOrganizationController.bindAccount(accountKey)
