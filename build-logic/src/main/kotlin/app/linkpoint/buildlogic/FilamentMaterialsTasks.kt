@@ -21,7 +21,108 @@ import org.gradle.work.DisableCachingByDefault
 import org.gradle.work.Incremental
 import org.gradle.work.InputChanges
 import java.io.File
+import java.io.IOException
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
 import javax.inject.Inject
+
+internal sealed interface IncrementalMaterialResolution {
+    data class DirtyMaterials(val files: List<File>) : IncrementalMaterialResolution
+
+    data object FullRebuild : IncrementalMaterialResolution
+}
+
+internal object FilamentMaterialIncludeResolver {
+    private val includeDirectiveRegex = Regex("""^\s*//!include\s+(\S+)\s*$""")
+
+    internal fun parseDirectIncludes(file: File): List<String> {
+        val includes = mutableListOf<String>()
+        file.useLines(Charsets.UTF_8) { lines ->
+            for (line in lines) {
+                val match = includeDirectiveRegex.matchEntire(line) ?: continue
+                includes += match.groupValues[1].trim('"')
+            }
+        }
+        return includes
+    }
+
+    internal fun resolveDirtyMaterials(
+        materialsRoot: File,
+        changedIncludes: Set<String>,
+    ): IncrementalMaterialResolution {
+        if (changedIncludes.isEmpty()) {
+            return IncrementalMaterialResolution.DirtyMaterials(emptyList())
+        }
+
+        val includeDirPath = File(materialsRoot, "include").toPath().normalize()
+        val changedIncludePaths =
+            try {
+                changedIncludes.mapTo(linkedSetOf()) { relPath ->
+                    includeDirPath.resolve(relPath).normalize()
+                }
+            } catch (_: InvalidPathException) {
+                return IncrementalMaterialResolution.FullRebuild
+            }
+
+        val dirtyMatFiles = sortedSetOf<File>(compareBy { it.absolutePath })
+        val headerIncludesCache = mutableMapOf<Path, List<String>>()
+        val matFiles =
+            materialsRoot
+                .listFiles { f -> f.isFile && f.extension == "mat" }
+                .orEmpty()
+                .sortedBy { it.absolutePath }
+
+        for (matFile in matFiles) {
+            val directIncludes =
+                try {
+                    parseDirectIncludes(matFile)
+                } catch (_: IOException) {
+                    return IncrementalMaterialResolution.FullRebuild
+                }
+
+            val queue = ArrayDeque<String>(directIncludes.size)
+            queue.addAll(directIncludes)
+            val visited = mutableSetOf<Path>()
+            var referencesChangedInclude = false
+
+            while (queue.isNotEmpty()) {
+                val includeName = queue.removeFirst()
+                if (includeName.isEmpty()) {
+                    return IncrementalMaterialResolution.FullRebuild
+                }
+                val resolvedPath =
+                    try {
+                        includeDirPath.resolve(includeName).normalize()
+                    } catch (_: InvalidPathException) {
+                        return IncrementalMaterialResolution.FullRebuild
+                    }
+                val resolvedFile = resolvedPath.toFile()
+                if (!resolvedFile.isFile || !resolvedFile.canRead()) {
+                    return IncrementalMaterialResolution.FullRebuild
+                }
+                if (resolvedPath in changedIncludePaths) {
+                    referencesChangedInclude = true
+                }
+                if (!visited.add(resolvedPath)) {
+                    continue
+                }
+                val nestedIncludes =
+                    try {
+                        headerIncludesCache.getOrPut(resolvedPath) { parseDirectIncludes(resolvedFile) }
+                    } catch (_: IOException) {
+                        return IncrementalMaterialResolution.FullRebuild
+                    }
+                queue.addAll(nestedIncludes)
+            }
+
+            if (referencesChangedInclude) {
+                dirtyMatFiles += matFile
+            }
+        }
+
+        return IncrementalMaterialResolution.DirtyMaterials(dirtyMatFiles.toList())
+    }
+}
 
 @CacheableTask
 abstract class CompileFilamentMaterialsTask
@@ -141,6 +242,7 @@ constructor(
             } else {
                 val dirtyMatFiles = sortedSetOf<File>(compareBy { it.absolutePath })
                 val changedIncludes = linkedSetOf<String>()
+                var hasRemovedInclude = false
 
                 for (change in inputChanges.getFileChanges(materialsDir)) {
                     if (change.fileType == FileType.DIRECTORY) continue
@@ -156,34 +258,41 @@ constructor(
                         }
 
                         normalizedPath.startsWith("include/") -> {
+                            if (change.changeType == ChangeType.REMOVED) {
+                                hasRemovedInclude = true
+                            }
                             changedIncludes += normalizedPath.removePrefix("include/")
                         }
                     }
                 }
 
-                if (changedIncludes.isNotEmpty()) {
-                    val includeDirectiveRegex = Regex("""^\s*//!include\s+(\S+)\s*$""")
-                    materialsRoot
-                        .listFiles { f -> f.isFile && f.extension == "mat" }
-                        .orEmpty()
-                        .forEach { matFile ->
-                            val referencesChangedInclude =
-                                matFile.useLines { lines ->
-                                    lines.any { line ->
-                                        val match = includeDirectiveRegex.matchEntire(line)
-                                        match != null && match.groupValues[1].trim('"') in changedIncludes
-                                    }
-                                }
-                            if (referencesChangedInclude) {
-                                dirtyMatFiles += matFile
-                            }
+                var requiresFullRebuild = hasRemovedInclude
+                if (!requiresFullRebuild && changedIncludes.isNotEmpty()) {
+                    when (
+                        val resolution =
+                            FilamentMaterialIncludeResolver.resolveDirtyMaterials(
+                                materialsRoot = materialsRoot,
+                                changedIncludes = changedIncludes,
+                            )
+                    ) {
+                        IncrementalMaterialResolution.FullRebuild -> {
+                            requiresFullRebuild = true
                         }
+
+                        is IncrementalMaterialResolution.DirtyMaterials -> {
+                            dirtyMatFiles += resolution.files
+                        }
+                    }
                 }
 
-                if (dirtyMatFiles.isEmpty()) {
-                    return
+                if (requiresFullRebuild) {
+                    null
+                } else {
+                    if (dirtyMatFiles.isEmpty()) {
+                        return
+                    }
+                    dirtyMatFiles.toList()
                 }
-                dirtyMatFiles.toList()
             }
 
         val version = filamentVersion.get()

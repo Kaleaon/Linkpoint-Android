@@ -218,6 +218,7 @@ class RunHelperTestsTest(unittest.TestCase):
 
     def test_self_parallel_module_detected_and_given_dedicated_inner_budget(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(root / "tools/ci/parallel_unittest.py", "# stub\n")
         self._write_module(
             root / "tools/ci/test_standard.py",
             "import unittest\nclass S(unittest.TestCase):\n    def test_ok(self): self.assertTrue(True)\n",
@@ -227,6 +228,7 @@ class RunHelperTestsTest(unittest.TestCase):
             (
                 "import os, unittest\n"
                 "from pathlib import Path\n"
+                "import parallel_unittest\n"
                 "class SP(unittest.TestCase):\n"
                 "    def test_env(self):\n"
                 "        Path('sp.env').write_text(os.environ.get('LINKPOINT_HELPER_TEST_INNER_WORKERS', ''), encoding='utf-8')\n"
@@ -248,25 +250,73 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertTrue(all(r.passed for r in results))
         self.assertEqual((root / "sp.env").read_text(encoding="utf-8"), "4")
 
-    def test_discover_detects_parallel_unittest_helper_as_self_parallel(self) -> None:
+    def test_ast_self_parallel_detection_ignores_comments_and_strings(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self._write_module(
             root / "tools/ci/test_plain.py",
             "import unittest\nclass P(unittest.TestCase):\n    def test_ok(self): self.assertTrue(True)\n",
         )
         self._write_module(
-            root / "tools/ci/test_shared_par.py",
+            root / "tools/ci/test_strings_only.py",
+            (
+                "import os, unittest\n"
+                "# parallel_unittest\n"
+                "# LINKPOINT_HELPER_TEST_INNER_WORKERS\n"
+                "MARKER = 'parallel_unittest load_parallel_tests ParallelTestSuite'\n"
+                "class StringsOnly(unittest.TestCase):\n"
+                "    def test_ok(self):\n"
+                "        _ = os.environ.get('LINKPOINT_HELPER_TEST_INNER_WORKERS', '')\n"
+                "        self.assertTrue(True)\n"
+            ),
+        )
+        self._write_module(
+            root / "tools/ci/test_import_par.py",
             (
                 "import unittest\n"
                 "import parallel_unittest\n"
-                "class SP(unittest.TestCase):\n"
+                "class ImportPar(unittest.TestCase):\n"
                 "    def test_ok(self): self.assertTrue(True)\n"
+            ),
+        )
+        self._write_module(
+            root / "tools/ci/test_from_import_par.py",
+            (
+                "import unittest\n"
+                "from parallel_unittest import load_parallel_tests\n"
+                "class FromImportPar(unittest.TestCase):\n"
+                "    def test_ok(self): self.assertTrue(True)\n"
+            ),
+        )
+        self._write_module(
+            root / "tools/ci/test_call_par.py",
+            (
+                "import unittest\n"
+                "class CallPar(unittest.TestCase):\n"
+                "    def test_ok(self): self.assertTrue(True)\n"
+                "def load_tests(loader, tests, pattern):\n"
+                "    return load_parallel_tests(loader, CallPar)\n"
             ),
         )
         modules = run_helper_tests.discover_test_modules(root, ("tools/ci",))
         by_name = {mod.file_path.name: mod for mod in modules}
         self.assertFalse(by_name["test_plain.py"].self_parallel)
-        self.assertTrue(by_name["test_shared_par.py"].self_parallel)
+        self.assertFalse(by_name["test_strings_only.py"].self_parallel)
+        self.assertTrue(by_name["test_import_par.py"].self_parallel)
+        self.assertTrue(by_name["test_from_import_par.py"].self_parallel)
+        self.assertTrue(by_name["test_call_par.py"].self_parallel)
+
+        repo_root = Path(__file__).resolve().parents[2]
+        repo_modules = run_helper_tests.discover_test_modules(
+            repo_root,
+            run_helper_tests.DEFAULT_SUITES,
+        )
+        repo_by_rel = {mod.rel_path: mod for mod in repo_modules}
+        self.assertFalse(
+            repo_by_rel["tools/ci/test_run_helper_tests.py"].self_parallel,
+            "Fixture strings in test_run_helper_tests.py must not trigger self_parallel=True",
+        )
+        self.assertTrue(repo_by_rel["tools/ci/test_check_repo_guardrails.py"].self_parallel)
+        self.assertTrue(repo_by_rel["tools/ci/test_apply_main_ruleset.py"].self_parallel)
 
     def test_self_parallel_runs_concurrently_with_standard_modules(self) -> None:
         import threading
@@ -455,6 +505,7 @@ class RunHelperTestsTest(unittest.TestCase):
         from unittest import mock
 
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(root / "tools/ci/parallel_unittest.py", "# stub\n")
         specs = (
             ("large", 30, True),
             ("other", 10, True),
@@ -466,7 +517,7 @@ class RunHelperTestsTest(unittest.TestCase):
                 root / f"tools/ci/test_{name}.py",
                 "import os, unittest\n"
                 "from pathlib import Path\n"
-                + ("# parallel_unittest\n" if parallel else "")
+                + ("import parallel_unittest\n" if parallel else "")
                 + "# padding\n" * padding
                 + "class Fixture(unittest.TestCase):\n"
                 "    def test_one(self):\n"
@@ -514,10 +565,11 @@ class RunHelperTestsTest(unittest.TestCase):
         from unittest import mock
 
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(root / "tools/ci/parallel_unittest.py", "# stub\n")
         self._write_module(
             root / "tools/ci/test_slow.py",
             "import time, unittest\n"
-            "# parallel_unittest\n"
+            "import parallel_unittest\n"
             "class Slow(unittest.TestCase):\n"
             "    def test_sleep(self):\n"
             "        time.sleep(5)\n",
@@ -538,11 +590,12 @@ class RunHelperTestsTest(unittest.TestCase):
 
     def test_forwards_workflow_commands_with_mixed_self_parallel_and_standard_modules(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(root / "tools/ci/parallel_unittest.py", "# stub\n")
         self._write_module(
             root / "tools/ci/test_par_leak.py",
             (
                 "import os, sys, unittest\n"
-                "# LINKPOINT_HELPER_TEST_INNER_WORKERS\n"
+                "import parallel_unittest\n"
                 "class ParLeak(unittest.TestCase):\n"
                 "    def test_emit(self):\n"
                 "        print('::notice::self-parallel stdout command')\n"
@@ -642,6 +695,188 @@ class RunHelperTestsTest(unittest.TestCase):
             self.assertTrue(quiet_result.passed)
             quiet_cmd = mock_run.call_args.args[0]
             self.assertNotIn("-v", quiet_cmd)
+
+    def test_sharded_runs_partition_all_tests_disjointly_and_completely(self) -> None:
+        import re
+        import shutil
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "tools/ci").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(
+            Path(__file__).resolve().parent / "parallel_unittest.py",
+            root / "tools/ci/parallel_unittest.py",
+        )
+
+        # 1) Large self-parallel single-class module (simulates test_check_repo_guardrails.py)
+        par_methods = "\n".join(
+            f"    def test_guard_{i:02d}(self):\n"
+            f"        with Path('executed.log').open('a', encoding='utf-8') as f:\n"
+            f"            f.write(self.id() + '\\n')\n"
+            f"        self.assertTrue(self._setup_ran)\n"
+            for i in range(11)
+        )
+        self._write_module(
+            root / "tools/ci/test_big_parallel.py",
+            (
+                "from pathlib import Path\n"
+                "import unittest\n"
+                "import parallel_unittest\n"
+                "class BigParallelTest(unittest.TestCase):\n"
+                "    _setup_ran = False\n"
+                "    @classmethod\n"
+                "    def setUpClass(cls):\n"
+                "        cls._setup_ran = True\n"
+                f"{par_methods}\n"
+                "def load_tests(loader, tests, pattern):\n"
+                "    del tests, pattern\n"
+                "    return parallel_unittest.load_parallel_tests(loader, BigParallelTest)\n"
+            ),
+        )
+
+        # 2) Large multi-class non-parallel module (simulates test_audit_open_prs.py)
+        multi_classes = []
+        for cls_idx in range(4):
+            methods = "\n".join(
+                f"    def test_case_{m:02d}(self):\n"
+                f"        with Path('executed.log').open('a', encoding='utf-8') as f:\n"
+                f"            f.write(self.id() + '\\n')\n"
+                f"        self.assertTrue(True)\n"
+                for m in range(13)
+            )
+            multi_classes.append(f"class MultiClass{cls_idx}(unittest.TestCase):\n{methods}\n")
+        self._write_module(
+            root / "tools/ci/test_big_multiclass.py",
+            "from pathlib import Path\nimport unittest\n" + "\n".join(multi_classes),
+        )
+
+        # 3) Several small whole modules across both suites
+        for idx in range(5):
+            suite = "tools/ci" if idx % 2 == 0 else "tools/opensim"
+            self._write_module(
+                root / f"{suite}/test_small_{idx}.py",
+                (
+                    "from pathlib import Path\n"
+                    "import unittest\n"
+                    f"class Small{idx}(unittest.TestCase):\n"
+                    "    def test_a(self):\n"
+                    "        with Path('executed.log').open('a', encoding='utf-8') as f:\n"
+                    "            f.write(self.id() + '\\n')\n"
+                    "    def test_b(self):\n"
+                    "        with Path('executed.log').open('a', encoding='utf-8') as f:\n"
+                    "            f.write(self.id() + '\\n')\n"
+                ),
+            )
+
+        log_path = root / "executed.log"
+        unsharded = self._run_cli(root, "--workers", "2")
+        self.assertEqual(unsharded.returncode, 0, msg=unsharded.stderr)
+        unsharded_ids = sorted(log_path.read_text(encoding="utf-8").splitlines())
+        expected_total = 11 + (4 * 13) + (5 * 2)
+        self.assertEqual(len(unsharded_ids), expected_total)
+        self.assertEqual(len(set(unsharded_ids)), expected_total)
+        self.assertIn(f"Ran {expected_total} tests across 7 modules", unsharded.stdout)
+
+        summary_re = re.compile(r"Ran (\d+) tests across (\d+) modules \(shard (\d+)/(\d+)\)")
+        for shard_count in (3, 4):
+            with self.subTest(shard_count=shard_count):
+                sharded_ids: list[str] = []
+                sharded_reported_total = 0
+                for shard_index in range(shard_count):
+                    log_path.unlink(missing_ok=True)
+                    res = self._run_cli(
+                        root,
+                        "--workers",
+                        "2",
+                        "--shard-index",
+                        str(shard_index),
+                        "--shard-count",
+                        str(shard_count),
+                        "--verbose",
+                    )
+                    self.assertEqual(
+                        res.returncode,
+                        0,
+                        msg=f"shard {shard_index}/{shard_count} failed:\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}",
+                    )
+                    match = summary_re.search(res.stdout)
+                    self.assertIsNotNone(match, msg=res.stdout)
+                    assert match is not None
+                    self.assertEqual(int(match.group(3)), shard_index + 1)
+                    self.assertEqual(int(match.group(4)), shard_count)
+                    shard_ids = log_path.read_text(encoding="utf-8").splitlines()
+                    self.assertEqual(int(match.group(1)), len(shard_ids))
+                    self.assertGreater(len(shard_ids), 0, f"shard {shard_index}/{shard_count} was empty")
+                    sharded_reported_total += int(match.group(1))
+                    sharded_ids.extend(shard_ids)
+
+                self.assertEqual(sharded_reported_total, expected_total)
+                self.assertEqual(len(sharded_ids), expected_total)
+                self.assertEqual(len(set(sharded_ids)), expected_total)
+                self.assertEqual(sorted(sharded_ids), unsharded_ids)
+
+    def test_shard_validation_and_empty_shard_handling(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_only.py",
+            "import unittest\nclass Only(unittest.TestCase):\n    def test_one(self): self.assertTrue(True)\n",
+        )
+
+        for bad_args in (
+            ("--shard-count", "0"),
+            ("--shard-count", "-1"),
+            ("--shard-index", "-1", "--shard-count", "2"),
+            ("--shard-index", "2", "--shard-count", "2"),
+            ("--shard-index", "1"),
+        ):
+            with self.subTest(bad_args=bad_args):
+                res = self._run_cli(root, "--suite", "tools/ci", *bad_args)
+                self.assertEqual(res.returncode, 2, msg=res.stderr)
+
+        # Shard 2 of 3 when there is only 1 small module should cleanly run 0 tests and exit 0.
+        empty_shard = self._run_cli(
+            root,
+            "--suite",
+            "tools/ci",
+            "--shard-index",
+            "2",
+            "--shard-count",
+            "3",
+        )
+        self.assertEqual(empty_shard.returncode, 0, msg=empty_shard.stderr)
+        self.assertIn("Ran 0 tests across 0 modules (shard 3/3)", empty_shard.stdout)
+
+    def test_sliced_module_failure_fails_its_shard(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        methods = "\n".join(
+            f"    def test_m_{i:02d}(self):\n"
+            + ("        self.fail('sliced-boom')\n" if i == 7 else "        self.assertTrue(True)\n")
+            for i in range(52)
+        )
+        self._write_module(
+            root / "tools/ci/test_sliced_fail.py",
+            f"import unittest\nclass SlicedFail(unittest.TestCase):\n{methods}\n",
+        )
+
+        exit_codes: list[int] = []
+        stderrs: list[str] = []
+        for idx in range(4):
+            res = self._run_cli(
+                root,
+                "--suite",
+                "tools/ci",
+                "--workers",
+                "1",
+                "--shard-index",
+                str(idx),
+                "--shard-count",
+                "4",
+            )
+            exit_codes.append(res.returncode)
+            stderrs.append(res.stderr)
+
+        self.assertEqual(exit_codes.count(0), 3)
+        self.assertEqual(exit_codes.count(1), 1)
+        self.assertTrue(any("sliced-boom" in err for err in stderrs))
 
 
 if __name__ == "__main__":

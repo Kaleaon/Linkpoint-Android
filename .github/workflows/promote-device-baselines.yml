@@ -31,6 +31,7 @@ on:
           - opensim-live-latency
           - opensim-workload
           - opensim
+          - app-test-shard-timings
           - all
       jvm_benchmark_run_id:
         description: 'Optional GitHub Actions run ID for Benchmark Baseline Refresh (defaults to latest successful main run)'
@@ -69,6 +70,11 @@ on:
         type: string
       opensim_workload_run_id:
         description: 'Optional GitHub Actions run ID for OpenSim Workload Baseline Refresh (defaults to latest successful main run)'
+        required: false
+        default: ''
+        type: string
+      app_unit_tests_run_id:
+        description: 'Optional GitHub Actions run ID for CI main run with 4-shard app unit test timings (defaults to latest successful main CI run with all 4 shard timing artifacts)'
         required: false
         default: ''
         type: string
@@ -163,6 +169,59 @@ jobs:
               ' >/dev/null
           }
 
+          has_verified_shard_timings_candidate() {
+            local workflow_file="ci.yml"
+            local workflow_json workflow_id run_id run_json attempt head_sha artifacts_json
+            workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}")" || return 1
+            workflow_id="$(jq -er '.id' <<< "${workflow_json}")" || return 1
+            while IFS= read -r run_id; do
+              [ -n "${run_id}" ] || continue
+              run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || continue
+              if ! jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
+                --argjson workflow_id "${workflow_id}" \
+                --arg run_id "${run_id}" '
+                  (.id|tostring) == $run_id and
+                  .workflow_id == $workflow_id and
+                  (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                  .repository.full_name == $repo and .head_repository.full_name == $repo and
+                  .head_branch == "main" and .status == "completed" and .conclusion == "success" and
+                  (.event == "push" or .event == "workflow_dispatch") and
+                  (.head_sha|test("^[0-9a-f]{40}$"))
+                ' <<< "${run_json}" >/dev/null; then
+                continue
+              fi
+              attempt="$(jq -er '.run_attempt' <<< "${run_json}")" || continue
+              head_sha="$(jq -er '.head_sha' <<< "${run_json}")" || continue
+              if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
+                continue
+              fi
+              artifacts_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100")" || continue
+              if jq -es --arg attempt "${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
+                [.[].artifacts[]] as $all |
+                ["0","1","2","3"] | all(
+                  . as $idx |
+                  ("app-unit-tests-shard-timings-" + $idx + "-of-4-" + $attempt) as $name |
+                  [$all[] | select(.name == $name)] |
+                  length == 1 and
+                  .[0].expired == false and
+                  (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
+                  (.[0].workflow_run.id|tostring) == $run_id and
+                  .[0].workflow_run.head_sha == $sha
+                )
+              ' <<< "${artifacts_json}" >/dev/null; then
+                return 0
+              fi
+            done < <(gh run list \
+              --repo "${REPO}" \
+              --workflow "${workflow_file}" \
+              --branch main \
+              --status success \
+              --limit 10 \
+              --json databaseId \
+              --jq '.[].databaseId // empty')
+            return 1
+          }
+
           if [ "${EVENT_NAME}" = "schedule" ] || [ "${INPUT_SCOPE}" = "available" ]; then
             MODE_LABEL="available"
             if [ "${EVENT_NAME}" = "schedule" ]; then
@@ -229,6 +288,12 @@ jobs:
               echo "::notice::Skipping ${MODE_LABEL} 'opensim-workload' promotion: no verified main candidate artifact found."
             fi
 
+            if has_verified_shard_timings_candidate; then
+              SCOPES+=("app-test-shard-timings")
+            else
+              echo "::notice::Skipping ${MODE_LABEL} 'app-test-shard-timings' promotion: no verified 4-shard main CI timing artifacts found."
+            fi
+
             if [ "${#SCOPES[@]}" -eq 0 ]; then
               echo "scopes=[]" >> "${GITHUB_OUTPUT}"
               echo "has_scopes=false" >> "${GITHUB_OUTPUT}"
@@ -241,7 +306,7 @@ jobs:
           else
             SCOPE="${INPUT_SCOPE}"
             case "${SCOPE}" in
-              jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim|all) ;;
+              jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim|app-test-shard-timings|all) ;;
               *)
                 echo "::error::Invalid promotion scope '${SCOPE}'."
                 exit 1
@@ -289,6 +354,7 @@ jobs:
           PHYSICAL_LAB_RUN_ID: ${{ inputs.physical_lab_run_id }}
           OPENSIM_LATENCY_RUN_ID: ${{ inputs.opensim_latency_run_id }}
           OPENSIM_WORKLOAD_RUN_ID: ${{ inputs.opensim_workload_run_id }}
+          APP_UNIT_TESTS_RUN_ID: ${{ inputs.app_unit_tests_run_id }}
         run: |
           set -euo pipefail
           CANDIDATES_DIR="build/reports/promotion-candidates"
@@ -477,6 +543,147 @@ jobs:
 
           if [ "${SCOPE}" = "opensim-workload" ] || [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "opensim-workload-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
+          fi
+
+          if [ "${SCOPE}" = "app-test-shard-timings" ]; then
+            download_latest_shard_timings_artifacts() {
+              local workflow_file="ci.yml"
+              local explicit_run_id="${APP_UNIT_TESTS_RUN_ID}"
+              local workflow_json workflow_id selected_run_id="" selected_run_json="" selected_artifacts_json=""
+              local run_id run_json attempt head_sha workflow_name artifacts_json
+
+              workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}")"
+              workflow_id="$(jq -er '.id' <<< "${workflow_json}")"
+
+              local candidate_runs=()
+              if [ -n "${explicit_run_id}" ]; then
+                if [[ ! "${explicit_run_id}" =~ ^[1-9][0-9]*$ ]]; then
+                  echo "::error::Invalid run ID '${explicit_run_id}' for ${workflow_file}; expected a positive integer."
+                  exit 1
+                fi
+                candidate_runs=("${explicit_run_id}")
+              else
+                while IFS= read -r run_id; do
+                  [ -n "${run_id}" ] && candidate_runs+=("${run_id}")
+                done < <(gh run list \
+                  --repo "${REPO}" \
+                  --workflow "${workflow_file}" \
+                  --branch main \
+                  --status success \
+                  --limit 10 \
+                  --json databaseId \
+                  --jq '.[].databaseId // empty')
+              fi
+
+              for run_id in "${candidate_runs[@]}"; do
+                run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || continue
+                if ! jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
+                  --argjson workflow_id "${workflow_id}" \
+                  --arg run_id "${run_id}" '
+                    (.id|tostring) == $run_id and
+                    .workflow_id == $workflow_id and
+                    (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                    .repository.full_name == $repo and .head_repository.full_name == $repo and
+                    .head_branch == "main" and .status == "completed" and .conclusion == "success" and
+                    (.event == "push" or .event == "workflow_dispatch") and
+                    (.head_sha|test("^[0-9a-f]{40}$"))
+                  ' <<< "${run_json}" >/dev/null; then
+                  continue
+                fi
+                attempt="$(jq -er '.run_attempt' <<< "${run_json}")"
+                head_sha="$(jq -er '.head_sha' <<< "${run_json}")"
+                if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
+                  continue
+                fi
+                artifacts_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100")" || continue
+                if jq -es --arg attempt "${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
+                  [.[].artifacts[]] as $all |
+                  ["0","1","2","3"] | all(
+                    . as $idx |
+                    ("app-unit-tests-shard-timings-" + $idx + "-of-4-" + $attempt) as $name |
+                    [$all[] | select(.name == $name)] |
+                    length == 1 and
+                    .[0].expired == false and
+                    (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
+                    (.[0].workflow_run.id|tostring) == $run_id and
+                    .[0].workflow_run.head_sha == $sha
+                  )
+                ' <<< "${artifacts_json}" >/dev/null; then
+                  selected_run_id="${run_id}"
+                  selected_run_json="${run_json}"
+                  selected_artifacts_json="${artifacts_json}"
+                  break
+                fi
+              done
+
+              if [ -z "${selected_run_id}" ]; then
+                echo "::error::No successful main CI run with all 4 verified app-unit-tests-shard-timings artifacts found."
+                exit 1
+              fi
+
+              attempt="$(jq -er '.run_attempt' <<< "${selected_run_json}")"
+              head_sha="$(jq -er '.head_sha' <<< "${selected_run_json}")"
+              workflow_name="$(jq -er '.name' <<< "${selected_run_json}")"
+
+              local shard_dir="${CANDIDATES_DIR}/app-test-shard-timings-shards"
+              mkdir -p "${shard_dir}" "${CANDIDATES_DIR}/app-test-shard-timings"
+              for shard_idx in 0 1 2 3; do
+                local artifact_name="app-unit-tests-shard-timings-${shard_idx}-of-4-${attempt}"
+                local artifact_json artifact_id artifact_digest archive expected_file
+                artifact_json="$(jq -es --arg name "${artifact_name}" '[.[].artifacts[] | select(.name == $name)] | .[0]' <<< "${selected_artifacts_json}")"
+                artifact_id="$(jq -er '.id' <<< "${artifact_json}")"
+                artifact_digest="$(jq -er '.digest | split(":")[1]' <<< "${artifact_json}")"
+                archive="$(mktemp)"
+                gh api "repos/${REPO}/actions/artifacts/${artifact_id}/zip" > "${archive}"
+                printf '%s  %s\n' "${artifact_digest}" "${archive}" | sha256sum -c -
+                expected_file="app-test-shard-timings-shard-${shard_idx}.json"
+                python3 - "${archive}" "${shard_dir}" "${expected_file}" "${selected_run_id}" "${head_sha}" "${workflow_name}" "${shard_idx}" <<'PY'
+          import json
+          from pathlib import Path, PurePosixPath
+          import stat
+          import sys
+          import zipfile
+
+          archive, dest, expected_name, run_id, sha, workflow, shard_idx = sys.argv[1:]
+          dest_path = Path(dest)
+          dest_path.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive) as bundle:
+              matches = [i for i in bundle.infolist() if PurePosixPath(i.filename).name == expected_name]
+              if len(matches) != 1:
+                  raise ValueError(f"Missing or ambiguous shard timing artifact: {expected_name}")
+              info = matches[0]
+              path = PurePosixPath(info.filename)
+              if (path.is_absolute() or ".." in path.parts or "\\" in info.filename
+                      or stat.S_ISLNK(info.external_attr >> 16) or info.is_dir()
+                      or info.file_size > 16 * 1024 * 1024):
+                  raise ValueError(f"Unsafe shard timing archive entry: {expected_name}")
+              content = bundle.read(info)
+              document = json.loads(content)
+              provenance = document.get("provenance") or {}
+              if (str(provenance.get("runId")) != run_id
+                      or provenance.get("commitSha") != sha
+                      or provenance.get("workflow") != workflow
+                      or int(provenance.get("shardIndex", -1)) != int(shard_idx)):
+                  raise ValueError(f"Shard timing provenance does not match verified run: {expected_name}")
+              (dest_path / expected_name).write_bytes(content)
+          PY
+                printf "%s | shard %s/4 | run %s attempt %s | commit %s | artifact %s | sha256:%s\n" \
+                  "${workflow_file}" "${shard_idx}" "${selected_run_id}" "${attempt}" "${head_sha}" "${artifact_id}" "${artifact_digest}" \
+                  >> "${CANDIDATES_DIR}/verified-artifact-identities.txt"
+                rm -f "${archive}"
+              done
+
+              python3 tools/ci/report_junit.py \
+                --shard-timings-input "${shard_dir}" \
+                --write-shard-timings "${CANDIDATES_DIR}/app-test-shard-timings/app_test_shard_timings_candidate.json" \
+                --test-src-dir app/src/test/kotlin \
+                --commit-sha "${head_sha}" \
+                --provenance-workflow "${workflow_name}" \
+                --provenance-run-id "${selected_run_id}" \
+                --shard-count 4
+              rm -rf "${shard_dir}"
+            }
+            download_latest_shard_timings_artifacts
           fi
 
       - name: Strictly validate candidate artifacts (dry-run)
@@ -782,6 +989,9 @@ jobs:
           fi
           if [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
             git add tools/ci/thermal_stability_baseline_physical.json
+          fi
+          if [ -f tools/ci/app_test_shard_timings.json ]; then
+            git add tools/ci/app_test_shard_timings.json
           fi
 
           git commit -m "chore(ci): promote calibrated device baselines (${SCOPE})"
