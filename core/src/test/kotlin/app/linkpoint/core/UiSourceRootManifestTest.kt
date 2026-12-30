@@ -3,10 +3,13 @@ package app.linkpoint.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
 class UiSourceRootManifestTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun loadsCanonicalUiSourceRootsAndDerivesParentMainKotlinRoots() {
