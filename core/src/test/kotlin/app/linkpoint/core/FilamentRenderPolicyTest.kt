@@ -1659,6 +1659,60 @@ class FilamentRenderPolicyTest {
     }
 
     @Test
+    fun refractionPassRedrawsImmediatelyOnFovRollAndDegenerateUpAndReusesSubEpsilonJitter() {
+        val basePose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(138f, 128f, 23f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+
+        val immediateRedrawPoses = listOf(
+            basePose.copy(fovYDegrees = 45f),
+            basePose.copy(fovYDegrees = Float.NaN),
+            basePose.copy(up = Vec3(0f, 0.04f, 1f)),
+            basePose.copy(up = Vec3(0f, 0f, 0f)),
+            basePose.copy(up = Vec3(Float.NaN, 0f, 1f)),
+            basePose.copy(up = Vec3(0f, Float.POSITIVE_INFINITY, 1f)),
+        )
+        for (pose in immediateRedrawPoses) {
+            assertTrue(
+                FilamentRenderPolicy.shouldRedrawRefractionPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = 0,
+                    previousPose = basePose,
+                    currentPose = pose,
+                    moderateLoad = true,
+                ),
+            )
+        }
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose.copy(up = Vec3(Float.NaN, 0f, 1f)),
+                currentPose = basePose,
+                moderateLoad = true,
+            ),
+        )
+
+        // Sub-epsilon up jitter (1 - dot ~= 5e-5 < 4e-4) keeps stationary reuse.
+        val subEpsilonUpPose = basePose.copy(up = Vec3(0f, 0.01f, 1f))
+        assertFalse(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = FilamentRenderPolicy.REFRACTION_MAX_STALE_FRAMES - 1,
+                previousPose = basePose,
+                currentPose = subEpsilonUpPose,
+                moderateLoad = false,
+            ),
+        )
+    }
+
+    @Test
     fun particleDepthCompatibilityRejectsProjectionRollAndSnapBeforeCadence() {
         val base = CameraPose(
             eye = Vec3(0f, 0f, 0f),
