@@ -822,6 +822,8 @@
     <string name="phototools_scene_preset_empty">Сохраните сцену, чтобы вызывать Небо, Стиль, Качество и Камеру одним нажатием.</string>
     <string name="phototools_scene_preset_menu_cd">Параметры для %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Название пресета</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">Применено: %1$s · Ограничено: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">Применено: %1$s · Ограничено: %2$s · Пропущено: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">Применено: %1$s · Пропущено: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Пропущено для %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Перезаписать текущими</string>
@@ -832,11 +834,14 @@
     <string name="phototools_scene_preset_selective_apply">Выборочное применение…</string>
     <string name="phototools_scene_preset_skip_battery">Энергосбережение</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Камера недоступна</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Ограниченное устройство</string>
+    <string name="phototools_scene_preset_skip_gles">Ограничение GLES</string>
     <string name="phototools_scene_preset_skip_gles2">Ограничение GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">Ресурс EEP недоступен</string>
     <string name="phototools_scene_preset_skip_not_saved">Не сохранено</string>
     <string name="phototools_scene_preset_skip_rlva">Заблокировано RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Термотроттлинг</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Предварительное термоограничение</string>
     <string name="phototools_split_compare">Шторка</string>
     <string name="phototools_split_compare_cd">Переключить живое сравнение со шторкой</string>
     <string name="phototools_split_fallback_battery">Живая шторка приостановлена в режиме энергосбережения; удерживайте «Сравнить» для предпросмотра.</string>
@@ -1737,12 +1742,15 @@
     <string name="world_area_search_empty_selection">Объект ещё не выбран. Выберите объект в разделе «Рядом» или осмотрите ближайший.</string>
     <string name="world_area_search_filter_all">Все</string>
     <string name="world_area_search_filter_click_action_any">Любое</string>
+    <string name="world_area_search_filter_conflict_cleared_status">Фильтр «%1$s» снял «%2$s».</string>
     <string name="world_area_search_filter_creator_placeholder">Имя создателя или UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Содержит текст описания…</string>
     <string name="world_area_search_filter_display_header">Отображение и радиус</string>
     <string name="world_area_search_filter_distance_header">Расстояние (м)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Исключить: %1$s</string>
     <string name="world_area_search_filter_exclude_header">Исключить</string>
     <string name="world_area_search_filter_group_placeholder">Название группы или UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Включить: %1$s</string>
     <string name="world_area_search_filter_max_distance">Макс. (м)</string>
     <string name="world_area_search_filter_min_distance">Мин. (м)</string>
     <string name="world_area_search_filter_mine">Мои</string>
@@ -1750,7 +1758,9 @@
     <string name="world_area_search_filter_object_flags_header">Флаги объекта</string>
     <string name="world_area_search_filter_owner_placeholder">Имя владельца или UUID…</string>
     <string name="world_area_search_filter_permissions_header">Разрешения</string>
+    <string name="world_area_search_filter_range_header">Радиус</string>
     <string name="world_area_search_filter_reset">Сбросить фильтры</string>
+    <string name="world_area_search_filter_sort_header">Порядок сортировки</string>
     <string name="world_area_search_filter_temp">Врем.</string>
     <string name="world_area_search_filters_subtitle">Фильтр по флагам, действию клика, расстоянию, метаданным и продаже</string>
     <string name="world_area_search_filters_title">Фильтры поиска по области</string>
@@ -2152,6 +2162,7 @@
     <string name="world_build_redo_kind_cd">Повторить: %1$s</string>
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
+    <string name="world_build_rez_platform_chip">Создать платформу (%1$s м)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>
@@ -3286,6 +3297,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_status_removed_item">Удалено: %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">Создано: %1$s</string>
+    <string name="world_build_studio_status_rezzed_platform">Платформа %1$s м создана под аватаром</string>
     <string name="world_build_studio_status_rezzed_preset">Размещено %1$s в 2 м впереди</string>
     <string name="world_build_studio_status_rezzed_random_grass">Создана случайная трава</string>
     <string name="world_build_studio_status_rezzed_random_tree">Создано случайное дерево</string>
@@ -3425,6 +3437,7 @@
     <string name="world_chat_error_invalid_slash_command">Недопустимая slash-команда: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Рядом нет жителя, подходящего под «%1$s»</string>
     <string name="world_chat_error_region_lookup_failed">Не удалось найти регион</string>
+    <string name="world_chat_error_rez_platform_failed">Не удалось создать платформу</string>
     <string name="world_chat_error_teleport_altitude_not_started">Не удалось начать телепорт на высоту</string>
     <string name="world_chat_error_teleport_camera_not_started">Не удалось начать телепорт к камере</string>
     <string name="world_chat_error_teleport_ground_not_started">Не удалось начать телепорт на землю</string>
@@ -3446,6 +3459,7 @@
     <string name="world_chat_error_usage_mapto">Использование: %1$smapto &lt;регион&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Введите сообщение после /%1$s</string>
     <string name="world_chat_error_usage_message_command">Использование: /%1$s &lt;сообщение&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Использование: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Использование: /roll [private] &lt;NdS[+/-M]&gt; (напр. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Использование: /tp x y [z] или /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Использование: %1$stp2 &lt;имя резидента&gt;</string>
@@ -3470,6 +3484,7 @@
     <string name="world_chat_status_landmark_created">Метка создана</string>
     <string name="world_chat_status_landmark_created_named">Метка \"%1$s\" создана</string>
     <string name="world_chat_status_looking_at">Взгляд на %1$s</string>
+    <string name="world_chat_status_rez_platform">Платформа %1$s м создана под аватаром</string>
     <string name="world_chat_status_teleport_altitude">Телепорт на высоту %1$d м</string>
     <string name="world_chat_status_teleport_camera">Телепорт к камере (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Телепорт в %1$d, %2$d, %3$d</string>
