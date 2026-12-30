@@ -255,81 +255,87 @@ internal fun ContactSetsManagerContent(
                                 contentPadding = PaddingValues(),
                             ) {
                                 val frostedCs = MaterialTheme.colorScheme
-                                SafeListItem(
-                                    horizontalPadding = rowHorizontalPadding,
-                                    leadingContent = {
-                                        Box(
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SafeListItem(
+                                        horizontalPadding = rowHorizontalPadding,
+                                        leadingContent = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(LocalLinkpointLook.current.swatchShape)
+                                                    .background(swatch),
+                                            )
+                                        },
+                                        headlineContent = {
+                                            Text(
+                                                text = set.name,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        supportingContent = {
+                                            val memberText = pluralStringResource(
+                                                R.plurals.social_contact_sets_member_count,
+                                                set.memberIds.size,
+                                                set.memberIds.size,
+                                            )
+                                            val alertText = if (set.notifyPresence) {
+                                                stringResource(R.string.social_contact_sets_notify_presence)
+                                            } else {
+                                                stringResource(R.string.social_contact_sets_alerts_muted)
+                                            }
+                                            Text(
+                                                text = "$memberText · $alertText",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = frostedCs.onSurfaceVariant,
+                                            )
+                                        },
+                                        containerColor = Color.Transparent,
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = rowHorizontalPadding),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ThemedIconButton(
+                                            onClick = { mode = ContactSetManagerMode.EditMembers(set) },
                                             modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(LocalLinkpointLook.current.swatchShape)
-                                                .background(swatch),
-                                        )
-                                    },
-                                    headlineContent = {
-                                        Text(
-                                            text = set.name,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    supportingContent = {
-                                        val memberText = pluralStringResource(
-                                            R.plurals.social_contact_sets_member_count,
-                                            set.memberIds.size,
-                                            set.memberIds.size,
-                                        )
-                                        val alertText = if (set.notifyPresence) {
-                                            stringResource(R.string.social_contact_sets_notify_presence)
-                                        } else {
-                                            stringResource(R.string.social_contact_sets_alerts_muted)
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("contact_set_members_btn_${set.id}"),
+                                        ) {
+                                            Icon(
+                                                LinkpointIcons.Avatar.People,
+                                                contentDescription = stringResource(R.string.social_contact_sets_members),
+                                            )
                                         }
-                                        Text(
-                                            text = "$memberText · $alertText",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = frostedCs.onSurfaceVariant,
-                                        )
-                                    },
-                                    trailingContent = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            ThemedIconButton(
-                                                onClick = { mode = ContactSetManagerMode.EditMembers(set) },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("contact_set_members_btn_${set.id}"),
-                                            ) {
-                                                Icon(
-                                                    LinkpointIcons.Avatar.People,
-                                                    contentDescription = stringResource(R.string.social_contact_sets_members),
-                                                )
-                                            }
-                                            ThemedIconButton(
-                                                onClick = { mode = ContactSetManagerMode.EditSet(set) },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("contact_set_edit_btn_${set.id}"),
-                                            ) {
-                                                Icon(
-                                                    LinkpointIcons.Action.Edit,
-                                                    contentDescription = stringResource(R.string.social_contact_sets_edit),
-                                                )
-                                            }
-                                            ThemedIconButton(
-                                                onClick = { confirmDelete = set },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("contact_set_delete_btn_${set.id}"),
-                                            ) {
-                                                Icon(
-                                                    LinkpointIcons.Action.Trash,
-                                                    contentDescription = stringResource(R.string.social_contact_sets_delete),
-                                                    tint = frostedCs.error,
-                                                )
-                                            }
+                                        ThemedIconButton(
+                                            onClick = { mode = ContactSetManagerMode.EditSet(set) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("contact_set_edit_btn_${set.id}"),
+                                        ) {
+                                            Icon(
+                                                LinkpointIcons.Action.Edit,
+                                                contentDescription = stringResource(R.string.social_contact_sets_edit),
+                                            )
                                         }
-                                    },
-                                    containerColor = Color.Transparent,
-                                )
+                                        ThemedIconButton(
+                                            onClick = { confirmDelete = set },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("contact_set_delete_btn_${set.id}"),
+                                        ) {
+                                            Icon(
+                                                LinkpointIcons.Action.Trash,
+                                                contentDescription = stringResource(R.string.social_contact_sets_delete),
+                                                tint = frostedCs.error,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

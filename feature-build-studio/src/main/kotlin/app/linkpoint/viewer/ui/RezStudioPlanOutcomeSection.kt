@@ -28,6 +28,8 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 @Composable
 internal fun RezStudioPlanOutcomeSection(
     outcome: StudioPlanRezOutcome,
+    hasResumableSession: Boolean = false,
+    savedPrimCount: Int = 0,
     onResolveConflict: (StudioBuildConflictResolution) -> Unit = {},
 ) {
     val density = LocalLinkpointLook.current.densityTokens
@@ -213,29 +215,54 @@ internal fun RezStudioPlanOutcomeSection(
             }
 
             is StudioPlanRezOutcome.Cancelled -> {
-                ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource(
+                val msg = if (hasResumableSession) {
+                    val count = maxOf(savedPrimCount, outcome.rezzedCount)
+                    viewerPluralStringResource(
+                        "world_build_rez_studio_plan_cancelled_resumable_summary",
+                        "Rezzing canceled. %1\$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.",
+                        "Rezzing canceled. %1\$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.",
+                        count,
+                        count,
+                    )
+                } else {
+                    viewerPluralStringResource(
                         "world_build_rez_studio_plan_cancelled_summary",
                         "Rezzing canceled. %1\$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.",
                         "Rezzing canceled. %1\$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.",
                         outcome.rezzedCount,
                         outcome.rezzedCount,
-                    ),
+                    )
+                }
+                ThemedInlineStatusBanner(
+                    message = msg,
                     tone = StatusBadgeTone.WARNING,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
             }
 
             is StudioPlanRezOutcome.Interrupted -> {
-                ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource(
+                val msg = if (hasResumableSession) {
+                    val count = maxOf(savedPrimCount, outcome.rezzedCount)
+                    viewerPluralStringResource(
+                        "world_build_rez_studio_plan_interrupted_resumable_summary",
+                        "Connection lost (%2\$s). %1\$d prim saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.",
+                        "Connection lost (%2\$s). %1\$d prims saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.",
+                        count,
+                        count,
+                        outcome.formatLocalized(),
+                    )
+                } else {
+                    viewerPluralStringResource(
                         "world_build_rez_studio_plan_interrupted_summary",
                         "Connection lost (%2\$s). %1\$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.",
                         "Connection lost (%2\$s). %1\$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.",
                         outcome.rezzedCount,
                         outcome.rezzedCount,
                         outcome.formatLocalized(),
-                    ),
+                    )
+                }
+                ThemedInlineStatusBanner(
+                    message = msg,
                     tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
@@ -256,15 +283,28 @@ internal fun RezStudioPlanOutcomeSection(
             }
 
             is StudioPlanRezOutcome.Failed -> {
-                ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource(
+                val msg = if (hasResumableSession) {
+                    val count = maxOf(savedPrimCount, outcome.rezzedCount)
+                    viewerPluralStringResource(
+                        "world_build_rez_studio_plan_failed_resumable_summary",
+                        "Rez failed (%2\$s). %1\$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.",
+                        "Rez failed (%2\$s). %1\$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.",
+                        count,
+                        count,
+                        outcome.formatLocalized(),
+                    )
+                } else {
+                    viewerPluralStringResource(
                         "world_build_rez_studio_plan_failed_summary",
                         "Rez failed (%2\$s). %1\$d prim was already rezzed in-world.",
                         "Rez failed (%2\$s). %1\$d prims were already rezzed in-world.",
                         outcome.rezzedCount,
                         outcome.rezzedCount,
                         outcome.formatLocalized(),
-                    ),
+                    )
+                }
+                ThemedInlineStatusBanner(
+                    message = msg,
                     tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )

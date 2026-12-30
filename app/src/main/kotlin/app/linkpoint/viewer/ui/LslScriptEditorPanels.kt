@@ -395,8 +395,8 @@ internal fun LslScriptEditorStatusBanner(
     scrollToOffset: (Int, Int) -> Unit,
     cancelActiveDictation: () -> Unit,
     applyEditorEdit: (TextFieldValue, Boolean) -> Unit,
-    sidePane: Boolean = false,
     modifier: Modifier = Modifier,
+    sidePane: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
