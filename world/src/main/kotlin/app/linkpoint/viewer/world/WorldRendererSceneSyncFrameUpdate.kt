@@ -341,7 +341,23 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
         }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-        syncLights(dt, shouldSyncNow, regionHandleForFrame, now)
+        val lookSnap = cinematicLook
+        val powerPolicy = currentPowerLoadPolicy()
+        val effectsBudget = resolveEffectsBudget()
+        val remainingWorldLocalLights = syncStudioLight(
+            state = lookSnap.studioLight,
+            pose = pose,
+            maxFilamentLocalLights = effectsBudget.maxFilamentLocalLights,
+            powerPolicy = powerPolicy,
+        )
+        syncLights(
+            dt = dt,
+            shouldSyncNow = shouldSyncNow,
+            regionHandle = regionHandleForFrame,
+            nowNanos = now,
+            effectsBudget = effectsBudget,
+            maxWorldLocalLights = remainingWorldLocalLights,
+        )
         val region = session.region.value
         if (region != null && region.handle != 0L) {
             val maxTerrainChunksPerFrame = FilamentTerrainChunkController.resolveMaxChunksPerFrame(
@@ -488,11 +504,9 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             glowEnabled = glowOn,
         )
         latestAuroraFrame = auroraFrame
-        val lookSnap = cinematicLook
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null && !studioOverride
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val powerPolicy = currentPowerLoadPolicy()
         val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val effectiveAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
             rawStrength = auroraFrame.auroraStrength,
@@ -515,9 +529,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             effectiveGodRaysStrength = effectiveGodRaysStrength,
         )
         syncStudioBackdrop(lookSnap.studioBackdrop)
-        syncStudioLight(lookSnap.studioLight, pose)
 
-        val effectsBudget = resolveEffectsBudget()
         if (!frozen) {
             val wSettings = weatherSettings
             val showWeather = showSkyLayer && !studioOverride && effectsBudget.allowWeather

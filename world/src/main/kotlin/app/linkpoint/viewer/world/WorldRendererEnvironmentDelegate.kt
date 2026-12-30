@@ -887,20 +887,43 @@ internal class WorldRendererEnvironmentDelegate(
      * non-shadow-casting Filament point lights (Key, Fill, Rim) positioned in spherical
      * coordinates around the subject focus, resolved by [StudioLight] with RGB gel
      * mixing and thermal intensity capping. Entities are local render state only — never
-     * sent to the grid — and inactive slots are destroyed cleanly.
+     * sent to the grid — and inactive or budget-trimmed slots are destroyed cleanly.
+     *
+     * Returns the remaining local-light budget (`maxFilamentLocalLights - activeStudioLightCount`,
+     * clamped to `>= 0`) for world prim local lights on this frame.
      */
-    fun syncStudioLight(state: StudioLightState, pose: CameraPose) {
+    fun syncStudioLight(
+        state: StudioLightState,
+        pose: CameraPose,
+        maxFilamentLocalLights: Int,
+        powerPolicy: FilamentPowerLoadPolicy,
+    ): Int {
         with(host) {
-            val resolved = StudioLight.resolveAll(
-                state = state,
-                eye = pose.eye,
-                target = pose.center,
-                up = pose.up,
-                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            val maxAllowedLights = allowedFilamentStudioLightCount(
+                maxFilamentLocalLights = maxFilamentLocalLights,
+                powerPolicy = powerPolicy,
+                deviceTier = deviceTier,
+            )
+            val resolved = if (maxAllowedLights > 0) {
+                StudioLight.resolveAll(
+                    state = state,
+                    eye = pose.eye,
+                    target = pose.center,
+                    up = pose.up,
+                    thermalThrottling = powerPolicy.thermalThrottling,
+                )
+            } else {
+                emptyList()
+            }
+            val partition = partitionFilamentStudioLights(
+                resolvedStudioLights = resolved,
+                maxFilamentLocalLights = maxFilamentLocalLights,
+                powerPolicy = powerPolicy,
+                deviceTier = deviceTier,
             )
             _studioLightThermalCapActive.value = syncStudioLightPool(
                 pool = studioLightEntities,
-                resolvedLights = resolved,
+                resolvedLights = partition.keptStudioLights,
                 createLight = { light ->
                     val entity = EntityManager.get().create()
                     LightManager.Builder(LightManager.Type.POINT)
@@ -929,6 +952,7 @@ internal class WorldRendererEnvironmentDelegate(
                     EntityManager.get().destroy(entity)
                 },
             )
+            return partition.remainingWorldLocalLights
         }
     }
 
