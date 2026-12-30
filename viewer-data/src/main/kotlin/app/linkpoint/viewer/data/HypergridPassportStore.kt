@@ -88,6 +88,19 @@ open class HypergridPassportStore(
         }
     }
 
+    /** Per-grid passport bytes across canonical `<storageDir>/<gridCacheKey>/<accountHash>/passport.json` files. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        AccountGridStorageHelper.perCanonicalGridBytesOnDisk(
+            rootDir = storageDir,
+            targetFileName = PASSPORT_FILENAME,
+        )
+    }
+
+    /** Total bytes occupied by non-canonical fallback directories and stray files under [storageDir]. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        AccountGridStorageHelper.sharedLegacyBytesOnDisk(storageDir)
+    }
+
     internal fun dirForAccount(accountScope: String): File? {
         val normalized = accountScope.trim()
         if (normalized.isEmpty()) return null
