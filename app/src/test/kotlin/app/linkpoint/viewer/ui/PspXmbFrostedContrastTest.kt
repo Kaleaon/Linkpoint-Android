@@ -403,14 +403,19 @@ class PspXmbFrostedContrastTest {
                     palette = palette,
                     layout = LayoutPacks.PSP_XMB,
                     scheme = scheme,
+                    highContrast = highContrast,
                 )
                 val look = LookResolver.resolve(
                     layout = LayoutPacks.PSP_XMB,
                     colorScheme = scheme,
                     extra = extra,
                     paletteEffects = palette.effects,
+                    highContrast = highContrast,
                 )
-                assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+                assertEquals(
+                    if (highContrast) SurfaceTreatment.STANDARD else SurfaceTreatment.FROSTED,
+                    look.surfaceTreatment,
+                )
 
                 val chevronTint = resolveAdaptiveNavOverflowChevronTint(
                     colorScheme = scheme,
@@ -424,7 +429,7 @@ class PspXmbFrostedContrastTest {
                     "${palette.key} ($modeLabel) PSP_XMB opaque overflow chevron vs surfaceContainerLow",
                     chevronTint,
                     scheme.surfaceContainerLow.copy(alpha = 1f),
-                    ColorContrast.WCAG_AA_CHROME,
+                    ColorContrast.chromeFloor(highContrast),
                 )
             }
 
@@ -434,5 +439,90 @@ class PspXmbFrostedContrastTest {
         }
 
         assertEquals(divergingPalettes.size, checkedDiverging)
+    }
+
+    @Test
+    fun pspXmbHighContrastShellRuleWidthAndOpaqueHeaderDivider_meet45To1ContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(
+            0.75.dp,
+            resolveShellRuleWidth(LayoutPacks.PSP_XMB.borderWidth, fallback = 0.75.dp),
+        )
+
+        for (palette in Palettes.ALL) {
+            val stdScheme = buildLinkpointColorScheme(
+                palette = palette,
+                layout = LayoutPacks.PSP_XMB,
+                highContrast = false,
+            )
+            val stdExtra = buildLinkpointExtraColors(
+                palette = palette,
+                layout = LayoutPacks.PSP_XMB,
+                scheme = stdScheme,
+                highContrast = false,
+            )
+            val stdLook = LookResolver.resolve(
+                layout = LayoutPacks.PSP_XMB,
+                colorScheme = stdScheme,
+                extra = stdExtra,
+                paletteEffects = palette.effects,
+                highContrast = false,
+            )
+            val hcScheme = buildLinkpointColorScheme(
+                palette = palette,
+                layout = LayoutPacks.PSP_XMB,
+                highContrast = true,
+            )
+            val hcExtra = buildLinkpointExtraColors(
+                palette = palette,
+                layout = LayoutPacks.PSP_XMB,
+                scheme = hcScheme,
+                highContrast = true,
+            )
+            val hcLook = LookResolver.resolve(
+                layout = LayoutPacks.PSP_XMB,
+                colorScheme = hcScheme,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                highContrast = true,
+            )
+
+            assertEquals(
+                "${palette.key} PSP_XMB standard rule width must stay 0.75.dp",
+                0.75.dp,
+                resolveShellRuleWidth(LayoutPacks.PSP_XMB.borderWidth, fallback = 0.75.dp),
+            )
+            assertEquals(
+                "${palette.key} PSP_XMB High Contrast controlBorderWidth must be 2.dp",
+                2.dp,
+                hcLook.controlBorderWidth,
+            )
+            assertEquals(
+                "${palette.key} PSP_XMB High Contrast rule width must scale to 2.dp",
+                2.dp,
+                resolveHighContrastShellRuleWidth(
+                    layoutBorderWidth = LayoutPacks.PSP_XMB.borderWidth,
+                    controlBorderWidth = hcLook.controlBorderWidth,
+                    fallback = 0.75.dp,
+                ),
+            )
+            assertEquals(
+                "${palette.key} PSP_XMB standard controlBorderWidth must stay 1.dp",
+                1.dp,
+                stdLook.controlBorderWidth,
+            )
+            assertEquals(
+                "${palette.key} PSP_XMB High Contrast headerDividerColor must be opaque",
+                1f,
+                hcLook.headerDividerColor.alpha,
+                0.001f,
+            )
+            assertMinContrast(
+                "${palette.key} PSP_XMB High Contrast headerDividerColor vs surfaceContainerLow",
+                hcLook.headerDividerColor,
+                hcScheme.surfaceContainerLow.copy(alpha = 1f),
+                ColorContrast.chromeFloor(highContrast = true),
+            )
+        }
     }
 }

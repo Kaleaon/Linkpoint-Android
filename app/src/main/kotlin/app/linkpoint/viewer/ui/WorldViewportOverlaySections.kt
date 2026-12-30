@@ -1596,7 +1596,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
         sideToolbarRailObstacles = base.sideToolbarReserves.activeRailObstacleRects,
         sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp.value,
         sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp.value,
-        inlineSubViewBounds = state.metrics.inlineSubViewLayout.obstacleBounds,
+        inlineSubViewBounds = state.metrics.inlineSubViewLayout?.obstacleBounds,
         hopItineraryVisible = minimapClusters.showHopItineraryContent,
         hopItinerarySizeDp = hopItineraryMeasured ?: (0f to 0f),
         voiceCaptionsVisible = base.showLiveCaptionsOverlay,

@@ -5,6 +5,7 @@ import android.opengl.GLES30
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
@@ -86,6 +87,12 @@ class GlesPostBloomPass(
     internal var refractFboAllocated = false
     internal var refractFboUnsupported = false
     internal var refractDepthBytesPerPixel = 0
+    internal var godRaysFbo = 0
+    internal var godRaysTex = 0
+    internal var godRaysWidth = 0
+    internal var godRaysHeight = 0
+    internal var godRaysFboAllocated = false
+    internal var godRaysFboUnsupported = false
     internal var sceneDepthBytesPerPixel = 0
     internal var lastDepthTexBytesPerPixel = 0
     internal var fboWidth = 0
@@ -132,7 +139,10 @@ class GlesPostBloomPass(
             ssaoFboA != 0 ||
             ssaoFboB != 0 ||
             ssrFbo != 0 ||
-            refractFboAllocated
+            refractFboAllocated ||
+            godRaysFboAllocated
+    val isGodRaysFboUnsupported: Boolean get() = godRaysFboUnsupported
+    val isGodRaysFboReady: Boolean get() = isEs3 && godRaysFboAllocated && godRaysFbo != 0 && godRaysTex != 0
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
     val isHdrSsrTargetActive: Boolean get() = activeSsrTarget.isHdrFloat
     val isSceneDepthTexAllocated: Boolean get() = depthTexAllocated && sceneDepthTex != 0
@@ -175,6 +185,9 @@ class GlesPostBloomPass(
                 ssrBytesPerPixel = ssrBytesPerPixel,
                 hasMaterialMask = sceneMaterialTex != 0,
                 materialMaskBytesPerPixel = if (sceneMaterialTex != 0) activeMaterialMaskTarget.bytesPerPixel else 0,
+                godRaysWidth = godRaysWidth,
+                godRaysHeight = godRaysHeight,
+                hasGodRaysColor = godRaysTex != 0,
             )
         }
 
@@ -505,8 +518,85 @@ class GlesPostBloomPass(
     }
 
     /**
-     * Draw additive crepuscular sun & moon god rays over the rendered 3D world (works on both
-     * ES 3.0 offscreen FBO and ES 2.0 default framebuffer).
+     * Release the lazy half-resolution god-rays FBO and color texture when god rays are inactive
+     * or constrained so idle scenes hold zero god-rays VRAM.
+     */
+    fun releaseGodRaysTarget() {
+        if (godRaysFbo != 0 || godRaysTex != 0 || godRaysFboAllocated) {
+            destroyGodRaysFbo()
+        }
+    }
+
+    /**
+     * Render the crepuscular god-rays depth raymarch into the lazy half-resolution `godRaysFbo`,
+     * then rebind `sceneFbo` and restore the active scene viewport. Returns `true` when
+     * `godRaysTex` contains valid half-resolution shafts ready for additive upsampling.
+     */
+    private fun renderGodRaysHalfResTarget(
+        program: GlesProgram,
+        frame: AuroraAtmosphereFrame,
+        timeSeconds: Float,
+        aspect: Float,
+        linearOutput: Boolean,
+        sceneDepthTexId: Int,
+        cameraNear: Float,
+        cameraFar: Float,
+        sampleCount: Int,
+        restoreViewportX: Int,
+        restoreViewportY: Int,
+        restoreViewportW: Int,
+        restoreViewportH: Int,
+    ): Boolean {
+        if (!isEs3 || !activeOffscreen || sceneFbo == 0 || fboWidth <= 0 || fboHeight <= 0 || godRaysFboUnsupported) {
+            return false
+        }
+        val halfW = (fboWidth / 2).coerceAtLeast(1)
+        val halfH = (fboHeight / 2).coerceAtLeast(1)
+        if (!godRaysFboAllocated || godRaysFbo == 0 || godRaysTex == 0 || godRaysWidth != halfW || godRaysHeight != halfH) {
+            if (!allocateGodRaysFbo(halfW, halfH, activeColorTarget)) {
+                destroyGodRaysFbo()
+                godRaysFboUnsupported = true
+                glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
+                glViewport(restoreViewportX, restoreViewportY, restoreViewportW, restoreViewportH)
+                return false
+            }
+        }
+        // Unbind any lingering texture on GL_TEXTURE0 before attaching godRaysFbo as draw target.
+        unbindGlesGodRaysDepthTexture()
+        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, godRaysFbo)
+        glViewport(0, 0, godRaysWidth, godRaysHeight)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glClearColor(0f, 0f, 0f, 0f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+
+        val boundDepth =
+            bindGlesGodRaysUniforms(
+                program = program,
+                frame = frame,
+                timeSeconds = timeSeconds,
+                aspect = aspect,
+                linearOutput = linearOutput,
+                isEs3 = isEs3,
+                sceneDepthTexId = sceneDepthTexId,
+                cameraNear = cameraNear,
+                cameraFar = cameraFar,
+                sampleCount = sampleCount,
+            )
+        drawQuad(program)
+        if (boundDepth) unbindGlesGodRaysDepthTexture()
+
+        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
+        glViewport(restoreViewportX, restoreViewportY, restoreViewportW, restoreViewportH)
+        return true
+    }
+
+    /**
+     * Draw additive crepuscular sun & moon god rays over the rendered 3D world.
+     *
+     * On ES 3.0 with an active offscreen `sceneFbo` (when [allowHalfRes] is `true`), lazily
+     * renders the adaptive-tap raymarch into a half-resolution FBO and composites it additively
+     * (`GL_ONE, GL_ONE`) onto `sceneFbo`. On ES 2.0 or when [allowHalfRes] is `false`, runs the
+     * lightweight single-pass fallback directly into the active framebuffer.
      *
      * Returns `true` when the god-rays quad was actually issued.
      */
@@ -520,21 +610,67 @@ class GlesPostBloomPass(
         sceneDepthTexId: Int = 0,
         cameraNear: Float = 0.25f,
         cameraFar: Float = 512f,
+        sampleCount: Int = FilamentRenderPolicy.GOD_RAYS_SAMPLES_HIGH,
+        allowHalfRes: Boolean = isEs3,
+        sceneViewportX: Int = 0,
+        sceneViewportY: Int = 0,
+        sceneViewportW: Int = fboWidth.coerceAtLeast(1),
+        sceneViewportH: Int = fboHeight.coerceAtLeast(1),
     ): Boolean {
-        if (program == null || quadVbo == 0 || frame.godRaysStrength <= 0.004f) return false
+        if (program == null || quadVbo == 0 || frame.godRaysStrength <= 0.004f) {
+            releaseGodRaysTarget()
+            return false
+        }
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthMask(false)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
+
+        program.use()
+        val renderedHalfRes =
+            if (allowHalfRes && isEs3 && activeOffscreen && sceneFbo != 0 && !fboBroken && !godRaysFboUnsupported) {
+                renderGodRaysHalfResTarget(
+                    program = program,
+                    frame = frame,
+                    timeSeconds = timeSeconds,
+                    aspect = aspect,
+                    linearOutput = linearOutput,
+                    sceneDepthTexId = sceneDepthTexId,
+                    cameraNear = cameraNear,
+                    cameraFar = cameraFar,
+                    sampleCount = sampleCount,
+                    restoreViewportX = sceneViewportX,
+                    restoreViewportY = sceneViewportY,
+                    restoreViewportW = sceneViewportW.coerceAtLeast(1),
+                    restoreViewportH = sceneViewportH.coerceAtLeast(1),
+                )
+            } else {
+                releaseGodRaysTarget()
+                false
+            }
+
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
 
-        program.use()
-        val boundDepth =
-            bindGlesGodRaysUniforms(
-                program, frame, timeSeconds, aspect, linearOutput, isEs3, sceneDepthTexId, cameraNear, cameraFar,
-            )
+        val boundTexture =
+            if (renderedHalfRes && godRaysTex != 0) {
+                bindGlesGodRaysCompositeUniforms(program, godRaysTex)
+                true
+            } else {
+                bindGlesGodRaysUniforms(
+                    program = program,
+                    frame = frame,
+                    timeSeconds = timeSeconds,
+                    aspect = aspect,
+                    linearOutput = linearOutput,
+                    isEs3 = isEs3,
+                    sceneDepthTexId = sceneDepthTexId,
+                    cameraNear = cameraNear,
+                    cameraFar = cameraFar,
+                    sampleCount = sampleCount,
+                )
+            }
         drawQuad(program)
-        if (boundDepth) unbindGlesGodRaysDepthTexture()
+        if (boundTexture) unbindGlesGodRaysDepthTexture()
         counters?.recordQuad()
 
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -1065,6 +1201,7 @@ class GlesPostBloomPass(
     fun releaseTargets() {
         destroyFbos()
         dofFboUnsupported = false
+        godRaysFboUnsupported = false
     }
 
     internal fun resetFbosForAllocator() {
@@ -1077,6 +1214,7 @@ class GlesPostBloomPass(
         destroySsaoFbos()
         destroySsrFbo()
         destroyRefractionFbo()
+        destroyGodRaysFbo()
         if (sceneFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(sceneFbo), 0)
         val texs = intArrayOf(sceneColorTex, sceneMaterialTex, sceneDepthTex).filter { it != 0 }.toIntArray()
         if (texs.isNotEmpty()) GLES20.glDeleteTextures(texs.size, texs, 0)
@@ -1110,6 +1248,7 @@ class GlesPostBloomPass(
     fun destroy() {
         destroyFbos()
         dofFboUnsupported = false
+        godRaysFboUnsupported = false
         if (quadVbo != 0) {
             GLES20.glDeleteBuffers(1, intArrayOf(quadVbo), 0)
             quadVbo = 0
@@ -1170,6 +1309,9 @@ class GlesPostBloomPass(
             ssrBytesPerPixel: Int = 0,
             hasMaterialMask: Boolean = false,
             materialMaskBytesPerPixel: Int = 0,
+            godRaysWidth: Int = 0,
+            godRaysHeight: Int = 0,
+            hasGodRaysColor: Boolean = false,
         ): Long = GlesPostBloomPlanner.computeAllocatedTargetBytes(
             fboWidth = fboWidth,
             fboHeight = fboHeight,
@@ -1190,6 +1332,9 @@ class GlesPostBloomPass(
             ssrBytesPerPixel = ssrBytesPerPixel,
             hasMaterialMask = hasMaterialMask,
             materialMaskBytesPerPixel = materialMaskBytesPerPixel,
+            godRaysWidth = godRaysWidth,
+            godRaysHeight = godRaysHeight,
+            hasGodRaysColor = hasGodRaysColor,
         )
 
         const val TONE_MAPPER_NEUTRAL: Int = 0

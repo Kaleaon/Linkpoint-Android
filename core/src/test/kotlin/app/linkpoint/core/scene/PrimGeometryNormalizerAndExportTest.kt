@@ -136,7 +136,13 @@ class PrimGeometryNormalizerAndExportTest {
         assertEquals("Exported face count must match expected", expectedFaces.size, parsedPrims.size)
 
         for (i in expectedFaces.indices) {
-            val expectedUv = expectedFaces[i].uvs
+            // COLLADA parser expands vertices in triangle-index order; mirroring flips
+            // winding, so expand the expected face by its indices before comparing.
+            val expectedFace = expectedFaces[i]
+            val expectedOrder = if (expectedFace.indices.isNotEmpty()) expectedFace.indices else IntArray(expectedFace.vertexCount) { it }
+            val expectedUv = FloatArray(expectedOrder.size * 2) { k ->
+                expectedFace.uvs.getOrElse(expectedOrder[k / 2] * 2 + k % 2) { 0f }
+            }
             val actualUv = parsedPrims[i].uvs
             assertEquals("Face $i UV float count must match", expectedUv.size, actualUv.size)
             for (k in expectedUv.indices) {
@@ -194,7 +200,11 @@ class PrimGeometryNormalizerAndExportTest {
         val parsedPrims = ColladaDomParser.parseGeometries(doc)
         assertEquals(expectedFaces.size, parsedPrims.size)
         for (i in expectedFaces.indices) {
-            val expPos = expectedFaces[i].positions
+            val expectedFace = expectedFaces[i]
+            val expectedOrder = if (expectedFace.indices.isNotEmpty()) expectedFace.indices else IntArray(expectedFace.vertexCount) { it }
+            val expPos = FloatArray(expectedOrder.size * 3) { k ->
+                expectedFace.positions.getOrElse(expectedOrder[k / 3] * 3 + k % 3) { 0f }
+            }
             val actPos = parsedPrims[i].positions
             assertEquals(expPos.size, actPos.size)
             for (k in expPos.indices) {

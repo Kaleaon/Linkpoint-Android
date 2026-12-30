@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Typography
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,10 +28,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -64,11 +70,13 @@ import app.linkpoint.viewer.ui.components.THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveTerminalCheckboxForegroundColor
 import app.linkpoint.viewer.ui.components.resolveTerminalSliderThumbBorderColor
@@ -76,6 +84,8 @@ import app.linkpoint.viewer.ui.components.resolveTerminalSwitchForegroundColor
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedTextFieldColors
+import app.linkpoint.viewer.ui.components.resolveThemedTextFieldOutlineBorderThickness
 import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
 import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import org.junit.Assert.assertEquals
@@ -760,5 +770,110 @@ class TerminalShellAndControlsComposeRobolectricTest {
         composeRule.onNodeWithTag("skin_checkbox_terminal", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("skin_radio_terminal", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("skin_slider_thumb_terminal", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun terminalThemedTextFieldAppliesTwoDpHighContrastOutlineAndPreservesStates() {
+        val standardCs = buildLinkpointColorScheme(darkPalette, LayoutPacks.TERMINAL, highContrast = false)
+        val standardExtra = buildLinkpointExtraColors(darkPalette, LayoutPacks.TERMINAL)
+        val standardLook = LookResolver.resolve(LayoutPacks.TERMINAL, standardCs, standardExtra, highContrast = false)
+        val standardThickness = resolveThemedTextFieldOutlineBorderThickness(standardLook)
+        assertEquals(1.dp, standardThickness.unfocused)
+        assertEquals(2.dp, standardThickness.focused)
+
+        val hcCs = buildLinkpointColorScheme(darkPalette, LayoutPacks.TERMINAL, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(darkPalette, LayoutPacks.TERMINAL)
+        val hcLook = LookResolver.resolve(LayoutPacks.TERMINAL, hcCs, hcExtra, highContrast = true)
+        val hcThickness = resolveThemedTextFieldOutlineBorderThickness(hcLook)
+        assertEquals(2.dp, hcThickness.unfocused)
+        assertEquals(2.dp, hcThickness.focused)
+
+        var highContrast by mutableStateOf(true)
+        var stringValue by mutableStateOf("")
+        var tfvValue by mutableStateOf(TextFieldValue(""))
+        var capturedColors: TextFieldColors? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(
+                    palette = darkPalette,
+                    layout = LayoutPacks.TERMINAL,
+                    highContrastOverride = highContrast,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    capturedColors = resolveThemedTextFieldColors(look = look, colorScheme = cs)
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        ThemedTextField(
+                            value = stringValue,
+                            onValueChange = { stringValue = it },
+                            label = { Text("Command") },
+                            supportingText = { Text("Enter SL command") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("terminal_hc_string_field"),
+                        )
+                        ThemedTextField(
+                            value = tfvValue,
+                            onValueChange = { tfvValue = it },
+                            label = { Text("Error Field") },
+                            errorMessage = "Invalid syntax",
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("terminal_hc_error_field"),
+                        )
+                        ThemedTextField(
+                            value = "Read-only",
+                            onValueChange = {},
+                            label = { Text("Disabled Field") },
+                            enabled = false,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("terminal_hc_disabled_field"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val colors = requireNotNull(capturedColors)
+        assertEquals(hcLook.inputUnfocusedBorder, colors.unfocusedIndicatorColor)
+        assertEquals(hcLook.inputFocusedBorder, colors.focusedIndicatorColor)
+        assertTrue(
+            "High Contrast unfocused border must meet 4.5:1 contrast",
+            ColorContrast.contrastRatio(colors.unfocusedIndicatorColor, hcLook.inputContainer) >=
+                LookResolver.HIGH_CONTRAST_CHROME_FLOOR - 0.01,
+        )
+
+        // High Contrast routes String, TextFieldValue (error), and disabled fields through the 2dp custom outline container.
+        composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("terminal_hc_string_field")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("terminal_hc_error_field")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("terminal_hc_disabled_field")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        composeRule.onNodeWithText("Invalid syntax").assertIsDisplayed()
+        composeRule.onNodeWithTag("terminal_hc_string_field").performTextInput("/say hello")
+        composeRule.waitForIdle()
+        assertEquals("/say hello", stringValue)
+
+        composeRule.onNodeWithTag("terminal_hc_error_field").performTextInput("cmd")
+        composeRule.waitForIdle()
+        assertEquals("cmd", tfvValue.text)
+
+        // Toggling High Contrast off returns Terminal (1dp controlBorderWidth) to the standard OutlinedTextField branch.
+        highContrast = false
+        composeRule.waitForIdle()
+        composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("terminal_hc_string_field")),
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
     }
 }

@@ -410,6 +410,23 @@ fun rememberMovableHeaderSlot(
 }
 
 /**
+ * Zero-argument movable slot helper wrapping [content] in [movableContentOf] backed by
+ * [rememberUpdatedState]. Callers must invoke the returned composable at most once per composition
+ * frame.
+ */
+@Composable
+fun rememberMovableSlot(
+    content: @Composable () -> Unit,
+): @Composable () -> Unit {
+    val currentContent = rememberUpdatedState(content)
+    return remember {
+        movableContentOf {
+            currentContent.value()
+        }
+    }
+}
+
+/**
  * Parameterized movable slot helper wrapping [content] in [movableContentOf] backed by
  * [rememberUpdatedState]. Callers must invoke the returned composable at most once per composition
  * frame.
@@ -422,6 +439,47 @@ fun <T> rememberMovableSlot(
     return remember {
         movableContentOf<T> { param ->
             currentContent.value(param)
+        }
+    }
+}
+
+/**
+ * Modifier-parameterized movable slot helper wrapping [content] in [movableContentOf] backed by
+ * [rememberUpdatedState] and [rememberMovableFocusController] so reparenting a focused text field
+ * across responsive layout branches (e.g., `Column` <-> `Row`) preserves keyboard focus and node
+ * identity. Callers must invoke the returned composable at most once per composition frame.
+ */
+@Composable
+fun rememberMovableSlot(
+    transitionKey: Any?,
+    content: @Composable (Modifier) -> Unit,
+): @Composable (Modifier) -> Unit {
+    val focusController = rememberMovableFocusController(transitionKey)
+    val currentContent = rememberUpdatedState(content)
+    val currentFocusController = rememberUpdatedState(focusController)
+    return remember {
+        movableContentOf<Modifier> { slotModifier ->
+            currentContent.value(slotModifier.movableFocusPreserving(currentFocusController.value))
+        }
+    }
+}
+
+/**
+ * Modifier-parameterized movable slot helper backed by an externally driven
+ * [MovableFocusController] for call sites whose transition key is computed inside a
+ * `BoxWithConstraints` scope. Callers must invoke the returned composable at most once per
+ * composition frame.
+ */
+@Composable
+fun rememberMovableSlot(
+    focusController: MovableFocusController,
+    content: @Composable (Modifier) -> Unit,
+): @Composable (Modifier) -> Unit {
+    val currentContent = rememberUpdatedState(content)
+    val currentFocusController = rememberUpdatedState(focusController)
+    return remember {
+        movableContentOf<Modifier> { slotModifier ->
+            currentContent.value(slotModifier.movableFocusPreserving(currentFocusController.value))
         }
     }
 }

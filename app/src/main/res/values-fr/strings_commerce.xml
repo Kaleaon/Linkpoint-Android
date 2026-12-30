@@ -552,6 +552,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">Tout (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Tournée d\'achat lancée avec %1$d étapes</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">Impossible de démarrer la tournée d’achat : aucun article à acheter n’a d’emplacement de boutique valide.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Liste d\'envies</string>
     <string name="commerce_wishlist_close_cd">Fermer la liste d\'achats</string>
@@ -570,6 +571,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Dissocier la démo</string>
     <string name="commerce_wishlist_empty_body">Épinglez des vendeurs depuis le monde ou la Recherche de zone pour comparer des démos, suivre le budget prévu et lancer une tournée d\'achat.</string>
     <string name="commerce_wishlist_empty_title">Aucun vendeur épinglé</string>
+    <string name="commerce_wishlist_item_removed_undo">%1$s retiré de la liste de souhaits</string>
     <string name="commerce_wishlist_launch_buy_tour">Lancer la tournée (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Lier une démo</string>
     <string name="commerce_wishlist_mark_purchased_body">Vous venez d\'acheter \"%1$s\". Le marquer comme Acheté dans votre liste d\'achats ?</string>
@@ -583,6 +585,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Retirer %1$s de la liste</string>
     <string name="commerce_wishlist_teleport_cd">Se téléporter vers %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">Impossible de se téléporter vers %1$s : aucun emplacement de boutique valide.</string>
     <string name="commerce_wishlist_title">Liste d\'achats</string>
     <string name="commerce_wishlist_today_spent">Aujourd\'hui : %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -592,8 +595,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Aucune démo ignorée non portée à placer dans la Corbeille.</string>
     <string name="commerce_wishlist_trash_skipped">Jeter ignorées (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Mise à la corbeille…</string>
     <string name="commerce_wishlist_wear_demo">Porter la démo</string>
     <string name="commerce_wishlist_wear_demo_started">Essai de la démo : %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Enfilage…</string>
     <string name="enum_classified_category_employment">Emploi</string>
     <string name="enum_classified_category_land_rental">Location de terrain</string>
     <string name="enum_classified_category_new_products">Nouveaux produits</string>

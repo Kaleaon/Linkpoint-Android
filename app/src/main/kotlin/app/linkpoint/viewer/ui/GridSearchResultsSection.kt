@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AvatarClassifiedDetail
@@ -34,7 +35,9 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import kotlinx.coroutines.launch
@@ -698,17 +701,17 @@ private fun LazyListScope.gridSearchResultsSummaryItem(
 ) {
     if (searching || count <= 0) return
     item(key = "grid_search_results_summary") {
-        Text(
-            text = pluralStringResource(
+        ThemedInlineStatusBanner(
+            message = pluralStringResource(
                 R.plurals.commerce_grid_search_results_count,
                 count,
                 LocaleFormatters.formatInteger(count),
             ),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            tone = StatusBadgeTone.NEUTRAL,
+            textStyle = MaterialTheme.typography.labelMedium,
+            liveRegionMode = LiveRegionMode.Polite,
             modifier = Modifier
                 .fillMaxWidth()
-                .linkpointPoliteStatus()
                 .testTag("grid_search_results_summary"),
         )
     }
@@ -716,12 +719,13 @@ private fun LazyListScope.gridSearchResultsSummaryItem(
 
 @Composable
 private fun EmptySearchHint(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    ThemedInlineStatusBanner(
+        message = text,
+        tone = StatusBadgeTone.NEUTRAL,
+        textStyle = MaterialTheme.typography.bodySmall,
+        liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier
             .padding(vertical = LocalLinkpointDensity.current.cardPadding)
-            .linkpointPoliteStatus(),
+            .testTag("grid_search_empty_hint"),
     )
 }
