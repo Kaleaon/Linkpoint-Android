@@ -170,7 +170,7 @@ class SrgbDecodeTest {
 
     @Test
     fun allLitMaterialsUseSoftwareSrgbOnlyForWaterFogColor() {
-        val callPattern = Regex("""(?<!vec3\s)srgbToLinear\(([^)]*)\)""")
+        val callPattern = Regex("""(?<!vec3\s)srgbToLinear\(((?:[^()]|\([^()]*\))*)\)""")
         val expectedCalls = listOf(
             "tex.rgb",
             "emissiveTex",
@@ -178,11 +178,12 @@ class SrgbDecodeTest {
             "projPlcol.rgb",
             "projAmbTex.rgb",
             "materialParams.uWaterFogColor",
+            "clamp(specChroma, 0.0, 1.0)",
         ).sorted()
         for ((name, src) in allLitMats()) {
             val calls = callPattern.findAll(src).map { it.groupValues[1].trim() }.toList().sorted()
             assertEquals(
-                "$name: srgbToLinear must be called strictly for fallback-guarded tex.rgb/emissiveTex/projPlcol*.rgb/projAmbTex*.rgb and uWaterFogColor",
+                "$name: srgbToLinear must be called strictly for fallback-guarded tex.rgb/emissiveTex/projPlcol*.rgb/projAmbTex*.rgb, uWaterFogColor, and specular chroma",
                 expectedCalls,
                 calls,
             )

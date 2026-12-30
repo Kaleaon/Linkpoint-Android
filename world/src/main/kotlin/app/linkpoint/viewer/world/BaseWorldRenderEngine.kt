@@ -29,6 +29,7 @@ import app.linkpoint.viewer.world.shared.HudTapOutcome
 import app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
+import app.linkpoint.viewer.world.shared.ProjectedPointAtBeam
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -236,6 +237,7 @@ abstract class BaseWorldRenderEngine internal constructor(
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
     override val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> get() = projectedLabels.projectedScriptErrorBadges
     override val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>> get() = projectedLabels.projectedLookAtCrosshairs
+    override val projectedPointAtBeams: StateFlow<List<ProjectedPointAtBeam>> get() = projectedLabels.projectedPointAtBeams
 
     internal val gizmoController = ViewportGizmoController(
         scene = session.scene,
@@ -336,6 +338,12 @@ abstract class BaseWorldRenderEngine internal constructor(
         get() = projectedLabels.showLookAtLines
         set(value) {
             projectedLabels.showLookAtLines = value
+        }
+
+    override var showSelectionBeam: Boolean
+        get() = projectedLabels.showSelectionBeam
+        set(value) {
+            projectedLabels.showSelectionBeam = value
         }
 
     override var showChatBubbleLabels: Boolean

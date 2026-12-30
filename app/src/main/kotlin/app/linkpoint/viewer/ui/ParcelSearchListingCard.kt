@@ -39,7 +39,6 @@ internal fun ParcelSearchListingCard(
     val showDirectory = (draft.flags and ParcelFlags.SHOW_DIRECTORY) != 0L
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
         modifier =
         Modifier

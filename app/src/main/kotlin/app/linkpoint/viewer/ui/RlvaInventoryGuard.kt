@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,14 +12,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -35,6 +39,53 @@ internal fun rememberRlvaInventoryLocked(host: ViewerHost): Boolean {
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     return remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canOpenInventory()
+    }
+}
+
+/**
+ * Gates an inventory-backed composable subtree behind [rememberRlvaInventoryLocked].
+ *
+ * When `@showinv=n` is active, renders [RlvaLockedModalPlaceholder] (or a compact
+ * [ThemedInlineStatusBanner] when [inlineBanner] is `true` for mixed studio sheets) and omits
+ * [content] from composition so child `LaunchedEffect` folder fetches and inventory reads do not
+ * run while locked.
+ */
+@Composable
+internal fun RlvaInventoryGate(
+    host: ViewerHost,
+    title: String,
+    lockedTestTag: String,
+    modifier: Modifier = Modifier,
+    message: String = stringResource(R.string.world_rlva_inventory_locked_message),
+    onClose: (() -> Unit)? = null,
+    closeTestTag: String? = null,
+    embeddedInSheet: Boolean = false,
+    inlineBanner: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    if (rememberRlvaInventoryLocked(host)) {
+        if (inlineBanner) {
+            ThemedInlineStatusBanner(
+                message = message,
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = modifier.testTag(lockedTestTag),
+            )
+        } else {
+            RlvaLockedModalPlaceholder(
+                title = title,
+                message = message,
+                onEmergencyClear = { host.session.clearRlvaRestrictions() },
+                onDisableRlva = { host.setRlvaEnabled(false) },
+                modifier = modifier.testTag(lockedTestTag),
+                onClose = onClose,
+                closeTestTag = closeTestTag,
+                embeddedInSheet = embeddedInSheet,
+            )
+        }
+    } else {
+        content()
     }
 }
 

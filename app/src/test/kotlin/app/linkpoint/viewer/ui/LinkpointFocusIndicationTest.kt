@@ -1214,6 +1214,118 @@ class LinkpointFocusIndicationTest {
         )
     }
 
+    @Test
+    fun win95DesktopChromeAndSegmentedControlsPlaceFocusRingBeforeBevelFrame() {
+        val subViews = listOf(
+            SubViewEntry("one", "One"),
+            SubViewEntry("two", "Two"),
+        )
+        var chatText by mutableStateOf("hello")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.WIN95) {
+                val look = LocalLinkpointLook.current
+                val raisedFrame = Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = RetroBevelPolarity.RAISED,
+                )
+                val sunkenFrame = Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = RetroBevelPolarity.SUNKEN,
+                )
+                Column {
+                    DesktopMenuBarTrigger(
+                        label = "File",
+                        expanded = false,
+                        onClick = {},
+                        frameModifier = raisedFrame,
+                        modifier = Modifier.testTag("win95_menu_trigger_order"),
+                    )
+
+                    DesktopInlineChatInput(
+                        value = chatText,
+                        onValueChange = { chatText = it },
+                        onSubmit = {},
+                        minWidth = 180.dp,
+                        maxWidth = 260.dp,
+                        height = 48.dp,
+                        frameModifier = sunkenFrame,
+                    )
+
+                    DesktopTaskbarWindowPill(
+                        title = "Inventory",
+                        isFocused = false,
+                        isMinimized = false,
+                        onClick = {},
+                        frameModifier = raisedFrame,
+                        modifier = Modifier.testTag("win95_window_pill_order"),
+                    )
+
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Camera HUD",
+                        active = false,
+                        enabled = true,
+                        onClick = {},
+                        frameModifier = raisedFrame,
+                        modifier = Modifier.testTag("win95_taskbar_toggle_order"),
+                    ) { _ ->
+                        Text("CAM")
+                    }
+
+                    ThemedSegmentedSubViewBar(
+                        entries = subViews,
+                        selectedId = "one",
+                        onSelect = {},
+                        testTagProvider = { "win95_seg_${it.id}" },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFocusRingPrecedesBevel("win95_menu_trigger_order")
+        assertFocusRingPrecedesBevel("desktop_taskbar_chat_form")
+        assertFocusRingPrecedesBevel("desktop_taskbar_chat_say")
+        assertFocusRingPrecedesBevel("win95_window_pill_order")
+        assertFocusRingPrecedesBevel("win95_taskbar_toggle_order")
+        assertFocusRingPrecedesBevel("win95_seg_one")
+    }
+
+    @Test
+    fun win95WorldChatInputWellPlacesFocusRingBeforeBevelFrame() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.WIN95) {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFocusRingPrecedesBevel("world_chat_input_well")
+    }
+
+    private fun assertFocusRingPrecedesBevel(tag: String) {
+        val modifiers = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        val focusIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "LinkpointFocusRingElement" }
+        val bevelIndex = modifiers.indexOfFirst { it is Bevel3DFrameElement }
+
+        assertTrue("Expected LinkpointFocusRingElement in modifier chain for $tag", focusIndex >= 0)
+        assertTrue("Expected Bevel3DFrameElement in modifier chain for $tag", bevelIndex >= 0)
+        assertTrue(
+            "LinkpointFocusRingElement ($focusIndex) must precede Bevel3DFrameElement ($bevelIndex) on $tag so focus ring paints after bevel",
+            focusIndex < bevelIndex,
+        )
+    }
+
     private data class RecordedRectStroke(
         val rect: Rect,
         val strokeWidth: Float,

@@ -116,6 +116,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.DesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
@@ -149,6 +150,7 @@ import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import java.util.Locale
 
 internal fun formatDesktopClockTime(
@@ -448,6 +450,7 @@ internal fun DesktopMenuBar(
     val useFrostedCapsuleChrome = LookResolver.usesFrostedCapsuleFloaterCorners(state.layout)
     val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+    val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
@@ -505,7 +508,7 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -629,6 +632,15 @@ internal fun DesktopMenuBar(
                         modifier = Modifier.testTag("desktop_menu_bar_stargate_divider"),
                     )
                 }
+                if (isArtDeco) {
+                    ArtDecoRuleHeaderDivider(
+                        modifier = Modifier.testTag("desktop_menu_bar_art_deco_divider"),
+                        metallic = lp.metallic,
+                        fallbackAccent = cs.primary,
+                        showSteppedTicks = true,
+                        surfaceBackground = barContainerColor,
+                    )
+                }
             }
         }
     }
@@ -715,6 +727,7 @@ internal fun DesktopMenuButtonsRow(
             floaters = desktopChrome.floaters,
             canUndo = desktopChrome.canUndoBuild,
             canRedo = desktopChrome.canRedoBuild,
+            isConnected = desktopChrome.isConnected,
         )
         if (nextState != navState) {
             navState = nextState
@@ -777,6 +790,7 @@ internal fun DesktopMenuButtonsRow(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val glassEnabled = LocalGlassEffectsEnabled.current
     val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
+    val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome()
     val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
     val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
         colorScheme = cs,
@@ -802,7 +816,7 @@ internal fun DesktopMenuButtonsRow(
                 .desktopDockEdgeFadeMask(
                     showStart = canScrollBackward,
                     showEnd = canScrollForward,
-                    useFlatWireframeChrome = useFlatWireframeOverflowChrome,
+                    useFlatWireframeChrome = skipEdgeFadeMask,
                 )
                 .horizontalScroll(menuScrollState)
                 .desktopHorizontalWheelScroll(menuScrollState)
@@ -1417,6 +1431,7 @@ internal fun DesktopTaskbar(
     val isFloatingDock = useMacAquaFloatingDock || useFrostedCapsuleChrome
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
+    val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = taskbarChrome.showElbowBar
     val lcarsLeadingCapWidth = if (showLcarsSweep && leadingContent == null && !isFrutigerAero && !isWin95Classic) {
@@ -1464,7 +1479,7 @@ internal fun DesktopTaskbar(
         paletteOverlayBlendMode = overlayBlendMode,
         minTextContrast = state.look.textFloor,
     )
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -1581,6 +1596,15 @@ internal fun DesktopTaskbar(
                         thickness = chromeRuleWidth,
                         color = stargateColors.divider,
                         modifier = Modifier.testTag("desktop_taskbar_stargate_divider"),
+                    )
+                }
+                if (isArtDeco) {
+                    ArtDecoRuleHeaderDivider(
+                        modifier = Modifier.testTag("desktop_taskbar_art_deco_divider"),
+                        metallic = lp.metallic,
+                        fallbackAccent = cs.primary,
+                        showSteppedTicks = true,
+                        surfaceBackground = barContainerColor,
                     )
                 }
                 BoxWithConstraints(
@@ -1718,6 +1742,7 @@ internal fun DesktopTaskbar(
                                 minWidth = widthCaps.chatMinWidth,
                                 maxWidth = widthCaps.chatMaxWidth,
                                 height = DESKTOP_CHAT_INPUT_HEIGHT,
+                                enabled = desktop.isConnected,
                                 onReturnFocusToViewport = desktop.onReturnFocusToViewport,
                                 shape = quickChatShape,
                             )
@@ -1725,6 +1750,7 @@ internal fun DesktopTaskbar(
 
                         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                         val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
+                        val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome()
                         val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
                         val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
                             colorScheme = cs,
@@ -1743,6 +1769,7 @@ internal fun DesktopTaskbar(
                             horizontalArrangement = dockHorizontalArrangement,
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                            skipEdgeFadeMask = skipEdgeFadeMask,
                             dividerColor = cs.outline,
                             ruleWidth = overflowRuleWidth,
                             chevronTint = overflowChevronTint,
@@ -1817,6 +1844,7 @@ internal fun DesktopTaskbar(
                             horizontalArrangement = dockHorizontalArrangement,
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                            skipEdgeFadeMask = skipEdgeFadeMask,
                             dividerColor = cs.outline,
                             ruleWidth = overflowRuleWidth,
                             chevronTint = overflowChevronTint,
@@ -1872,6 +1900,7 @@ private fun DesktopTaskbarOverflowStrip(
     horizontalArrangement: Arrangement.Horizontal,
     isRtl: Boolean,
     useFlatWireframeOverflowChrome: Boolean,
+    skipEdgeFadeMask: Boolean,
     dividerColor: Color,
     ruleWidth: Dp,
     chevronTint: Color,
@@ -1904,7 +1933,7 @@ private fun DesktopTaskbarOverflowStrip(
                 .desktopDockEdgeFadeMask(
                     showStart = canScrollBackward,
                     showEnd = canScrollForward,
-                    useFlatWireframeChrome = useFlatWireframeOverflowChrome,
+                    useFlatWireframeChrome = skipEdgeFadeMask,
                 )
                 .horizontalScroll(scrollState)
                 .desktopHorizontalWheelScroll(scrollState)

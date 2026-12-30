@@ -163,7 +163,7 @@ class SoundUiSoundsTabRobolectricTest {
         // KEYWORD_ALERT stays active even though World Events category is off
         val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_keyword_alert"))
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("sound_ui_event_source_keyword_alert")
+        val _ = composeRule.onNodeWithTag("sound_ui_event_source_keyword_alert", useUnmergedTree = true)
             .assertTextEquals(app.getString(R.string.sound_ui_source_default_chime))
         val _ = composeRule.onNodeWithTag("sound_ui_event_switch_keyword_alert").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("sound_ui_event_preview_keyword_alert").assertIsEnabled()
@@ -177,7 +177,7 @@ class SoundUiSoundsTabRobolectricTest {
         // TELEPORT in the same World Events category is parent-muted and locked
         val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_teleport"))
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("sound_ui_event_source_teleport")
+        val _ = composeRule.onNodeWithTag("sound_ui_event_source_teleport", useUnmergedTree = true)
             .assertTextEquals(app.getString(R.string.sound_ui_source_parent_muted))
         val _ = composeRule.onNodeWithTag("sound_ui_event_switch_teleport").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("sound_ui_event_preview_teleport").assertIsNotEnabled()
@@ -216,7 +216,7 @@ class SoundUiSoundsTabRobolectricTest {
             val _ = composeRule.onNodeWithTag("sound_ui_event_header_im_received").performClick()
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("sound_ui_event_source_im_received")
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_im_received", useUnmergedTree = true)
                 .assertTextEquals(app.getString(R.string.sound_ui_source_silent_notification_tone))
             val _ = composeRule.onNodeWithTag("sound_ui_event_switch_im_received").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("sound_ui_event_preview_im_received").assertIsNotEnabled()
@@ -226,7 +226,7 @@ class SoundUiSoundsTabRobolectricTest {
             app.host.setAudio { it.withCustomSoundUuid(UiSoundEffect.IM_RECEIVED, customUuid) }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("sound_ui_event_source_im_received")
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_im_received", useUnmergedTree = true)
                 .assertTextEquals(app.getString(R.string.sound_ui_source_custom))
             val _ = composeRule.onNodeWithTag("sound_ui_event_preview_im_received").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("sound_ui_event_expanded_preview_im_received").assertIsEnabled()
@@ -281,22 +281,22 @@ class SoundUiSoundsTabRobolectricTest {
 
             val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_vip_friend_im"))
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("sound_ui_event_source_vip_friend_im")
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_vip_friend_im", useUnmergedTree = true)
                 .assertTextContains(androidToneLabel)
 
             val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_group_chat_message"))
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("sound_ui_event_source_group_chat_message")
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_group_chat_message", useUnmergedTree = true)
                 .assertTextContains(androidToneLabel)
 
             val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_im_received"))
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("sound_ui_event_source_im_received")
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_im_received", useUnmergedTree = true)
                 .assertTextContains(defaultChimeLabel)
 
             val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_conference_chat_message"))
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("sound_ui_event_source_conference_chat_message")
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_conference_chat_message", useUnmergedTree = true)
                 .assertTextContains(defaultChimeLabel)
 
             // Toggling Group Chat switch mutes only GROUP_CHAT_MESSAGE.
@@ -441,7 +441,7 @@ class SoundUiSoundsTabRobolectricTest {
             val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
             val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_money_increase"))
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("sound_ui_event_source_money_increase")
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_money_increase", useUnmergedTree = true)
                 .assertTextContains(app.getString(R.string.sound_ui_source_android_tone))
 
             // Setting LINDEN_SALES to Silent updates MONEY_INCREASE subtitle to the Silent indicator.
@@ -449,7 +449,7 @@ class SoundUiSoundsTabRobolectricTest {
                 BackgroundNotificationChannel.LINDEN_SALES to Prefs.NOTIFICATION_TONE_SILENT
                 )
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("sound_ui_event_source_money_increase")
+            val _ = composeRule.onNodeWithTag("sound_ui_event_source_money_increase", useUnmergedTree = true)
                 .assertTextContains(app.getString(R.string.sound_ui_source_silent_notification_tone))
         } finally {
             app.host.notificationToneUris.value = originalTones
@@ -516,6 +516,8 @@ class SoundUiSoundsTabRobolectricTest {
 
             // Expand card and tap Reset in SoundUiSoundsTab -> re-enables both surfaces
             val _ = composeRule.onNodeWithTag("sound_ui_event_header_health_reduction").performClick()
+            composeRule.waitForIdle()
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_reset_health_reduction"))
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("sound_ui_event_reset_health_reduction").performClick()
             composeRule.waitForIdle()

@@ -8,6 +8,7 @@ import app.linkpoint.viewer.data.audioUnderwaterRolloffFactor
 import app.linkpoint.viewer.data.damageAlertSoundOn
 import app.linkpoint.viewer.data.earsAtCamera
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
+import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.headTrackedSpatialAudio
 import app.linkpoint.viewer.data.healthReductionThreshold
 import app.linkpoint.viewer.data.masterMuted
@@ -17,6 +18,7 @@ import app.linkpoint.viewer.data.mediaOn
 import app.linkpoint.viewer.data.mediaVolume
 import app.linkpoint.viewer.data.musicOn
 import app.linkpoint.viewer.data.musicVolume
+import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
 import app.linkpoint.viewer.data.sleepTimerFadeSeconds
 import app.linkpoint.viewer.data.sleepTimerPostFadeAction
@@ -76,6 +78,8 @@ internal fun persistAudioSettingsToPrefs(prefs: Prefs, n: AudioSettings) {
     prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
     prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
     prefs.damageAlertSoundOn = n.damageAlertSoundOn
+    prefs.radarAlertSound = n.radarAlertSoundOn
+    prefs.friendPresenceSound = n.friendPresenceSoundOn
     prefs.healthReductionThreshold = n.effectiveHealthReductionThreshold
     prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
     prefs.uiSoundMutedEventNames = n.mutedUiSoundEffects.mapTo(LinkedHashSet()) { it.name }

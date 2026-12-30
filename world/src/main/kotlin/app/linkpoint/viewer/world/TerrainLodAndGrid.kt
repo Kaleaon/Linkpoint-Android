@@ -83,15 +83,23 @@ internal object TerrainLodPolicy {
         camZ: Float = Float.NaN,
         minZ: Float = Float.NaN,
         maxZ: Float = Float.NaN,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+        scaleX: Float = 1f,
+        scaleY: Float = 1f,
     ): Float {
+        val xStart = offsetX + bounds.xStart * scaleX
+        val xEnd = offsetX + bounds.xEnd * scaleX
+        val yStart = offsetY + bounds.yStart * scaleY
+        val yEnd = offsetY + bounds.yEnd * scaleY
         val dx = when {
-            camX < bounds.xStart -> bounds.xStart - camX
-            camX > bounds.xEnd -> camX - bounds.xEnd
+            camX < xStart -> xStart - camX
+            camX > xEnd -> camX - xEnd
             else -> 0f
         }
         val dy = when {
-            camY < bounds.yStart -> bounds.yStart - camY
-            camY > bounds.yEnd -> camY - bounds.yEnd
+            camY < yStart -> yStart - camY
+            camY > yEnd -> camY - yEnd
             else -> 0f
         }
         val dz = if (camZ.isFinite() && minZ.isFinite() && maxZ.isFinite()) {
@@ -275,15 +283,21 @@ internal object TerrainChunkGrid {
 
     fun chunkIndex(cx: Int, cy: Int): Int = cy * CHUNKS_PER_EDGE + cx
 
-    fun chunkBounds(cx: Int, cy: Int): ChunkBounds {
+    fun chunkBounds(
+        cx: Int,
+        cy: Int,
+        stitchEast: Boolean = false,
+        stitchNorth: Boolean = false,
+    ): ChunkBounds {
         require(cx in 0 until CHUNKS_PER_EDGE && cy in 0 until CHUNKS_PER_EDGE) {
             "Chunk ($cx, $cy) out of bounds"
         }
-        val maxSample = Heightmap.SIZE - 1
+        val maxSampleX = if (stitchEast) Heightmap.SIZE else Heightmap.SIZE - 1
+        val maxSampleY = if (stitchNorth) Heightmap.SIZE else Heightmap.SIZE - 1
         val xStart = cx * SAMPLES_PER_CHUNK
         val yStart = cy * SAMPLES_PER_CHUNK
-        val xEnd = minOf(xStart + SAMPLES_PER_CHUNK, maxSample)
-        val yEnd = minOf(yStart + SAMPLES_PER_CHUNK, maxSample)
+        val xEnd = minOf(xStart + SAMPLES_PER_CHUNK, maxSampleX)
+        val yEnd = minOf(yStart + SAMPLES_PER_CHUNK, maxSampleY)
         return ChunkBounds(cx, cy, xStart, xEnd, yStart, yEnd)
     }
 
@@ -426,8 +440,24 @@ internal object TerrainChunkGrid {
         return idx
     }
 
+    private fun sampleHeight(
+        heights: FloatArray,
+        neighbors: AdjacentTerrainHeights?,
+        x: Int,
+        y: Int,
+    ): Float {
+        if (neighbors != null) {
+            return neighbors.sampleHeight(heights, x, y)
+        }
+        val n = Heightmap.SIZE
+        val cx = x.coerceIn(0, n - 1)
+        val cy = y.coerceIn(0, n - 1)
+        return heights[cy * n + cx]
+    }
+
     private fun computeSkirtDrop(
         heights: FloatArray,
+        neighbors: AdjacentTerrainHeights?,
         n: Int,
         i: Int,
         j: Int,
@@ -438,34 +468,28 @@ internal object TerrainChunkGrid {
             MIN_SKIRT_DEPTH_METERS,
             MAX_SKIRT_DEPTH_METERS,
         )
-        val centerH = heights[j * n + i]
+        val centerH = sampleHeight(heights, neighbors, i, j)
         var maxLocalDrop = 0f
         if (alongX) {
-            val rowOffset = j * n
             val startX = maxOf(i - stride, 0)
-            val endX = minOf(i + stride, n - 1)
+            val endX = minOf(i + stride, if (neighbors?.hasEast == true) n else n - 1)
             for (sx in startX..endX) {
-                val drop = centerH - heights[rowOffset + sx]
+                val drop = centerH - sampleHeight(heights, neighbors, sx, j)
                 if (drop > maxLocalDrop) maxLocalDrop = drop
             }
-            val jDown = maxOf(j - 1, 0)
-            val jUp = minOf(j + 1, n - 1)
-            val dropDown = centerH - heights[jDown * n + i]
-            val dropUp = centerH - heights[jUp * n + i]
+            val dropDown = centerH - sampleHeight(heights, neighbors, i, j - 1)
+            val dropUp = centerH - sampleHeight(heights, neighbors, i, j + 1)
             if (dropDown > maxLocalDrop) maxLocalDrop = dropDown
             if (dropUp > maxLocalDrop) maxLocalDrop = dropUp
         } else {
             val startY = maxOf(j - stride, 0)
-            val endY = minOf(j + stride, n - 1)
+            val endY = minOf(j + stride, if (neighbors?.hasNorth == true) n else n - 1)
             for (sy in startY..endY) {
-                val drop = centerH - heights[sy * n + i]
+                val drop = centerH - sampleHeight(heights, neighbors, i, sy)
                 if (drop > maxLocalDrop) maxLocalDrop = drop
             }
-            val rowOffset = j * n
-            val iLeft = maxOf(i - 1, 0)
-            val iRight = minOf(i + 1, n - 1)
-            val dropLeft = centerH - heights[rowOffset + iLeft]
-            val dropRight = centerH - heights[rowOffset + iRight]
+            val dropLeft = centerH - sampleHeight(heights, neighbors, i - 1, j)
+            val dropRight = centerH - sampleHeight(heights, neighbors, i + 1, j)
             if (dropLeft > maxLocalDrop) maxLocalDrop = dropLeft
             if (dropRight > maxLocalDrop) maxLocalDrop = dropRight
         }
@@ -477,8 +501,8 @@ internal object TerrainChunkGrid {
 
     /**
      * Populate world positions, central-difference normals (sampled from the full 256x256
-     * [heights] grid so chunk seams match), and global UVs into caller-supplied scratch arrays
-     * at power-of-two sample stride [step] (`1`, `2`, or `4`).
+     * [heights] grid and optional 8-neighbor [neighbors] so chunk and region seams match), and
+     * global UVs into caller-supplied scratch arrays at power-of-two sample stride [step] (`1`, `2`, or `4`).
      *
      * When [includeSkirts] is `true`, appends `2 * (w + h)` downward edge skirt vertices after the
      * `w * h` surface grid vertices, copying each border vertex's exact central-difference normal
@@ -493,46 +517,57 @@ internal object TerrainChunkGrid {
         uv: FloatArray,
         step: Int = TerrainLodPolicy.STEP_FULL,
         includeSkirts: Boolean = true,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+        scaleX: Float = 1f,
+        scaleY: Float = 1f,
+        neighbors: AdjacentTerrainHeights? = null,
     ) {
         val n = Heightmap.SIZE
         val invMax = 1f / (n - 1f)
         val stride = TerrainLodPolicy.sanitizeStep(step)
-        val bounds = chunkBounds(cx, cy)
+        val stitchEast = neighbors?.hasEast == true
+        val stitchNorth = neighbors?.hasNorth == true
+        val bounds = chunkBounds(cx, cy, stitchEast = stitchEast, stitchNorth = stitchNorth)
         val w = (bounds.xEnd - bounds.xStart + stride - 1) / stride + 1
         val h = (bounds.yEnd - bounds.yStart + stride - 1) / stride + 1
+        val safeScaleX = if (scaleX.isFinite() && scaleX > 0f) scaleX else 1f
+        val safeScaleY = if (scaleY.isFinite() && scaleY > 0f) scaleY else 1f
+        val minSampleX = if (neighbors?.hasWest == true) -1 else 0
+        val maxSampleX = if (stitchEast) n else n - 1
+        val minSampleY = if (neighbors?.hasSouth == true) -1 else 0
+        val maxSampleY = if (stitchNorth) n else n - 1
 
         var v = 0
         for (lj in 0 until h) {
             val j = minOf(bounds.yStart + lj * stride, bounds.yEnd)
-            val jDown = maxOf(j - 1, 0)
-            val jUp = minOf(j + 1, n - 1)
-            val dySpan = (jUp - jDown).toFloat()
-            val rowOffset = j * n
-            val downOffset = jDown * n
-            val upOffset = jUp * n
+            val jDown = maxOf(j - 1, minSampleY)
+            val jUp = minOf(j + 1, maxSampleY)
+            val dySpan = (jUp - jDown).coerceAtLeast(1).toFloat() * safeScaleY
             for (li in 0 until w) {
                 val i = minOf(bounds.xStart + li * stride, bounds.xEnd)
-                val iLeft = maxOf(i - 1, 0)
-                val iRight = minOf(i + 1, n - 1)
-                val hl = heights[rowOffset + iLeft]
-                val hr = heights[rowOffset + iRight]
-                val hd = heights[downOffset + i]
-                val hu = heights[upOffset + i]
-                val dx = (hr - hl) / (iRight - iLeft)
+                val iLeft = maxOf(i - 1, minSampleX)
+                val iRight = minOf(i + 1, maxSampleX)
+                val dxSpan = (iRight - iLeft).coerceAtLeast(1).toFloat() * safeScaleX
+                val hl = sampleHeight(heights, neighbors, iLeft, j)
+                val hr = sampleHeight(heights, neighbors, iRight, j)
+                val hd = sampleHeight(heights, neighbors, i, jDown)
+                val hu = sampleHeight(heights, neighbors, i, jUp)
+                val dx = (hr - hl) / dxSpan
                 val dy = (hu - hd) / dySpan
                 val len = sqrt(dx * dx + dy * dy + 1f)
 
                 val v3 = v * 3
-                pos[v3] = i.toFloat()
-                pos[v3 + 1] = j.toFloat()
-                pos[v3 + 2] = heights[rowOffset + i]
+                pos[v3] = offsetX + i * safeScaleX
+                pos[v3 + 1] = offsetY + j * safeScaleY
+                pos[v3 + 2] = sampleHeight(heights, neighbors, i, j)
                 nrm[v3] = -dx / len
                 nrm[v3 + 1] = -dy / len
                 nrm[v3 + 2] = 1f / len
 
                 val v2 = v * 2
-                uv[v2] = i * invMax
-                uv[v2 + 1] = j * invMax
+                uv[v2] = (i * invMax).coerceIn(0f, 1f)
+                uv[v2 + 1] = (j * invMax).coerceIn(0f, 1f)
                 v++
             }
         }
@@ -545,7 +580,7 @@ internal object TerrainChunkGrid {
         for (li in 0 until w) {
             val i = minOf(bounds.xStart + li * stride, bounds.xEnd)
             val srcVert = li
-            val drop = computeSkirtDrop(heights, n, i, southJ, stride, alongX = true)
+            val drop = computeSkirtDrop(heights, neighbors, n, i, southJ, stride, alongX = true)
             copySkirtVertex(pos, nrm, uv, srcVert, v++, drop)
         }
         // North (lj = h - 1)
@@ -554,7 +589,7 @@ internal object TerrainChunkGrid {
         for (li in 0 until w) {
             val i = minOf(bounds.xStart + li * stride, bounds.xEnd)
             val srcVert = northRow + li
-            val drop = computeSkirtDrop(heights, n, i, northJ, stride, alongX = true)
+            val drop = computeSkirtDrop(heights, neighbors, n, i, northJ, stride, alongX = true)
             copySkirtVertex(pos, nrm, uv, srcVert, v++, drop)
         }
         // West (li = 0)
@@ -562,7 +597,7 @@ internal object TerrainChunkGrid {
         for (lj in 0 until h) {
             val j = minOf(bounds.yStart + lj * stride, bounds.yEnd)
             val srcVert = lj * w
-            val drop = computeSkirtDrop(heights, n, westI, j, stride, alongX = false)
+            val drop = computeSkirtDrop(heights, neighbors, n, westI, j, stride, alongX = false)
             copySkirtVertex(pos, nrm, uv, srcVert, v++, drop)
         }
         // East (li = w - 1)
@@ -571,7 +606,7 @@ internal object TerrainChunkGrid {
         for (lj in 0 until h) {
             val j = minOf(bounds.yStart + lj * stride, bounds.yEnd)
             val srcVert = lj * w + eastCol
-            val drop = computeSkirtDrop(heights, n, eastI, j, stride, alongX = false)
+            val drop = computeSkirtDrop(heights, neighbors, n, eastI, j, stride, alongX = false)
             copySkirtVertex(pos, nrm, uv, srcVert, v++, drop)
         }
     }
@@ -600,8 +635,9 @@ internal object TerrainChunkGrid {
 
     /**
      * Build one chunk's [MeshFace] with world positions, global UVs matching the 256x256
-     * composition texture, central-difference normals sampled from the full [heights] grid, and
-     * optional downward edge skirts at power-of-two sample stride [step] (`1`, `2`, or `4`).
+     * composition texture, central-difference normals sampled from the full [heights] grid
+     * (and optional 8-neighbor [neighbors]), and optional downward edge skirts at power-of-two
+     * sample stride [step] (`1`, `2`, or `4`).
      */
     fun buildChunkMesh(
         heights: FloatArray,
@@ -609,16 +645,40 @@ internal object TerrainChunkGrid {
         cy: Int,
         step: Int = TerrainLodPolicy.STEP_FULL,
         includeSkirts: Boolean = true,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+        scaleX: Float = 1f,
+        scaleY: Float = 1f,
+        neighbors: AdjacentTerrainHeights? = null,
     ): MeshFace {
         val stride = TerrainLodPolicy.sanitizeStep(step)
-        val bounds = chunkBounds(cx, cy)
+        val bounds = chunkBounds(
+            cx = cx,
+            cy = cy,
+            stitchEast = neighbors?.hasEast == true,
+            stitchNorth = neighbors?.hasNorth == true,
+        )
         val w = (bounds.xEnd - bounds.xStart + stride - 1) / stride + 1
         val h = (bounds.yEnd - bounds.yStart + stride - 1) / stride + 1
         val vertCount = chunkVertexCount(w, h, includeSkirts)
         val pos = FloatArray(vertCount * 3)
         val nrm = FloatArray(vertCount * 3)
         val uv = FloatArray(vertCount * 2)
-        fillChunkVertices(heights, cx, cy, pos, nrm, uv, stride, includeSkirts)
+        fillChunkVertices(
+            heights = heights,
+            cx = cx,
+            cy = cy,
+            pos = pos,
+            nrm = nrm,
+            uv = uv,
+            step = stride,
+            includeSkirts = includeSkirts,
+            offsetX = offsetX,
+            offsetY = offsetY,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            neighbors = neighbors,
+        )
 
         val idx = buildChunkIndices(w, h, includeSkirts)
         return MeshFace(0, pos, nrm, uv, idx)
@@ -635,15 +695,19 @@ internal object TerrainChunkGrid {
         outMinZ: FloatArray,
         outMaxZ: FloatArray,
         chunkIdx: Int,
+        neighbors: AdjacentTerrainHeights? = null,
     ) {
-        val n = Heightmap.SIZE
-        val bounds = chunkBounds(cx, cy)
+        val bounds = chunkBounds(
+            cx = cx,
+            cy = cy,
+            stitchEast = neighbors?.hasEast == true,
+            stitchNorth = neighbors?.hasNorth == true,
+        )
         var minZ = Float.POSITIVE_INFINITY
         var maxZ = Float.NEGATIVE_INFINITY
         for (j in bounds.yStart..bounds.yEnd) {
-            val rowOffset = j * n
             for (i in bounds.xStart..bounds.xEnd) {
-                val z = heights[rowOffset + i]
+                val z = sampleHeight(heights, neighbors, i, j)
                 if (z < minZ) minZ = z
                 if (z > maxZ) maxZ = z
             }

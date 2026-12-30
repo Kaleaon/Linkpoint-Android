@@ -3416,4 +3416,433 @@ class ThemedControlStatesComposeRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun themedAudioModifiersEmitAudioHoverPressOverlaysAndSuppressWhenDisabled() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var clickCount = 0
+        var selected by mutableStateOf(false)
+        var toggled by mutableStateOf(false)
+        var disabledClickCount = 0
+        var disabledSelectCount = 0
+        var disabledToggleCount = 0
+
+        val clickInteraction = MutableInteractionSource()
+        val selectInteraction = MutableInteractionSource()
+        val toggleInteraction = MutableInteractionSource()
+        val disabledClickInteraction = MutableInteractionSource()
+        val disabledSelectInteraction = MutableInteractionSource()
+        val disabledToggleInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sound -> capturedSounds += sound }) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioClickable(
+                                    interactionSource = clickInteraction,
+                                    role = Role.Button,
+                                    onClick = { clickCount++ },
+                                )
+                                .testTag("themed_audio_click_enabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioClickable(
+                                    enabled = false,
+                                    interactionSource = disabledClickInteraction,
+                                    role = Role.Button,
+                                    onClick = { disabledClickCount++ },
+                                )
+                                .testTag("themed_audio_click_disabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioSelectable(
+                                    selected = selected,
+                                    interactionSource = selectInteraction,
+                                    role = Role.Tab,
+                                    onClick = { selected = !selected },
+                                )
+                                .testTag("themed_audio_select_enabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioSelectable(
+                                    selected = false,
+                                    enabled = false,
+                                    interactionSource = disabledSelectInteraction,
+                                    role = Role.Tab,
+                                    onClick = { disabledSelectCount++ },
+                                )
+                                .testTag("themed_audio_select_disabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioToggleable(
+                                    value = toggled,
+                                    interactionSource = toggleInteraction,
+                                    role = Role.Switch,
+                                    onValueChange = { toggled = it },
+                                )
+                                .testTag("themed_audio_toggle_enabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioToggleable(
+                                    value = false,
+                                    enabled = false,
+                                    interactionSource = disabledToggleInteraction,
+                                    role = Role.Switch,
+                                    onValueChange = { disabledToggleCount++ },
+                                )
+                                .testTag("themed_audio_toggle_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val enabledCases = listOf(
+            "themed_audio_click_enabled" to clickInteraction,
+            "themed_audio_select_enabled" to selectInteraction,
+            "themed_audio_toggle_enabled" to toggleInteraction,
+        )
+        val disabledCases = listOf(
+            "themed_audio_click_disabled" to disabledClickInteraction,
+            "themed_audio_select_disabled" to disabledSelectInteraction,
+            "themed_audio_toggle_disabled" to disabledToggleInteraction,
+        )
+
+        for ((tag, interaction) in enabledCases) {
+            assertTrue("$tag must attach HoverableElement", hasHoverableElement(tag))
+            assertEquals("$tag must attach PointerIcon.Hand", listOf(PointerIcon.Hand), collectPointerHoverIcons(tag))
+            assertTrue("$tag must have no resting overlay", collectInteractiveOverlayDraws(tag).isEmpty())
+
+            val hover = HoverInteraction.Enter()
+            scope.launch { interaction.emit(hover) }
+            composeRule.waitForIdle()
+            assertEquals("$tag must draw interactive overlay on hover", 1, collectInteractiveOverlayDraws(tag).size)
+
+            val press = PressInteraction.Press(Offset.Zero)
+            scope.launch { interaction.emit(press) }
+            composeRule.waitForIdle()
+            assertEquals("$tag must draw interactive overlay on press", 1, collectInteractiveOverlayDraws(tag).size)
+
+            scope.launch {
+                interaction.emit(PressInteraction.Release(press))
+                interaction.emit(HoverInteraction.Exit(hover))
+            }
+            composeRule.waitForIdle()
+            assertTrue("$tag must clear overlay on release/exit", collectInteractiveOverlayDraws(tag).isEmpty())
+        }
+
+        for ((tag, interaction) in disabledCases) {
+            assertFalse("$tag must not attach HoverableElement", hasHoverableElement(tag))
+            assertTrue("$tag must not attach PointerIcon.Hand", collectPointerHoverIcons(tag).isEmpty())
+            val hover = HoverInteraction.Enter()
+            scope.launch { interaction.emit(hover) }
+            composeRule.waitForIdle()
+            assertTrue("$tag must remain inert on hover", collectInteractiveOverlayDraws(tag).isEmpty())
+            scope.launch { interaction.emit(HoverInteraction.Exit(hover)) }
+            composeRule.waitForIdle()
+        }
+
+        // Enabled clicks emit expected UI audio cues.
+        val _ = composeRule.onNodeWithTag("themed_audio_click_enabled").performClick()
+        val _ = composeRule.onNodeWithTag("themed_audio_select_enabled").performClick()
+        val _ = composeRule.onNodeWithTag("themed_audio_toggle_enabled").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, clickCount)
+        assertTrue(selected)
+        assertTrue(toggled)
+        assertEquals(
+            listOf(
+                UiInteractionSound.BUTTON_TAP,
+                UiInteractionSound.SELECTION_TICK,
+                UiInteractionSound.TOGGLE_ON,
+            ),
+            capturedSounds,
+        )
+
+        // Disabled nodes must not emit audio or invoke callbacks.
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("themed_audio_click_disabled").assertIsNotEnabled().performClick()
+        val _ = composeRule.onNodeWithTag("themed_audio_select_disabled").assertIsNotEnabled().performClick()
+        val _ = composeRule.onNodeWithTag("themed_audio_toggle_disabled").assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, disabledClickCount)
+        assertEquals(0, disabledSelectCount)
+        assertEquals(0, disabledToggleCount)
+        assertTrue("Disabled themedAudio* controls must not emit audio cues", capturedSounds.isEmpty())
+    }
+
+    @Test
+    fun activeAssistChipResolvesActiveColorsAndBordersAcrossSurfaceTreatments() {
+        val cases = listOf(
+            "winamp_classic" to "winamp",
+            "aero" to "liquid_glass",
+            "mac_aqua" to "mac_aqua",
+            "aero" to "frutiger_aero",
+            "cyber_ice" to "cyberpunk",
+            "noir" to "brutalist",
+            "paper" to "polished",
+        )
+        var activeCase by mutableStateOf(cases.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var capturedStandardActive by mutableStateOf<ChipColors?>(null)
+        var capturedOpaqueActive by mutableStateOf<ChipColors?>(null)
+        var capturedFrostedActive by mutableStateOf<ChipColors?>(null)
+        var capturedFrostedSurface by mutableStateOf<FrostedControlSurfaceSpec?>(null)
+        var capturedNestedActive by mutableStateOf<ChipColors?>(null)
+        var capturedAquaActive by mutableStateOf<ChipColors?>(null)
+        var capturedAquaFallbackActive by mutableStateOf<ChipColors?>(null)
+        var capturedAquaGelStyle by mutableStateOf<MacAquaButtonGelStyle?>(null)
+        var capturedAeroActive by mutableStateOf<ChipColors?>(null)
+        var capturedActiveEnabledBorder by mutableStateOf<BorderStroke?>(null)
+        var capturedActiveDisabledBorder by mutableStateOf<BorderStroke?>(null)
+        var capturedSurfaceBg by mutableStateOf(Color.Unspecified)
+        var clicks = 0
+
+        composeRule.setContent {
+            val (paletteKey, packKey) = activeCase
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(packKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val tokens = ThemedControlStateTokens.resolve(look, cs)
+                capturedLook = look
+                capturedTokens = tokens
+                capturedSurfaceBg = cs.surface
+
+                val frostedSurface = resolveFrostedControlSurface(
+                    baseContainer = look.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = look.chipBorderColor,
+                    look = look,
+                    highlight = lp.specularHighlight,
+                    isLight = lp.isLight,
+                )
+                capturedFrostedSurface = frostedSurface
+
+                val aquaGel = resolveMacAquaButtonGelStyle(
+                    containerColor = look.chipActiveContainer,
+                    primary = cs.primary,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                    policy = app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy.from(look, glassEnabled = true),
+                    foreground = look.chipActiveContent,
+                    alternateForeground = cs.onSurface,
+                    pressed = false,
+                    cornerRadius = 999.dp,
+                )
+                capturedAquaGelStyle = aquaGel
+
+                capturedStandardActive = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                    active = true,
+                )
+                capturedOpaqueActive = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                    active = true,
+                    forceOpaqueContainer = true,
+                )
+                capturedFrostedActive = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                    active = true,
+                    useFrostedGlass = true,
+                    frostedSurface = frostedSurface,
+                )
+                capturedNestedActive = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                    active = true,
+                    useNestedFrostedInset = true,
+                )
+                capturedAquaActive = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                    active = true,
+                    useAquaSelectedGel = true,
+                    aquaSelectedGelBase = aquaGel.base,
+                    aquaSelectedGelContentColor = aquaGel.contentColor,
+                )
+                capturedAquaFallbackActive = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                    active = true,
+                    useAquaSelectedGel = true,
+                    aquaSelectedGelBase = aquaGel.base,
+                    aquaSelectedGelContentColor = null,
+                )
+                capturedAeroActive = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                    active = true,
+                    useAeroGloss = true,
+                )
+                capturedActiveEnabledBorder = resolveThemedAssistChipBorder(
+                    enabled = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                    active = true,
+                )
+                capturedActiveDisabledBorder = resolveThemedAssistChipBorder(
+                    enabled = false,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = tokens,
+                    active = true,
+                )
+
+                Column(modifier = Modifier.padding(12.dp)) {
+                    ThemedChip(
+                        onClick = { clicks++ },
+                        label = { Text("Active Action") },
+                        active = true,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("active_assist_chip"),
+                    )
+                }
+            }
+        }
+
+        for (entry in cases) {
+            activeCase = entry
+            composeRule.waitForIdle()
+
+            val ctx = "${entry.first}/${entry.second}"
+            val look = requireNotNull(capturedLook)
+            val tokens = requireNotNull(capturedTokens)
+            val standard = requireNotNull(capturedStandardActive)
+            val opaque = requireNotNull(capturedOpaqueActive)
+            val frosted = requireNotNull(capturedFrostedActive)
+            val frostedSurface = requireNotNull(capturedFrostedSurface)
+            val nested = requireNotNull(capturedNestedActive)
+            val aqua = requireNotNull(capturedAquaActive)
+            val aquaFallback = requireNotNull(capturedAquaFallbackActive)
+            val aquaGel = requireNotNull(capturedAquaGelStyle)
+            val aero = requireNotNull(capturedAeroActive)
+
+            // Standard pack active assist colors
+            assertEquals("$ctx standard active container", look.chipActiveContainer, standard.containerColor)
+            assertEquals("$ctx standard active label", look.chipActiveContent, standard.labelColor)
+            assertEquals("$ctx standard active leadingIcon", look.chipActiveContent, standard.leadingIconContentColor)
+            assertEquals("$ctx standard active trailingIcon", look.chipActiveContent, standard.trailingIconContentColor)
+            assertEquals("$ctx standard active disabledContainer", tokens.chipDisabledSelectedContainerColor, standard.disabledContainerColor)
+            assertEquals("$ctx standard active disabledLabel", tokens.chipDisabledSelectedContentColor, standard.disabledLabelColor)
+            assertEquals("$ctx standard active disabledLeadingIcon", tokens.chipDisabledSelectedContentColor, standard.disabledLeadingIconContentColor)
+            assertEquals("$ctx standard active disabledTrailingIcon", tokens.chipDisabledSelectedContentColor, standard.disabledTrailingIconContentColor)
+            val standardBg = look.chipActiveContainer.compositeOver(capturedSurfaceBg)
+            assertTrue(
+                "$ctx standard active assist contrast >= 4.5:1",
+                ColorContrast.contrastRatio(standard.labelColor, standardBg) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // Opaque fallback active assist colors
+            assertEquals("$ctx opaque active container", look.chipActiveContainer.copy(alpha = 1f), opaque.containerColor)
+            assertEquals("$ctx opaque active disabledContainer", tokens.chipDisabledSelectedContainerColor.copy(alpha = 1f), opaque.disabledContainerColor)
+
+            // Frosted Glass active assist colors
+            assertEquals("$ctx frosted active container is transparent", Color.Transparent, frosted.containerColor)
+            assertEquals("$ctx frosted active disabledContainer is transparent", Color.Transparent, frosted.disabledContainerColor)
+            val expectedFrostedFg = frostedSurface.calibrateForeground(look.chipActiveContent)
+            assertEquals("$ctx frosted active label", expectedFrostedFg, frosted.labelColor)
+            assertEquals("$ctx frosted active leadingIcon", expectedFrostedFg, frosted.leadingIconContentColor)
+            assertEquals("$ctx frosted active trailingIcon", expectedFrostedFg, frosted.trailingIconContentColor)
+            for (frostedBg in frostedSurface.compositeEnvelope) {
+                assertTrue(
+                    "$ctx frosted active assist contrast >= 4.5:1 against $frostedBg",
+                    ColorContrast.contrastRatio(frosted.labelColor, frostedBg) >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            // Nested Frosted Inset active assist colors
+            val expectedNestedContainer = look.chipActiveContainer.copy(alpha = 0.88f)
+            assertEquals("$ctx nested active container", expectedNestedContainer, nested.containerColor)
+            assertEquals("$ctx nested active disabledContainer", tokens.chipDisabledSelectedContainerColor.copy(alpha = 0.65f), nested.disabledContainerColor)
+            val nestedBg = expectedNestedContainer.compositeOver(capturedSurfaceBg)
+            assertTrue(
+                "$ctx nested frosted active assist contrast >= 4.5:1",
+                ColorContrast.contrastRatio(nested.labelColor, nestedBg) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // Aqua gel active assist colors (explicit contentColor and fallback)
+            assertEquals("$ctx aqua active container is transparent", Color.Transparent, aqua.containerColor)
+            assertEquals("$ctx aqua active label", aquaGel.contentColor, aqua.labelColor)
+            assertEquals("$ctx aqua active leadingIcon", aquaGel.contentColor, aqua.leadingIconContentColor)
+            assertEquals("$ctx aqua active trailingIcon", aquaGel.contentColor, aqua.trailingIconContentColor)
+            assertTrue(
+                "$ctx aqua active assist contrast >= 4.5:1",
+                ColorContrast.contrastRatio(aqua.labelColor, aquaGel.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "$ctx aqua fallback active assist contrast >= 4.5:1",
+                ColorContrast.contrastRatio(aquaFallback.labelColor, aquaGel.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // Aero Gloss active assist colors
+            assertEquals("$ctx aero active container is transparent", Color.Transparent, aero.containerColor)
+            assertEquals("$ctx aero active label", look.chipActiveContent, aero.labelColor)
+            assertEquals("$ctx aero active leadingIcon", look.chipActiveContent, aero.leadingIconContentColor)
+            assertEquals("$ctx aero active trailingIcon", look.chipActiveContent, aero.trailingIconContentColor)
+
+            // Active assist border tokens
+            if (look.retroControlBevel.enabled || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
+                assertNull("$ctx active enabled border null for retro bevel / tonal", capturedActiveEnabledBorder)
+                assertNull("$ctx active disabled border null for retro bevel / tonal", capturedActiveDisabledBorder)
+            } else {
+                assertEquals(
+                    "$ctx active enabled border color",
+                    look.chipActiveContainer,
+                    (capturedActiveEnabledBorder?.brush as? SolidColor)?.value,
+                )
+                assertEquals(
+                    "$ctx active disabled border color",
+                    tokens.chipDisabledSelectedBorderColor,
+                    (capturedActiveDisabledBorder?.brush as? SolidColor)?.value,
+                )
+            }
+
+            // AssistChip keeps non-toggleable button semantics (no Selected or ToggleableState)
+            val node = composeRule.onNodeWithTag("active_assist_chip").assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+            assertNull("$ctx active AssistChip must not expose Selected semantics", node.config.getOrNull(SemanticsProperties.Selected))
+            assertNull("$ctx active AssistChip must not expose ToggleableState semantics", node.config.getOrNull(SemanticsProperties.ToggleableState))
+        }
+
+        val _ = composeRule.onNodeWithTag("active_assist_chip").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clicks)
+    }
 }

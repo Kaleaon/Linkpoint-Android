@@ -1115,7 +1115,11 @@ internal fun MoreHubTile(
                 Modifier.artDecoSteppedFrame(
                     metallic = lp.metallic,
                     fallbackAccent = cs.primary,
-                    surfaceBackground = tileSurfaceColor,
+                    surfaceBackground = resolveMoreHubTileArtDecoSurfaceBackground(
+                        tileSurfaceColor = tileSurfaceColor,
+                        sectionSurfaceColor = hubChrome.sectionSurfaceColor,
+                        fallbackBackground = cs.background,
+                    ),
                 )
             }
 

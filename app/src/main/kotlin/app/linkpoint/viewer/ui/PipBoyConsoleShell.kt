@@ -24,11 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -397,27 +392,6 @@ internal fun PipBoyConsoleShell(
                         shadowElevation = chromeElevation,
                         modifier = Modifier
                             .semantics { isTraversalGroup = true }
-                            .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) {
-                                    false
-                                } else {
-                                    val step = when (event.key) {
-                                        Key.DirectionRight -> if (isRtl) -1 else 1
-                                        Key.DirectionLeft -> if (isRtl) 1 else -1
-                                        else -> 0
-                                    }
-                                    if (step != 0) {
-                                        val compact = currentNavLayout.compactSelectionFor(currentDestination)
-                                        val target = stepCompactDestination(compact, step, currentNavLayout.compactItems)
-                                        if (target != compact) {
-                                            currentOnSelect(target)
-                                        }
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                            }
                             .testTag("shell_pipboy_bottom_dock"),
                     ) {
                         val resolvedAvailableWidthDp = LocalCompactNavBarAvailableWidth.current

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -45,9 +46,16 @@ import app.linkpoint.viewer.PendingInventoryRevealRequest
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.InventoryItemTagEntry
+import app.linkpoint.viewer.data.InventoryItemTagSnapshot
+import app.linkpoint.viewer.data.InventorySmartCollection
+import app.linkpoint.viewer.data.InventorySmartCollectionSnapshot
 import app.linkpoint.viewer.data.inventoryLayoutMode
 import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.data.setLastLogoffEpochSec
+import app.linkpoint.viewer.inventoryItemTagStore
+import app.linkpoint.viewer.inventoryOrganizationController
+import app.linkpoint.viewer.inventorySmartCollectionStore
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1493,5 +1501,101 @@ class InventoryHeaderAndFilterSheetUiTest {
         assertFalse(host.worldInput.textInputFocused)
         composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
         composeRule.onNodeWithText("Door Controller Script").assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineGridSwitchRebindsSmartCollectionsAndItemTagsWithoutLeakage() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        host.selectActiveGrid(Grid.AGNI.key)
+        val agniScope = host.activeAccountKey()
+        host.inventorySmartCollectionStore.save(
+            agniScope,
+            InventorySmartCollectionSnapshot(
+                userPresets = listOf(
+                    InventorySmartCollection(
+                        id = "agni_favs",
+                        name = "Agni Favorites",
+                        createdAtMs = 100L,
+                        updatedAtMs = 100L,
+                    ),
+                ),
+            ),
+        )
+        host.inventoryItemTagStore.save(
+            agniScope,
+            InventoryItemTagSnapshot(
+                entries = mapOf(
+                    clothingItem.id to InventoryItemTagEntry(
+                        tags = listOf("agni-wear"),
+                    ),
+                ),
+            ),
+        )
+
+        host.selectActiveGrid(Grid.ADITI.key)
+        val aditiScope = host.activeAccountKey()
+        host.inventorySmartCollectionStore.save(
+            aditiScope,
+            InventorySmartCollectionSnapshot(
+                userPresets = listOf(
+                    InventorySmartCollection(
+                        id = "aditi_builds",
+                        name = "Aditi Builds",
+                        createdAtMs = 200L,
+                        updatedAtMs = 200L,
+                    ),
+                ),
+            ),
+        )
+        host.inventoryItemTagStore.save(
+            aditiScope,
+            InventoryItemTagSnapshot(
+                entries = mapOf(
+                    clothingItem.id to InventoryItemTagEntry(
+                        tags = listOf("aditi-beta"),
+                    ),
+                ),
+            ),
+        )
+
+        host.selectActiveGrid(Grid.AGNI.key)
+        host.inventoryOrganizationController.reset()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Agni Favorites").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Agni Favorites").assertIsDisplayed()
+        composeRule.onNodeWithText("Aditi Builds").assertDoesNotExist()
+        assertEquals(
+            listOf("agni-wear"),
+            host.inventoryOrganizationController.itemTags.value[clothingItem.id]?.tags,
+        )
+
+        // Switch grids while still disconnected; InventoryScreen must rebind the controller
+        // and replace Grid A's smart collections and tags with Grid B's state immediately.
+        composeRule.runOnIdle {
+            host.selectActiveGrid(Grid.ADITI.key)
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Aditi Builds").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Agni Favorites").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("Aditi Builds").assertIsDisplayed()
+        composeRule.onNodeWithText("Agni Favorites").assertDoesNotExist()
+        assertEquals(
+            listOf("aditi-beta"),
+            host.inventoryOrganizationController.itemTags.value[clothingItem.id]?.tags,
+        )
     }
 }

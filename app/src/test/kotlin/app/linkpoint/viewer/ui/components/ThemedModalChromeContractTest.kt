@@ -493,10 +493,10 @@ class ThemedModalChromeContractTest {
                         assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
                         assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
                     }
-                    val expectedHandle = if (pack.isSharpCorners) {
-                        SheetDragHandleStyle.SHARP_BAR
-                    } else {
-                        SheetDragHandleStyle.ROUNDED_PILL
+                    val expectedHandle = when {
+                        pack.navChrome == NavChrome.LEFT_RAIL -> SheetDragHandleStyle.ART_DECO_STEPPED_RULE
+                        pack.isSharpCorners -> SheetDragHandleStyle.SHARP_BAR
+                        else -> SheetDragHandleStyle.ROUNDED_PILL
                     }
                     assertEquals(
                         "${pack.key} drag handle must match sharp vs rounded corner profile",
@@ -918,6 +918,44 @@ class ThemedModalChromeContractTest {
         assertEquals(RectangleShape, sheetTopShapeFor(LayoutPacks.SWISS))
         assertEquals(RectangleShape, sheetLeadingEdgeShapeFor(LayoutPacks.SWISS))
         assertEquals(SheetDragHandleStyle.SHARP_BAR, sheetDragHandleStyleFor(LayoutPacks.SWISS))
+        assertEquals(SheetDragHandleStyle.ART_DECO_STEPPED_RULE, sheetDragHandleStyleFor(LayoutPacks.RULE_RAIL))
+
+        val decoPalette = Palettes.byKey("deco")
+        val artDecoCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL)
+        val artDecoExtra = buildLinkpointExtraColors(decoPalette, LayoutPacks.RULE_RAIL)
+        val artDecoLook = LookResolver.resolve(LayoutPacks.RULE_RAIL, artDecoCs, artDecoExtra)
+        val artDecoModal = modalChromeTokens(
+            pack = LayoutPacks.RULE_RAIL,
+            accentColor = artDecoCs.primary,
+            colorScheme = artDecoCs,
+            typography = typography,
+            extra = artDecoExtra,
+            resolvedLook = artDecoLook,
+        )
+        assertNull(sheetDragHandleShapeFor(SheetDragHandleStyle.ART_DECO_STEPPED_RULE, artDecoLook))
+        assertEquals(
+            ColorContrast.ensureMinContrast(
+                fg = artDecoCs.primary,
+                bg = artDecoModal.opaqueSurfaceRef,
+                minRatio = artDecoLook.chromeFloor,
+            ),
+            artDecoModal.dragHandleColor,
+        )
+        assertMinContrast(
+            "Art Deco dragHandleColor vs opaqueSurfaceRef",
+            artDecoModal.dragHandleColor,
+            artDecoModal.opaqueSurfaceRef,
+            artDecoLook.chromeFloor,
+        )
+        val artDecoFooterChrome = resolveThemedDialogFooterChrome(
+            tokens = artDecoLook.dialogFooterChrome,
+            colorScheme = artDecoCs,
+            chromeProfile = artDecoLook.chromeProfile,
+        )
+        assertTrue(artDecoFooterChrome.showDivider)
+        assertEquals(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG, artDecoFooterChrome.dividerTestTag)
+        assertEquals(Color.Transparent, artDecoFooterChrome.backgroundColor)
+        assertEquals(2.dp, artDecoFooterChrome.horizontalInsetOffset)
 
         assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
         assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)

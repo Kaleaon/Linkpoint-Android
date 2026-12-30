@@ -671,15 +671,21 @@ private class CircularSunkenBevelNode(
         }
         val lp = currentValueOf(LocalLinkpoint)
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        val resolvedLightEdge = lightEdge ?: lp.specularHighlight.copy(alpha = 0.72f)
-        val resolvedDarkEdge = darkEdge ?: cs.scrim.copy(alpha = 0.58f)
-        val resolvedInnerLight = innerLight ?: lp.specularHighlight.copy(alpha = 0.34f)
-        val resolvedInnerDark = innerDark ?: cs.scrim.copy(alpha = 0.28f)
+        val resolved = resolveBevel3DColors(
+            isLight = lp.isLight,
+            specularHighlight = lp.specularHighlight,
+            surfaceBright = cs.surfaceBright,
+            scrim = cs.scrim,
+            lightEdge = lightEdge,
+            darkEdge = darkEdge,
+            innerLight = innerLight,
+            innerDark = innerDark,
+        )
         val stroke = strokeWidth.toPx()
-        val topLeftOuter = if (sunken) resolvedDarkEdge else resolvedLightEdge
-        val bottomRightOuter = if (sunken) resolvedLightEdge else resolvedDarkEdge
-        val topLeftInner = if (sunken) resolvedInnerDark else resolvedInnerLight
-        val bottomRightInner = if (sunken) resolvedInnerLight else resolvedInnerDark
+        val topLeftOuter = if (sunken) resolved.outerDark else resolved.outerLight
+        val bottomRightOuter = if (sunken) resolved.outerLight else resolved.outerDark
+        val topLeftInner = if (sunken) resolved.innerDark else resolved.innerLight
+        val bottomRightInner = if (sunken) resolved.innerLight else resolved.innerDark
 
         val diameter = minOf(size.width, size.height)
         val outerInset = stroke / 2f
