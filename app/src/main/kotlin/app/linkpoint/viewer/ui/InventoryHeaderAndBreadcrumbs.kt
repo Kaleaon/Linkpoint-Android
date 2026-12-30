@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -1288,6 +1290,7 @@ internal fun ClassicInventoryStickyToolbar(
                         useDefaultBorder = !look.retroControlBevel.enabled,
                         applySurfaceTreatment = false,
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1298,7 +1301,7 @@ internal fun ClassicInventoryStickyToolbar(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Search,
                                 contentDescription = null,
-                                tint = cs.onSurfaceVariant,
+                                tint = contentCs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(look.densityTokens.listSpacing))
@@ -1311,8 +1314,8 @@ internal fun ClassicInventoryStickyToolbar(
                                 enabled = !mutationBusy,
                                 singleLine = true,
                                 interactionSource = searchInteractionSource,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                                cursorBrush = SolidColor(cs.primary),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = contentCs.onSurface),
+                                cursorBrush = SolidColor(contentCs.primary),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(
                                     onSearch = {
@@ -1337,7 +1340,7 @@ internal fun ClassicInventoryStickyToolbar(
                                             Text(
                                                 text = placeholderText,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = cs.onSurfaceVariant,
+                                                color = contentCs.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.clearAndSetSemantics {},

@@ -446,6 +446,7 @@ fun AdaptiveSplitCockpitPane(
                                 .accessibleOverlayPane(toolsCd)
                                 .testTag("split_cockpit_tools_menu"),
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .width(IntrinsicSize.Max)
@@ -467,7 +468,7 @@ fun AdaptiveSplitCockpitPane(
                                             .height(IntrinsicSize.Min)
                                             .background(
                                                 if (isSelected) {
-                                                    cs.themedSurfaceTint(cs.primary, alpha = 0.12f)
+                                                    contentCs.themedSurfaceTint(contentCs.primary, alpha = 0.12f)
                                                 } else {
                                                     Color.Transparent
                                                 },
@@ -488,7 +489,7 @@ fun AdaptiveSplitCockpitPane(
                                             modifier = Modifier
                                                 .width(3.dp)
                                                 .fillMaxHeight()
-                                                .background(if (isSelected) cs.primary else Color.Transparent),
+                                                .background(if (isSelected) contentCs.primary else Color.Transparent),
                                         )
                                         Row(
                                             modifier = Modifier
@@ -500,14 +501,14 @@ fun AdaptiveSplitCockpitPane(
                                             Icon(
                                                 imageVector = pane.icon,
                                                 contentDescription = null,
-                                                tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                                tint = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                                                 modifier = Modifier.size(20.dp),
                                             )
                                             Text(
                                                 text = displayPaneLabel,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (isSelected) cs.primary else cs.onSurface,
+                                                color = if (isSelected) contentCs.primary else contentCs.onSurface,
                                                 modifier = Modifier.weight(1f),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -516,7 +517,7 @@ fun AdaptiveSplitCockpitPane(
                                                 Icon(
                                                     imageVector = LinkpointIcons.Status.Confirm,
                                                     contentDescription = null,
-                                                    tint = cs.primary,
+                                                    tint = contentCs.primary,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }

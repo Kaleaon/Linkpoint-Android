@@ -318,6 +318,7 @@ fun AltMonitorSheetContent(
                                 }
                                 .testTag("alt_monitor_tab_${alt.accountScope}"),
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -333,7 +334,7 @@ fun AltMonitorSheetContent(
                                         text = alt.profile.residentName,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (isSelected) cs.primary else cs.onSurface,
+                                        color = if (isSelected) contentCs.primary else contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
@@ -350,7 +351,7 @@ fun AltMonitorSheetContent(
                                 Text(
                                     text = statusSummary,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                    color = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -461,6 +462,7 @@ fun AltMonitorSheetContent(
                                     .fillMaxWidth()
                                     .testTag("alt_monitor_action_bar"),
                             ) {
+                                val frostedCs = MaterialTheme.colorScheme
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -470,7 +472,7 @@ fun AltMonitorSheetContent(
                                     Text(
                                         text = "${selectedAlt.profile.residentName} · ${selectedAlt.gridLabel}",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = cs.onSurface,
+                                        color = frostedCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier
@@ -818,6 +820,7 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
             .fillMaxWidth()
             .testTag("alt_monitor_payment_${notice.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -829,13 +832,13 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
                 modifier = Modifier
                     .size(40.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
-                    .background(cs.themedSubtleContainerTint(ContainerTone.SECONDARY)),
+                    .background(contentCs.themedSubtleContainerTint(ContainerTone.SECONDARY)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.World.Currency,
                     contentDescription = null,
-                    tint = cs.secondary,
+                    tint = contentCs.secondary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -852,18 +855,18 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
                         text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.secondary,
+                        color = contentCs.secondary,
                     )
                     Text(
                         text = formatCompactTime(item.timestampMs),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 Text(
                     text = bodyLine,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
             }
         }
@@ -888,6 +891,7 @@ private fun InventoryOfferInboxCard(
             .fillMaxWidth()
             .testTag("alt_monitor_offer_${offer.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -899,13 +903,13 @@ private fun InventoryOfferInboxCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
-                    .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
+                    .background(contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Inventory.Object,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -917,7 +921,7 @@ private fun InventoryOfferInboxCard(
                     text = stringResource(R.string.alt_monitor_inventory_offer),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
+                    color = contentCs.primary,
                 )
                 Text(
                     text = stringResource(
@@ -926,7 +930,7 @@ private fun InventoryOfferInboxCard(
                         LocaleFormatters.isolateBidi(offer.text),
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 ThemedFlowActionRow(
                     horizontalSpacing = density.compactSpacing,
@@ -970,6 +974,7 @@ private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
             .fillMaxWidth()
             .testTag("alt_monitor_notice_${notice.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -981,13 +986,13 @@ private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
                 modifier = Modifier
                     .size(40.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
-                    .background(cs.surfaceContainerHigh),
+                    .background(contentCs.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Comms.GroupNotice,
                     contentDescription = null,
-                    tint = cs.tertiary,
+                    tint = contentCs.tertiary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -1004,7 +1009,7 @@ private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
                         text = notice.groupName.ifBlank { stringResource(R.string.alt_monitor_group_notice) },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.tertiary,
+                        color = contentCs.tertiary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1012,7 +1017,7 @@ private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
                     Text(
                         text = formatCompactTime(item.timestampMs),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 if (notice.subject.isNotBlank()) {
@@ -1020,14 +1025,14 @@ private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
                         text = notice.subject,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
                 if (notice.body.isNotBlank()) {
                     Text(
                         text = notice.body,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -1061,6 +1066,7 @@ private fun InstantMessageInboxCard(
             .semantics { role = Role.Button }
             .testTag("alt_monitor_im_${item.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1074,9 +1080,9 @@ private fun InstantMessageInboxCard(
                     .clip(LocalLinkpointLook.current.badgeShape)
                     .background(
                         if (item.isOutgoing) {
-                            cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                            contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                         } else {
-                            cs.surfaceContainerHigh
+                            contentCs.surfaceContainerHigh
                         },
                     ),
                 contentAlignment = Alignment.Center,
@@ -1084,7 +1090,7 @@ private fun InstantMessageInboxCard(
                 Icon(
                     imageVector = LinkpointIcons.Comms.Chat,
                     contentDescription = null,
-                    tint = if (item.isOutgoing) cs.primary else cs.onSurfaceVariant,
+                    tint = if (item.isOutgoing) contentCs.primary else contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -1105,7 +1111,7 @@ private fun InstantMessageInboxCard(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (item.isOutgoing) cs.primary else cs.onSurface,
+                        color = if (item.isOutgoing) contentCs.primary else contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1113,13 +1119,13 @@ private fun InstantMessageInboxCard(
                     Text(
                         text = formatCompactTime(item.timestampMs),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 Text(
                     text = item.text,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (item.isOutgoing) cs.onSurface else cs.onSurfaceVariant,
+                    color = if (item.isOutgoing) contentCs.onSurface else contentCs.onSurfaceVariant,
                 )
             }
         }

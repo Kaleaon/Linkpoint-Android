@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
@@ -303,6 +305,7 @@ internal fun GroupsRolesSubView(
                         containerColor = cs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth().testTagForRoleId("group_role_row", role.roleId),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -324,21 +327,21 @@ internal fun GroupsRolesSubView(
                                         role.memberCount,
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                             if (role.title.isNotBlank()) {
                                 Text(
                                     text = stringResource(R.string.group_role_title_prefix, LocaleFormatters.isolateBidi(role.title)),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.primary,
+                                    color = contentCs.primary,
                                 )
                             }
                             if (role.description.isNotBlank()) {
                                 Text(
                                     text = role.description,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                             GroupRoleAbilityChips(

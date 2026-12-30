@@ -78,7 +78,6 @@ internal fun ChatCatchUpDigestCard(
     onOpenSlurl: ((String) -> Unit)? = null,
     testTagPrefix: String = "chat_digest_card",
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val unreadCount = when (state) {
         is ChatDigestUiState.Loading -> state.unreadCount
@@ -98,6 +97,7 @@ internal fun ChatCatchUpDigestCard(
                 .padding(horizontal = density.listSpacing, vertical = density.rowVerticalPadding / 2)
                 .testTag(testTagPrefix),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
@@ -110,7 +110,7 @@ internal fun ChatCatchUpDigestCard(
                     Icon(
                         imageVector = LinkpointIcons.System.EffectsSparkle,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -122,14 +122,14 @@ internal fun ChatCatchUpDigestCard(
                             ),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = tierLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("${testTagPrefix}_tier"),
@@ -185,7 +185,7 @@ internal fun ChatCatchUpDigestCard(
                                 Text(
                                     text = "• $bulletText",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("${testTagPrefix}_bullet_$index"),
@@ -685,6 +685,7 @@ private fun PausedAiThreadsSection(
                     .fillMaxWidth()
                     .testTag("settings_chat_ai_paused_thread_$threadKey"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -695,7 +696,7 @@ private fun PausedAiThreadsSection(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier

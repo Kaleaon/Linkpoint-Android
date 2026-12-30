@@ -346,12 +346,13 @@ fun EstateCovenantViewer(
                         .heightIn(min = 84.dp, max = maxHeight)
                         .testTag(textBoxTestTag),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Text(
                         text = state.text.ifBlank {
                             stringResource(R.string.commerce_buy_land_covenant_empty)
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .compactChromeAdaptiveVerticalScroll()

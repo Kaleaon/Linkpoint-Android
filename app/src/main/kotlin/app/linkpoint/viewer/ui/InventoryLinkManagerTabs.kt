@@ -149,6 +149,7 @@ internal fun ColumnScope.LinkManagerReplaceTab(
                 .semantics(mergeDescendants = true) {}
                 .testTag("link_manager_folder_replace_note"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -159,13 +160,13 @@ internal fun ColumnScope.LinkManagerReplaceTab(
                 Icon(
                     imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = stringResource(R.string.link_manager_folder_links_replace_blocked_note),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -288,7 +290,6 @@ internal fun LiveGroupRosterPanel(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val fallbackError = stringResource(R.string.social_chat_group_roster_moderation_failed)
     val ejectFailedCopy = stringResource(R.string.group_eject_failed)
     var pendingMuteOverrides by remember(groupId) { mutableStateOf<Map<UUID, Pair<Boolean, Boolean>>>(emptyMap()) }
@@ -386,10 +387,11 @@ internal fun LiveGroupRosterPanel(
             title = stringResource(R.string.group_eject_confirm_title, LocaleFormatters.isolateBidi(targetName)),
             onDismissRequest = { confirmEjectTarget = null },
             confirmButton = {
+                val contentCs = MaterialTheme.colorScheme
                 ThemedButton(
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = cs.onError,
+                        containerColor = contentCs.error,
+                        contentColor = contentCs.onError,
                     ),
                     modifier = Modifier.testTag("group_roster_eject_confirm"),
                     onClick = {

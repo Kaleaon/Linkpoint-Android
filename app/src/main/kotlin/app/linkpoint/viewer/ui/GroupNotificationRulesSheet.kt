@@ -355,6 +355,7 @@ internal fun GroupNotificationRulesSheetContent(
                     shape = look.cardShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -392,12 +393,12 @@ internal fun GroupNotificationRulesSheetContent(
                                     text = rangeLabel,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (quietHoursEnabled) cs.onSurface else stateTokens.listRowDisabledTitleColor,
+                                    color = if (quietHoursEnabled) contentCs.onSurface else stateTokens.listRowDisabledTitleColor,
                                 )
                                 Text(
                                     text = stringResource(R.string.group_notif_quiet_hours_local_time),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (quietHoursEnabled) cs.onSurfaceVariant else stateTokens.listRowDisabledIconColor,
+                                    color = if (quietHoursEnabled) contentCs.onSurfaceVariant else stateTokens.listRowDisabledIconColor,
                                 )
                             }
                             ThemedSwitch(
@@ -494,14 +495,14 @@ internal fun GroupNotificationRulesSheetContent(
                                 val chipContainerColor = when {
                                     !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedContainerColor
                                     !quietHoursEnabled -> stateTokens.chipDisabledContainerColor
-                                    isActive -> cs.primaryContainer
-                                    else -> cs.surfaceContainerHighest
+                                    isActive -> contentCs.primaryContainer
+                                    else -> contentCs.surfaceContainerHighest
                                 }
                                 val chipContentColor = when {
                                     !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedContentColor
                                     !quietHoursEnabled -> stateTokens.chipDisabledContentColor
-                                    isActive -> cs.onPrimaryContainer
-                                    else -> cs.onSurfaceVariant
+                                    isActive -> contentCs.onPrimaryContainer
+                                    else -> contentCs.onSurfaceVariant
                                 }
                                 val chipBorderColor = when {
                                     !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedBorderColor
@@ -567,7 +568,7 @@ internal fun GroupNotificationRulesSheetContent(
                             Text(
                                 text = allowMentionsTitle,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (quietHoursEnabled) cs.onSurface else stateTokens.listRowDisabledTitleColor,
+                                color = if (quietHoursEnabled) contentCs.onSurface else stateTokens.listRowDisabledTitleColor,
                                 modifier = Modifier
                                     .weight(1f)
                                     .padding(end = density.controlHorizontalPadding),
@@ -757,6 +758,7 @@ private fun KeywordChipEditorSection(
                             .semantics(mergeDescendants = true) { contentDescription = removeCd }
                             .testTag("$chipTestTagPrefix${word.lowercase(Locale.ROOT)}"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.padding(
                                 horizontal = density.controlHorizontalPadding,
@@ -768,12 +770,12 @@ private fun KeywordChipEditorSection(
                             Text(
                                 text = word,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = null,
-                                tint = cs.onSurfaceVariant,
+                                tint = contentCs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                         }

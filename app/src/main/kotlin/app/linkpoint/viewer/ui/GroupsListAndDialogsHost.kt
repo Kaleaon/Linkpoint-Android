@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.Map
@@ -66,7 +68,6 @@ internal fun GroupsListAndNoticesView(
     runGroupInlineSessionAction: (String, () -> Unit) -> Unit,
     modals: GroupsModalState,
 ) {
-    val cs = MaterialTheme.colorScheme
     val canSetGroup = rememberRlvaCanSetGroup(host)
     val filteredGroups = remember(
         groups,
@@ -173,6 +174,7 @@ internal fun GroupsListAndNoticesView(
                     .fillMaxWidth()
                     .testTag("groups_notices_digest_banner"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +183,7 @@ internal fun GroupsListAndNoticesView(
                     Icon(
                         imageVector = LinkpointIcons.Comms.GroupNotice,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                     )
                     Column(
                         modifier = Modifier.weight(1f),
@@ -191,7 +193,7 @@ internal fun GroupsListAndNoticesView(
                             text = stringResource(R.string.group_notices_digest_banner_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.primary,
+                            color = contentCs.primary,
                         )
                         Text(
                             text = if (digestTotalCount > 0) {
@@ -206,7 +208,7 @@ internal fun GroupsListAndNoticesView(
                                 stringResource(R.string.group_notices_digest_banner_empty)
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                     ThemedButton(
@@ -238,7 +240,6 @@ internal fun GroupsDialogsHost(
     modals: GroupsModalState,
     onClearSelectedGroup: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val canSetGroup = rememberRlvaCanSetGroup(host)
     val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
@@ -262,6 +263,7 @@ internal fun GroupsDialogsHost(
                 ThemedButton(onClick = { modals.confirmLeave = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                 Text(stringResource(R.string.social_info_you_will_forfeit_your_group))
                 if (leaveBlockedByRlva) {
@@ -275,13 +277,13 @@ internal fun GroupsDialogsHost(
                         Icon(
                             imageVector = LinkpointIcons.System.Locked,
                             contentDescription = null,
-                            tint = cs.tertiary,
+                            tint = contentCs.tertiary,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = stringResource(R.string.social_rlva_leave_active_group_locked),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.tertiary,
+                            color = contentCs.tertiary,
                         )
                     }
                 }
@@ -313,10 +315,11 @@ internal fun GroupsDialogsHost(
             title = stringResource(R.string.group_eject_confirm_title, LocaleFormatters.isolateBidi(memberName)),
             onDismissRequest = { modals.confirmEject = null },
             confirmButton = {
+                val frostedCs = MaterialTheme.colorScheme
                 ThemedButton(
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = cs.onError,
+                        containerColor = frostedCs.error,
+                        contentColor = frostedCs.onError,
                     ),
                     onClick = {
                         modals.confirmEject = null

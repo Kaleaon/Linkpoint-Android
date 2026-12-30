@@ -311,12 +311,13 @@ internal fun FolderGridCard(
             .then(interactionModifier)
             .testTag("inventory_grid_folder_${folder.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f / 3f)
                 .clip(LocalLinkpointLook.current.tileShape)
-                .background(cs.surfaceContainerHighest)
+                .background(contentCs.surfaceContainerHighest)
                 .then(highlightTagModifier),
         ) {
             InventoryThumbnailPreview(
@@ -328,7 +329,7 @@ internal fun FolderGridCard(
                 } else {
                     LinkpointIcons.Inventory.Folder
                 },
-                fallbackTint = if (showSuitcaseBadge) cs.primary else cs.onSurfaceVariant,
+                fallbackTint = if (showSuitcaseBadge) contentCs.primary else contentCs.onSurfaceVariant,
                 modifier = Modifier.fillMaxSize(),
             )
             if (isMultiSelectMode) {
@@ -345,11 +346,11 @@ internal fun FolderGridCard(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = if (isPipBoy) {
-                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                        contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                     } else {
-                        cs.primaryContainer
+                        contentCs.primaryContainer
                     },
-                    contentColor = if (isPipBoy) cs.primary else cs.onPrimaryContainer,
+                    contentColor = if (isPipBoy) contentCs.primary else contentCs.onPrimaryContainer,
                     borderColor = contrastTokens?.badgeBorder,
                     contentPadding = PaddingValues(
                         horizontal = LocalLinkpointDensity.current.compactSpacing,
@@ -383,14 +384,14 @@ internal fun FolderGridCard(
         val titleRowModifier = if (isPipBoyFocused) {
             Modifier
                 .fillMaxWidth()
-                .background(cs.primary)
+                .background(contentCs.primary)
                 .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp)
                 .testTag("inventory_pipboy_focused_grid_card")
         } else {
             Modifier.fillMaxWidth()
         }
-        val titleColor = if (isPipBoyFocused) cs.onPrimary else cs.onSurface
-        val subtitleColor = if (isPipBoyFocused) cs.onPrimary else cs.onSurfaceVariant
+        val titleColor = if (isPipBoyFocused) contentCs.onPrimary else contentCs.onSurface
+        val subtitleColor = if (isPipBoyFocused) contentCs.onPrimary else contentCs.onSurfaceVariant
         Row(
             modifier = titleRowModifier,
             verticalAlignment = Alignment.CenterVertically,
@@ -400,7 +401,7 @@ internal fun FolderGridCard(
                     glyph = ">",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onPrimary,
+                    color = contentCs.onPrimary,
                     testTagValue = "inventory_pipboy_cursor",
                 )
             }
@@ -427,7 +428,7 @@ internal fun FolderGridCard(
                 Icon(
                     imageVector = LinkpointIcons.System.Locked,
                     contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
-                    tint = if (isPipBoyFocused) cs.onPrimary else cs.onSurfaceVariant,
+                    tint = if (isPipBoyFocused) contentCs.onPrimary else contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .size(16.dp)
                         .testTag("inventory_grid_folder_protected_icon_${folder.id}"),
@@ -439,7 +440,7 @@ internal fun FolderGridCard(
                     actionLabel = stringResource(R.string.social_info_folder_actions),
                     entityName = folder.name,
                     enabled = !busy,
-                    tint = if (isPipBoyFocused) cs.onPrimary else cs.onSurfaceVariant,
+                    tint = if (isPipBoyFocused) contentCs.onPrimary else contentCs.onSurfaceVariant,
                     onClick = onOpenActions,
                 )
             }
@@ -536,12 +537,13 @@ internal fun ItemGridCard(
             .then(dragModifier)
             .testTag("inventory_grid_item_${item.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f / 3f)
                 .clip(LocalLinkpointLook.current.tileShape)
-                .background(cs.surfaceContainerHighest)
+                .background(contentCs.surfaceContainerHighest)
                 .then(highlightTagModifier),
         ) {
             InventoryThumbnailPreview(
@@ -549,7 +551,7 @@ internal fun ItemGridCard(
                 textureId = item.thumbnailId,
                 contentDescription = item.name,
                 fallbackIcon = fallbackIcon,
-                fallbackTint = if (isWorn) cs.primary else cs.onSurfaceVariant,
+                fallbackTint = if (isWorn) contentCs.primary else contentCs.onSurfaceVariant,
                 modifier = Modifier.fillMaxSize(),
             )
             if (isMultiSelectMode) {
@@ -577,7 +579,7 @@ internal fun ItemGridCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
-                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
+                    containerColor = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -587,7 +589,7 @@ internal fun ItemGridCard(
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -598,17 +600,17 @@ internal fun ItemGridCard(
         val titleRowModifier = if (isPipBoyFocused) {
             Modifier
                 .fillMaxWidth()
-                .background(cs.primary)
+                .background(contentCs.primary)
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("inventory_pipboy_focused_grid_card")
         } else {
             Modifier.fillMaxWidth()
         }
-        val titleColor = if (isPipBoyFocused) cs.onPrimary else cs.onSurface
+        val titleColor = if (isPipBoyFocused) contentCs.onPrimary else contentCs.onSurface
         val metadataColor = when {
-            isPipBoyFocused -> cs.onPrimary
-            isWorn -> cs.primary
-            else -> cs.onSurfaceVariant
+            isPipBoyFocused -> contentCs.onPrimary
+            isWorn -> contentCs.primary
+            else -> contentCs.onSurfaceVariant
         }
         Row(
             modifier = titleRowModifier,
@@ -619,7 +621,7 @@ internal fun ItemGridCard(
                     glyph = ">",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onPrimary,
+                    color = contentCs.onPrimary,
                     testTagValue = "inventory_pipboy_cursor",
                 )
             }
@@ -646,7 +648,7 @@ internal fun ItemGridCard(
                     actionLabel = stringResource(R.string.social_info_item_actions),
                     entityName = item.name,
                     enabled = !busy,
-                    tint = if (isPipBoyFocused) cs.onPrimary else cs.onSurfaceVariant,
+                    tint = if (isPipBoyFocused) contentCs.onPrimary else contentCs.onSurfaceVariant,
                     onClick = onOpenActions,
                 )
             }

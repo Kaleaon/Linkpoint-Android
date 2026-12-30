@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -138,21 +140,22 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
         onDismissRequest = { host.errorRecoveryManager.clearActiveError() },
         maxWidth = 480.dp,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedSurface(
-            containerColor = cs.surfaceContainerLowest,
-            contentColor = cs.onSurface,
+            containerColor = contentCs.surfaceContainerLowest,
+            contentColor = contentCs.onSurface,
             shape = look.cardShape,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding)) {
                 Text(
                     text = err.errorCode.formatLocalized(),
-                    style = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                    style = MaterialTheme.typography.bodyMedium.copy(color = contentCs.onSurface),
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.core_recovery_attempts_progress, err.attempts, err.maxRetries),
-                    style = MaterialTheme.typography.labelSmall.copy(color = cs.onSurfaceVariant),
+                    style = MaterialTheme.typography.labelSmall.copy(color = contentCs.onSurfaceVariant),
                 )
             }
         }
@@ -165,8 +168,8 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                 onClick = { host.retryActiveRecovery() },
                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.primary,
-                    contentColor = cs.onPrimary,
+                    containerColor = contentCs.primary,
+                    contentColor = contentCs.onPrimary,
                 ),
             ) {
                 Text(stringResource(R.string.shell_error_recovery_retry))
@@ -199,7 +202,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
             modifier = Modifier.fillMaxWidth().defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             variant = ThemedButtonVariant.TEXT,
         ) {
-            Text(stringResource(R.string.shell_error_recovery_return_to_login), color = cs.onSurface)
+            Text(stringResource(R.string.shell_error_recovery_return_to_login), color = contentCs.onSurface)
         }
 
         reportNotice?.let { notice ->
@@ -226,14 +229,14 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                         R.string.core_recovery_show_technical_details
                     },
                 ),
-                color = cs.primary,
+                color = contentCs.primary,
                 style = MaterialTheme.typography.labelMedium,
             )
         }
 
         if (showTelemetry) {
             ThemedSurface(
-                containerColor = cs.background,
+                containerColor = contentCs.background,
                 contentColor = extra.ok,
                 shape = look.cardShape,
                 modifier = Modifier.fillMaxWidth(),
@@ -270,7 +273,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Text(stringResource(R.string.shell_error_recovery_view_chat), color = cs.onSurface)
+                Text(stringResource(R.string.shell_error_recovery_view_chat), color = contentCs.onSurface)
             }
 
             val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -298,8 +301,8 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.secondary,
-                        contentColor = cs.onSecondary,
+                        containerColor = contentCs.secondary,
+                        contentColor = contentCs.onSecondary,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -336,7 +339,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Text(stringResource(R.string.shell_error_recovery_share_bug_report), color = cs.primary)
+                Text(stringResource(R.string.shell_error_recovery_share_bug_report), color = contentCs.primary)
             }
         }
     }

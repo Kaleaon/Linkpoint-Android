@@ -571,6 +571,7 @@ internal fun DesktopMenuBar(
             glassAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
             refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(modifier = Modifier.fillMaxWidth()) {
                 BoxWithConstraints(
                     modifier = Modifier
@@ -649,7 +650,7 @@ internal fun DesktopMenuBar(
                     ArtDecoRuleHeaderDivider(
                         modifier = Modifier.testTag("desktop_menu_bar_art_deco_divider"),
                         metallic = lp.metallic,
-                        fallbackAccent = cs.primary,
+                        fallbackAccent = contentCs.primary,
                         showSteppedTicks = true,
                         surfaceBackground = barContainerColor,
                     )
@@ -1589,6 +1590,7 @@ internal fun DesktopTaskbar(
             glassAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
             refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (lcarsSweepColors != null) {
                     LcarsSweepBar(
@@ -1613,7 +1615,7 @@ internal fun DesktopTaskbar(
                     ArtDecoRuleHeaderDivider(
                         modifier = Modifier.testTag("desktop_taskbar_art_deco_divider"),
                         metallic = lp.metallic,
-                        fallbackAccent = cs.primary,
+                        fallbackAccent = contentCs.primary,
                         showSteppedTicks = true,
                         surfaceBackground = barContainerColor,
                     )
@@ -1696,7 +1698,7 @@ internal fun DesktopTaskbar(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RectangleShape)
-                                    .background(cs.surface)
+                                    .background(contentCs.surface)
                                     .shellTabFocusRing(startInteractionSource, RectangleShape)
                                     .retroBevelChrome(state.look, startBevelPolarity)
                                     .semantics { selected = startSelected }
@@ -1719,12 +1721,12 @@ internal fun DesktopTaskbar(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.hudChipIconGap),
                             ) {
-                                Icon(LinkpointIcons.Nav.TilesGrid, null, Modifier.size(14.dp), tint = cs.primary)
+                                Icon(LinkpointIcons.Nav.TilesGrid, null, Modifier.size(14.dp), tint = contentCs.primary)
                                 Text(
                                     text = stringResource(R.string.shell_classic_start),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1764,7 +1766,7 @@ internal fun DesktopTaskbar(
                         val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome()
                         val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
                         val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
-                            colorScheme = cs,
+                            colorScheme = contentCs,
                             look = look,
                             surfaceTreatment = state.look.surfaceTreatment,
                             fadeColor = barContainerColor,
@@ -1781,7 +1783,7 @@ internal fun DesktopTaskbar(
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
                             skipEdgeFadeMask = skipEdgeFadeMask,
-                            dividerColor = cs.outline,
+                            dividerColor = contentCs.outline,
                             ruleWidth = overflowRuleWidth,
                             chevronTint = overflowChevronTint,
                             barContainerColor = barContainerColor,
@@ -1856,7 +1858,7 @@ internal fun DesktopTaskbar(
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
                             skipEdgeFadeMask = skipEdgeFadeMask,
-                            dividerColor = cs.outline,
+                            dividerColor = contentCs.outline,
                             ruleWidth = overflowRuleWidth,
                             chevronTint = overflowChevronTint,
                             barContainerColor = barContainerColor,

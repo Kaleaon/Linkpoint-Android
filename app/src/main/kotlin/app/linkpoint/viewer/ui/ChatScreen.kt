@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.annotation.StringRes
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
@@ -933,9 +935,9 @@ internal fun ChatDetailListContextCard(
     @StringRes emptyMessageRes: Int,
     showEmpty: Boolean,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -959,7 +961,7 @@ internal fun ChatDetailListContextCard(
                 Text(
                     text = stringResource(emptyMessageRes),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }

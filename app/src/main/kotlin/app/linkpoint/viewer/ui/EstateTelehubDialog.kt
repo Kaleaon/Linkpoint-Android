@@ -80,7 +80,6 @@ internal fun EstateTelehubDialog(
     onDismiss: () -> Unit,
     onStatus: (String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val listSpacing = densityTokens.listSpacing
     val sectionSpacing = (listSpacing * 1.5f).coerceAtLeast(10.dp)
@@ -164,6 +163,7 @@ internal fun EstateTelehubDialog(
         closeTestTag = "estate_telehub_close_btn",
         modifier = Modifier.testTag("estate_telehub_dialog"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(sectionSpacing),
             modifier = Modifier.fillMaxWidth(),
@@ -180,7 +180,7 @@ internal fun EstateTelehubDialog(
             // 1. Connected Telehub status card
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLow,
+                containerColor = contentCs.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(mergeDescendants = false)
@@ -195,7 +195,7 @@ internal fun EstateTelehubDialog(
                             Text(
                                 text = stringResource(R.string.settings_estate_telehub_loading),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier.testTag("estate_telehub_loading_text"),
                             )
                         }
@@ -207,7 +207,7 @@ internal fun EstateTelehubDialog(
                                 Text(
                                     text = hubDisplayName,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("estate_telehub_connected_name"),
@@ -215,7 +215,7 @@ internal fun EstateTelehubDialog(
                                 Text(
                                     text = hubCoordsText,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.testTag("estate_telehub_connected_coords"),
                                 )
                             }
@@ -224,7 +224,7 @@ internal fun EstateTelehubDialog(
                                 variant = ThemedButtonVariant.OUTLINED,
                                 enabled = canEdit,
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = cs.error,
+                                    contentColor = contentCs.error,
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -239,13 +239,13 @@ internal fun EstateTelehubDialog(
                             Text(
                                 text = stringResource(R.string.settings_estate_telehub_none_connected),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 modifier = Modifier.testTag("estate_telehub_empty_title"),
                             )
                             Text(
                                 text = stringResource(R.string.settings_estate_telehub_none_connected_hint),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                     }
@@ -261,7 +261,7 @@ internal fun EstateTelehubDialog(
                     text = stringResource(R.string.settings_estate_telehub_select_nearby_object),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.linkpointHeading(),
                 )
                 ThemedTextField(
@@ -286,7 +286,7 @@ internal fun EstateTelehubDialog(
                 if (filteredObjects.isEmpty()) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.surfaceContainerLow,
+                        containerColor = contentCs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -298,7 +298,7 @@ internal fun EstateTelehubDialog(
                                 },
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .padding(LocalLinkpointDensity.current.cardPadding)
                                 .linkpointPoliteStatus()
@@ -404,7 +404,7 @@ internal fun EstateTelehubDialog(
                     text = stringResource(R.string.settings_estate_telehub_spawnpoints_header, countText, maxText),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier
                         .linkpointHeading()
                         .testTag("estate_telehub_spawnpoints_header"),
@@ -412,7 +412,7 @@ internal fun EstateTelehubDialog(
 
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLow,
+                    containerColor = contentCs.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("estate_telehub_spawnpoints_card"),
@@ -421,7 +421,7 @@ internal fun EstateTelehubDialog(
                         Text(
                             text = stringResource(R.string.settings_estate_telehub_no_spawnpoints),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .padding(LocalLinkpointDensity.current.cardPadding)
                                 .testTag("estate_telehub_no_spawnpoints_text"),
@@ -446,7 +446,7 @@ internal fun EstateTelehubDialog(
                                     Text(
                                         text = "$displayIndex · $coordsText",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
@@ -477,7 +477,7 @@ internal fun EstateTelehubDialog(
                                                 R.string.settings_estate_telehub_remove_spawnpoint_cd,
                                                 displayIndex,
                                             ),
-                                            tint = if (canEdit) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                                            tint = if (canEdit) contentCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }

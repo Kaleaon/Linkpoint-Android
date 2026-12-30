@@ -417,7 +417,6 @@ internal fun LandmarkCard(
     mapServerUrl: String? = null,
     mapTileLoader: MapTileLoader? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val maturityKind = remember(regionBlock) { landmarkMaturityRatingKind(regionBlock) }
     val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
@@ -443,6 +442,7 @@ internal fun LandmarkCard(
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Layout(
             modifier = Modifier.fillMaxWidth(),
             content = {
@@ -466,7 +466,7 @@ internal fun LandmarkCard(
                     }
                 }
                 Box(
-                    modifier = Modifier.background(cs.outlineVariant),
+                    modifier = Modifier.background(contentCs.outlineVariant),
                 )
                 Column(
                     modifier = Modifier.padding(look.densityTokens.cardPadding),
@@ -485,7 +485,7 @@ internal fun LandmarkCard(
                                 text = destination.region,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -494,13 +494,13 @@ internal fun LandmarkCard(
                                 Text(
                                     text = maturityLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(cs.surfaceContainerLow)
-                                        .themedBorder(width = 1.dp, color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall)
+                                        .background(contentCs.surfaceContainerLow)
+                                        .themedBorder(width = 1.dp, color = contentCs.outlineVariant, shape = MaterialTheme.shapes.extraSmall)
                                         .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp)
                                         .testTag("landmark_card_maturity_badge"),
                                 )
@@ -513,7 +513,7 @@ internal fun LandmarkCard(
                                     append(" · ")
                                     withStyle(
                                         SpanStyle(
-                                            color = cs.primary,
+                                            color = contentCs.primary,
                                             fontWeight = FontWeight.Medium,
                                         ),
                                     ) {
@@ -522,7 +522,7 @@ internal fun LandmarkCard(
                                 }
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("landmark_card_metadata"),
@@ -558,15 +558,15 @@ internal fun LandmarkCard(
                             enabled = !isSaved,
                             colors = if (isSaved) {
                                 ButtonDefaults.outlinedButtonColors(
-                                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
-                                    contentColor = cs.primary,
-                                    disabledContainerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
-                                    disabledContentColor = cs.primary,
+                                    containerColor = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY),
+                                    contentColor = contentCs.primary,
+                                    disabledContainerColor = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY),
+                                    disabledContentColor = contentCs.primary,
                                 )
                             } else {
                                 null
                             },
-                            border = if (isSaved) look.borderStroke(color = cs.primary, width = 1.dp, enforceContrast = false) else null,
+                            border = if (isSaved) look.borderStroke(color = contentCs.primary, width = 1.dp, enforceContrast = false) else null,
                             contentPadding = PaddingValues(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -640,6 +640,7 @@ internal fun LureCard(
             .testTag("chat_lure_card_${lure.id}"),
         accentBarColor = accentBarColor,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -673,7 +674,7 @@ internal fun LureCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -707,7 +708,7 @@ internal fun LureCard(
                     Text(
                         text = "\"${lure.text.trim()}\"",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
@@ -741,7 +742,7 @@ internal fun LureCard(
                     Text(
                         text = stringResource(R.string.social_chat_lure_offline_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -768,7 +769,6 @@ internal fun ChatMessageActionSheet(
     onOpenLink: ((String) -> Unit)? = null,
     onCopyLink: ((String) -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val residentFallback = stringResource(R.string.notif_fallback_resident)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val detectedLinks = remember(target.bodyText) { SlurlParser.extractInlineLinks(target.bodyText) }
@@ -782,6 +782,7 @@ internal fun ChatMessageActionSheet(
         modifier = modifier.testTag("chat_message_action_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (target.senderId != null) {
             ThemedButton(
                 onClick = {
@@ -800,11 +801,11 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, tint = cs.onSurfaceVariant)
+                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, tint = contentCs.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.social_chat_open_profile),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
@@ -827,11 +828,11 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, tint = cs.onSurfaceVariant)
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, tint = contentCs.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.social_chat_send_im),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
@@ -853,11 +854,11 @@ internal fun ChatMessageActionSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Icon(LinkpointIcons.Action.Copy, contentDescription = null, tint = cs.onSurfaceVariant)
+                Icon(LinkpointIcons.Action.Copy, contentDescription = null, tint = contentCs.onSurfaceVariant)
                 Text(
                     text = stringResource(R.string.social_chat_copy_message),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
             }
         }
@@ -894,11 +895,11 @@ internal fun ChatMessageActionSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, tint = cs.primary)
+                        Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, tint = contentCs.primary)
                         Text(
                             text = openLabel,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -922,11 +923,11 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null, tint = cs.primary)
+                    Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null, tint = contentCs.primary)
                     Text(
                         text = copyLabel,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -967,17 +968,17 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(LinkpointIcons.System.Locale, contentDescription = null, tint = cs.primary)
+                    Icon(LinkpointIcons.System.Locale, contentDescription = null, tint = contentCs.primary)
                     Text(
                         text = actionLabel,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
         }
         if (target.canBlock && target.senderId != null) {
-            val actionColor = if (target.isMuted) cs.primary else cs.error
+            val actionColor = if (target.isMuted) contentCs.primary else contentCs.error
             ThemedButton(
                 onClick = {
                     onToggleBlock(target.senderId, target.senderName, target.isObject, target.isMuted)
@@ -1145,7 +1146,6 @@ internal fun ImComposeResidentSheet(
     val disconnectedAddMessage = stringResource(R.string.chat_im_compose_disconnected_add_friend)
     val disconnectedSearchMessage = stringResource(R.string.shell_reconnecting_action_unavailable)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
@@ -1160,6 +1160,7 @@ internal fun ImComposeResidentSheet(
         modifier = Modifier.testTag("im_compose_resident_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedSegmentedSubViewBar(
             entries = tabEntries,
             selectedId = selectedTab.id,
@@ -1360,7 +1361,7 @@ internal fun ImComposeResidentSheet(
             Text(
                 text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = density.cardPadding)
@@ -1444,6 +1445,7 @@ private fun ImComposeResidentCard(
             .defaultMinSize(minHeight = 48.dp)
             .testTagForPersonId("im_compose_resident_row", item.agentId),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         AdaptiveContentActionRow(
             modifier = Modifier.padding(horizontal = look.densityTokens.cardPadding, vertical = look.densityTokens.rowVerticalPadding),
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -1463,8 +1465,8 @@ private fun ImComposeResidentCard(
                         ThemedInitialsBadge(
                             text = if (showMonogram) monogram else "",
                             baseSize = 40.dp,
-                            containerColor = cs.surfaceContainerHigh,
-                            contentColor = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
+                            containerColor = contentCs.surfaceContainerHigh,
+                            contentColor = if (isOnline) contentCs.onSurface else contentCs.onSurfaceVariant,
                             modifier = Modifier.testTagForPersonId("im_compose_avatar", item.agentId),
                             shape = shapes.avatarShape,
                             textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -1473,7 +1475,7 @@ private fun ImComposeResidentCard(
                                 Icon(
                                     imageVector = LinkpointIcons.Avatar.Profile,
                                     contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
+                                    tint = contentCs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
                             },
@@ -1487,9 +1489,9 @@ private fun ImComposeResidentCard(
                                     .align(Alignment.BottomEnd)
                                     .size(11.dp)
                                     .clip(shapes.statusDotShape)
-                                    .background(if (isOnline) lp.ok else cs.outline)
+                                    .background(if (isOnline) lp.ok else contentCs.outline)
                                     .themedBorder(
-                                        color = cs.surfaceContainerLow,
+                                        color = contentCs.surfaceContainerLow,
                                         width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
                                         shape = shapes.statusDotShape,
                                         enforceContrast = false,
@@ -1512,14 +1514,14 @@ private fun ImComposeResidentCard(
                             text = item.name,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1530,14 +1532,14 @@ private fun ImComposeResidentCard(
                 if (distanceLabel != null) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        containerColor = cs.surfaceContainer,
+                        containerColor = contentCs.surfaceContainer,
                         contentPadding = PaddingValues(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.microSpacing),
                         modifier = Modifier.testTagForPersonId("im_compose_distance_pill", item.agentId),
                     ) {
                         Text(
                             text = distanceLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1558,7 +1560,7 @@ private fun ImComposeResidentCard(
                         Box(
                             modifier = Modifier
                                 .clip(look.badgeShape)
-                                .background(cs.surfaceContainerHigh)
+                                .background(contentCs.surfaceContainerHigh)
                                 .padding(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.microSpacing)
                                 .semantics { contentDescription = pendingCd }
                                 .testTagForPersonId("im_compose_pending_badge", item.agentId),
@@ -1566,7 +1568,7 @@ private fun ImComposeResidentCard(
                             Text(
                                 text = pendingLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1721,7 +1723,6 @@ internal fun ConferenceParticipantPickerSheet(
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cs = MaterialTheme.colorScheme
     ThemedBottomSheet(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         sheetState = sheetState,
@@ -1750,6 +1751,7 @@ internal fun ConferenceParticipantPickerSheet(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
@@ -1768,7 +1770,7 @@ internal fun ConferenceParticipantPickerSheet(
                     Text(
                         text = infoNote,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
@@ -1856,7 +1858,7 @@ internal fun ConferenceParticipantPickerSheet(
                         },
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = LocalLinkpointDensity.current.cardPadding)
@@ -1909,8 +1911,8 @@ internal fun ConferenceParticipantPickerSheet(
                                 ThemedInitialsBadge(
                                     text = residentMonogramInitials(suggestion.name),
                                     baseSize = 40.dp,
-                                    containerColor = cs.surfaceContainerHighest,
-                                    contentColor = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                    containerColor = contentCs.surfaceContainerHighest,
+                                    contentColor = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                                     shape = LocalLinkpointLook.current.chipShape,
                                     textStyle = MaterialTheme.typography.labelLarge,
                                 )
@@ -1928,7 +1930,7 @@ internal fun ConferenceParticipantPickerSheet(
                                 Text(
                                     text = suggestion.source,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -206,6 +208,7 @@ internal fun InventoryItemTagBadgesRow(
                 borderColor = if (invertedOnPrimary) cs.onPrimary else cs.themedBorderTint(swatch, alpha = 0.5f),
                 modifier = Modifier.testTag("inventory_color_label_badge_${label.name.lowercase()}"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.padding(horizontal = density.microSpacing, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -216,7 +219,7 @@ internal fun InventoryItemTagBadgesRow(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(dotShape)
-                                .background(cs.onPrimary),
+                                .background(contentCs.onPrimary),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -237,7 +240,7 @@ internal fun InventoryItemTagBadgesRow(
                     Text(
                         text = labelText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (invertedOnPrimary) cs.onPrimary else cs.onSurface,
+                        color = if (invertedOnPrimary) contentCs.onPrimary else contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -438,7 +441,6 @@ internal fun InventoryItemTagEditorDialog(
     var selectedColor by remember(target.id) { mutableStateOf(initialEntry?.colorLabel) }
     var tagInput by remember(target.id) { mutableStateOf("") }
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     val normalizedDraft = InventoryItemTagEntry.normalizeTag(tagInput)
     val canAddTag = normalizedDraft != null &&
         tags.none { it.equals(normalizedDraft, ignoreCase = true) } &&
@@ -471,6 +473,7 @@ internal fun InventoryItemTagEditorDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)) {
             Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                 ThemedSectionTitle(
@@ -498,7 +501,7 @@ internal fun InventoryItemTagEditorDialog(
                     )
                     InventoryColorLabel.entries.forEach { label ->
                         val isSelected = selectedColor == label
-                        val swatch = label.swatchColor(cs)
+                        val swatch = label.swatchColor(contentCs)
                         val text = stringResource(label.labelRes())
                         ThemedChip(
                             selected = isSelected,
@@ -539,7 +542,7 @@ internal fun InventoryItemTagEditorDialog(
                         InventoryItemTagEntry.MAX_TAGS_PER_ITEM,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -616,7 +619,7 @@ internal fun InventoryItemTagEditorDialog(
                     Text(
                         text = stringResource(R.string.inventory_tags_suggestions_label),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),

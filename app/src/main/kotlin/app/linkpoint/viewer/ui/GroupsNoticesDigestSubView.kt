@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
@@ -536,6 +538,7 @@ internal fun GroupsNoticesDigestSubView(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("groups_digest_row_${item.noticeId}"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -544,7 +547,7 @@ internal fun GroupsNoticesDigestSubView(
                             Icon(
                                 LinkpointIcons.Comms.GroupNotice,
                                 contentDescription = null,
-                                tint = if (!item.isRead) cs.primary else cs.onSurfaceVariant,
+                                tint = if (!item.isRead) contentCs.primary else contentCs.onSurfaceVariant,
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -558,7 +561,7 @@ internal fun GroupsNoticesDigestSubView(
                                         text = LocaleFormatters.isolateBidi(item.groupName.ifBlank { "—" }),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = cs.primary,
+                                        color = contentCs.primary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier
@@ -570,7 +573,7 @@ internal fun GroupsNoticesDigestSubView(
                                             text = stringResource(R.string.group_notices_digest_unread_badge),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = cs.tertiary,
+                                            color = contentCs.tertiary,
                                             modifier = Modifier.testTag("groups_digest_unread_badge_${item.noticeId}"),
                                         )
                                     }
@@ -594,7 +597,7 @@ internal fun GroupsNoticesDigestSubView(
                                 Text(
                                     text = metaText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.testTag("groups_digest_meta_${item.noticeId}"),
                                 )
                                 if (attachmentLabel != null) {
@@ -605,13 +608,13 @@ internal fun GroupsNoticesDigestSubView(
                                         Icon(
                                             imageVector = LinkpointIcons.Comms.Attach,
                                             contentDescription = null,
-                                            tint = cs.secondary,
+                                            tint = contentCs.secondary,
                                             modifier = Modifier.size(14.dp),
                                         )
                                         Text(
                                             text = attachmentLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.secondary,
+                                            color = contentCs.secondary,
                                             modifier = Modifier.testTag("groups_digest_attachment_${item.noticeId}"),
                                         )
                                     }
@@ -633,7 +636,7 @@ internal fun GroupsNoticesDigestSubView(
                                         },
                                     ),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = cs.primary,
+                                    color = contentCs.primary,
                                 )
                             }
                         }

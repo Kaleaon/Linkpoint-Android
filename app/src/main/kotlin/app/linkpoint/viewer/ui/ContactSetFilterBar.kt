@@ -119,6 +119,7 @@ internal fun ContactSetFilterBar(
                     }
                     .testTag("contact_sets_filter_${set.id}"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
@@ -134,7 +135,7 @@ internal fun ContactSetFilterBar(
                         text = "${set.name} ($memberCount)",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = chipColors?.contentColor ?: cs.onSurface,
+                        color = chipColors?.contentColor ?: contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -142,7 +143,7 @@ internal fun ContactSetFilterBar(
                         Icon(
                             imageVector = LinkpointIcons.Comms.NotificationsMuted,
                             contentDescription = stringResource(R.string.social_contact_sets_alerts_muted),
-                            tint = chipColors?.secondaryContentColor ?: cs.onSurfaceVariant,
+                            tint = chipColors?.secondaryContentColor ?: contentCs.onSurfaceVariant,
                             modifier = Modifier.size(14.dp),
                         )
                     }

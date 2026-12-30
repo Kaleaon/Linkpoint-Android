@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -86,7 +88,6 @@ internal fun InventoryLandmarkInspectorSheet(
     onNotice: (String) -> Unit = {},
     fetchLandmarkAssetOverride: (suspend (UUID) -> app.linkpoint.core.tools.LandmarkAssetData?)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val clipboard = LocalClipboard.current
     val ctx = LocalContext.current
@@ -148,6 +149,7 @@ internal fun InventoryLandmarkInspectorSheet(
         modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -163,7 +165,7 @@ internal fun InventoryLandmarkInspectorSheet(
                     Icon(
                         imageVector = LinkpointIcons.World.LocationPlace,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(20.dp),
@@ -171,7 +173,7 @@ internal fun InventoryLandmarkInspectorSheet(
                     Text(
                         text = landmark.name,
                         style = MaterialTheme.typography.titleMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -179,7 +181,7 @@ internal fun InventoryLandmarkInspectorSheet(
                     Text(
                         text = landmark.description,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(start = LocalLinkpointDensity.current.controlHorizontalPadding + LocalLinkpointDensity.current.listSpacing),
                     )
                 }
@@ -189,7 +191,7 @@ internal fun InventoryLandmarkInspectorSheet(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer,
+                containerColor = contentCs.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -210,7 +212,7 @@ internal fun InventoryLandmarkInspectorSheet(
                             Text(
                                 text = stringResource(R.string.world_map_landmarks_resolving),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                         ThemedHorizontalDivider()
@@ -242,14 +244,14 @@ internal fun InventoryLandmarkInspectorSheet(
                 Text(
                     text = stringResource(R.string.social_info_landmark_no_destination_asset),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier.testTag("inventory_landmark_inspector_no_asset"),
                 )
             } else if (!isResolving && effectiveResolved == null) {
                 Text(
                     text = stringResource(R.string.world_places_landmark_unresolved),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("inventory_landmark_inspector_unresolved"),
                 )
             }
@@ -390,7 +392,7 @@ internal fun InventoryLandmarkInspectorSheet(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Favorite,
                                 contentDescription = null,
-                                tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
+                                tint = if (isPinned) contentCs.primary else contentCs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(

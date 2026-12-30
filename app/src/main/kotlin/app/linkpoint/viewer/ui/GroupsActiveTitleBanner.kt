@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -150,6 +152,7 @@ internal fun GroupsActiveTitleBanner(
         containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
         accentBarColor = cs.primary,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
@@ -162,7 +165,7 @@ internal fun GroupsActiveTitleBanner(
                 Icon(
                     imageVector = LinkpointIcons.System.PermissionsShield,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(22.dp),
                 )
                 Column(
@@ -173,7 +176,7 @@ internal fun GroupsActiveTitleBanner(
                         text = stringResource(R.string.social_info_active_group_title_tag),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
+                        color = contentCs.primary,
                     )
                     if (activeGroupId != null && resolvedActiveTitle != null) {
                         Text(
@@ -185,14 +188,14 @@ internal fun GroupsActiveTitleBanner(
                         Text(
                             text = activeGroupName ?: "—",
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("groups_active_group_name"),
                         )
                     } else {
                         Text(
                             text = stringResource(R.string.social_info_active_group_title_none),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("groups_active_title_none"),
                         )
                     }
@@ -209,13 +212,13 @@ internal fun GroupsActiveTitleBanner(
                     Icon(
                         imageVector = LinkpointIcons.System.Locked,
                         contentDescription = null,
-                        tint = cs.tertiary,
+                        tint = contentCs.tertiary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = stringResource(R.string.social_rlva_group_locked_notice),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.tertiary,
+                        color = contentCs.tertiary,
                     )
                 }
             }
@@ -275,6 +278,7 @@ internal fun GroupListCard(
             .defaultMinSize(minHeight = 48.dp)
             .testTagForGroupId("group_row", group.id),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -293,7 +297,7 @@ internal fun GroupListCard(
                 Icon(
                     imageVector = LinkpointIcons.Avatar.NearbyGroup,
                     contentDescription = null,
-                    tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
+                    tint = if (isTagActive) contentCs.primary else contentCs.onSurfaceVariant,
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -339,7 +343,7 @@ internal fun GroupListCard(
                         if (isChatActive) append(chatActiveSuffix)
                         append(noticeCountText)
                     }
-                    Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    Text(sub, style = MaterialTheme.typography.labelSmall, color = contentCs.onSurfaceVariant)
                 }
             }
             ThemedHorizontalDivider()

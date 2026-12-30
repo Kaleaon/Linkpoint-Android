@@ -122,6 +122,7 @@ internal fun UnloadedFoldersBanner(
         containerColor = cs.surfaceContainerHigh,
         modifier = modifier.testTag("link_manager_unloaded_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -135,7 +136,7 @@ internal fun UnloadedFoldersBanner(
                 Icon(
                     imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
-                    tint = cs.tertiary,
+                    tint = contentCs.tertiary,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
@@ -149,7 +150,7 @@ internal fun UnloadedFoldersBanner(
                         pluralStringResource(R.plurals.link_manager_unloaded_warning, unloadedCount, unloadedCount)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -193,6 +194,7 @@ internal fun LinkManagerProgressBanner(
             .linkpointPoliteStatus()
             .testTag("link_manager_progress_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -215,7 +217,7 @@ internal fun LinkManagerProgressBanner(
                         progress.failedCount,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 ThemedButton(
@@ -267,6 +269,7 @@ internal fun LinkManagerResultBanner(
         border = LocalLinkpointLook.current.borderStroke(color = if (isError) cs.error else cs.primary),
         modifier = modifier.testTag("link_manager_result_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -292,7 +295,7 @@ internal fun LinkManagerResultBanner(
                     )
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier
                     .then(
                         if (isError) {
@@ -374,7 +377,7 @@ internal fun LinkManagerResultBanner(
                         Text(
                             text = "• $line",
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.error,
+                            color = contentCs.error,
                             modifier = Modifier
                                 .semantics(mergeDescendants = true) {}
                                 .testTag("link_manager_result_error_$index"),
@@ -433,6 +436,7 @@ internal fun LinkManagerItemCard(
                 .fillMaxWidth()
                 .testTag(cardTestTag),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -447,9 +451,9 @@ internal fun LinkManagerItemCard(
                         .clip(LocalLinkpointLook.current.tileShape)
                         .background(
                             when {
-                                isBroken -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
-                                accentIcon -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
-                                else -> cs.surfaceContainerHighest
+                                isBroken -> contentCs.themedSubtleContainerTint(ContainerTone.ERROR)
+                                accentIcon -> contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
+                                else -> contentCs.surfaceContainerHighest
                             },
                         ),
                 ) {
@@ -461,9 +465,9 @@ internal fun LinkManagerItemCard(
                         },
                         contentDescription = null,
                         tint = when {
-                            isBroken -> cs.error
-                            accentIcon -> cs.primary
-                            else -> cs.onSurfaceVariant
+                            isBroken -> contentCs.error
+                            accentIcon -> contentCs.primary
+                            else -> contentCs.onSurfaceVariant
                         },
                     )
                 }
@@ -471,14 +475,14 @@ internal fun LinkManagerItemCard(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -510,6 +514,7 @@ internal fun FindLinkRow(
             .fillMaxWidth()
             .testTag("link_manager_find_row_${match.linkItem.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
         val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
             action = selectLabel,
@@ -534,7 +539,7 @@ internal fun FindLinkRow(
                     Text(
                         text = match.linkItem.name,
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -545,7 +550,7 @@ internal fun FindLinkRow(
                             else -> match.folderBreadcrumb
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -652,6 +657,7 @@ internal fun BrokenLinkRow(
             .fillMaxWidth()
             .testTag("link_manager_broken_row_${entry.linkItem.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
         val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
             action = selectLabel,
@@ -677,7 +683,7 @@ internal fun BrokenLinkRow(
                         Text(
                             text = entry.linkItem.name,
                             style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -688,7 +694,7 @@ internal fun BrokenLinkRow(
                                 reasonLabel
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -734,7 +740,7 @@ internal fun BrokenLinkRow(
                     Text(
                         text = entry.linkItem.name,
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -745,7 +751,7 @@ internal fun BrokenLinkRow(
                             reasonLabel
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -782,10 +788,11 @@ internal fun EmptyStateNote(text: String) {
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
             modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
         )
     }

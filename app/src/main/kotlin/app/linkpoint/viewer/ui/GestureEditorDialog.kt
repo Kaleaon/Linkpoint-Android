@@ -579,7 +579,6 @@ internal fun GestureEditorDialogContent(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
     val isCreate = mode is GestureEditMode.Create
     val isReadOnly = mode is GestureEditMode.Edit && mode.readOnly
     val readOnlyReason = (mode as? GestureEditMode.Edit)?.readOnlyReason
@@ -879,6 +878,7 @@ internal fun GestureEditorDialogContent(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -991,7 +991,7 @@ internal fun GestureEditorDialogContent(
                                 stringResource(R.string.world_gesture_editor_status_unsaved)
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             fontWeight = FontWeight.Medium,
                         )
                     }
@@ -1059,7 +1059,7 @@ internal fun GestureEditorDialogContent(
                     Text(
                         text = stringResource(R.string.world_gesture_editor_empty_steps),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("gesture_editor_empty_steps"),
                     )
                 } else {
@@ -1175,6 +1175,7 @@ private fun GestureEditorPreviewControls(
                 .fillMaxWidth()
                 .testTag("gesture_editor_local_preview_output"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1189,7 +1190,7 @@ private fun GestureEditorPreviewControls(
                     Text(
                         text = line,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
@@ -1209,7 +1210,6 @@ private fun GestureStepRow(
     onMoveDown: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val icon = when (step) {
         is GestureStep.Animation -> LinkpointIcons.Avatar.Animation
         is GestureStep.Sound -> LinkpointIcons.Media.VolumeOn
@@ -1230,6 +1230,7 @@ private fun GestureStepRow(
             .fillMaxWidth()
             .testTag("gesture_editor_step_$index"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1239,7 +1240,7 @@ private fun GestureStepRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Column(Modifier.weight(1f)) {
@@ -1247,14 +1248,14 @@ private fun GestureStepRow(
                         text = stringResource(R.string.world_gesture_editor_step_numbered_label, index + 1, stepTypeLabel),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = stepSummaryText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1314,7 +1315,7 @@ private fun GestureStepRow(
                         Icon(
                             LinkpointIcons.Action.Trash,
                             contentDescription = stringResource(R.string.world_gesture_editor_step_delete_cd, index + 1),
-                            tint = cs.error,
+                            tint = contentCs.error,
                         )
                     }
                 }

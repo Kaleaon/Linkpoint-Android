@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -579,6 +581,7 @@ internal fun InventoryTargetFolderBanner(
             .shellOverlayBottomPadding()
             .testTag("inventory_target_folder_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -588,13 +591,13 @@ internal fun InventoryTargetFolderBanner(
             Icon(
                 imageVector = LinkpointIcons.Inventory.FolderImport,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 text = stringResource(R.string.inventory_target_folder_banner, folderName),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
