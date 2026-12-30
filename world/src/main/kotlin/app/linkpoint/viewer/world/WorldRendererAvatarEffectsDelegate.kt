@@ -631,6 +631,7 @@ internal class WorldRendererAvatarEffectsDelegate(
         geomKind: String,
         onMissingAsset: (UUID) -> Unit,
         pendingSceneAdditions: EntityBatchBuffer? = null,
+        mouselookSelfHidden: Boolean = false,
     ): Drawn? {
         with(host) {
             val isAnimesh = animeshRoot != null
@@ -750,6 +751,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     meshLod = lod,
                     geometryKind = geomKind,
                     pendingSceneAdditions = pendingSceneAdditions,
+                    mouselookSelfHidden = mouselookSelfHidden,
                 ) ?: return null
                 if (useGpu) {
                     avatarRenderer.uploadInitialBones(ownerAvatar?.localId, poseOwnerId, isAnimesh = isAnimesh, fallbackScaleZ, built, rm)
@@ -783,6 +785,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 meshLod = lod,
                 geometryKind = geomKind,
                 pendingSceneAdditions = pendingSceneAdditions,
+                mouselookSelfHidden = mouselookSelfHidden,
             )
         }
     }
@@ -915,6 +918,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                 val blendInst = rm.getInstance(d.blendEntity)
                 if (blendInst != 0) rm.setCastShadows(blendInst, false)
             }
+            if (d.headEntity != 0) {
+                val headInst = rm.getInstance(d.headEntity)
+                if (headInst != 0) rm.setCastShadows(headInst, castShadows)
+            }
         }
     }
 
@@ -929,17 +936,21 @@ internal class WorldRendererAvatarEffectsDelegate(
                 if (hideBatch != null && d.owner === scene) {
                     hideBatch.add(d.entity)
                     hideBatch.add(d.blendEntity)
+                    hideBatch.add(d.headEntity)
                 } else {
                     d.owner.remove(d.entity)
                     if (d.blendEntity != 0) d.owner.remove(d.blendEntity)
+                    if (d.headEntity != 0) d.owner.remove(d.headEntity)
                 }
             } else {
                 if (showBatch != null && d.owner === scene) {
                     showBatch.add(d.entity)
                     showBatch.add(d.blendEntity)
+                    showBatch.add(d.headEntity)
                 } else {
                     d.owner.addEntity(d.entity)
                     if (d.blendEntity != 0) d.owner.addEntity(d.blendEntity)
+                    if (d.headEntity != 0) d.owner.addEntity(d.headEntity)
                 }
             }
         }

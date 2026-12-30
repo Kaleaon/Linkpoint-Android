@@ -1374,4 +1374,181 @@ class LcarsPrimitivesComposeRobolectricTest {
             fontWeightOf("lcars_chip_inactive"),
         )
     }
+
+    @Test
+    fun lcarsFloaterElbowRailRendersInLtrAndMirrorsInRtl() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                val cs = MaterialTheme.colorScheme
+                Column(modifier = Modifier.width(240.dp)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .testTag("floater_rail_row_ltr"),
+                        ) {
+                            LcarsFloaterElbowRail(
+                                color = cs.primary,
+                                spineWidth = 10.dp,
+                                innerRadius = 12.dp,
+                                railWidth = 24.dp,
+                                modifier = Modifier.testTag("floater_rail_ltr"),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(120.dp)
+                                    .testTag("floater_rail_body_ltr"),
+                            )
+                        }
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .testTag("floater_rail_row_rtl"),
+                        ) {
+                            LcarsFloaterElbowRail(
+                                color = cs.primary,
+                                spineWidth = 10.dp,
+                                innerRadius = 12.dp,
+                                railWidth = 24.dp,
+                                modifier = Modifier.testTag("floater_rail_rtl"),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(120.dp)
+                                    .testTag("floater_rail_body_rtl"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val ltrRailBounds = composeRule.onNodeWithTag("floater_rail_ltr").getBoundsInRoot()
+        val ltrBodyBounds = composeRule.onNodeWithTag("floater_rail_body_ltr").getBoundsInRoot()
+        val rtlRailBounds = composeRule.onNodeWithTag("floater_rail_rtl").getBoundsInRoot()
+        val rtlBodyBounds = composeRule.onNodeWithTag("floater_rail_body_rtl").getBoundsInRoot()
+
+        assertEquals("LTR LcarsFloaterElbowRail width must match railWidth", 24f, ltrRailBounds.width.value, 0.5f)
+        assertEquals("LTR LcarsFloaterElbowRail height must fill row height", 120f, ltrRailBounds.height.value, 0.5f)
+        assertTrue(
+            "LTR LcarsFloaterElbowRail must anchor on leading (left) side of body",
+            ltrRailBounds.right <= ltrBodyBounds.left + 0.5.dp,
+        )
+
+        assertEquals("RTL LcarsFloaterElbowRail width must match railWidth", 24f, rtlRailBounds.width.value, 0.5f)
+        assertEquals("RTL LcarsFloaterElbowRail height must fill row height", 120f, rtlRailBounds.height.value, 0.5f)
+        assertTrue(
+            "RTL LcarsFloaterElbowRail must mirror to leading (right) side of body",
+            rtlRailBounds.left >= rtlBodyBounds.right - 0.5.dp,
+        )
+
+        val ltrPath = buildLcarsElbowPath(
+            widthPx = 24f,
+            heightPx = 120f,
+            spineWidthPx = 10f,
+            barHeightPx = 0f,
+            outerRadiusPx = 0f,
+            innerRadiusPx = 12f,
+            flipVertical = false,
+            mirrorHorizontal = false,
+        )
+        val rtlPath = buildLcarsElbowPath(
+            widthPx = 24f,
+            heightPx = 120f,
+            spineWidthPx = 10f,
+            barHeightPx = 0f,
+            outerRadiusPx = 0f,
+            innerRadiusPx = 12f,
+            flipVertical = false,
+            mirrorHorizontal = true,
+        )
+        assertEquals("Floater rail LTR and RTL path width must match", ltrPath.getBounds().width, rtlPath.getBounds().width, 0.5f)
+        assertEquals("Floater rail LTR and RTL path height must match", ltrPath.getBounds().height, rtlPath.getBounds().height, 0.5f)
+    }
+
+    @Test
+    fun lcarsFloaterElbowRailHandlesZeroSizeAndClampsOversizedInnerRadius() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                val cs = MaterialTheme.colorScheme
+                Column(modifier = Modifier.width(240.dp)) {
+                    Box(modifier = Modifier.height(0.dp)) {
+                        LcarsFloaterElbowRail(
+                            color = cs.primary,
+                            spineWidth = 10.dp,
+                            innerRadius = 12.dp,
+                            railWidth = 24.dp,
+                            modifier = Modifier.testTag("floater_rail_zero_height"),
+                        )
+                    }
+                    Box(modifier = Modifier.height(48.dp)) {
+                        LcarsFloaterElbowRail(
+                            color = cs.primary,
+                            spineWidth = 10.dp,
+                            innerRadius = 12.dp,
+                            railWidth = 0.dp,
+                            modifier = Modifier.testTag("floater_rail_zero_width"),
+                        )
+                    }
+                    Box(modifier = Modifier.height(8.dp)) {
+                        LcarsFloaterElbowRail(
+                            color = cs.primary,
+                            spineWidth = 10.dp,
+                            innerRadius = 99.dp,
+                            railWidth = 16.dp,
+                            modifier = Modifier.testTag("floater_rail_clamped_inner_radius"),
+                        )
+                    }
+                    Box(modifier = Modifier.height(48.dp)) {
+                        LcarsFloaterElbowRail(
+                            color = cs.primary,
+                            spineWidth = 40.dp,
+                            innerRadius = 24.dp,
+                            railWidth = 16.dp,
+                            modifier = Modifier.testTag("floater_rail_clamped_spine"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val zeroHeightBounds = composeRule.onNodeWithTag("floater_rail_zero_height").getBoundsInRoot()
+        val zeroWidthBounds = composeRule.onNodeWithTag("floater_rail_zero_width").getBoundsInRoot()
+        val clampedRadiusBounds = composeRule.onNodeWithTag("floater_rail_clamped_inner_radius").getBoundsInRoot()
+        val clampedSpineBounds = composeRule.onNodeWithTag("floater_rail_clamped_spine").getBoundsInRoot()
+
+        assertEquals("Zero-height LcarsFloaterElbowRail must exit cleanly with 0 height", 0f, zeroHeightBounds.height.value, 0.5f)
+        assertEquals("Zero-width LcarsFloaterElbowRail must exit cleanly with 0 width", 0f, zeroWidthBounds.width.value, 0.5f)
+        assertEquals("Clamped inner-radius rail width must remain bounded by railWidth", 16f, clampedRadiusBounds.width.value, 0.5f)
+        assertEquals("Clamped inner-radius rail height must remain bounded by container height", 8f, clampedRadiusBounds.height.value, 0.5f)
+        assertEquals("Oversized spineWidth must remain bounded by railWidth", 16f, clampedSpineBounds.width.value, 0.5f)
+        assertEquals("Oversized spineWidth rail height must match container height", 48f, clampedSpineBounds.height.value, 0.5f)
+
+        val clampedPath = buildLcarsElbowPath(
+            widthPx = 16f,
+            heightPx = 8f,
+            spineWidthPx = 10f,
+            barHeightPx = 0f,
+            outerRadiusPx = 0f,
+            innerRadiusPx = 6f,
+            flipVertical = false,
+            mirrorHorizontal = false,
+        )
+        assertTrue("Clamped floater elbow path width must stay within 16px", clampedPath.getBounds().width <= 16.1f)
+        assertTrue("Clamped floater elbow path height must stay within 8px", clampedPath.getBounds().height <= 8.1f)
+    }
 }

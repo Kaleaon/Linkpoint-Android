@@ -59,7 +59,15 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
             ((sculptCache as BoundedGpuGeometryCache<*, *>?)?.totalEstimatedBytes ?: 0L)
     val ownedGeomTracker: OwnedDrawnGeometryTracker? = ownedDrawnGeometryTracker
 
-    val terrainGeometryBytes = computeTerrainGeometryBytes(terr)
+    var terrainGeometryBytes = computeTerrainGeometryBytes(terr)
+    var terrainTextureBytes = terr?.estimatedGpuTextureBytes ?: 0L
+    val neighbors: HashMap<Long, TerrainRenderer>? = neighborTerrains
+    if (neighbors != null && neighbors.isNotEmpty()) {
+        for (neighbor in neighbors.values) {
+            terrainGeometryBytes += computeTerrainGeometryBytes(neighbor)
+            terrainTextureBytes += neighbor.estimatedGpuTextureBytes
+        }
+    }
     val weather: WeatherRenderer? = weatherRenderer
     val particles: ArrayList<FilamentParticleBatchSlot>? = particleBatches
     var particleGeometryBytes = 0L
@@ -85,6 +93,10 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     val hud: HudRenderer? = hudRenderer
     val physicsOverlay: FilamentPhysicsOverlayRenderer? = physicsOverlayRenderer
     val renderMetadataOverlay: FilamentRenderMetadataOverlayRenderer? = renderMetadataOverlayRenderer
+    val arrayGhostOverlay: FilamentArrayGhostOverlayRenderer? = arrayGhostOverlayRenderer
+    val debugMarkerGeometryBytes =
+        (beaconFace?.estimatedGpuBytes() ?: 0L) +
+            (objectUpdateBlipFace?.estimatedGpuBytes() ?: 0L)
     val prefilterPass: CubemapGgxPrefilterPass? = cubemapGgxPrefilterPass
     val morphTargetCache: SharedMorphTargetBufferCache<*>? = sharedAvatarMorphTargetBufferCache
 
@@ -106,7 +118,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         splitSpecularTextureBytes = splitSpecBytes,
         splitTransmissionThicknessTextureBytes = splitTransBytes,
         ormRepackTextureBytes = ormRepackBytes,
-        environmentTextureBytes = (terr?.estimatedGpuTextureBytes ?: 0L) + (env?.estimatedGpuTextureBytes ?: 0L),
+        environmentTextureBytes = terrainTextureBytes + (env?.estimatedGpuTextureBytes ?: 0L),
         sharedGeometryCacheBytes = sharedGeometryBytes,
         ownedDrawnGeometryBytes = ownedGeomTracker?.totalBytes ?: 0L,
         environmentGeometryBytes = environmentGeometryBytes,
@@ -114,6 +126,8 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         parcelOverlayGeometryBytes = parcelOverlayBytes,
         physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
         renderMetadataOverlayGeometryBytes = renderMetadataOverlay?.estimatedGeometryBytes ?: 0L,
+        arrayGhostOverlayGeometryBytes = arrayGhostOverlay?.estimatedGeometryBytes ?: 0L,
+        debugMarkerGeometryBytes = debugMarkerGeometryBytes,
         hudGeometryBytes = hud?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = prefilterPass?.estimatedGeometryBytes ?: 0L,
         morphTargetGeometryBytes = morphTargetCache?.estimatedGpuBytes ?: 0L,

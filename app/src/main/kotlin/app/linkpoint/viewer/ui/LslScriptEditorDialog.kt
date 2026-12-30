@@ -74,14 +74,21 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -651,13 +658,10 @@ private fun LslScriptEditorDialogContent(
             }
         },
         accentColor = if (!isTaskScript || running) cs.primary else cs.error,
-        widthFraction = 0.96f,
-        maxWidth = 920.dp,
-        applyReadingMeasure = false,
-        maxHeight = Dp.Unspecified,
-        fillMaxHeight = true,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         compactHeightScrollAdaptive = false,
+        bodyHorizontalPadding = 0.dp,
         closeTestTag = "lsl_close_button",
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -743,68 +747,22 @@ private fun LslScriptEditorDialogContent(
         val frostedCs = MaterialTheme.colorScheme
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
             val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
-            val useCompactBodyScroll = !hostUnifiedScroll && shouldUseCompactScriptEditorBodyScroll(maxHeight)
-            Column(
-                modifier = if (useCompactBodyScroll) {
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                } else {
-                    Modifier.fillMaxSize()
-                },
-            ) {
-                LslScriptEditorTopStrips(
-                    host = host,
-                    objectId = objectId,
-                    isConnected = isConnected,
-                    rlvaAllowsEdit = rlvaAllowsEdit,
-                    activeLanguageLabel = activeLanguageLabel,
-                    scriptTarget = scriptTarget,
-                    canShowEditorTools = canShowEditorTools,
-                    readOnly = readOnly,
-                    activeTab = activeTab,
-                    onSelectTab = { activeTab = it },
-                    isLslTarget = isLslTarget,
-                    editHistory = editHistory,
-                    historyVersion = historyVersion,
-                    lintDiagnostics = lintDiagnostics,
-                    showLocalLintBanner = showLocalLintBanner,
-                    onShowLocalLintBannerChange = { showLocalLintBanner = it },
-                    dictationBindings = dictationBindings,
-                    performUndo = performUndo,
-                    performRedo = performRedo,
-                    editorValue = editorValue,
-                    applyEditorEdit = applyEditorEdit,
-                    preprocConfig = preprocConfig,
-                    preprocResult = preprocResult,
-                    showPreprocStrip = showPreprocStrip,
-                    onTogglePreprocStrip = { showPreprocStrip = !showPreprocStrip },
-                    fileTransferActions = fileTransferActions,
-                    experienceController = experienceController,
-                    source = source,
-                    showSearchToolbar = showSearchToolbar,
-                    onShowSearchToolbarChange = { showSearchToolbar = it },
-                    showReplaceRow = showReplaceRow,
-                    onToggleReplaceRow = { showReplaceRow = !showReplaceRow },
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
-                    replaceQuery = replaceQuery,
-                    onReplaceQueryChange = { replaceQuery = it },
-                    matchCase = matchCase,
-                    onToggleMatchCase = { matchCase = !matchCase },
-                    searchMatches = searchMatches,
-                    resolvedMatchIndex = resolvedMatchIndex,
-                    onActiveMatchIndexChange = { activeMatchIndex = it },
-                    scrollToOffset = scrollToOffset,
-                    jumpToMatch = jumpToMatch,
-                    goToLineInput = goToLineInput,
-                    onGoToLineInputChange = { goToLineInput = it },
-                    performGoToLine = performGoToLine,
+            val useTwoColumnLayout = shouldUseTwoColumnScriptEditorLayout(
+                availableWidth = maxWidth,
+                availableHeight = maxHeight,
+                hostUnifiedScroll = hostUnifiedScroll,
+            )
+            val hasExpandedSingleColumnChrome = (showSearchToolbar && showReplaceRow) ||
+                showLocalLintBanner
+            val useCompactBodyScroll = !hostUnifiedScroll && (
+                shouldUseCompactScriptEditorBodyScroll(maxHeight) ||
+                    (!useTwoColumnLayout && hasExpandedSingleColumnChrome)
                 )
-
+            val editorPaneFocusController = rememberMovableFocusController(useTwoColumnLayout)
+            val codeEditorSlot = rememberMovableSlot<Modifier> { paneModifier ->
                 // Code editor body with tabular line numbers or non-destructive load recovery
                 Box(
-                    modifier = (if (useCompactBodyScroll) Modifier.heightIn(min = 160.dp) else Modifier.weight(1f))
+                    modifier = paneModifier
                         .fillMaxWidth()
                         .background(frostedCs.surfaceContainerLowest),
                 ) {
@@ -944,7 +902,7 @@ private fun LslScriptEditorDialogContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .then(if (hostUnifiedScroll) Modifier else Modifier.verticalScroll(vScroll))
+                                        .then(if (hostUnifiedScroll || useCompactBodyScroll) Modifier else Modifier.verticalScroll(vScroll))
                                         .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                 ) {
                                     Text(
@@ -997,6 +955,7 @@ private fun LslScriptEditorDialogContent(
                                         visualTransformation = lslTransformation,
                                         modifier = Modifier
                                             .weight(1f)
+                                            .movableFocusPreserving(editorPaneFocusController)
                                             .linkpointFocusRing(interactionSource = editorInteractionSource)
                                             .horizontalScroll(hScroll)
                                             .bringIntoViewRequester(editorBringIntoViewRequester)
@@ -1029,7 +988,9 @@ private fun LslScriptEditorDialogContent(
                         }
                     }
                 }
+            }
 
+            val assistantBarsSlot: @Composable () -> Unit = {
                 // IME-docked assistant bars (signature hint + autocomplete) & symbol accessory bar
                 if (canShowEditorTools && !readOnly && activeTab == LslEditorTab.SOURCE) {
                     LslScriptEditorAssistantBars(
@@ -1040,68 +1001,183 @@ private fun LslScriptEditorDialogContent(
                         applyEditorEdit = applyEditorEdit,
                     )
                 }
+            }
 
-                val performSimulatorSave: () -> Unit = {
-                    dictationBindings.cancelActiveDictation()
-                    val sourceToSave = source
-                    pendingUploadConfirm = false
-                    showLocalLintBanner = false
-                    saving = true
-                    compileErrors = emptyList()
-                    compilePreprocessorDiagnostics = emptyList()
-                    statusText = context.getString(R.string.world_lsl_script_editor_status_compiling)
-                    statusIsError = false
-                    val _ = scope.launch {
-                        executeLslSimulatorSave(
+            val performSimulatorSave: () -> Unit = {
+                dictationBindings.cancelActiveDictation()
+                val sourceToSave = source
+                pendingUploadConfirm = false
+                showLocalLintBanner = false
+                saving = true
+                compileErrors = emptyList()
+                compilePreprocessorDiagnostics = emptyList()
+                statusText = context.getString(R.string.world_lsl_script_editor_status_compiling)
+                statusIsError = false
+                val _ = scope.launch {
+                    executeLslSimulatorSave(
+                        context = context,
+                        host = host,
+                        objectId = objectId,
+                        itemId = itemId,
+                        scriptName = scriptName,
+                        sourceToSave = sourceToSave,
+                        scriptTarget = scriptTarget,
+                        running = running,
+                        isTaskScript = isTaskScript,
+                        isLslTarget = isLslTarget,
+                        preprocConfig = preprocConfig,
+                        experienceController = experienceController,
+                        disconnectedMsg = disconnectedMsg,
+                        onCompileResults = { errors, preprocDiagnostics ->
+                            compileErrors = errors
+                            compilePreprocessorDiagnostics = preprocDiagnostics
+                        },
+                        onBaselineFingerprintChange = { baselineFingerprint = it },
+                        onStatusChange = updateStatus,
+                        onSavingFinished = { saving = false },
+                    )
+                }
+            }
+
+            val topStripsSlot: @Composable () -> Unit = {
+                LslScriptEditorTopStrips(
+                    host = host,
+                    objectId = objectId,
+                    isConnected = isConnected,
+                    rlvaAllowsEdit = rlvaAllowsEdit,
+                    activeLanguageLabel = activeLanguageLabel,
+                    scriptTarget = scriptTarget,
+                    canShowEditorTools = canShowEditorTools,
+                    readOnly = readOnly,
+                    activeTab = activeTab,
+                    onSelectTab = { activeTab = it },
+                    isLslTarget = isLslTarget,
+                    editHistory = editHistory,
+                    historyVersion = historyVersion,
+                    lintDiagnostics = lintDiagnostics,
+                    showLocalLintBanner = showLocalLintBanner,
+                    onShowLocalLintBannerChange = { showLocalLintBanner = it },
+                    dictationBindings = dictationBindings,
+                    performUndo = performUndo,
+                    performRedo = performRedo,
+                    editorValue = editorValue,
+                    applyEditorEdit = applyEditorEdit,
+                    preprocConfig = preprocConfig,
+                    preprocResult = preprocResult,
+                    showPreprocStrip = showPreprocStrip,
+                    onTogglePreprocStrip = { showPreprocStrip = !showPreprocStrip },
+                    fileTransferActions = fileTransferActions,
+                    experienceController = experienceController,
+                    source = source,
+                    showSearchToolbar = showSearchToolbar,
+                    onShowSearchToolbarChange = { showSearchToolbar = it },
+                    showReplaceRow = showReplaceRow,
+                    onToggleReplaceRow = { showReplaceRow = !showReplaceRow },
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    replaceQuery = replaceQuery,
+                    onReplaceQueryChange = { replaceQuery = it },
+                    matchCase = matchCase,
+                    onToggleMatchCase = { matchCase = !matchCase },
+                    searchMatches = searchMatches,
+                    resolvedMatchIndex = resolvedMatchIndex,
+                    onActiveMatchIndexChange = { activeMatchIndex = it },
+                    scrollToOffset = scrollToOffset,
+                    jumpToMatch = jumpToMatch,
+                    goToLineInput = goToLineInput,
+                    onGoToLineInputChange = { goToLineInput = it },
+                    performGoToLine = performGoToLine,
+                )
+            }
+
+            Column(
+                modifier = if (useCompactBodyScroll) {
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxSize()
+                },
+            ) {
+                topStripsSlot()
+
+                if (useTwoColumnLayout) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(0.65f)
+                                .fillMaxHeight(),
+                        ) {
+                            codeEditorSlot(Modifier.weight(1f))
+                            assistantBarsSlot()
+                        }
+                        ThemedVerticalDivider(style = ThemedDividerStyle.SUBTLE)
+                        LslScriptEditorStatusBanner(
                             context = context,
-                            host = host,
-                            objectId = objectId,
-                            itemId = itemId,
-                            scriptName = scriptName,
-                            sourceToSave = sourceToSave,
-                            scriptTarget = scriptTarget,
-                            running = running,
-                            isTaskScript = isTaskScript,
+                            compilePreprocessorDiagnostics = compilePreprocessorDiagnostics,
+                            compileErrors = compileErrors,
                             isLslTarget = isLslTarget,
                             preprocConfig = preprocConfig,
-                            experienceController = experienceController,
-                            disconnectedMsg = disconnectedMsg,
-                            onCompileResults = { errors, preprocDiagnostics ->
-                                compileErrors = errors
-                                compilePreprocessorDiagnostics = preprocDiagnostics
-                            },
-                            onBaselineFingerprintChange = { baselineFingerprint = it },
-                            onStatusChange = updateStatus,
-                            onSavingFinished = { saving = false },
+                            activeTab = activeTab,
+                            preprocResult = preprocResult,
+                            showLocalLintBanner = showLocalLintBanner,
+                            lintDiagnostics = lintDiagnostics,
+                            statusText = statusText,
+                            statusIsError = statusIsError,
+                            rlvaAllowsViewScript = rlvaAllowsViewScript,
+                            pendingUploadConfirm = pendingUploadConfirm,
+                            readOnly = readOnly,
+                            isConnected = isConnected,
+                            canSave = canSave,
+                            source = source,
+                            editorValue = editorValue,
+                            onPerformSimulatorSave = performSimulatorSave,
+                            onSelectSourceTab = { activeTab = LslEditorTab.SOURCE },
+                            scrollToOffset = scrollToOffset,
+                            cancelActiveDictation = dictationBindings.cancelActiveDictation,
+                            applyEditorEdit = applyEditorEdit,
+                            sidePane = true,
+                            modifier = Modifier
+                                .weight(0.35f)
+                                .fillMaxHeight(),
                         )
                     }
+                } else {
+                    codeEditorSlot(
+                        if (useCompactBodyScroll) Modifier.heightIn(min = 120.dp) else Modifier.weight(1f),
+                    )
+                    assistantBarsSlot()
+                    LslScriptEditorStatusBanner(
+                        context = context,
+                        compilePreprocessorDiagnostics = compilePreprocessorDiagnostics,
+                        compileErrors = compileErrors,
+                        isLslTarget = isLslTarget,
+                        preprocConfig = preprocConfig,
+                        activeTab = activeTab,
+                        preprocResult = preprocResult,
+                        showLocalLintBanner = showLocalLintBanner,
+                        lintDiagnostics = lintDiagnostics,
+                        statusText = statusText,
+                        statusIsError = statusIsError,
+                        rlvaAllowsViewScript = rlvaAllowsViewScript,
+                        pendingUploadConfirm = pendingUploadConfirm,
+                        readOnly = readOnly,
+                        isConnected = isConnected,
+                        canSave = canSave,
+                        source = source,
+                        editorValue = editorValue,
+                        onPerformSimulatorSave = performSimulatorSave,
+                        onSelectSourceTab = { activeTab = LslEditorTab.SOURCE },
+                        scrollToOffset = scrollToOffset,
+                        cancelActiveDictation = dictationBindings.cancelActiveDictation,
+                        applyEditorEdit = applyEditorEdit,
+                        sidePane = false,
+                    )
                 }
-
-                LslScriptEditorStatusBanner(
-                    context = context,
-                    compilePreprocessorDiagnostics = compilePreprocessorDiagnostics,
-                    compileErrors = compileErrors,
-                    isLslTarget = isLslTarget,
-                    preprocConfig = preprocConfig,
-                    activeTab = activeTab,
-                    preprocResult = preprocResult,
-                    showLocalLintBanner = showLocalLintBanner,
-                    lintDiagnostics = lintDiagnostics,
-                    statusText = statusText,
-                    statusIsError = statusIsError,
-                    rlvaAllowsViewScript = rlvaAllowsViewScript,
-                    pendingUploadConfirm = pendingUploadConfirm,
-                    readOnly = readOnly,
-                    isConnected = isConnected,
-                    canSave = canSave,
-                    source = source,
-                    editorValue = editorValue,
-                    onPerformSimulatorSave = performSimulatorSave,
-                    onSelectSourceTab = { activeTab = LslEditorTab.SOURCE },
-                    scrollToOffset = scrollToOffset,
-                    cancelActiveDictation = dictationBindings.cancelActiveDictation,
-                    applyEditorEdit = applyEditorEdit,
-                )
 
                 LslScriptEditorBottomActionBar(
                     context = context,
@@ -1157,4 +1233,27 @@ private fun LslScriptEditorDialogContent(
         state = experienceController.state,
         onDismiss = experienceController.onDismissProfile,
     )
+}
+
+/**
+ * Pure, JVM-testable breakpoint helper returning `true` when [LslScriptEditorDialog] should render
+ * its two-column tablet/desktop layout (code editor + assistant bars on the left, compiler log and
+ * lint diagnostics pane on the right).
+ *
+ * Requires available dialog body width at least [ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP] (`600.dp`)
+ * and neither compact body scroll nor host unified scroll active.
+ */
+internal fun shouldUseTwoColumnScriptEditorLayout(
+    availableWidth: Dp,
+    availableHeight: Dp,
+    hostUnifiedScroll: Boolean = false,
+): Boolean {
+    if (hostUnifiedScroll) return false
+    if (availableWidth == Dp.Unspecified || availableWidth < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP) {
+        return false
+    }
+    if (availableHeight != Dp.Unspecified && shouldUseCompactScriptEditorBodyScroll(availableHeight)) {
+        return false
+    }
+    return true
 }

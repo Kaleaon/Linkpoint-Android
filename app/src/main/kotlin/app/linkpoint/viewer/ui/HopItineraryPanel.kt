@@ -50,6 +50,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -392,135 +393,136 @@ private fun HopItineraryCard(
                 .padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = itinerary.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.hop_itinerary_progress_summary,
-                            itinerary.visitedCount,
-                            itinerary.stops.size,
-                            itinerary.deferredCount,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                }
-
-                ThemedButton(
-                    onClick = if (isActive) onExit else onStart,
-                    enabled = isActive || itinerary.stops.isNotEmpty(),
-                    variant = if (isActive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
-                    selected = isActive,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("hop_itinerary_start_${itinerary.id}"),
-                ) {
-                    Icon(
-                        imageVector = if (isActive) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(
-                            if (isActive) R.string.hop_itinerary_hud_exit else R.string.hop_itinerary_start_tour,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                ThemedIconButton(
-                    onClick = onShare,
-                    enabled = itinerary.stops.isNotEmpty(),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("hop_itinerary_share_${itinerary.id}"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.QrCode,
-                        contentDescription = stringResource(R.string.hop_itinerary_share_tour_cd, itinerary.name),
-                        tint = contentCs.primary,
-                    )
-                }
-
-                Box {
-                    ThemedIconButton(
-                        onClick = { menuExpanded = true },
+            AdaptiveContentActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                content = {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = itinerary.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.hop_itinerary_progress_summary,
+                                itinerary.visitedCount,
+                                itinerary.stops.size,
+                                itinerary.deferredCount,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                        )
+                    }
+                },
+                actions = {
+                    ThemedButton(
+                        onClick = if (isActive) onExit else onStart,
+                        enabled = isActive || itinerary.stops.isNotEmpty(),
+                        variant = if (isActive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                        selected = isActive,
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("hop_itinerary_more_${itinerary.id}"),
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("hop_itinerary_start_${itinerary.id}"),
                     ) {
                         Icon(
-                            imageVector = LinkpointIcons.Action.MoreVertical,
-                            contentDescription = stringResource(R.string.hop_itinerary_actions_cd, itinerary.name),
-                            tint = contentCs.onSurfaceVariant,
+                            imageVector = if (isActive) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(
+                                if (isActive) R.string.hop_itinerary_hud_exit else R.string.hop_itinerary_start_tour,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    ThemedDropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
+
+                    ThemedIconButton(
+                        onClick = onShare,
+                        enabled = itinerary.stops.isNotEmpty(),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("hop_itinerary_share_${itinerary.id}"),
                     ) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.hop_itinerary_action_rename)) },
-                            leadingIcon = { Icon(LinkpointIcons.Action.Edit, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onRename()
-                            },
-                        )
-                        if (index > 0) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.hop_itinerary_action_move_up)) },
-                                leadingIcon = { Icon(LinkpointIcons.Nav.ArrowUpward, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onMoveUp()
-                                },
-                            )
-                        }
-                        if (index < totalCount - 1) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.hop_itinerary_action_move_down)) },
-                                leadingIcon = { Icon(LinkpointIcons.Nav.ArrowDownward, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onMoveDown()
-                                },
-                            )
-                        }
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.hop_itinerary_action_duplicate)) },
-                            leadingIcon = { Icon(LinkpointIcons.Action.Copy, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onDuplicate()
-                            },
-                        )
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.hop_itinerary_action_delete)) },
-                            leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = contentCs.error) },
-                            modifier = Modifier.testTag("hop_itinerary_delete_action_${itinerary.id}"),
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            },
+                        Icon(
+                            imageVector = LinkpointIcons.Action.QrCode,
+                            contentDescription = stringResource(R.string.hop_itinerary_share_tour_cd, itinerary.name),
+                            tint = contentCs.primary,
                         )
                     }
-                }
-            }
+
+                    Box {
+                        ThemedIconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("hop_itinerary_more_${itinerary.id}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.MoreVertical,
+                                contentDescription = stringResource(R.string.hop_itinerary_actions_cd, itinerary.name),
+                                tint = contentCs.onSurfaceVariant,
+                            )
+                        }
+                        ThemedDropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.hop_itinerary_action_rename)) },
+                                leadingIcon = { Icon(LinkpointIcons.Action.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onRename()
+                                },
+                            )
+                            if (index > 0) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.hop_itinerary_action_move_up)) },
+                                    leadingIcon = { Icon(LinkpointIcons.Nav.ArrowUpward, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onMoveUp()
+                                    },
+                                )
+                            }
+                            if (index < totalCount - 1) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.hop_itinerary_action_move_down)) },
+                                    leadingIcon = { Icon(LinkpointIcons.Nav.ArrowDownward, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onMoveDown()
+                                    },
+                                )
+                            }
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.hop_itinerary_action_duplicate)) },
+                                leadingIcon = { Icon(LinkpointIcons.Action.Copy, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDuplicate()
+                                },
+                            )
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.hop_itinerary_action_delete)) },
+                                leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                modifier = Modifier.testTag("hop_itinerary_delete_action_${itinerary.id}"),
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                            )
+                        }
+                    }
+                },
+            )
 
             if (itinerary.stops.isEmpty()) {
                 LinkpointStateBlock(

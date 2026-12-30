@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,9 +17,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,7 +70,9 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -83,6 +82,9 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.hypot
+
+private const val WORLD_MAP_PHOTO_MEMORY_COMPACT_HEIGHT_FRACTION: Float = 0.40f
+private val WORLD_MAP_PHOTO_MEMORY_COMPACT_MIN_HEIGHT = 120.dp
 
 /**
  * Grouped World Map photo memory pin representing one or more geo-tagged snapshots in the same
@@ -255,7 +257,7 @@ internal fun WorldMapPhotoMemorySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         modifier = modifier.testTag("world_map_photo_memory_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -263,7 +265,7 @@ internal fun WorldMapPhotoMemorySheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .compactChromeAdaptiveVerticalScroll()
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -305,12 +307,14 @@ internal fun WorldMapPhotoMemorySheet(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
+            ViewportBoundedPreviewContainer(
+                aspectRatio = 16f / 9f,
+                compactHeightFraction = WORLD_MAP_PHOTO_MEMORY_COMPACT_HEIGHT_FRACTION,
+                minHeight = WORLD_MAP_PHOTO_MEMORY_COMPACT_MIN_HEIGHT,
+                previewModifier = Modifier
                     .clip(LocalLinkpointLook.current.cardShape)
-                    .background(contentCs.surfaceContainerHigh),
+                    .background(contentCs.surfaceContainerHigh)
+                    .testTag("world_map_photo_memory_preview_box"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (imageBitmap != null) {

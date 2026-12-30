@@ -3778,6 +3778,68 @@ class GlesLocalProbeAndPlanarMirrorTest {
     }
 
     @Test
+    fun reflectionOnlyDrawItemsAreSkippedInMainPassAndRetainedInMirrorAndLocalProbePasses() {
+        val ident = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+            this[12] = 128f
+            this[13] = 128f
+            this[14] = 25f
+        }
+        val bodyFace = GlesDrawItem(
+            localId = 1L,
+            mesh = "body",
+            modelMatrix = ident,
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+            isRigged = true,
+            worldBoundingRadius = 1f,
+            reflectionOnly = false,
+        )
+        val headFace = bodyFace.copy(mesh = "head", reflectionOnly = true)
+
+        val items = listOf(bodyFace, headFace)
+        val mainOut = ArrayList<GlesDrawItem<String>>()
+        val mainFiltered = filterDrawItemsForMainPass(
+            items = items,
+            reflectionOnlyLocalIds = emptySet(),
+            out = mainOut,
+        )
+        assertEquals(listOf(bodyFace), mainFiltered)
+
+        val mirrorOut = ArrayList<GlesDrawItem<String>>()
+        val mirrorFiltered = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
+            opaqueItems = items,
+            out = mirrorOut,
+            frustumCuller = null,
+            allReflectionOnlyLocalIds = emptySet(),
+            planarMirrorOnlyLocalIds = emptySet(),
+        )
+        assertEquals(listOf(bodyFace, headFace), mirrorFiltered)
+
+        val probeOut = ArrayList<GlesDrawItem<String>>()
+        val probeVolume = LocalProbeCullingVolume.fromProbe(
+            probeLocalId = 500L,
+            center = Vec3(128f, 128f, 25f),
+            scale = Vec3(20f, 20f, 20f),
+            drawDistanceMeters = 128f,
+        )
+        val probeFiltered = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
+            opaqueItems = items,
+            out = probeOut,
+            probeVolume = probeVolume,
+            allReflectionOnlyLocalIds = emptySet(),
+            localProbeOnlyLocalIds = emptySet(),
+        )
+        assertEquals(listOf(bodyFace, headFace), probeFiltered)
+    }
+
+    @Test
     fun filterPlanarMirrorTransparentSortsByMirrorCameraPosWithSortCentersStabilityAndScratchReuse() {
         val state = GlesPlanarReflectionCullingState()
         val pose = CameraPose(

@@ -31,6 +31,10 @@ object FlowActionRowLabelStarvationGuardrailScanner {
 
     private val ROW_CALL_RE = Regex("""(?<![.\w])Row\s*(?=[({])""")
     private val FLOW_ACTION_ROW_RE = Regex("""(?<![.\w])ThemedFlowActionRow\s*(?=[({])""")
+    private val SAFE_LIST_ITEM_CALL_RE = Regex("""(?<![.\w])SafeListItem\s*(?=\()""")
+    private val TRAILING_CONTENT_ARG_RE = Regex("""\btrailingContent\s*=\s*\{""")
+    private val BOX_WITH_CONSTRAINTS_RE = Regex("""(?<![.\w])BoxWithConstraints\s*(?=[({])""")
+    private val SIBLING_CALL_RE = Regex("""(?<![.\w])[A-Z][A-Za-z0-9_]*\s*[({]""")
     private val WEIGHT_MODIFIER_RE = Regex("""\.\s*weight\s*\(""")
     private val FILL_MAX_WIDTH_FALSE_RE = Regex("""\bfillMaxWidth\s*=\s*false\b""")
     private val CONTROL_FLOW_KEYWORD_RE = Regex("""\b(if|when)\s*$""")
@@ -52,6 +56,8 @@ object FlowActionRowLabelStarvationGuardrailScanner {
         val masked = CompactChromeLazyScrollGuardrailScanner.maskCommentsAndStrings(source)
         val violations = mutableListOf<String>()
 
+        val boxWithConstraintsRanges = collectBoxWithConstraintsBodies(masked)
+
         for (rowMatch in ROW_CALL_RE.findAll(masked)) {
             val rowCall = extractCallArgsAndBody(masked, rowMatch.range.last + 1) ?: continue
             if (!rowCall.body.contains("ThemedFlowActionRow")) continue
@@ -63,38 +69,120 @@ object FlowActionRowLabelStarvationGuardrailScanner {
                 val flowCall = extractCallArgsAndBody(directChildren, flowMatch.range.last + 1) ?: continue
                 val hasFillMaxWidthFalse = FILL_MAX_WIDTH_FALSE_RE.containsMatchIn(flowCall.args)
                 val isWeightedSelf = WEIGHT_MODIFIER_RE.containsMatchIn(flowCall.args)
-                if (hasFillMaxWidthFalse || isWeightedSelf) continue
+                if (isWeightedSelf) continue
 
                 val siblingPrefix = directChildren.substring(0, flowMatch.range.first)
                 val siblingSuffix = directChildren.substring(flowCall.endExclusive)
                 val hasWeightedSibling = WEIGHT_MODIFIER_RE.containsMatchIn(siblingPrefix) ||
                     WEIGHT_MODIFIER_RE.containsMatchIn(siblingSuffix)
 
-                if (hasWeightedSibling) {
-                    val line = lineNumberAt(masked, rowCall.bodyStart + flowMatch.range.first)
-                    violations += "$fileName:$line: Unweighted ThemedFlowActionRow inside Row beside " +
-                        "weight(...) sibling omits fillMaxWidth = false (use fillMaxWidth = false or " +
-                        "ThemedSelectionActionBar / BoxWithConstraints stacking)."
+                if (!hasFillMaxWidthFalse) {
+                    if (hasWeightedSibling) {
+                        val line = lineNumberAt(masked, rowCall.bodyStart + flowMatch.range.first)
+                        violations += "$fileName:$line: Unweighted ThemedFlowActionRow inside Row beside " +
+                            "weight(...) sibling omits fillMaxWidth = false (use AdaptiveContentActionRow " +
+                            "or ThemedSelectionActionBar / BoxWithConstraints stacking)."
+                    }
+                } else {
+                    val hasAnySibling = hasWeightedSibling ||
+                        SIBLING_CALL_RE.containsMatchIn(siblingPrefix) ||
+                        SIBLING_CALL_RE.containsMatchIn(siblingSuffix)
+                    if (
+                        hasAnySibling &&
+                        !isInsideGuardedWideBranch(masked, rowMatch.range.first, boxWithConstraintsRanges)
+                    ) {
+                        val line = lineNumberAt(masked, rowCall.bodyStart + flowMatch.range.first)
+                        violations += "$fileName:$line: Unguarded ThemedFlowActionRow(fillMaxWidth = false) " +
+                            "inside Row beside sibling content starves labels on narrow phones (use " +
+                            "AdaptiveContentActionRow or guard inside a BoxWithConstraints wide branch)."
+                    }
                 }
             }
         }
+
+        if (masked.contains("SafeListItem") && masked.contains("trailingContent")) {
+            for (safeMatch in SAFE_LIST_ITEM_CALL_RE.findAll(masked)) {
+                val safeCall = extractCallArgsAndBody(masked, safeMatch.range.last + 1) ?: continue
+                if (!safeCall.args.contains("trailingContent")) continue
+                for (trailingMatch in TRAILING_CONTENT_ARG_RE.findAll(safeCall.args)) {
+                    val openBrace = trailingMatch.range.last
+                    val closeBrace = findMatchingDelimiter(safeCall.args, openBrace, '{', '}')
+                    if (closeBrace == -1) continue
+                    val trailingBody = safeCall.args.substring(openBrace + 1, closeBrace)
+                    val nestedFlow = FLOW_ACTION_ROW_RE.find(trailingBody)
+                    if (nestedFlow != null) {
+                        val line = lineNumberAt(
+                            masked,
+                            safeCall.argsStart + openBrace + 1 + nestedFlow.range.first,
+                        )
+                        violations += "$fileName:$line: ThemedFlowActionRow inside SafeListItem.trailingContent " +
+                            "starves headlineContent/supportingContent on narrow phones (move multi-action " +
+                            "rows into SafeListItem.bottomContent)."
+                    }
+                }
+            }
+        }
+
         return violations
     }
 
     private data class CallExtraction(
+        val argsStart: Int,
         val args: String,
         val bodyStart: Int,
         val body: String,
         val endExclusive: Int,
     )
 
+    private fun collectBoxWithConstraintsBodies(masked: String): List<IntRange> {
+        if (!masked.contains("BoxWithConstraints")) return emptyList()
+        val ranges = mutableListOf<IntRange>()
+        for (match in BOX_WITH_CONSTRAINTS_RE.findAll(masked)) {
+            val call = extractCallArgsAndBody(masked, match.range.last + 1) ?: continue
+            if (call.body.isNotEmpty()) {
+                ranges += call.bodyStart until (call.endExclusive - 1)
+            }
+        }
+        return ranges
+    }
+
+    /**
+     * Returns `true` when the `Row` at [rowStartIndex] is nested inside a conditional branch
+     * (`if` / `else` / `when` / `->`) within an enclosing `BoxWithConstraints` block (such as
+     * `AdaptiveContentActionRow` or `ThemedSelectionActionBar`), indicating intentional
+     * wide-viewport inline placement with compact stacking fallback.
+     */
+    private fun isInsideGuardedWideBranch(
+        masked: String,
+        rowStartIndex: Int,
+        boxRanges: List<IntRange>,
+    ): Boolean {
+        for (range in boxRanges) {
+            if (rowStartIndex !in range) continue
+            val prefix = masked.substring(range.first, rowStartIndex)
+            val openBraces = ArrayDeque<Int>()
+            for (idx in prefix.indices) {
+                when (prefix[idx]) {
+                    '{' -> openBraces.addLast(idx)
+                    '}' -> if (openBraces.isNotEmpty()) openBraces.removeLast()
+                }
+            }
+            for (braceIdx in openBraces) {
+                if (isControlFlowBlock(prefix, braceIdx)) return true
+            }
+        }
+        return false
+    }
+
     private fun extractCallArgsAndBody(source: String, startIndex: Int): CallExtraction? {
         val n = source.length
         var i = skipWhitespace(source, startIndex)
+        var argsStart = i
         var args = ""
         if (i < n && source[i] == '(') {
             val closeParen = findMatchingDelimiter(source, i, '(', ')')
             if (closeParen == -1) return null
+            argsStart = i + 1
             args = source.substring(i + 1, closeParen)
             i = skipWhitespace(source, closeParen + 1)
         }
@@ -102,6 +190,7 @@ object FlowActionRowLabelStarvationGuardrailScanner {
             val closeBrace = findMatchingDelimiter(source, i, '{', '}')
             if (closeBrace == -1) return null
             CallExtraction(
+                argsStart = argsStart,
                 args = args,
                 bodyStart = i + 1,
                 body = source.substring(i + 1, closeBrace),
@@ -109,6 +198,7 @@ object FlowActionRowLabelStarvationGuardrailScanner {
             )
         } else {
             CallExtraction(
+                argsStart = argsStart,
                 args = args,
                 bodyStart = i,
                 body = "",
