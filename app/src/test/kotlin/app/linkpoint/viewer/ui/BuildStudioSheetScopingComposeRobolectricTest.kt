@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryCrawlProgress
@@ -32,7 +33,6 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -144,7 +144,7 @@ class BuildStudioSheetScopingComposeRobolectricTest {
                         assetBuildCount.incrementAndGet()
                         BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(
                             state = state,
-                            dispatcher = Dispatchers.Default,
+                            dispatcher = liveIoTestDispatcher(),
                         )
                     },
                 ) {
@@ -241,7 +241,7 @@ class BuildStudioSheetScopingComposeRobolectricTest {
                         assetBuildCount.incrementAndGet()
                         BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(
                             state = state,
-                            dispatcher = Dispatchers.Default,
+                            dispatcher = liveIoTestDispatcher(),
                         )
                     },
                 ) {
@@ -340,7 +340,7 @@ class BuildStudioSheetScopingComposeRobolectricTest {
                         assetBuildCount.incrementAndGet()
                         BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(
                             state = state,
-                            dispatcher = Dispatchers.Default,
+                            dispatcher = liveIoTestDispatcher(),
                         )
                     },
                 ) {
@@ -436,7 +436,7 @@ class BuildStudioSheetScopingComposeRobolectricTest {
                         assetBuildCount.incrementAndGet()
                         BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(
                             state = state,
-                            dispatcher = Dispatchers.Default,
+                            dispatcher = liveIoTestDispatcher(),
                         )
                     },
                 ) {

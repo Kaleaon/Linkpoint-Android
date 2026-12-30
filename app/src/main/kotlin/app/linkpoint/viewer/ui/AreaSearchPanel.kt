@@ -79,7 +79,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1182,37 +1181,36 @@ fun AreaSearchPanel(
 
                 bulkActionStatus?.let { status ->
                     item(key = "area_search_bulk_status_banner") {
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("area_search_bulk_status"),
+                        ThemedInlineStatusBanner(
+                            message = status,
+                            tone = StatusBadgeTone.PRIMARY,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("area_search_bulk_status"),
                         )
                     }
                 }
 
                 sitStandStatus?.let { status ->
                     item(key = "area_search_sit_stand_banner") {
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                            modifier = Modifier.linkpointPoliteStatus(),
+                        ThemedInlineStatusBanner(
+                            message = status,
+                            tone = StatusBadgeTone.PRIMARY,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("area_search_sit_stand_status"),
                         )
                     }
                 }
 
                 teleportStatus?.let { status ->
                     item(key = "area_search_teleport_banner") {
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.error,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("area_search_teleport_status"),
+                        ThemedInlineStatusBanner(
+                            message = status,
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("area_search_teleport_status"),
                         )
                     }
                 }
