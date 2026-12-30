@@ -303,12 +303,23 @@ class GlesEnvironmentPasses(
     val estimatedGeometryBytes: Long
         get() {
             var terrainBytes = 0L
-            terrainChunkUpdater.forEachChunk { chunk ->
+            val rootUpdater: GlesTerrainChunkUpdater<GlesMeshBuffer>? = terrainChunkUpdater
+            rootUpdater?.forEachChunk { chunk ->
                 terrainBytes += chunk.estimatedGpuBytes()
             }
+            val neighbors: HashMap<Long, GlesNeighborTerrain>? = neighborTerrains
+            if (neighbors != null && neighbors.isNotEmpty()) {
+                for (nt in neighbors.values) {
+                    val updater: GlesTerrainChunkUpdater<GlesMeshBuffer>? = nt.updater
+                    updater?.forEachChunk { chunk ->
+                        terrainBytes += chunk.estimatedGpuBytes()
+                    }
+                }
+            }
+            val waterCtrl: GlesWaterMeshTierController? = waterMeshController
             return computeGlesEnvironmentGeometryBytes(
                 skyBytes = if (skyVbo != 0 || skyIbo != 0) skyVboBytes + skyIboBytes else 0L,
-                waterPlaneBytes = waterMeshController.totalBytes,
+                waterPlaneBytes = waterCtrl?.totalBytes ?: 0L,
                 terrainChunkBytes = terrainBytes,
                 particleBufferBytes = if (particleVbo != 0 || particleIbo != 0) particleVboBytes + particleIboBytes else 0L,
                 weatherBufferBytes = if (weatherVbo != 0 || weatherIbo != 0) weatherVboBytes + weatherIboBytes else 0L,
@@ -317,12 +328,33 @@ class GlesEnvironmentPasses(
 
     /**
      * Resident GPU texture byte estimate for environment-owned textures: ES 3.0 4-layer terrain
-     * PBR arrays (`terrainPbrUploader`) plus the 64x64 `GL_LUMINANCE` `waterTerrainHeightTex`
-     * (4 KiB when allocated). Zero-allocation.
+     * PBR arrays (`terrainPbrUploader`), the 64x64 `GL_LUMINANCE` `waterTerrainHeightTex` (4 KiB),
+     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), and neighbor `GL_RGBA` `compTex` maps
+     * (4 Bpp). Zero-allocation when no neighbors are present and null-safe against
+     * `Unsafe.allocateInstance` fixtures.
      */
     val estimatedGpuTextureBytes: Long
-        get() = terrainPbrUploader.estimatedGpuBytes +
-            if (waterTerrainHeightTex != 0) WATER_TERRAIN_HEIGHT_BYTES else 0L
+        get() {
+            val uploader: TerrainPbrArrayUploader<Int>? = terrainPbrUploader
+            var total = uploader?.estimatedGpuBytes ?: 0L
+            if (waterTerrainHeightTex != 0) {
+                total += WATER_TERRAIN_HEIGHT_BYTES
+            }
+            if (terrainCompTex != 0 && terrainCompTexSize > 0) {
+                val dim = terrainCompTexSize.toLong()
+                total += dim * dim
+            }
+            val neighbors: HashMap<Long, GlesNeighborTerrain>? = neighborTerrains
+            if (neighbors != null && neighbors.isNotEmpty()) {
+                for (nt in neighbors.values) {
+                    if (nt.compTex != 0 && nt.compTexSize > 0) {
+                        val dim = nt.compTexSize.toLong()
+                        total += dim * dim * 4L
+                    }
+                }
+            }
+            return total
+        }
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
 
     // ---- Dual-Slot Spot Projector Shadow Atlas (ES 3.0, 2 * slotSize x slotSize) ----

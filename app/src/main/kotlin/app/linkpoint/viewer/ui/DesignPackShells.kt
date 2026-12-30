@@ -120,13 +120,6 @@ internal fun LiquidGlassShell(
         style = ThemedDividerStyle.SINGLE,
         highContrast = look.highContrast,
     ).thickness
-    val horizontalSplitLeadingPaneWidthDp = resolveHorizontalSplitLeadingPaneWidthDp(
-        splitMode = state.splitMode,
-        isSplitCockpitOpen = state.isSplitCockpitOpen,
-        containerWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
-        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
-        dividerWidthDp = splitDividerThicknessDp,
-    )
     // LiquidGlass compact-height book foldables use the floating start rail (canopy
     // constrained between rail and hinge) instead of a leading-pane bottom dock.
     // Shared compact-height policy stays unchanged for other shells.
@@ -209,6 +202,14 @@ internal fun LiquidGlassShell(
     }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
     val startOverlayInsetDp = if (useStartRail) with(density) { startRailWidthPx.toDp() } else 0.dp
+    val horizontalSplitLeadingPaneWidthDp = resolveHorizontalSplitLeadingPaneWidthDp(
+        splitMode = state.splitMode,
+        isSplitCockpitOpen = state.isSplitCockpitOpen,
+        containerWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+        dividerWidthDp = splitDividerThicknessDp,
+        floatingStartInsetDp = if (useStartRail) startOverlayInsetDp else 0.dp,
+    )
 
     val topInsetReporter = LocalShellTopOverlayInsetReporter.current
     DisposableEffect(topInsetReporter, topOverlayInsetDp) {

@@ -111,6 +111,7 @@ internal class GlesRenderMetadataOverlayRenderer(
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        counters: GlesFrameCounters? = null,
     ) {
         val geoMask = filter.effectiveRenderMetadataMask and RenderMetadataOverlay.GEOMETRY_3D_MASK
         if (geoMask == 0) {
@@ -208,6 +209,7 @@ internal class GlesRenderMetadataOverlayRenderer(
         if (locCol >= 0) GLES20.glVertexAttribPointer(locCol, 4, GLES20.GL_FLOAT, false, VERTEX_STRIDE_BYTES, 12)
         if (locUv >= 0) GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, VERTEX_STRIDE_BYTES, 28)
         GLES20.glDrawArrays(GLES20.GL_LINES, 0, vertexCount)
+        counters?.recordTriangles(0)
 
         if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
         if (locCol >= 0) GLES20.glDisableVertexAttribArray(locCol)

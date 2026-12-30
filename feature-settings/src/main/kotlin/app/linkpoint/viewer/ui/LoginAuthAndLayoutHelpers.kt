@@ -433,7 +433,10 @@ fun LoginResponsiveLayout(
                         Icon(LinkpointIcons.System.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(
-                            text = viewerPluralStringResource("shell_login_send_bug_report_saved", "Send bug report (%1\$d saved)", "Send bug report (%1\$d saved)",
+                            text = viewerPluralStringResource(
+                                "shell_login_send_bug_report_saved",
+                                "Send bug report (%1\$d saved)",
+                                "Send bug report (%1\$d saved)",
                                 savedCrashCount,
                                 savedCrashCount,
                             ),

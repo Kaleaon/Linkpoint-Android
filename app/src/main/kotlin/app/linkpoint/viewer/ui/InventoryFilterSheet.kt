@@ -121,7 +121,6 @@ internal fun InventoryFilterSheet(
         paneTitleText = filterSheetTitle,
         sheetState = sheetState,
         scrollableBody = true,
-        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_filter_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {

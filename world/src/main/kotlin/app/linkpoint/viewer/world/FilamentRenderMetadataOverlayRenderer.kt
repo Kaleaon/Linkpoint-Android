@@ -93,6 +93,16 @@ internal class FilamentRenderMetadataOverlaySlotPool<S : Any>(
             return count
         }
 
+    val activeDrawCalls: Int
+        get() {
+            var count = 0
+            for (i in slots.indices) {
+                val slot = slots[i]
+                if (slot != null && slot.activeVertexCount > 0) count++
+            }
+            return count
+        }
+
     internal fun slotFor(overlay: RenderMetadataOverlay): OverlaySlot<S>? = slots[overlay.ordinal]
 
     fun applyPlan(activeGeoMask: Int, plan: RenderMetadataOverlayFramePlan) {
@@ -358,6 +368,9 @@ internal class FilamentRenderMetadataOverlayRenderer(
     @Volatile
     var estimatedGeometryBytes: Long = 0L
         private set
+
+    internal val activeDrawCalls: Int
+        get() = slotPool?.activeDrawCalls ?: 0
 
     fun sync(
         engine: Engine,
