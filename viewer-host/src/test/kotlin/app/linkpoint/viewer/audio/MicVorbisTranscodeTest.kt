@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.viewer.ui.AssetUploadLogic
@@ -9,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -21,6 +23,8 @@ import kotlin.math.sin
  * sound inspection pipeline, including strict enforcement of Second Life's 30-second sound cap.
  */
 class MicVorbisTranscodeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun micRecordedPcmEnforces30SecondCapAndTranscodesForUpload() = runBlocking {

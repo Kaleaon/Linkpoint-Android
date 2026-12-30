@@ -4276,10 +4276,9 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_low_alpha_semantic_border_violations(source, display))
 
         # Unguarded sub-opaque Brutalist UI washes on containerColor, borderColor, borderStroke,
-        # .themedBorder, .background, and bubbleBorder under app/src/main/kotlin/app/linkpoint/viewer/ui/
+        # .themedBorder, .background, and bubbleBorder across all manifest ui_kotlin_source_roots
         if (
-            display.startswith(_UI_PREFIX)
-            and rel_ui not in manifest.core_chrome_wrapper_files
+            rel_ui not in manifest.core_chrome_wrapper_files
             and rel_ui not in _BRUTALIST_UI_WASH_CLASSIC_SHELL_FILES
             and rel_ui not in manifest.brutalist_ui_wash_exempt_canvas_overlays
         ):

@@ -1,5 +1,6 @@
 package app.linkpoint.core.lsl
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
@@ -9,9 +10,13 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class LslFolderSnapshotTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun preprocessingUsesOneFolderIdentityEvenIfLiveConfigurationChangesBetweenIncludes() = runBlocking {
         val oldFolder = "content://synthetic.saf/tree/original"

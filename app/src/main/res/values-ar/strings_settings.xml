@@ -1913,11 +1913,14 @@
     <string name="settings_graphics_badge_filament_only">Filament فقط</string>
     <string name="settings_graphics_badge_governor_balanced">المنظّم: متوازن</string>
     <string name="settings_graphics_badge_governor_conserve">المنظّم: توفير</string>
+    <string name="settings_graphics_badge_hardware_limit">حد العتاد</string>
     <string name="settings_graphics_badge_thermal_limit">حدّ الحرارة</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · توفير البطارية (30 إطاراً/ث)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">نشط — تقليل دقة 3D (50%–72%) وتحديد الإطارات عند 30 إطاراً/ث لإطالة عمر البطارية</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">يُدار بواسطة وضع ألعاب Android (البطارية)</string>
     <string name="settings_graphics_battery_saver_summary_off">متوقف — يقلل دقة العرض 3D ويحدد الإطارات عند 30 إطاراً/ث لتوفير الطاقة</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">يُدار بواسطة موفر طاقة النظام</string>
     <string name="settings_graphics_bloom_strength_label">قوة توهج الإضاءة</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">معطّل على الأجهزة المحدودة أثناء إيقاف التوهج</string>
@@ -1940,6 +1943,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز</string>
     <string name="settings_graphics_fog_density_label">كثافة الضباب الجوي</string>
     <string name="settings_graphics_fog_density_summary">يضبط الضباب الجوي حسب الارتفاع وتشتت ضوء الشمس</string>
+    <string name="settings_graphics_fps_value">%1$d إ/ث</string>
     <string name="settings_graphics_game_mode_badge">وضع الألعاب: %1$s</string>
     <string name="settings_graphics_game_mode_battery">البطارية</string>
     <string name="settings_graphics_game_mode_custom">مخصص</string>
@@ -2010,6 +2014,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">غير محدود</string>
     <string name="settings_graphics_max_objects_label">أقصى عدد للأجسام المعروضة</string>
     <string name="settings_graphics_max_objects_summary">يحد الأجسام المرئية الأقرب للكاميرا لمنع تقطع المعالج والرسوميات</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">محدود عند %1$d بكسل على الأجهزة المحدودة لحماية ذاكرة الأنسجة. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">محدود عند %1$d بكسل بسبب حدود عتاد معالج الرسومات. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_openxr_stereo">وضع OpenXR / ستيريو ثنائي العين</string>
     <string name="settings_graphics_openxr_stereo_summary_active">بيئة التشغيل: %1$s · نشط (%2$s مم IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية لتجنب حمل العرض الثنائي على معالج الرسوميات</string>
@@ -2151,6 +2157,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">حرارة</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d هرتز (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">حراري</string>
+    <string name="settings_graphics_vsync_live_target_compact">الهدف المباشر: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">بيئة تشغيل Android XR OpenXR</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / IMU ستيريو</string>
     <string name="settings_graphics_xr_runtime_meta">بيئة تشغيل Meta OpenXR</string>

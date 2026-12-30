@@ -1713,11 +1713,14 @@
     <string name="settings_graphics_badge_filament_only">仅限 Filament</string>
     <string name="settings_graphics_badge_governor_balanced">调控器：均衡</string>
     <string name="settings_graphics_badge_governor_conserve">调控器：节能</string>
+    <string name="settings_graphics_badge_hardware_limit">硬件限制</string>
     <string name="settings_graphics_badge_thermal_limit">温度限制</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 省电模式 (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">已开启 — 降低 3D 分辨率（50%–72%）并将帧率限制在 30 FPS 以延长续航</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">由 Android 游戏模式（电池）管理</string>
     <string name="settings_graphics_battery_saver_summary_off">已关闭 — 降低 3D 渲染分辨率并将帧率限制为 30 FPS 以节省移动电量</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">由系统省电模式管理</string>
     <string name="settings_graphics_bloom_strength_label">泛光强度</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">省电模式开启时已暂停</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">受限设备已关闭泛光，因此不可调节</string>
@@ -1740,6 +1743,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">由温控保护接管 — 已降低 3D 渲染缩放以保持设备温度安全</string>
     <string name="settings_graphics_fog_density_label">大气雾浓度</string>
     <string name="settings_graphics_fog_density_summary">按高度缩放薄雾与定向太阳散射</string>
+    <string name="settings_graphics_fps_value">%1$d 帧/秒</string>
     <string name="settings_graphics_game_mode_badge">游戏模式：%1$s</string>
     <string name="settings_graphics_game_mode_battery">省电</string>
     <string name="settings_graphics_game_mode_custom">自定义</string>
@@ -1800,6 +1804,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">无限制</string>
     <string name="settings_graphics_max_objects_label">最大渲染物体数</string>
     <string name="settings_graphics_max_objects_summary">限制离镜头最近的同时可见物体数量，避免 CPU/GPU 卡顿</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">在受限设备上限制为 %1$dpx 以保护纹理内存。已保存的偏好设置会保留。</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">受 GPU 硬件限制为 %1$dpx。已保存的偏好设置会保留。</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / 双眼立体模式</string>
     <string name="settings_graphics_openxr_stereo_summary_active">运行时：%1$s · 已启用（%2$s 毫米 IPD）</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">省电模式开启时已暂停，以避免双眼渲染带来的 GPU 负载</string>
@@ -1931,6 +1937,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">温度</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz（%3$s）</string>
     <string name="settings_graphics_vsync_badge_thermal">温度</string>
+    <string name="settings_graphics_vsync_live_target_compact">实时目标：%1$s（%2$s）</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR 运行时</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / 立体 IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR 运行时</string>
