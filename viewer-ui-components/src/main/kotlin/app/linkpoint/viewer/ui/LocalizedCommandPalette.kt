@@ -454,7 +454,7 @@ object LocalizedCommandPalette {
         )
     }
 
-    internal fun clearCacheForTest() {
+    fun clearCacheForTest() {
         synchronized(cacheLock) {
             staticCache.clear()
         }
