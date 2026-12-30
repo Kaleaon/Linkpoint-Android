@@ -1185,6 +1185,8 @@ fun InventoryScreen(
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                         showOutfitNotice = ::showOutfitNotice,
                         showOutfitError = ::showOutfitError,
+                        onToggleSmartCollection = ::toggleSmartCollection,
+                        onManageSmartCollection = { preset -> managingSmartCollection = preset },
                         otherPaneTarget = otherPaneTarget,
                         isTargetForOtherPane = isTargetForOtherPane,
                         currentFolderDisplayName = currentFolderDisplayName,

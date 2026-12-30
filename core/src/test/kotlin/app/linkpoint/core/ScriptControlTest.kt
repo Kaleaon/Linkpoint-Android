@@ -19,6 +19,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -30,6 +31,8 @@ import java.util.UUID
  * locomotion suppression, primary fire edge transitions, release, and lifecycle cleanup.
  */
 class ScriptControlTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun controlChangeBody(vararg entries: Triple<Boolean, Long, Boolean>): ByteArray {
         val w = WireWriter().u8(entries.size)

@@ -55,6 +55,13 @@ data class QuickPrefsToggleState(
     val badgeLabel: String? = null,
 )
 
+/** Optional live runtime policy annotations for a pinned slider control. */
+data class QuickPrefsControlPolicyState(
+    val effectiveValueLabel: String? = null,
+    val summary: String? = null,
+    val badgeLabel: String? = null,
+)
+
 /** Live state snapshot for a pinned segmented-choice control, including runtime policy overrides. */
 data class QuickPrefsChoiceState(
     val selectedId: String,
@@ -86,6 +93,7 @@ sealed interface QuickPrefsControlSpec {
         val writeValue: (ViewerHost, Float) -> Unit,
         val valueFormatter: (Float, Locale) -> String,
         val rangeFormatter: (Float, Float, Locale) -> String,
+        val readPolicyState: (@Composable (ViewerHost, Float, Locale) -> QuickPrefsControlPolicyState)? = null,
     ) : QuickPrefsControlSpec
 
     data class SegmentedChoice(
@@ -212,6 +220,42 @@ object QuickPrefsCatalog {
                         val maxLabel = "${LocaleFormatters.formatInteger((maxMapped / 1_000f).roundToInt(), locale)}k"
                         "$minLabel–$maxLabel ARC"
                     }
+                },
+                readPolicyState = { host, rawValue, locale ->
+                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+                    val controlCap = runtimePolicy.capabilities
+                    val rawArc = sliderValueToMaxAvatarComplexity(rawValue)
+                    val effectiveArc = controlCap.effectiveMaxAvatarComplexity(
+                        rawMaxAvatarComplexity = rawArc,
+                        avatarComplexityScale = runtimePolicy.governorBudget.avatarComplexityScale,
+                    )
+                    val capped = controlCap.isMaxAvatarComplexityCapped(rawArc, effectiveArc)
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(capped)?.localizedLabel()
+                    val effectiveLabel = if (capped) {
+                        val unlimitedLabel = stringResource(
+                            R.string.settings_graphics_max_non_impostor_avatars_unlimited,
+                        )
+                        val rawCompactLabel = if (rawArc == RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED) {
+                            unlimitedLabel
+                        } else {
+                            "${LocaleFormatters.formatInteger((rawArc / 1_000f).roundToInt(), locale)}k"
+                        }
+                        stringResource(
+                            R.string.settings_graphics_slider_effective_value,
+                            rawCompactLabel,
+                            formatMaxAvatarComplexityCompactLabel(
+                                limit = effectiveArc,
+                                unlimitedLabel = unlimitedLabel,
+                                locale = locale,
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    QuickPrefsControlPolicyState(
+                        effectiveValueLabel = effectiveLabel,
+                        badgeLabel = badgeLabel,
+                    )
                 },
             ),
         ),
@@ -479,8 +523,19 @@ object QuickPrefsCatalog {
         catalogEntry(
             prefKey = "battery_saver_enabled",
             titleRes = R.string.world_quick_prefs_battery_saver_30fps,
-            control = simpleToggle(
-                read = { host -> host.batterySaverEnabled.collectAsStateWithLifecycle().value },
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveBatterySaverChecked(batterySaver),
+                        enabled = controlCap.isBatterySaverControlEnabled,
+                        summary = batterySaverQuickPrefsSummaryText(
+                            controlCap.batterySaverSummaryKey(batterySaver),
+                        ),
+                        badgeLabel = controlCap.batterySaverBadgeKey?.localizedLabel(),
+                    )
+                },
                 write = { host, v -> host.setBatterySaverEnabled(v) },
             ),
         ),
@@ -491,9 +546,18 @@ object QuickPrefsCatalog {
                 options = FrameRateCap.entries.map { cap ->
                     QuickPrefsChoiceOption(id = cap.key, labelRes = cap.labelRes())
                 },
-                readSelectedId = { host ->
+                readState = { host ->
                     val cap by host.frameRateCap.collectAsStateWithLifecycle()
-                    cap.key
+                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+                    QuickPrefsChoiceState(
+                        selectedId = cap.key,
+                        summary = formatVSyncLiveTargetCompactText(
+                            decision = runtimePolicy.vsyncDecision,
+                            displayTelemetry = runtimePolicy.displayTelemetry,
+                            thermalProtectionActive = runtimePolicy.capabilities.thermalProtectionActive,
+                        ),
+                        badgeLabel = runtimePolicy.frameRateCapBadgeKey?.localizedLabel(),
+                    )
                 },
                 writeSelectedId = { host, key ->
                     FrameRateCap.entries.firstOrNull { it.key == key }?.let(host::setFrameRateCap)
@@ -1210,8 +1274,10 @@ internal fun PinnedQuickPrefsSection(
                     val rawValue = spec.readValue(host).coerceIn(bounds.min, bounds.max)
                     val activeLocale = LocalConfiguration.current.locales.get(0)
                         ?: LocaleFormatters.defaultLocale()
+                    val policyState = spec.readPolicyState?.invoke(host, rawValue, activeLocale)
                     ThemedLabeledSlider(
                         label = label,
+                        summary = policyState?.summary,
                         value = rawValue,
                         onValueChange = { incoming ->
                             val snapped = snapToStep(
@@ -1225,7 +1291,12 @@ internal fun PinnedQuickPrefsSection(
                         valueRange = bounds.min..bounds.max,
                         unit = spec.unit,
                         precisionStep = bounds.step,
-                        valueFormatter = { value -> spec.valueFormatter(value, activeLocale) },
+                        valueFormatter = { value ->
+                            policyState?.effectiveValueLabel ?: spec.valueFormatter(value, activeLocale)
+                        },
+                        titleAccessory = policyState?.badgeLabel?.let { badgeLabel ->
+                            { BackendCapabilityBadge(badgeLabel) }
+                        },
                         sliderModifier = Modifier.testTag("quick_prefs_pinned_${pinned.prefKey}"),
                     )
                 }

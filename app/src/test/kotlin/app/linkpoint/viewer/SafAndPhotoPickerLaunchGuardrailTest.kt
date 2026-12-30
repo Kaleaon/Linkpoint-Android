@@ -17,11 +17,11 @@ class SafAndPhotoPickerLaunchGuardrailTest {
 
     @Test
     fun noUnguardedSafOrPhotoPickerLaunchCallsInAppMain() {
-        val appMainRoot = SafAndPhotoPickerLaunchScanner.resolveAppMainRoot()
-        val violations = SafAndPhotoPickerLaunchScanner.scanDirectory(appMainRoot)
+        val mainRoots = SafAndPhotoPickerLaunchScanner.resolveMainKotlinRoots()
+        val violations = SafAndPhotoPickerLaunchScanner.scanDirectories(mainRoots)
 
         assertTrue(
-            "Unguarded .launch(...) calls on SAF or Photo Picker launchers found in app/src/main/kotlin/. " +
+            "Unguarded .launch(...) calls on SAF or Photo Picker launchers found in manifest src/main/kotlin/ roots. " +
                 "Route picker launches through safeLaunch(...) in ActivityResultLauncherExt.kt:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),

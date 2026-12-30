@@ -21,11 +21,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryMediaPreviewCoreTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val tone: ByteArray = javaClass.getResourceAsStream("/mock/tone.ogg")!!.readBytes()
     private val cap = "https://sim.test/ViewerAsset"
 

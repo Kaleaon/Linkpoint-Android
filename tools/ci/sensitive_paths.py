@@ -54,10 +54,29 @@ def _normalize_owner(owner: str) -> str:
     return owner.strip().lstrip("@").lower()
 
 
+class SensitivePathPolicy(dict[str, list[str]]):
+    """Category -> path patterns mapping with optional per-category exclude_paths."""
+
+    def __init__(
+        self,
+        *args: object,
+        exclude_paths: dict[str, list[str]] | None = None,
+        **kwargs: list[str],
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self.exclude_paths: dict[str, list[str]] = {
+            category: list(patterns)
+            for category, patterns in (exclude_paths or {}).items()
+        }
+
+    def category_exclude_paths(self, category: str) -> tuple[str, ...]:
+        return tuple(self.exclude_paths.get(category, ()))
+
+
 def load_sensitive_path_policy(
     repo_root: str | Path = ".",
     policy_path: str | Path | None = None,
-) -> dict[str, list[str]]:
+) -> SensitivePathPolicy:
     """Load category -> path patterns mapping from .github/sensitive-paths.json."""
     candidate = resolve_policy_path(repo_root=repo_root, policy_path=policy_path)
 
@@ -68,7 +87,8 @@ def load_sensitive_path_policy(
     if not isinstance(categories, dict) or not categories:
         raise ValueError("sensitive-paths policy must define a non-empty 'categories' object")
 
-    policy: dict[str, list[str]] = {}
+    policy_paths: dict[str, list[str]] = {}
+    policy_excludes: dict[str, list[str]] = {}
     for category, cfg in categories.items():
         if not isinstance(category, str) or not category.strip():
             raise ValueError(f"invalid sensitive category name: {category!r}")
@@ -77,13 +97,34 @@ def load_sensitive_path_policy(
         paths = cfg.get("paths")
         if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p.strip() for p in paths):
             raise ValueError(f"sensitive category {category!r} must define a non-empty list of path strings")
-        policy[category] = [p.strip() for p in paths]
+        policy_paths[category] = [p.strip() for p in paths]
 
-    missing = [cat for cat in REQUIRED_SENSITIVE_CATEGORIES if cat not in policy]
+        if "exclude_paths" in cfg:
+            raw_excludes = cfg["exclude_paths"]
+            if not isinstance(raw_excludes, list):
+                raise ValueError(
+                    f"sensitive category {category!r} 'exclude_paths' must be a list of path strings"
+                )
+            validated_excludes: list[str] = []
+            for ep in raw_excludes:
+                if (
+                    not isinstance(ep, str)
+                    or not ep
+                    or ep != ep.strip()
+                    or ep.startswith("/")
+                    or any(ch.isspace() for ch in ep)
+                ):
+                    raise ValueError(
+                        f"sensitive category {category!r} has invalid exclude_paths entry: {ep!r}"
+                    )
+                validated_excludes.append(ep)
+            policy_excludes[category] = validated_excludes
+
+    missing = [cat for cat in REQUIRED_SENSITIVE_CATEGORIES if cat not in policy_paths]
     if missing:
         raise ValueError(f"sensitive-paths policy missing required categories: {', '.join(missing)}")
 
-    return policy
+    return SensitivePathPolicy(policy_paths, exclude_paths=policy_excludes)
 
 
 def load_sensitive_path_owners(
@@ -215,15 +256,40 @@ def path_matches_pattern(path: str, pattern: str) -> bool:
     return bool(_compile_glob_pattern(norm_pattern).match(norm_path))
 
 
+def _category_exclude_paths(
+    policy: dict[str, list[str]],
+    category: str,
+) -> tuple[str, ...]:
+    if isinstance(policy, SensitivePathPolicy):
+        return policy.category_exclude_paths(category)
+    raw = getattr(policy, "exclude_paths", None)
+    if isinstance(raw, dict):
+        return tuple(raw.get(category, ()))
+    return ()
+
+
+def _path_matches_category(
+    norm_path: str,
+    category: str,
+    patterns: list[str],
+    policy: dict[str, list[str]],
+) -> bool:
+    if not any(path_matches_pattern(norm_path, pattern) for pattern in patterns):
+        return False
+    excludes = _category_exclude_paths(policy, category)
+    if any(path_matches_pattern(norm_path, pattern) for pattern in excludes):
+        return False
+    return True
+
+
 def path_matches_policy(path: str, policy: dict[str, list[str]]) -> bool:
     """Return True if path matches any pattern in the loaded sensitive-path policy."""
     norm_path = normalize_repo_path(path)
     if not norm_path:
         return False
     return any(
-        path_matches_pattern(norm_path, pattern)
-        for patterns in policy.values()
-        for pattern in patterns
+        _path_matches_category(norm_path, category, patterns, policy)
+        for category, patterns in policy.items()
     )
 
 
@@ -269,7 +335,7 @@ def classify_sensitive_paths(
     matched_categories: set[str] = set()
     for file_path in files:
         for category, patterns in policy.items():
-            if any(path_matches_pattern(file_path, pattern) for pattern in patterns):
+            if _path_matches_category(file_path, category, patterns, policy):
                 matched_categories.add(category)
 
     categories_sorted = sorted(matched_categories)
