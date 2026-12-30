@@ -768,7 +768,8 @@ private fun SplitWipeDividerChrome(
             handleVerticalPaddingPx = handleVerticalPaddingPx,
         )
 
-        LaunchedEffect(posture, widthPx, overlayOriginInWindow?.x, handleStripWidthPx, density.density) {
+        val overlayOriginX = overlayOriginInWindow?.x
+        LaunchedEffect(posture, widthPx, overlayOriginX, handleStripWidthPx, density.density) {
             val origin = overlayOriginInWindow ?: return@LaunchedEffect
             if (!posture.isBook) return@LaunchedEffect
             val safeRatio = resolveHingeSafeSplitRatio(

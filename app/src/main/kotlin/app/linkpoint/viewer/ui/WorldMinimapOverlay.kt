@@ -433,7 +433,10 @@ fun WorldMinimapOverlay(
     var selectedPipId by remember { mutableStateOf<UUID?>(null) }
     var longPressCoords by remember { mutableStateOf<Pair<Float, Float>?>(null) }
 
-    val backdropUrl = remember(region?.handle, region?.gridX, region?.gridY, mapServerUrl) {
+    val regionHandle = region?.handle
+    val regionGridX = region?.gridX
+    val regionGridY = region?.gridY
+    val backdropUrl = remember(regionHandle, regionGridX, regionGridY, mapServerUrl) {
         if (region != null && region.handle != 0L) {
             MapTiles.tileUrl(region.gridX, region.gridY, mapServerUrl)
         } else {

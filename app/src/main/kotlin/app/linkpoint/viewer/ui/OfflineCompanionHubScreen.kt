@@ -201,11 +201,10 @@ internal fun OfflineCompanionHubScreen(
                 },
             )
     }
-    LaunchedEffect(selectedAccount?.canonicalScope) {
-        selectedAccount?.canonicalScope?.let { scope ->
-            if (selectedScope != scope) {
-                selectedScope = scope
-            }
+    val selectedAccountScope = selectedAccount?.canonicalScope
+    LaunchedEffect(selectedAccountScope) {
+        if (selectedAccountScope != null && selectedScope != selectedAccountScope) {
+            selectedScope = selectedAccountScope
         }
     }
 

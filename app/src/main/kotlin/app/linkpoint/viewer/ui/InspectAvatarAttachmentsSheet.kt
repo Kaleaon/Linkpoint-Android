@@ -478,7 +478,8 @@ internal fun InspectAvatarAttachmentsSheet(
     }
 
     // Expand the top item by default when first populated.
-    LaunchedEffect(displayedItems.firstOrNull()?.localId) {
+    val firstDisplayedLocalId = displayedItems.firstOrNull()?.localId
+    LaunchedEffect(firstDisplayedLocalId) {
         if (expandedLocalId == null && displayedItems.isNotEmpty()) {
             expandedLocalId = displayedItems.first().localId
         }
