@@ -15,6 +15,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Msg
 import app.linkpoint.core.updateInventoryState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -353,6 +354,8 @@ class ProtectedFoldersSessionTest {
                 // while moves staying within the same protected ancestor succeed.
                 val protectedItemId = UUID.fromString("00000000-0000-4000-8000-000000000201")
                 val unprotectedItemId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+                val protectedNoCopyItemId = UUID.fromString("00000000-0000-4000-8000-000000000203")
+                val recipientId = UUID.fromString("00000000-0000-4000-8000-000000000299")
                 val protectedItem = InventoryItem(
                     id = protectedItemId,
                     parentId = createdSubfolderId,
@@ -361,6 +364,17 @@ class ProtectedFoldersSessionTest {
                     invType = 6,
                     description = "",
                     assetId = UUID.randomUUID(),
+                    ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+                )
+                val protectedNoCopyItem = InventoryItem(
+                    id = protectedNoCopyItemId,
+                    parentId = createdSubfolderId,
+                    name = "Limited Gacha Mesh",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    ownerMask = InventoryItem.PERM_TRANSFER,
                 )
                 val unprotectedItem = InventoryItem(
                     id = unprotectedItemId,
@@ -373,10 +387,11 @@ class ProtectedFoldersSessionTest {
                 )
                 session.updateInventoryState { st, index ->
                     index[protectedItemId] = createdSubfolderId
+                    index[protectedNoCopyItemId] = createdSubfolderId
                     index[unprotectedItemId] = siblingCustomId
                     st.copy(
                         items = st.items + mapOf(
-                            createdSubfolderId to listOf(protectedItem),
+                            createdSubfolderId to listOf(protectedItem, protectedNoCopyItem),
                             siblingCustomId to listOf(unprotectedItem),
                         ),
                     )
@@ -404,6 +419,67 @@ class ProtectedFoldersSessionTest {
                 )
                 assertEquals(0, bulkProtectedItem.succeeded)
                 assertEquals(1, bulkProtectedItem.failed)
+
+                // No-copy item inside protected folder subtree must be blocked from single-item share and object drop
+                // before any simulator packet leaves or local inventory is mutated.
+                sim.packets.clear()
+                notices.clear()
+                val shareNoCopyErr = runCatching {
+                    session.shareInventoryItem(protectedNoCopyItemId, recipientId, "Alice")
+                }.exceptionOrNull()
+                assertTrue(shareNoCopyErr is InventoryGuardException)
+                assertEquals(
+                    SessionNoticeReason.ItemInsideProtectedFolder("Limited Gacha Mesh", "Mesh Bodies (No-Copy)"),
+                    (shareNoCopyErr as InventoryGuardException).noticeReason,
+                )
+                assertTrue(
+                    notices.any {
+                        (it as? ViewerNotice.Error)?.typedReason ==
+                            SessionNoticeReason.ItemInsideProtectedFolder("Limited Gacha Mesh", "Mesh Bodies (No-Copy)")
+                    },
+                )
+                assertTrue(
+                    "Blocked no-copy share must send zero ImprovedInstantMessage packets",
+                    sim.packets.none { it.first == Msg.ImprovedInstantMessage },
+                )
+                assertEquals(
+                    createdSubfolderId,
+                    session.inventory.value.findItem(protectedNoCopyItemId)?.parentId,
+                )
+
+                notices.clear()
+                val staleSnapshot = protectedNoCopyItem.copy(parentId = siblingCustomId)
+                val dropNoCopyErr = runCatching {
+                    session.copyInventoryToTask(localId = 888L, item = staleSnapshot)
+                }.exceptionOrNull()
+                assertTrue(dropNoCopyErr is InventoryGuardException)
+                assertEquals(
+                    SessionNoticeReason.ItemInsideProtectedFolder("Limited Gacha Mesh", "Mesh Bodies (No-Copy)"),
+                    (dropNoCopyErr as InventoryGuardException).noticeReason,
+                )
+                assertTrue(
+                    notices.any {
+                        (it as? ViewerNotice.Error)?.typedReason ==
+                            SessionNoticeReason.ItemInsideProtectedFolder("Limited Gacha Mesh", "Mesh Bodies (No-Copy)")
+                    },
+                )
+                assertTrue(
+                    "Blocked no-copy object drop must send zero UpdateTaskInventory packets",
+                    sim.packets.none { it.first == Msg.UpdateTaskInventory },
+                )
+
+                // Copyable item inside protected folder subtree can still be shared and dropped into objects.
+                val _ = session.shareInventoryItem(protectedItemId, recipientId, "Alice")
+                val _ = sim.awaitPacket(Msg.ImprovedInstantMessage)
+                assertEquals(1, sim.packets.count { it.first == Msg.ImprovedInstantMessage })
+                assertEquals(
+                    createdSubfolderId,
+                    session.inventory.value.findItem(protectedItemId)?.parentId,
+                )
+
+                session.copyInventoryToTask(localId = 888L, item = protectedItem)
+                val _ = sim.awaitPacket(Msg.UpdateTaskInventory)
+                assertEquals(1, sim.packets.count { it.first == Msg.UpdateTaskInventory })
 
                 // Moving item within the same protected ancestor (from Subfolder up to Mesh Bodies) succeeds
                 session.moveInventoryItemAsync(protectedItemId, protectedChildId)

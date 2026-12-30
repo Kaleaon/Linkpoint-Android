@@ -293,6 +293,8 @@ internal class WorldRendererFrameLoopDelegate(
             sceneDepthLastPose = null
             sceneDepthFramesSinceRedraw = 0
             sceneDepthPass.resize(width, height)
+            godRaysPass.resize(width, height)
+            environmentRenderer.setGodRaysDirectFallbackSuppressed(false)
             materials.bindPlanarMirrorMap(null, null)
             planarMirrorTargetValid = false
             planarMirrorWasActive = false

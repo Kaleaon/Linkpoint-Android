@@ -1,10 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
@@ -16,6 +23,8 @@ import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,10 +40,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import java.io.File
@@ -657,6 +668,356 @@ class BulkUploadSpoolAndTrimRobolectricTest {
         } finally {
             scope.cancel()
             val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun shouldDisposeBulkUploadControllerOnDisposeDistinguishesRecreationFromExit() {
+        assertTrue(
+            "Non-Activity host must dispose immediately",
+            shouldDisposeBulkUploadControllerOnDispose(activity = null, lifecycleState = Lifecycle.State.CREATED),
+        )
+
+        val finishingActivity = object : Activity() {
+            override fun isFinishing(): Boolean = true
+            override fun isChangingConfigurations(): Boolean = false
+        }
+        assertTrue(
+            "Finishing Activity must dispose even when stopped/destroyed",
+            shouldDisposeBulkUploadControllerOnDispose(finishingActivity, Lifecycle.State.DESTROYED),
+        )
+
+        val configChangeActivity = object : Activity() {
+            override fun isFinishing(): Boolean = false
+            override fun isChangingConfigurations(): Boolean = true
+        }
+        assertFalse(
+            "Configuration change must retain controller",
+            shouldDisposeBulkUploadControllerOnDispose(configChangeActivity, Lifecycle.State.RESUMED),
+        )
+
+        val activeActivity = object : Activity() {
+            override fun isFinishing(): Boolean = false
+            override fun isChangingConfigurations(): Boolean = false
+        }
+        assertFalse(
+            "Background Activity destruction (lifecycle < STARTED) must retain controller",
+            shouldDisposeBulkUploadControllerOnDispose(activeActivity, Lifecycle.State.DESTROYED),
+        )
+        assertFalse(
+            "Stopped Activity (CREATED) must retain controller",
+            shouldDisposeBulkUploadControllerOnDispose(activeActivity, Lifecycle.State.CREATED),
+        )
+        assertTrue(
+            "Explicit screen exit while STARTED must dispose controller",
+            shouldDisposeBulkUploadControllerOnDispose(activeActivity, Lifecycle.State.STARTED),
+        )
+        assertTrue(
+            "Explicit screen exit while RESUMED must dispose controller",
+            shouldDisposeBulkUploadControllerOnDispose(activeActivity, Lifecycle.State.RESUMED),
+        )
+    }
+
+    @Test
+    fun bulkUploadControllerStoreRetainsPerHostAndCancelsOwnedScopeOnDispose() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_store_retain_test")
+        val activityController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val stagedBatchDir = File(File(app.cacheDir, "inbound_shares"), "batch_store_${System.nanoTime()}").apply {
+            val _ = mkdirs()
+        }
+        try {
+            val file1 = writeTempTextFile(stagedBatchDir, "note_a.txt", "Alpha body")
+            val controller1 = BulkUploadControllerStore.getOrCreate(host, activityController.get(), stubAudioTranscoder)
+            val controller2 = BulkUploadControllerStore.getOrCreate(host, activityController.get(), stubAudioTranscoder)
+            assertSame("Store must return same BulkUploadController per ViewerHost", controller1, controller2)
+            assertSame(controller1, BulkUploadControllerStore.peek(host))
+            assertTrue("Owned retained scope must be active", controller1.isScopeActive)
+
+            controller1.batchDirPath = stagedBatchDir.absolutePath
+            assertEquals(stagedBatchDir.absolutePath, host.activeBulkUploadBatchDirPath)
+
+            controller1.enqueueUris(
+                uris = listOf(Uri.fromFile(file1)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("note_a.txt"),
+                stagedPaths = listOf(file1.absolutePath),
+            )
+            awaitNotPreparing(controller1)
+
+            val activeSpoolDir = requireNotNull(controller1.spoolDirPath)
+            assertEquals(activeSpoolDir, host.activeBulkUploadSpoolDirPath)
+            assertTrue(File(activeSpoolDir).isDirectory)
+
+            BulkUploadControllerStore.dispose(host, controller1)
+            assertNull("Disposed controller must be evicted from store", BulkUploadControllerStore.peek(host))
+            assertFalse("Owned scope must be cancelled on dispose", controller1.isScopeActive)
+            assertTrue("Queue must be cleared on dispose", controller1.queue.isEmpty())
+            assertNull(host.activeBulkUploadSpoolDirPath)
+            assertNull(host.activeBulkUploadBatchDirPath)
+            assertFalse("Spool dir must be deleted on dispose", File(activeSpoolDir).exists())
+            assertFalse("Batch dir must be deleted on dispose", stagedBatchDir.exists())
+        } finally {
+            BulkUploadControllerStore.peek(host)?.let { BulkUploadControllerStore.dispose(host, it) }
+            val _ = activityController.destroy()
+            val _ = stagedBatchDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun viewerHostTrimMemoryProtectsActiveBulkUploadBatchDirAfterShareConsumption() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_trim_batch_protect_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val controller = BulkUploadController(
+            host = host,
+            ctx = app,
+            scope = scope,
+            audioTranscoder = stubAudioTranscoder,
+            minFreeSpaceBytes = 0L,
+        )
+        val stagingRoot = File(app.cacheDir, "inbound_shares").apply { val _ = mkdirs() }
+        val activeBatchDir = File(stagingRoot, "batch_active_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val activeBatchFile = writeTempTextFile(activeBatchDir, "shared_1.txt", "Keep me")
+        val staleBatchDir = File(stagingRoot, "batch_stale_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val staleBatchFile = writeTempTextFile(staleBatchDir, "stale_1.txt", "Sweep me")
+        val stagingWatch = FileSystems.getDefault().newWatchService()
+        val _ = stagingRoot.toPath().register(stagingWatch, StandardWatchEventKinds.ENTRY_DELETE)
+        try {
+            // PendingInboundUpload has already been consumed (null), only controller holds batchDirPath.
+            assertNull(host.pendingInboundUpload.value)
+            controller.batchDirPath = activeBatchDir.absolutePath
+            assertEquals(activeBatchDir.absolutePath, host.activeBulkUploadBatchDirPath)
+
+            host.trimMemory(MemoryTrimTier.NORMAL)
+
+            while (staleBatchFile.exists()) {
+                val key = stagingWatch.poll(5, TimeUnit.SECONDS) ?: break
+                val _ = key.pollEvents()
+                val _ = key.reset()
+            }
+            assertFalse("Stale inbound share batch must be swept on trimMemory", staleBatchFile.exists())
+            assertTrue("Active bulk upload batch file must be protected from trimMemory sweep", activeBatchFile.isFile)
+        } finally {
+            stagingWatch.close()
+            controller.dispose()
+            assertNull(host.activeBulkUploadBatchDirPath)
+            scope.cancel()
+            val _ = activeBatchDir.deleteRecursively()
+            val _ = staleBatchDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rebindingUiCallbacksAfterRecreationDeliversCompletionToNewComposition() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_rebind_callbacks_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val tempDir = File(app.cacheDir, "bulk_rebind_inputs_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val folderId = UUID.randomUUID()
+        val uploadGate = CompletableDeferred<Unit>()
+        var staleFinishCalls = 0
+        var staleReceiptCalls = 0
+        var staleNoticeCalls = 0
+        val newFinished = CompletableDeferred<Unit>()
+        val newReceipts = mutableListOf<UploadedAssetReceipt>()
+        val newNotices = mutableListOf<String?>()
+        try {
+            val file1 = writeTempTextFile(tempDir, "note_rebind.txt", "Rebind payload")
+            val controller = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = scope,
+                audioTranscoder = stubAudioTranscoder,
+                minFreeSpaceBytes = 0L,
+                confirmUpload = { quote, _ ->
+                    uploadGate.await()
+                    AssetUploadResult(
+                        assetId = UUID.randomUUID(),
+                        inventoryItemId = UUID.randomUUID(),
+                        folderId = quote.folderId,
+                        uploadPrice = quote.uploadPrice,
+                    )
+                },
+                syncFolders = {},
+                refreshBalance = {},
+            )
+
+            controller.enqueueUris(
+                uris = listOf(Uri.fromFile(file1)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("note_rebind.txt"),
+            )
+            awaitNotPreparing(controller)
+
+            val item = controller.queue.single()
+            val quote = AssetUploadQuote(
+                assetType = "notecard",
+                inventoryType = "notecard",
+                assetTypeCode = 7,
+                invTypeCode = 7,
+                folderId = folderId,
+                name = item.assetName,
+                description = "",
+                nextOwnerMask = 0,
+                uploaderUrl = "https://example.invalid/upload/rebind",
+                uploadPrice = 0,
+            )
+            controller.quoteState = BatchUploadQuoteState.Quoted(
+                itemQuotes = mapOf(item.id to quote),
+                totalPriceLinden = 0,
+                compatibleCount = 1,
+            )
+
+            controller.quoteAndConfirm(
+                onlyFailed = false,
+                hasUploadCap = true,
+                isUploading = false,
+                assetDesc = "",
+                targetFolderId = folderId,
+                resolvedDestLabel = "Notecards",
+                permMask = 0,
+                balanceLinden = 100,
+                onStartUploading = {},
+                onFinishUploading = { staleFinishCalls++ },
+                onStatusNotice = { staleNoticeCalls++ },
+                onClearUploadError = {},
+                onReceiptAdded = { staleReceiptCalls++ },
+            )
+            val payment = host.paymentTarget.value as? PaymentTarget.BulkAssetUploadFee
+            assertNotNull(payment)
+            payment!!.onConfirmUpload()
+
+            // Simulate Activity recreation rebinding callbacks while upload is in flight.
+            controller.bindUiCallbacks(
+                BulkUploadUiCallbacks(
+                    onFinishUploading = { val _ = newFinished.complete(Unit) },
+                    onStatusNotice = { val _ = newNotices.add(it) },
+                    onReceiptAdded = { val _ = newReceipts.add(it) },
+                ),
+            )
+            val _ = uploadGate.complete(Unit)
+
+            withTimeout(5_000L) { newFinished.await() }
+            assertEquals("Stale finish callback must not run after rebind", 0, staleFinishCalls)
+            assertEquals("Stale receipt callback must not run after rebind", 0, staleReceiptCalls)
+            assertEquals("Stale notice callback must not run after rebind", 0, staleNoticeCalls)
+            assertEquals("New composition must receive uploaded receipt", 1, newReceipts.size)
+            assertTrue("New composition must receive completion notice", newNotices.any { !it.isNullOrBlank() })
+            controller.dispose()
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun activityRecreationPreservesBulkQueueSpoolBatchAndMultiPickerRoutingWhileExitDisposes() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_activity_recreation_test")
+        val stagingRoot = File(app.cacheDir, "inbound_shares").apply { val _ = mkdirs() }
+        val stagedBatchDir = File(stagingRoot, "batch_recreate_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val extraTempDir = File(app.cacheDir, "bulk_recreate_extra_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val firstActivityController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        var secondActivityController: org.robolectric.android.controller.ActivityController<ComponentActivity>? = null
+        try {
+            val file1 = writeTempTextFile(stagedBatchDir, "shared_one.txt", "First staged body")
+            val file2 = writeTempTextFile(stagedBatchDir, "shared_two.txt", "Second staged body")
+            val file3 = writeTempTextFile(extraTempDir, "added_after_recreate.txt", "Third body")
+
+            firstActivityController.get().setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AssetUploadScreen(host = host)
+                }
+            }
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val controllerBefore = requireNotNull(BulkUploadControllerStore.peek(host))
+            controllerBefore.batchDirPath = stagedBatchDir.absolutePath
+            controllerBefore.enqueueUris(
+                uris = listOf(Uri.fromFile(file1), Uri.fromFile(file2)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("shared_one.txt", "shared_two.txt"),
+                stagedPaths = listOf(file1.absolutePath, file2.absolutePath),
+            )
+            awaitNotPreparing(controllerBefore)
+
+            controllerBefore.renameItem(controllerBefore.queue[0].id, "CustomRenamedOne")
+            controllerBefore.toggleSkipItem(controllerBefore.queue[1].id)
+
+            val spoolDirBefore = requireNotNull(controllerBefore.spoolDirPath)
+            val firstSpoolPath = requireNotNull(controllerBefore.queue[0].spooledPayloadPath)
+            assertTrue(File(spoolDirBefore).isDirectory)
+            assertTrue(File(firstSpoolPath).isFile)
+            assertEquals(stagedBatchDir.absolutePath, host.activeBulkUploadBatchDirPath)
+
+            // Simulate background Activity destruction (non-finishing stop + destroy).
+            val _ = firstActivityController.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            // Retained controller, queue customizations, spool files, and staged batch files must survive.
+            val retainedAfterDestroy = BulkUploadControllerStore.peek(host)
+            assertSame("Controller must survive non-finishing Activity destruction", controllerBefore, retainedAfterDestroy)
+            assertTrue("Retained scope must remain active across recreation", controllerBefore.isScopeActive)
+            assertEquals(2, controllerBefore.queue.size)
+            assertEquals("CustomRenamedOne", controllerBefore.queue[0].assetName)
+            assertTrue(controllerBefore.queue[1].userSkipped)
+            assertTrue("Spool dir must survive Activity destruction", File(spoolDirBefore).isDirectory)
+            assertTrue("Spooled payload must survive Activity destruction", File(firstSpoolPath).isFile)
+            assertTrue("Staged batch dir must survive Activity destruction", stagedBatchDir.isDirectory)
+            assertTrue("Staged batch file must survive Activity destruction", file1.isFile)
+            assertEquals(stagedBatchDir.absolutePath, host.activeBulkUploadBatchDirPath)
+
+            // Mount recreated Activity with AssetUploadScreen and verify multi-picker routing stays in bulk mode.
+            var showUploadScreen by mutableStateOf(true)
+            secondActivityController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            secondActivityController.get().setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showUploadScreen) {
+                        AssetUploadScreen(host = host)
+                    }
+                }
+            }
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val controllerAfter = requireNotNull(BulkUploadControllerStore.peek(host))
+            assertSame("Recreated AssetUploadScreen must reattach to retained controller", controllerBefore, controllerAfter)
+            assertFalse(
+                "Non-empty queue keeps single-file picker additions in bulk mode",
+                controllerAfter.queue.isEmpty(),
+            )
+
+            // Adding a single file after recreation appends to the existing bulk queue.
+            controllerAfter.enqueueUris(
+                uris = listOf(Uri.fromFile(file3)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("added_after_recreate.txt"),
+            )
+            awaitNotPreparing(controllerAfter)
+            assertEquals(3, controllerAfter.queue.size)
+            assertEquals("CustomRenamedOne", controllerAfter.queue[0].assetName)
+            assertEquals("added_after_recreate", controllerAfter.queue[2].assetName)
+
+            // Explicit screen exit while Activity is RESUMED must dispose and delete disk directories.
+            showUploadScreen = false
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull("Explicit screen exit must evict controller from store", BulkUploadControllerStore.peek(host))
+            assertFalse("Explicit screen exit must cancel retained scope", controllerAfter.isScopeActive)
+            assertTrue("Explicit screen exit must clear queue", controllerAfter.queue.isEmpty())
+            assertNull(host.activeBulkUploadSpoolDirPath)
+            assertNull(host.activeBulkUploadBatchDirPath)
+            assertFalse("Explicit screen exit must delete spool dir", File(spoolDirBefore).exists())
+            assertFalse("Explicit screen exit must delete staged batch dir", stagedBatchDir.exists())
+        } finally {
+            BulkUploadControllerStore.peek(host)?.let { BulkUploadControllerStore.dispose(host, it) }
+            val _ = secondActivityController?.destroy()
+            val _ = stagedBatchDir.deleteRecursively()
+            val _ = extraTempDir.deleteRecursively()
         }
     }
 }

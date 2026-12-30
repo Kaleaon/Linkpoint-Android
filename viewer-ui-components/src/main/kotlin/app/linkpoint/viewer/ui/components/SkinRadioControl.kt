@@ -340,7 +340,7 @@ private fun SkinRadioIndicatorContent(
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(1.5.dp, colors.ringBorder, CircleShape)
+                    .border(resolveXmbControlBorderWidth(resolved), colors.ringBorder, CircleShape)
                     .testTag("skin_radio_xmb"),
                 contentAlignment = Alignment.Center,
             ) {

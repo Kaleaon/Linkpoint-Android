@@ -76,6 +76,10 @@
 #  20. Rejects direct ${{ ... }} expression interpolation inside run: shell blocks
 #      across .github/workflows/*.yml and .github/actions/*/action.yml so dynamic
 #      values are passed through step env: bindings or runner environment variables.
+#  21. Rejects `{ ... } ... | tee` piped subshells in .github/workflows/*.yml and
+#      .github/actions/*/action.yml run: blocks that assign a shell variable inside
+#      the subshell and reference it in the parent shell after the pipe (which
+#      silently drops non-zero exit codes updated inside the subshell).
 
 set -euo pipefail
 
@@ -4062,7 +4066,122 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
-# 8a. Reject direct ${{ ... }} expression interpolation inside run: blocks across workflows and composite actions.
+# 8a. Reject direct ${{ ... }} expression interpolation and piped-subshell variable leaks inside run: blocks across workflows and composite actions.
+strip_shell_comment = lambda do |line|
+  in_single = false
+  in_double = false
+  escaped = false
+  out = +""
+  line.each_char.with_index do |ch, idx|
+    if escaped
+      out << ch
+      escaped = false
+      next
+    end
+    if ch == "\\" && !in_single
+      out << ch
+      escaped = true
+      next
+    end
+    if ch == "'" && !in_double
+      in_single = !in_single
+      out << ch
+      next
+    end
+    if ch == '"' && !in_single
+      in_double = !in_double
+      out << ch
+      next
+    end
+    if ch == "#" && !in_single && !in_double && (idx == 0 || line[idx - 1] =~ /\s/)
+      break
+    end
+    out << ch
+  end
+  out
+end
+
+var_referenced_in_line = lambda do |code, var|
+  return true if code.match?(/(?<!\\)\$#{Regexp.escape(var)}(?![A-Za-z0-9_])/)
+  return true if code.match?(/(?<!\\)\$\{#{Regexp.escape(var)}(?:[^A-Za-z0-9_}]|\})/)
+
+  code.scan(/\(\((.*?)\)\)/).any? { |expr| expr[0].match?(/\b#{Regexp.escape(var)}\b/) }
+end
+
+extract_subshell_assigned_vars = lambda do |body_lines|
+  assigned = []
+  body_lines.each do |raw_line|
+    code = strip_shell_comment.call(raw_line)
+    next if code.strip.empty?
+    next if code.match?(/^\s*local\b/)
+    next if code.match?(/^\s*for\s+[A-Za-z_][A-Za-z0-9_]*\s+in\b/)
+
+    code.scan(/(?:^|[;&|]\s*|(?:then|else|do)\s+)(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(?!=)([^\s;&|}]*(?:"[^"]*"|'[^']*'|[^\s;&|}])*)\s*(?:$|[;&|}])/) do |var_name, _rhs|
+      assigned << var_name unless assigned.include?(var_name)
+    end
+  end
+  assigned
+end
+
+find_piped_tee_subshell_leaks = lambda do |run_script|
+  lines = run_script.lines.map(&:chomp)
+  piped_blocks = []
+  brace_stack = []
+
+  lines.each_with_index do |raw_line, idx|
+    code = strip_shell_comment.call(raw_line)
+    next if code.strip.empty?
+
+    if code =~ /^\s*\{(.*)\}\s*(?:[0-9]*>&[0-9]+|[0-9]*>[^|]+|\s)*(?:\|\&|\|)\s*(?:[^|#]*\s)?tee(?:\s|$)/
+      piped_blocks << { body: [Regexp.last_match(1)], end_idx: idx }
+      next
+    end
+
+    if code.match?(/(?:^|[;&|]\s*|\)\s*|(?:then|else|do)\s+)\{\s*$/)
+      brace_stack << idx
+      next
+    end
+
+    if code =~ /^\s*\}(.*)$/
+      rest = Regexp.last_match(1)
+      start_idx = brace_stack.pop
+      next if start_idx.nil?
+
+      if rest.match?(/^\s*(?:[0-9]*>&[0-9]+|[0-9]*>[^|]+|\s)*(?:\|\&|\|)\s*(?:[^|#]*\s)?tee(?:\s|$)/)
+        piped_blocks << { body: lines[(start_idx + 1)...idx], end_idx: idx }
+      end
+    end
+  end
+
+  leaked = []
+  piped_blocks.each do |block|
+    active_vars = extract_subshell_assigned_vars.call(block[:body])
+    next if active_vars.empty?
+
+    lines[(block[:end_idx] + 1)..-1].each do |after_raw|
+      after_code = strip_shell_comment.call(after_raw)
+      next if after_code.strip.empty?
+
+      active_vars.dup.each do |var|
+        if after_code =~ /^\s*(?:export\s+)?#{Regexp.escape(var)}=(?!=)(.*)$/
+          rhs = Regexp.last_match(1)
+          if var_referenced_in_line.call(rhs, var)
+            leaked << var unless leaked.include?(var)
+          else
+            active_vars.delete(var)
+          end
+          next
+        end
+        if var_referenced_in_line.call(after_code, var)
+          leaked << var unless leaked.include?(var)
+        end
+      end
+    end
+  end
+
+  leaked
+end
+
 (workflow_paths + action_paths).each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
   doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
@@ -4085,10 +4204,17 @@ end
       next unless step.is_a?(Hash)
 
       run_script = step["run"]
-      next unless run_script.is_a?(String) && run_script.include?("${{")
+      next unless run_script.is_a?(String)
 
       step_label = step["name"] || "step ##{idx + 1}"
-      errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+      if run_script.include?("${{")
+        errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+      end
+
+      leaked_vars = find_piped_tee_subshell_leaks.call(run_script)
+      unless leaked_vars.empty?
+        errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): `{ ... } | tee` piped subshell assigns #{leaked_vars.join(", ")} inside the subshell and references it in the parent shell after the pipe; move initialization and exit inside the piped `{ ... }` block so `set -o pipefail` propagates failures"
+      end
     end
   end
 end

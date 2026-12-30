@@ -492,6 +492,7 @@ class LegacyBakeCacheTest {
                     http = stubHttp(),
                     scope = scope,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    logoutTimeoutMs = 100L,
                 )
                 sessionRef = session
                 try {
@@ -544,6 +545,7 @@ class LegacyBakeCacheTest {
                 http = stubHttp(),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                logoutTimeoutMs = 100L,
             )
             try {
                 session.connect(loginResult(sim))
@@ -594,6 +596,7 @@ class LegacyBakeCacheTest {
                 http = stubHttp(),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                logoutTimeoutMs = 100L,
             )
             try {
                 session.connect(loginResult(sim))
@@ -705,6 +708,7 @@ class LegacyBakeCacheTest {
                 http = fakeHttp,
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                logoutTimeoutMs = 100L,
             )
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -767,6 +771,7 @@ class LegacyBakeCacheTest {
                 http = stubHttp(),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                logoutTimeoutMs = 100L,
             )
             try {
                 session.connect(loginResult(sim))

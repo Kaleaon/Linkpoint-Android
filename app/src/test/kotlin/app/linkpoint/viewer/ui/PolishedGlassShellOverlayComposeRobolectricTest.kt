@@ -93,6 +93,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.DocumentAudioDocument
+import app.linkpoint.viewer.audio.DocumentAudioSourceKind
 import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
@@ -3832,6 +3834,370 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             "Compact-height landscape folded actions must not include extra dock inset (gap=$landscapeBottomGap)",
             landscapeBottomGap < 48.dp,
         )
+    }
+
+    @Test
+    fun compactActiveAudioMiniPlayerClearsPolishedDockAndNavBarWithInteractive48DpControls() {
+        val host = testHost()
+        host.documentAudioReader.playDocument(
+            DocumentAudioDocument(
+                id = "nc-polished-compact",
+                title = "Polished Compact Audio Guide",
+                sourceKind = DocumentAudioSourceKind.NOTECARD,
+                rawText = "First paragraph.\n\nSecond paragraph.\n\nThird paragraph.",
+            ),
+        )
+        try {
+            lateinit var hostView: View
+            val viewportWidth = 411.dp
+            val viewportHeight = 800.dp
+            var bottomChromeHeightDp = 0.dp
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(viewportWidthDp = viewportWidth),
+                        ) {
+                            bottomChromeHeightDp = LocalShellBottomChromeHeightDp.current
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.documentAudioReader.state.value.isActive
+            }
+            composeRule.waitForIdle()
+
+            val density = hostView.resources.displayMetrics.density
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (24f * density).toInt(),
+                    navBottom = (48f * density).toInt(),
+                    imeBottom = 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val miniPlayerBounds = composeRule.onNodeWithTag("document_audio_mini_player_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertFalse(
+                "Polished dock ($dockBounds) and mini-player ($miniPlayerBounds) must not intersect",
+                rectsIntersect(dockBounds, miniPlayerBounds),
+            )
+            assertTrue(
+                "Polished dock bottom (${dockBounds.bottom}) must sit above mini-player top (${miniPlayerBounds.top})",
+                dockBounds.bottom <= miniPlayerBounds.top + 1.dp,
+            )
+            assertTrue(
+                "Mini-player bottom (${miniPlayerBounds.bottom}) must clear 48.dp navBar (max=${viewportHeight - 48.dp})",
+                miniPlayerBounds.bottom <= viewportHeight - 48.dp + 1.dp,
+            )
+            assertTrue(
+                "LocalShellBottomChromeHeightDp ($bottomChromeHeightDp) must stay positive while mini-player is active",
+                bottomChromeHeightDp > 0.dp,
+            )
+
+            val _ = composeRule.onNodeWithTag("document_audio_mini_play_pause")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertTrue(
+                "Play/Pause tap must toggle playback state to paused",
+                host.documentAudioReader.state.value.isPaused,
+            )
+
+            val _ = composeRule.onNodeWithTag("document_audio_mini_next")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Next paragraph tap must advance paragraph index",
+                1,
+                host.documentAudioReader.state.value.currentParagraphIndex,
+            )
+
+            val _ = composeRule.onNodeWithTag("document_audio_mini_close")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                !host.documentAudioReader.state.value.isActive
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "LocalShellBottomChromeHeightDp must return to 0.dp once audio stops",
+                0.dp,
+                bottomChromeHeightDp,
+            )
+        } finally {
+            host.documentAudioReader.stop()
+        }
+    }
+
+    @Test
+    fun snackbarClearsPolishedDockAndActiveMiniPlayerWithoutDoubleNavPadding() {
+        val host = testHost()
+        host.documentAudioReader.playDocument(
+            DocumentAudioDocument(
+                id = "nc-polished-snack",
+                title = "Snackbar Audio Guide",
+                sourceKind = DocumentAudioSourceKind.NOTECARD,
+                rawText = "Paragraph one.\n\nParagraph two.",
+            ),
+        )
+        try {
+            lateinit var hostView: View
+            val viewportWidth = 411.dp
+            val viewportHeight = 800.dp
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                val snack = remember { SnackbarHostState() }
+                LaunchedEffect(snack) {
+                    val _ = snack.showSnackbar(
+                        message = "Audio active snackbar",
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(viewportWidthDp = viewportWidth, snack = snack),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.documentAudioReader.state.value.isActive
+            }
+            composeRule.waitForIdle()
+
+            val density = hostView.resources.displayMetrics.density
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (24f * density).toInt(),
+                    navBottom = (48f * density).toInt(),
+                    imeBottom = 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val snackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val miniPlayerBounds = composeRule.onNodeWithTag("document_audio_mini_player_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertFalse(
+                "Snackbar ($snackbarBounds) must not intersect floating dock ($dockBounds)",
+                rectsIntersect(snackbarBounds, dockBounds),
+            )
+            assertFalse(
+                "Snackbar ($snackbarBounds) must not intersect mini-player ($miniPlayerBounds)",
+                rectsIntersect(snackbarBounds, miniPlayerBounds),
+            )
+            assertTrue(
+                "Snackbar bottom (${snackbarBounds.bottom}) must sit above floating dock top (${dockBounds.top})",
+                snackbarBounds.bottom <= dockBounds.top + 1.dp,
+            )
+            val gapAboveDock = dockBounds.top - snackbarBounds.bottom
+            assertTrue(
+                "Snackbar gap above floating dock ($gapAboveDock) must not double-pad 48.dp navBar",
+                gapAboveDock <= 24.dp,
+            )
+        } finally {
+            host.documentAudioReader.stop()
+        }
+    }
+
+    @Test
+    fun wideStartRailPolishedGlassMiniPlayerClearsNavBarWhenSoftKeyBarHidden() {
+        val host = testHost()
+        host.documentAudioReader.playDocument(
+            DocumentAudioDocument(
+                id = "nc-polished-wide-rail",
+                title = "Wide Rail Audio Guide",
+                sourceKind = DocumentAudioSourceKind.NOTECARD,
+                rawText = "Paragraph one.\n\nParagraph two.",
+            ),
+        )
+        try {
+            lateinit var hostView: View
+            val viewportWidth = 840.dp
+            val viewportHeight = 600.dp
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = viewportWidth,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.documentAudioReader.state.value.isActive
+            }
+            composeRule.waitForIdle()
+
+            val density = hostView.resources.displayMetrics.density
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (24f * density).toInt(),
+                    navBottom = (48f * density).toInt(),
+                    imeBottom = 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_polished_rail").assertIsDisplayed()
+            composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+            val miniPlayerBounds = composeRule.onNodeWithTag("document_audio_mini_player_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Wide start-rail mini-player bottom (${miniPlayerBounds.bottom}) must clear 48.dp navBar (max=${viewportHeight - 48.dp})",
+                miniPlayerBounds.bottom <= viewportHeight - 48.dp + 1.dp,
+            )
+        } finally {
+            host.documentAudioReader.stop()
+        }
+    }
+
+    @Test
+    fun bookPosturePolishedDockAndActiveMiniPlayerStayClampedToLeadingPaneWithoutOverlap() {
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp-port")
+        val host = testHost()
+        host.documentAudioReader.playDocument(
+            DocumentAudioDocument(
+                id = "nc-polished-book",
+                title = "Book Posture Audio Guide",
+                sourceKind = DocumentAudioSourceKind.NOTECARD,
+                rawText = "Paragraph one.\n\nParagraph two.",
+            ),
+        )
+        try {
+            var activeDirection by mutableStateOf(LayoutDirection.Ltr)
+            var densityScale = 1f
+            val viewportWidth = 720.dp
+            val viewportHeight = 800.dp
+
+            composeRule.setContent {
+                densityScale = LocalDensity.current.density
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = (350f * densityScale).toInt(),
+                        top = 0,
+                        right = (370f * densityScale).toInt(),
+                        bottom = (800f * densityScale).toInt(),
+                    ),
+                )
+                CompositionLocalProvider(
+                    LocalWindowPosture provides bookPosture,
+                    LocalLayoutDirection provides activeDirection,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                        Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.BOTTOM_DOCK,
+                                state = makeState(
+                                    isWide = false,
+                                    viewportWidthDp = viewportWidth,
+                                ),
+                            ) {
+                                Box(Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.documentAudioReader.state.value.isActive
+            }
+            composeRule.waitForIdle()
+
+            // LTR: both dock and mini-player stay in leading pane [0..350dp] and do not overlap.
+            val ltrDockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val ltrMiniBounds = composeRule.onNodeWithTag("document_audio_mini_player_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertFalse(
+                "BOOK LTR dock ($ltrDockBounds) and mini-player ($ltrMiniBounds) must not intersect",
+                rectsIntersect(ltrDockBounds, ltrMiniBounds),
+            )
+            assertTrue(
+                "BOOK LTR dock ($ltrDockBounds) must stay <= 350dp hinge",
+                ltrDockBounds.right.value <= 351.5f,
+            )
+            assertTrue(
+                "BOOK LTR mini-player ($ltrMiniBounds) must stay <= 350dp hinge",
+                ltrMiniBounds.right.value <= 351.5f,
+            )
+
+            // RTL: both mirror to leading pane [370..720dp] and do not overlap.
+            composeRule.runOnUiThread {
+                activeDirection = LayoutDirection.Rtl
+            }
+            composeRule.waitForIdle()
+            val rtlDockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val rtlMiniBounds = composeRule.onNodeWithTag("document_audio_mini_player_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertFalse(
+                "BOOK RTL dock ($rtlDockBounds) and mini-player ($rtlMiniBounds) must not intersect",
+                rectsIntersect(rtlDockBounds, rtlMiniBounds),
+            )
+            assertTrue(
+                "BOOK RTL dock ($rtlDockBounds) must stay >= 370dp hinge",
+                rtlDockBounds.left.value >= 368.5f,
+            )
+            assertTrue(
+                "BOOK RTL mini-player ($rtlMiniBounds) must stay >= 370dp hinge",
+                rtlMiniBounds.left.value >= 368.5f,
+            )
+        } finally {
+            host.documentAudioReader.stop()
+        }
     }
 
     private fun rectsIntersect(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top

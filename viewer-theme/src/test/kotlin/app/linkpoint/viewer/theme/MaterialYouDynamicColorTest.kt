@@ -389,6 +389,12 @@ class MaterialYouDynamicColorTest {
                     assertContrast("$label badge", extra.badge, bg, ColorContrast.WCAG_AA_CHROME)
                     assertContrast("$label trackOutline", extra.trackOutline, bg, 3.15)
                 }
+                assertContrast(
+                    "$label trackOutline/surfaceContainerHighest",
+                    extra.trackOutline,
+                    scheme.surfaceContainerHighest,
+                    3.15,
+                )
 
                 // Status hue/luminance separation
                 val errPriHueDist = ColorContrast.hueDistance(
@@ -520,6 +526,12 @@ class MaterialYouDynamicColorTest {
                     assertContrast("$label badge", extra.badge, bg, ColorContrast.WCAG_AA_CHROME)
                     assertContrast("$label trackOutline", extra.trackOutline, bg, 3.15)
                 }
+                assertContrast(
+                    "$label trackOutline/surfaceContainerHighest",
+                    extra.trackOutline,
+                    scheme.surfaceContainerHighest,
+                    3.15,
+                )
 
                 assertTrue(
                     "$label status triad (ok/warn/error) must stay distinct",

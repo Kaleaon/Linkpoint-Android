@@ -660,6 +660,139 @@ class FilamentRendererSafetyTest {
         assertSame(liveOccTex, postEvictSelection.occlusionTexture)
     }
 
+    @Test
+    fun `peekOrmRepackSelection and evictBySourceTextureId support standalone and transformed occlusion maps`() {
+        val mrId = UUID.randomUUID()
+        val occId = UUID.randomUUID()
+        val occXform = TextureTransform(offsetU = 0.25f, scaleU = 2f, scaleV = 2f)
+        val mrXform = TextureTransform(offsetV = 0.5f, scaleU = 1f, scaleV = 1f)
+
+        val standalonePbr = ResolvedPbr.resolve(null, null).copy(
+            textures = mapOf(TextureSlot.OCCLUSION to occId),
+            transforms = mapOf(TextureSlot.OCCLUSION to occXform),
+            occlusionStrength = 0.9f,
+        )
+        assertTrue(isOrmRepackEligible(standalonePbr, wantsExtendedPbr = true, mrId = null, occlusionId = occId))
+        assertFalse(isOrmRepackEligible(standalonePbr, wantsExtendedPbr = false, mrId = null, occlusionId = occId))
+
+        val mismatchedPbr = ResolvedPbr.resolve(null, null).copy(
+            textures = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to mrId,
+                TextureSlot.OCCLUSION to occId,
+            ),
+            transforms = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to mrXform,
+                TextureSlot.OCCLUSION to occXform,
+            ),
+            occlusionStrength = 0.9f,
+        )
+        assertTrue(isOrmRepackEligible(mismatchedPbr, wantsExtendedPbr = true, mrId = mrId, occlusionId = occId))
+
+        val sameUuidMismatchedPbr = mismatchedPbr.copy(
+            textures = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to occId,
+                TextureSlot.OCCLUSION to occId,
+            ),
+        )
+        assertTrue(isOrmRepackEligible(sameUuidMismatchedPbr, wantsExtendedPbr = true, mrId = occId, occlusionId = occId))
+
+        val sameUuidMatchedPbr = sameUuidMismatchedPbr.copy(
+            transforms = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to occXform,
+                TextureSlot.OCCLUSION to occXform,
+            ),
+        )
+        assertFalse(isOrmRepackEligible(sameUuidMatchedPbr, wantsExtendedPbr = true, mrId = occId, occlusionId = occId))
+
+        val standalonePackedTex = FakeTexture("orm_standalone", nativeHandle = 0x3001L)
+        val mismatchedPackedTex = FakeTexture("orm_mismatched", nativeHandle = 0x3002L)
+        val destroyed = mutableListOf<FakeTexture>()
+        var uploadIdx = 0
+        val ormCache = FilamentOrmRepackCacheBase<FakeTexture>(
+            maxEntries = 4,
+            maxBytes = 1024L * 1024L,
+            uploadTexture = { packed ->
+                val tex = if (uploadIdx++ == 0) standalonePackedTex else mismatchedPackedTex
+                FilamentOrmRepackCacheBase.Entry(
+                    texture = tex,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = packed.estimatedBytes,
+                    width = packed.data.width,
+                    height = packed.data.height,
+                )
+            },
+            destroyTextureFn = { tex, _ ->
+                tex.nativeHandle = 0L
+                destroyed += tex
+            },
+        )
+
+        val standaloneKey = OrmRepackKey(
+            mrTextureId = null,
+            occlusionTextureId = occId,
+            targetMaxDimension = 256,
+            mrTransform = TextureTransform(),
+            occlusionTransform = occXform,
+        )
+        val mismatchedKey = OrmRepackKey(
+            mrTextureId = mrId,
+            occlusionTextureId = occId,
+            targetMaxDimension = 256,
+            mrTransform = mrXform,
+            occlusionTransform = occXform,
+        )
+        val dummyData = TextureData(width = 2, height = 2, hasAlpha = false, levels = listOf(ByteArray(16)))
+        assertSame(
+            standalonePackedTex,
+            ormCache.getOrUpload(standaloneKey, OrmRepackResult(dummyData, occXform, 16L))?.texture,
+        )
+        assertSame(
+            mismatchedPackedTex,
+            ormCache.getOrUpload(mismatchedKey, OrmRepackResult(dummyData, TextureTransform(), 16L))?.texture,
+        )
+
+        val liveOccTex = FakeTexture("occ_live", nativeHandle = 0x1002L)
+        val liveMrTex = FakeTexture("mr_live", nativeHandle = 0x1001L)
+
+        // Standalone occlusion resolves to packed ORM preserving occXform
+        val standaloneSel = peekOrmRepackSelection(
+            pbr = standalonePbr,
+            wantsExtendedPbr = true,
+            mrId = null,
+            occlusionId = occId,
+            mrTex = null,
+            occlusionTex = liveOccTex,
+            secondaryTargetDim = 256,
+        ) { k -> ormCache.peek(k)?.let { it.texture to it.outputTransform } }
+        assertTrue(standaloneSel.usingPackedOrm)
+        assertSame(standalonePackedTex, standaloneSel.mrTexture)
+        assertSame(standalonePackedTex, standaloneSel.occlusionTexture)
+        assertEquals(occXform, standaloneSel.occlusionTransform)
+
+        // Mismatched UV transform resolves to distinct packed ORM with identity outputTransform
+        val mismatchedSel = peekOrmRepackSelection(
+            pbr = mismatchedPbr,
+            wantsExtendedPbr = true,
+            mrId = mrId,
+            occlusionId = occId,
+            mrTex = liveMrTex,
+            occlusionTex = liveOccTex,
+            secondaryTargetDim = 256,
+        ) { k -> ormCache.peek(k)?.let { it.texture to it.outputTransform } }
+        assertTrue(mismatchedSel.usingPackedOrm)
+        assertSame(mismatchedPackedTex, mismatchedSel.mrTexture)
+        assertSame(mismatchedPackedTex, mismatchedSel.occlusionTexture)
+        assertEquals(TextureTransform(), mismatchedSel.occlusionTransform)
+
+        // Evicting occlusion source texture destroys both standalone and combined GPU ORM entries
+        assertEquals(2, ormCache.evictBySourceTextureId(occId))
+        assertEquals(listOf(standalonePackedTex, mismatchedPackedTex), destroyed)
+        assertEquals(0L, standalonePackedTex.nativeHandle)
+        assertEquals(0L, mismatchedPackedTex.nativeHandle)
+        assertNull(ormCache.peek(standaloneKey))
+        assertNull(ormCache.peek(mismatchedKey))
+    }
+
     // ---- 3. syncSunShadows cascade split array sizing (Issue #49) ------------------------------
 
     @Test

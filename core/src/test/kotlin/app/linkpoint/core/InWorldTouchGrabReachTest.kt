@@ -239,7 +239,7 @@ class InWorldTouchGrabReachTest {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, logoutTimeoutMs = 100L)
             try {
                 val login = LoginClient.login(
                     http,

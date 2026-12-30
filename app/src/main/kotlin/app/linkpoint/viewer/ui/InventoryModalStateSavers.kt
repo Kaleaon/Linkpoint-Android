@@ -51,15 +51,33 @@ internal val NullableUuidSaver: Saver<UUID?, Any> = Saver(
 )
 
 /**
+ * Compact Bundle-safe [Saver] for a nullable [InventoryItem] that persists only
+ * its UUID string, resolving the live item via [findItem] on restore and
+ * returning `null` cleanly if the item no longer exists.
+ */
+internal fun inventoryItemSaver(
+    findItem: (UUID) -> InventoryItem?,
+): Saver<InventoryItem?, Any> = Saver(
+    save = { it?.id?.toString() ?: "" },
+    restore = { saved ->
+        val raw = (saved as? String)?.takeIf { it.isNotEmpty() } ?: return@Saver null
+        val id = runCatching { UUID.fromString(raw) }.getOrNull() ?: return@Saver null
+        findItem(id)
+    },
+)
+
+/**
  * Holder for [InventoryUiState] modal/picker state backed by [rememberSaveable] so
- * Photo Picker launchers inside [ChangeThumbnailSheet] and [AssetUploadScreen] stay
- * mounted across Activity recreation.
+ * Photo Picker and SAF launchers inside [ChangeThumbnailSheet], [AssetUploadScreen],
+ * and [LslScriptEditorDialog] stay mounted across Activity recreation.
  */
 internal class InventoryModalSaveableStates(
     val changeThumbnailTargetState: MutableState<InventoryTarget?> = mutableStateOf(null),
     val showAssetUploadState: MutableState<Boolean> = mutableStateOf(false),
     val launchBulkPickerOnOpenState: MutableState<Boolean> = mutableStateOf(false),
     val uploadTargetFolderIdState: MutableState<UUID?> = mutableStateOf(null),
+    val editingScriptState: MutableState<InventoryItem?> = mutableStateOf(null),
+    val editingScriptIsNewState: MutableState<Boolean> = mutableStateOf(false),
 )
 
 @Composable
@@ -78,17 +96,28 @@ internal fun rememberInventoryModalSaveableStates(host: ViewerHost): InventoryMo
     val uploadTargetFolderIdState = rememberSaveable(stateSaver = NullableUuidSaver) {
         mutableStateOf<UUID?>(null)
     }
+    val editingScriptSaver = remember(host) {
+        inventoryItemSaver { itemId -> host.session.inventory.value.findItem(itemId) }
+    }
+    val editingScriptState = rememberSaveable(stateSaver = editingScriptSaver) {
+        mutableStateOf<InventoryItem?>(null)
+    }
+    val editingScriptIsNewState = rememberSaveable { mutableStateOf(false) }
     return remember(
         changeThumbnailTargetState,
         showAssetUploadState,
         launchBulkPickerOnOpenState,
         uploadTargetFolderIdState,
+        editingScriptState,
+        editingScriptIsNewState,
     ) {
         InventoryModalSaveableStates(
             changeThumbnailTargetState = changeThumbnailTargetState,
             showAssetUploadState = showAssetUploadState,
             launchBulkPickerOnOpenState = launchBulkPickerOnOpenState,
             uploadTargetFolderIdState = uploadTargetFolderIdState,
+            editingScriptState = editingScriptState,
+            editingScriptIsNewState = editingScriptIsNewState,
         )
     }
 }
