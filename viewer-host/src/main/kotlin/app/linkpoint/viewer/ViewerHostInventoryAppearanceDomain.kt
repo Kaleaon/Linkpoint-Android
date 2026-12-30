@@ -66,6 +66,7 @@ import java.util.UUID
 interface ViewerHostInventoryAppearanceDomain {
     fun setGesturesEnabled(enabled: Boolean)
     var activeBulkUploadSpoolDirPath: String?
+    var activeBulkUploadBatchDirPath: String?
     val appearanceBomPreview: AppearanceBomPreviewCoordinator
     val scriptDebugClearOnClose: MutableStateFlow<Boolean>
     fun setScriptDebugClearOnClose(enabled: Boolean)
@@ -283,6 +284,10 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
     override var activeBulkUploadSpoolDirPath: String? = null
+
+    /** Active inbound-share batch directory protected from background stale-file sweeps. */
+    @Volatile
+    override var activeBulkUploadBatchDirPath: String? = null
 
     /** Coordinates client-only BoM compositing previews while editing wearable textures. */
     override val appearanceBomPreview = AppearanceBomPreviewCoordinator(

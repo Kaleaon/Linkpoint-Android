@@ -249,4 +249,19 @@ class NonScrollableDialogAspectRatioGuardrailTest {
             report.violations.any { it.contains("stale non-scrollable dialog aspectRatio allowlist entry") },
         )
     }
+
+    @Test
+    fun scannerRejectsStaleExcludedInfraFileMissingOnDisk() {
+        val report = NonScrollableDialogAspectRatioGuardrailScanner.scanRepository(
+            excludedInfraFiles = NonScrollableDialogAspectRatioGuardrailScanner.EXCLUDED_INFRA_FILES +
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/NonExistentDialogInfra.kt",
+        )
+        assertFalse("Expected missing EXCLUDED_INFRA_FILES entry to fail scan", report.isClean)
+        assertTrue(
+            "Expected stale EXCLUDED_INFRA_FILES message, got: ${report.violations}",
+            report.violations.any {
+                it.contains("NonExistentDialogInfra.kt") && it.contains("stale EXCLUDED_INFRA_FILES entry")
+            },
+        )
+    }
 }

@@ -235,6 +235,7 @@ internal fun shouldRebindForRefractTierChange(
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         -> false
 
         else -> true
@@ -242,9 +243,10 @@ internal fun shouldRebindForRefractTierChange(
 }
 
 /**
- * Returns `true` when a BoM skin attachment face must rebind between standard lit (`prim_lit` /
- * `prim_lit_mask`) and dedicated subsurface skin (`avatar_skin_sss` / `avatar_skin_sss_mask`)
- * shaders due to optional material attachment, thermal/tier changes, or eligibility changes.
+ * Returns `true` when a non-PBR BoM skin attachment face must rebind between standard/extended lit
+ * (`prim_lit` / `prim_lit_ext*` and `_mask` variants) and dedicated subsurface skin
+ * (`avatar_skin_sss` / `avatar_skin_sss_mask`) shaders due to optional material attachment,
+ * thermal/tier changes, or eligibility changes.
  */
 internal fun shouldRebindForBomSkinSssTierChange(
     bomSkinSssEligible: Boolean,
@@ -254,10 +256,18 @@ internal fun shouldRebindForBomSkinSssTierChange(
 ): Boolean {
     val appliedBomSss = appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS ||
         appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+    val opaqueLitFallback = appliedShaderPath == "prim_lit" ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ
+    val maskedLitFallback = appliedShaderPath == "prim_lit_mask" ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK
     return (!bomSkinSssEligible && appliedBomSss) || (
         bomSkinSssEligible && (
-            (appliedShaderPath == "prim_lit" && allowOpaqueSubsurface) ||
-                (appliedShaderPath == "prim_lit_mask" && allowMaskedSubsurface) ||
+            (opaqueLitFallback && allowOpaqueSubsurface) ||
+                (maskedLitFallback && allowMaskedSubsurface) ||
                 (appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS && !allowOpaqueSubsurface) ||
                 (appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK && !allowMaskedSubsurface)
             )

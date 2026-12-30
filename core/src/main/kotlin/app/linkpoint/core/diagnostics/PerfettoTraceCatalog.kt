@@ -132,6 +132,16 @@ object PerfettoTraceCatalog {
             metricName = "rendererEventQueuePollDurationMs",
             tier = PerfettoTraceTier.SUBSYSTEM,
         ),
+        PerfettoTraceSectionEntry(
+            sliceName = "Linkpoint.First3DFrame",
+            metricName = "rendererFirst3DFrameDurationMs",
+            tier = PerfettoTraceTier.SUBSYSTEM,
+        ),
+        PerfettoTraceSectionEntry(
+            sliceName = "Linkpoint.SceneRezConverged",
+            metricName = "rendererSceneRezConvergedDurationMs",
+            tier = PerfettoTraceTier.SUBSYSTEM,
+        ),
     )
 
     val prefixSections: List<PerfettoTracePrefixEntry> = listOf(

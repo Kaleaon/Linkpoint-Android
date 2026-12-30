@@ -200,6 +200,35 @@ class FrameTimingBenchmark {
         )
     }
 
+    @Test
+    fun viewportFilamentHeavyCombinedFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.HEAVY_COMBINED,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanHeavyCombinedFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.HEAVY_COMBINED,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun viewportGlesHeavyCombinedFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.HEAVY_COMBINED,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
     private fun measureLoginScreen(compilationMode: CompilationMode) {
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
         var iterationIndex = 0
@@ -489,6 +518,17 @@ class FrameTimingBenchmark {
                         server = server,
                         minExpectedRegions = minOf(server.regions.size, 2),
                         context = "${backend.argValue}/${workload.argValue}",
+                    )
+                }
+                if (workload == BenchmarkWorkload.HEAVY_COMBINED) {
+                    assertTrue(
+                        "Expected heavy-combined remoteAvatarCount >= 10 (was ${server.tierSpec.remoteAvatarCount})",
+                        server.tierSpec.remoteAvatarCount >= 10,
+                    )
+                    assertTrue(
+                        "Expected 1024px texture fetches during $backendLabel/${workload.argValue} " +
+                            "(observedDims=${server.fetchedTextureDimensionsForRegion(0)}, ${server.diagnosticSummary()})",
+                        server.hasFetchedTextureDimension(1024),
                     )
                 }
             }

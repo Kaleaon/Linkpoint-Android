@@ -585,6 +585,8 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
     isBom: Boolean = false,
     legacyMaterial: LegacyMaterial? = null,
     occlusionTex: GpuTexture? = null,
+    mrKhrOverride: TextureTransform? = null,
+    occlusionKhrOverride: TextureTransform? = null,
     specularTex: GpuTexture? = null,
     specularTextureOverride: Texture? = null,
     specularRequiresSrgbOverride: Boolean? = null,
@@ -759,14 +761,14 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
             ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
         val normalKhr = normalTex?.let { effectivePbr.transforms[TextureSlot.NORMAL] }
-        val mrKhr = mrTex?.let {
+        val mrKhr = mrKhrOverride ?: mrTex?.let {
             if (resolved != null) {
                 resolved.transforms[TextureSlot.METALLIC_ROUGHNESS]
             } else {
                 effectivePbr.legacySpecular?.specTransform
             }
         }
-        val occlusionKhr = occlusionTex?.let { resolved?.transforms?.get(TextureSlot.OCCLUSION) }
+        val occlusionKhr = occlusionKhrOverride ?: occlusionTex?.let { resolved?.transforms?.get(TextureSlot.OCCLUSION) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         val effectiveSpecularTexture = specularTextureOverride ?: specularTex?.texture
         val specularKhr = when {

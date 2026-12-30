@@ -21,10 +21,12 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentSsrQualityPlan
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -5301,6 +5303,67 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `shouldRebindForBomSkinSssTierChange keeps PBR diffuse transmission faces on native lit shaders`() {
+        val dtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.7f), null)
+        val zeroDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0f), null)
+        val unlitDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.7f, unlit = true), null)
+
+        val pbrSssCases = listOf(
+            "diffuseTransmission" to isNonPbrBomSkinFace(isBom = false, bomSlot = null, pbr = dtPbr),
+            "diffuseTransmissionOnBomSlot" to isNonPbrBomSkinFace(
+                isBom = true,
+                bomSlot = app.linkpoint.core.scene.AvatarTextureSlots.UPPER_BAKED,
+                pbr = dtPbr,
+            ),
+            "zeroFactor" to isNonPbrBomSkinFace(isBom = false, bomSlot = null, pbr = zeroDtPbr),
+            "unlit" to isNonPbrBomSkinFace(isBom = false, bomSlot = null, pbr = unlitDtPbr),
+        )
+        val nativeLitPaths = listOf(
+            "prim_lit",
+            "prim_lit_mask",
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_HIGHLIGHT,
+            "hidden",
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+        )
+        for ((label, eligible) in pbrSssCases) {
+            assertFalse("PBR case $label must not route to avatar_skin_sss", eligible)
+            for (sssPath in listOf(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)) {
+                assertTrue(
+                    "PBR case $label on $sssPath must exit subsurface once",
+                    shouldRebindForBomSkinSssTierChange(
+                        bomSkinSssEligible = eligible,
+                        appliedShaderPath = sssPath,
+                        allowOpaqueSubsurface = true,
+                        allowMaskedSubsurface = true,
+                    ),
+                )
+            }
+            for (litPath in nativeLitPaths) {
+                assertFalse(
+                    "PBR case $label on $litPath must stay steady on native lit shaders",
+                    shouldRebindForBomSkinSssTierChange(
+                        bomSkinSssEligible = eligible,
+                        appliedShaderPath = litPath,
+                        allowOpaqueSubsurface = true,
+                        allowMaskedSubsurface = true,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
     fun `shouldRebindForRefractTierChange and hasRefreshFaceShaderTierChange handle transmissive PBR transitions and ineligible faces`() {
         // Resident opaque and blended transmissive PBR faces upgrade to prim_lit_refract when allowed.
         for (basePath in listOf("prim_lit", "prim_lit_ext", "prim_lit_blend", "prim_blend")) {
@@ -5485,7 +5548,16 @@ class WorldRenderOptimizationTest {
             ),
         )
         // Non-refractable alpha/hidden/highlight paths do not thrash even with transmission > 0.
-        for (excludedPath in listOf("prim_lit_mask", "prim_mask", "prim_lit_ext_mask", "hidden", "prim_blend_highlight")) {
+        for (excludedPath in listOf(
+            "prim_lit_mask",
+            "prim_mask",
+            "prim_lit_ext_mask",
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+            "hidden",
+            "prim_blend_highlight",
+        )) {
             assertFalse(
                 "Transmissive face on $excludedPath must not trigger refraction rebind",
                 shouldRebindForRefractTierChange(
