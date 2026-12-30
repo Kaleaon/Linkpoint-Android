@@ -2239,8 +2239,8 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         routines = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
         ).read_text(encoding="utf-8")
-        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
-        self.assertIn("LocalAdaptiveSheetSpec.current", routines)
+        self.assertIn("archetype = AdaptiveSheetArchetype.CONTENT_READER", routines)
+        self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
@@ -2259,8 +2259,8 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         area_search = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
         ).read_text(encoding="utf-8")
-        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
-        self.assertIn("LocalAdaptiveSheetSpec.current", area_search)
+        self.assertIn("AdaptiveSheetArchetype.CONTENT_READER", area_search)
+        self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
@@ -2283,7 +2283,7 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", pose_dialog)
 
         backup_dialog = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
+            repo_root / "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", backup_dialog)
 
@@ -3547,6 +3547,9 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             manifest.ui_kotlin_source_roots,
             (
                 "app/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+                "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
+                "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
@@ -4108,13 +4111,18 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
 
     def test_repo_ratcheted_allowlists_manifest_is_valid_and_all_files_exist(self) -> None:
         from ui_semantic_token_invariants import (
-            UI_KOTLIN_REL_PATH,
             UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH,
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
             WIDGETS_KOTLIN_REL_PATH,
             load_ui_ratcheted_token_allowlists,
+            load_ui_token_exemption_manifest,
         )
 
         repo_root = Path(__file__).resolve().parents[2]
+        manifest, manifest_errors = load_ui_token_exemption_manifest(
+            repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+        )
+        self.assertEqual(manifest_errors, [])
         allowlists, errors = load_ui_ratcheted_token_allowlists(
             repo_root / UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH
         )
@@ -4128,10 +4136,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         ):
             for key in mapping:
                 if key.startswith("widgets/"):
-                    target = repo_root / WIDGETS_KOTLIN_REL_PATH / key[len("widgets/") :]
+                    exists = (repo_root / WIDGETS_KOTLIN_REL_PATH / key[len("widgets/") :]).is_file()
                 else:
-                    target = repo_root / UI_KOTLIN_REL_PATH / key
-                self.assertTrue(target.is_file(), f"Missing ratcheted density file: {key}")
+                    exists = any(
+                        (repo_root / root / key).is_file()
+                        for root in manifest.ui_kotlin_source_roots
+                    )
+                self.assertTrue(exists, f"Missing ratcheted density file: {key}")
         for mapping in (
             allowlists.draw_round_rect_non_chamfer_allowlist,
             allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
@@ -4140,7 +4151,10 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         ):
             for key in mapping:
                 self.assertTrue(
-                    (repo_root / UI_KOTLIN_REL_PATH / key).is_file(),
+                    any(
+                        (repo_root / root / key).is_file()
+                        for root in manifest.ui_kotlin_source_roots
+                    ),
                     f"Missing ratcheted UI file: {key}",
                 )
 
@@ -4337,7 +4351,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
 
         repo_root = Path(__file__).resolve().parents[2]
         settings_src = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt"
+            repo_root / "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyleCards.kt"
         ).read_text(encoding="utf-8")
         settings_lines = {
             line_no for line_no, _, _ in collect_lcars_branch_lines(settings_src, _LCARS_CONTEXT_HEADER_RE)
@@ -4349,18 +4363,18 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "LcarsPillCap(",
                 "shape = lcars.pillShape",
             ),
-            "SettingsThemeStyle.kt",
+            "SettingsThemeStyleCards.kt",
         )
         self.assertTrue(
             settings_lines.issuperset(expected_settings_lines),
             msg=(
                 f"Expected LCARS_PILL_CAP/LcarsPillCap lines {sorted(expected_settings_lines)} "
-                f"in SettingsThemeStyle.kt, got: {sorted(settings_lines)}"
+                f"in SettingsThemeStyleCards.kt, got: {sorted(settings_lines)}"
             ),
         )
 
         palettes_src = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt"
+            repo_root / "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt"
         ).read_text(encoding="utf-8")
         palettes_lines = {
             line_no for line_no, _, _ in collect_lcars_branch_lines(palettes_src, _LCARS_CONTEXT_HEADER_RE)
