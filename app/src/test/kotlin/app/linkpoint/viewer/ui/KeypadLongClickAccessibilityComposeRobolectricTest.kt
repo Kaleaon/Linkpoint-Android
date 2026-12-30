@@ -123,7 +123,7 @@ class KeypadLongClickAccessibilityComposeRobolectricTest {
                                     role = Role.Button,
                                     onClickLabel = "Open",
                                     onLongClickLabel = "Manage",
-                                    enableLongClickKeypadShortcut = false,
+                                    keypadLongClickShortcutEnabled = false,
                                     onClick = {},
                                     onLongClick = { optOutLongClicks++ },
                                 )
@@ -180,7 +180,7 @@ class KeypadLongClickAccessibilityComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(listOf(Key.Menu, Key.SoftLeft), parentReceivedKeys)
 
-        // enableLongClickKeypadShortcut = false must not invoke onLongClick and must let parent handle Menu/SoftLeft.
+        // keypadLongClickShortcutEnabled = false must not invoke onLongClick and must let parent handle Menu/SoftLeft.
         parentReceivedKeys.clear()
         val optOutNode = composeRule.onNodeWithTag("keypad_opt_out")
         val _ = optOutNode.requestFocus().assertIsFocused()
