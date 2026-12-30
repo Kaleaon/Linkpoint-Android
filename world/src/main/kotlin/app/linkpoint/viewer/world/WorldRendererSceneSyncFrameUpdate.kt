@@ -443,6 +443,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         } else {
             UnderwaterCausticsConfig.DISABLED
         }
+        waterPrimRenderer.setEffectsEnabled(causticsConfig.enabled)
         if (causticsConfig.enabled) {
             UnderwaterCaustics.resolveTintColor(
                 lightDiffuseR = lighting.lightColor[0],
