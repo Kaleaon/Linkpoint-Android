@@ -397,6 +397,21 @@ fun DeveloperSettingsScreen(
                         )
                     }
                     ThemedSwitchRow(
+                        title = viewerStringResource("world_show_object_updates_title", "Show Object Updates"),
+                        summary = viewerStringResource(
+                            "world_show_object_updates_summary",
+                            "Flash rising 3D blips for terse, full, kill, and material updates",
+                        ),
+                        checked = renderDebugFilter.showObjectUpdates,
+                        onCheckedChange = host::setShowObjectUpdates,
+                        modifier = Modifier.testTag("dev_settings_show_object_updates_toggle"),
+                    )
+                    if (renderDebugFilter.showObjectUpdates) {
+                        ObjectUpdatesLegendRow(
+                            modifier = Modifier.testTag("dev_settings_object_updates_legend"),
+                        )
+                    }
+                    ThemedSwitchRow(
                         title = viewerStringResource("world_highlight_transparent_title", "Highlight Transparent"),
                         summary = viewerStringResource("world_highlight_transparent_summary", "Tint invisible and semi-transparent prim and mesh faces in translucent red"),
                         checked = renderDebugFilter.highlightTransparent,

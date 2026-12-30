@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -270,6 +271,7 @@ fun BedtimeWindDownSheetContent(
                     text = viewerStringResource("bedtime_wind_down_title", "Bedtime Wind-Down"),
                     style = MaterialTheme.typography.titleLarge,
                     color = cs.onSurface,
+                    modifier = Modifier.linkpointHeading(),
                 )
                 Icon(
                     imageVector = LinkpointIcons.System.DarkMode,
@@ -300,6 +302,7 @@ fun BedtimeWindDownSheetContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .padding(bottom = density.microSpacing)
+                        .linkpointPoliteStatus()
                         .testTag("bedtime_countdown_subtitle"),
                 )
             }
@@ -314,27 +317,38 @@ fun BedtimeWindDownSheetContent(
                 fontScale = effectiveFontScale,
             )
             val pillsPerRow = if (compactPresetControls) 2 else BEDTIME_TIMER_PRESET_MINUTES.size
+            val expandedStateLabel = viewerStringResource("a11y_state_expanded", "Expanded")
+            val collapsedStateLabel = viewerStringResource("a11y_state_collapsed", "Collapsed")
             Column(verticalArrangement = Arrangement.spacedBy(presetSpacing)) {
-                for (rowMinutes in BEDTIME_TIMER_PRESET_MINUTES.chunked(pillsPerRow)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(presetSpacing),
-                    ) {
-                        for (minutes in rowMinutes) {
-                            val isSelected = activePresetMinutes == minutes && !customExpanded
-                            BedtimePresetPill(
-                                label = viewerStringResource("bedtime_wind_down_preset_minutes", "%1\$dm", minutes),
-                                selected = isSelected,
-                                minTouchTarget = minTouchTarget,
-                                onClick = {
-                                    customExpanded = false
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    onStartPreset(minutes)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("bedtime_preset_${minutes}m"),
-                            )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup()
+                        .testTag("bedtime_preset_group"),
+                    verticalArrangement = Arrangement.spacedBy(presetSpacing),
+                ) {
+                    for (rowMinutes in BEDTIME_TIMER_PRESET_MINUTES.chunked(pillsPerRow)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(presetSpacing),
+                        ) {
+                            for (minutes in rowMinutes) {
+                                val isSelected = activePresetMinutes == minutes && !customExpanded
+                                BedtimePresetPill(
+                                    label = viewerStringResource("bedtime_wind_down_preset_minutes", "%1\$dm", minutes),
+                                    selected = isSelected,
+                                    minTouchTarget = minTouchTarget,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        customExpanded = false
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        onStartPreset(minutes)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("bedtime_preset_${minutes}m"),
+                                )
+                            }
                         }
                     }
                 }
@@ -342,12 +356,18 @@ fun BedtimeWindDownSheetContent(
                     label = viewerStringResource("bedtime_wind_down_custom_label", "Custom"),
                     selected = customExpanded || (sleepTimerState.isActive && activePresetMinutes !in BEDTIME_TIMER_PRESET_MINUTES),
                     minTouchTarget = minTouchTarget,
+                    role = Role.Button,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         customExpanded = !customExpanded
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .linkpointExpandableState(
+                            expanded = customExpanded,
+                            expandedStateLabel = expandedStateLabel,
+                            collapsedStateLabel = collapsedStateLabel,
+                        )
                         .testTag("bedtime_preset_custom_toggle"),
                 )
                 if (customExpanded) {
@@ -392,6 +412,8 @@ fun BedtimeWindDownSheetContent(
         }
 
         // 2. Fade-out duration slider (10s–120s, default 30s)
+        val fadeDurationLabel = viewerStringResource("bedtime_wind_down_fade_duration_label", "Fade-out duration")
+        val fadeSecondsValue = viewerStringResource("bedtime_wind_down_fade_seconds_value", "%1\$ds", selectedFadeSeconds)
         Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -399,12 +421,12 @@ fun BedtimeWindDownSheetContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = viewerStringResource("bedtime_wind_down_fade_duration_label", "Fade-out duration"),
+                    text = fadeDurationLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                 )
                 Text(
-                    text = viewerStringResource("bedtime_wind_down_fade_seconds_value", "%1\$ds", selectedFadeSeconds),
+                    text = fadeSecondsValue,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontFeatureSettings = "tnum",
                     ),
@@ -428,6 +450,10 @@ fun BedtimeWindDownSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = minTouchTarget)
+                    .semantics {
+                        contentDescription = fadeDurationLabel
+                        stateDescription = fadeSecondsValue
+                    }
                     .testTag("bedtime_fade_slider"),
             )
         }
@@ -438,6 +464,7 @@ fun BedtimeWindDownSheetContent(
                 text = viewerStringResource("bedtime_wind_down_when_ends_label", "When timer ends"),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointHeading(),
             )
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
@@ -488,78 +515,95 @@ fun BedtimeWindDownSheetContent(
         }
 
         // 4. Compact Lock-Screen Media Notification Preview Strip
-        ThemedSurface(
-            containerColor = cs.surfaceContainerHigh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("bedtime_notification_preview"),
-        ) {
-            Row(
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val compactPreviewControls = isCompactActionBarSpace(
+                maxWidth = maxWidth,
+                fontScale = effectiveFontScale,
+            )
+            ThemedSurface(
+                containerColor = cs.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = density.menuItemHorizontalPadding, vertical = density.rowVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .semantics(mergeDescendants = true) {}
+                    .testTag("bedtime_notification_preview"),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.System.DarkMode,
-                        contentDescription = null,
-                        tint = cs.tertiary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = if (sleepTimerState.isActive) {
-                            viewerStringResource(
-                                "bedtime_wind_down_notification_preview_active",
-                                "Sleep timer · %1\$s",
-                                sleepTimerState.formattedRemaining,
+                MovableReflowRowOrColumn(
+                    useRow = !compactPreviewControls,
+                    horizontalSpacing = density.compactSpacing,
+                    verticalSpacing = density.compactSpacing,
+                    modifier = Modifier.padding(
+                        horizontal = density.menuItemHorizontalPadding,
+                        vertical = density.rowVerticalPadding,
+                    ),
+                    primaryContent = { slotModifier ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                            modifier = slotModifier.testTag("bedtime_notification_preview_status"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.System.DarkMode,
+                                contentDescription = null,
+                                tint = cs.tertiary,
+                                modifier = Modifier.size(18.dp),
                             )
-                        } else {
-                            viewerStringResource("bedtime_wind_down_notification_preview_inactive", "Lock-screen controls ready")
-                        },
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                ) {
-                    Text(
-                        text = viewerStringResource(ViewerHostStringKey.MEDIA_ACTION_PAUSE),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.outlineVariant,
-                    )
-                    Text(
-                        text = viewerStringResource(ViewerHostStringKey.MEDIA_ACTION_STOP),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.outlineVariant,
-                    )
-                    Text(
-                        text = viewerStringResource("bedtime_wind_down_extend_15m", "+15m"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
-                    )
-                }
+                            Text(
+                                text = if (sleepTimerState.isActive) {
+                                    viewerStringResource(
+                                        "bedtime_wind_down_notification_preview_active",
+                                        "Sleep timer · %1\$s",
+                                        sleepTimerState.formattedRemaining,
+                                    )
+                                } else {
+                                    viewerStringResource(
+                                        "bedtime_wind_down_notification_preview_inactive",
+                                        "Lock-screen controls ready",
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    },
+                    secondaryContent = { slotModifier ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                            modifier = slotModifier.testTag("bedtime_notification_preview_actions"),
+                        ) {
+                            Text(
+                                text = viewerStringResource(ViewerHostStringKey.MEDIA_ACTION_PAUSE),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.outlineVariant,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                            Text(
+                                text = viewerStringResource(ViewerHostStringKey.MEDIA_ACTION_STOP),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.outlineVariant,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                            Text(
+                                text = viewerStringResource("bedtime_wind_down_extend_15m", "+15m"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    },
+                )
             }
         }
 
@@ -603,13 +647,14 @@ private fun BedtimePresetPill(
     minTouchTarget: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    role: Role = Role.Button,
 ) {
     val look = LocalLinkpointLook.current
     ThemedChip(
         onClick = onClick,
         selected = selected,
         shape = look.badgeShape,
-        role = Role.Button,
+        role = role,
         modifier = modifier.defaultMinSize(minHeight = minTouchTarget),
         label = {
             Text(
@@ -666,7 +711,6 @@ private fun BedtimeActionRadioRow(
             )
             .semantics(mergeDescendants = true) {
                 selected = isSelected
-                stateDescription = label
             }
             .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding),
         verticalAlignment = Alignment.CenterVertically,

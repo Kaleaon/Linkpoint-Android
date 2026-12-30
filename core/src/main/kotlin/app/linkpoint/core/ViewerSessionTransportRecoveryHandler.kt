@@ -112,6 +112,7 @@ internal suspend fun ViewerSession.enterSimulator(
             AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let(::applySessionBodyYaw)
             agentUpdateCoordinator.clearCameraPose()
             clearLookAtTargets()
+            clearPointAtTargets()
 
             // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
             val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)

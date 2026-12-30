@@ -34,9 +34,9 @@ fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendLabels(
     statusSuffixEs2 = viewerStringResource("settings_graphics_backend_status_suffix_es2", "OpenGL ES 2.0 fallback (shadows off)"),
     statusSuffixGles = viewerStringResource("settings_graphics_backend_status_suffix_gles", "glTF 2.0 PBR active"),
     dynamicResolutionUnsupported = viewerStringResource("settings_graphics_backend_dynamic_res_unsupported", "Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)"),
-    dynamicSkyIblUnsupported = viewerStringResource("settings_graphics_backend_dynamic_sky_ibl_unsupported", "Dynamic sky image-based lighting (IBL) requires the Filament PBR engine"),
-    phototoolsNoticeEs2 = viewerStringResource("settings_graphics_backend_phototools_notice_es2", "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, and post-FX require ES 3.0+; Sky IBL and anti-aliasing require Filament PBR"),
-    phototoolsNoticeGles = viewerStringResource("settings_graphics_backend_phototools_notice_gles", "OpenGL ES active · Sky IBL and anti-aliasing require Filament PBR"),
+    dynamicSkyIblUnsupported = viewerStringResource("settings_graphics_backend_dynamic_sky_ibl_unsupported", "Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)"),
+    phototoolsNoticeEs2 = viewerStringResource("settings_graphics_backend_phototools_notice_es2", "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, and post-FX require ES 3.0+; anti-aliasing requires Filament PBR"),
+    phototoolsNoticeGles = viewerStringResource("settings_graphics_backend_phototools_notice_gles", "OpenGL ES active · Anti-aliasing requires Filament PBR"),
     filamentOnlyBadge = viewerStringResource("settings_graphics_badge_filament_only", "Filament only"),
 )
 

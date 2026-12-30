@@ -954,11 +954,10 @@ internal fun TransactionsInsightsSection(
                     val effectiveFontScale = currentEffectiveFontScale()
                     val tileSpacing = look.densityTokens.listSpacing
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val columns = when {
-                            maxWidth >= 360.dp && effectiveFontScale < 1.3f -> 3
-                            maxWidth >= 240.dp && effectiveFontScale < 1.6f -> 2
-                            else -> 1
-                        }
+                        val columns = resolveAdaptiveMetricColumnCount(
+                            containerWidth = maxWidth,
+                            effectiveFontScale = effectiveFontScale,
+                        )
                         when (columns) {
                             3 -> {
                                 Row(

@@ -101,7 +101,6 @@ fun LanguagePickerSheet(
         onClose = onDismiss,
         closeTestTag = "language_sheet_close",
         closeContentDescription = viewerStringResource("settings_language_close_cd", "Close language picker"),
-        compactBodyHeaderReserve = 240.dp,
         playHeaderCloseSound = false,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
