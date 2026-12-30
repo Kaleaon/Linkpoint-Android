@@ -401,7 +401,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 terrainShadowRadiusMeters = terrainShadowRadiusMeters,
                 terrainPbrEnabled = terrainPbrEnabled,
             )
-        } else if (neighborTerrains.isNotEmpty()) {
+        } else if (terrainCoordinator.hasNeighbors) {
             destroyAllNeighborTerrains()
         }
         val enclosingProbe = enclosingLocalProbeObj
@@ -467,15 +467,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                     causticsTintScratch[2] > 1e-4f
             val effectiveStrength = if (hasCausticLight) causticsConfig.strength else 0f
             val causticsTime = if (frozen) envTimeSeconds.coerceAtLeast(0f) else UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL
-            terrain.updateUnderwaterCaustics(
-                strength = if (renderDebugFilter.showTerrain) effectiveStrength else 0f,
-                timeSeconds = causticsTime,
-                colorR = causticsTintScratch[0],
-                colorG = causticsTintScratch[1],
-                colorB = causticsTintScratch[2],
-                frozen = frozen,
-            )
-            updateNeighborTerrainsUnderwaterCaustics(
+            terrainCoordinator.updateUnderwaterCaustics(
                 strength = if (renderDebugFilter.showTerrain) effectiveStrength else 0f,
                 timeSeconds = causticsTime,
                 colorR = causticsTintScratch[0],
@@ -492,8 +484,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 frozen = frozen,
             )
         } else {
-            terrain.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
-            updateNeighborTerrainsUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
+            terrainCoordinator.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
             materials.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
         }
         if (!frozen) {
