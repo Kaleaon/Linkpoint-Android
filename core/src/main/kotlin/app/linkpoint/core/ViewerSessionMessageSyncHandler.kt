@@ -492,6 +492,9 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         }
 
         is Incoming.AgentMovementComplete -> {
+            if (m.regionHandle != 0L) {
+                worldRegions.activeRootHandle = m.regionHandle
+            }
             _region.update {
                 it?.copy(handle = m.regionHandle, regionSizeX = activeRegionSizeX, regionSizeY = activeRegionSizeY)
                     ?: RegionInfo(
