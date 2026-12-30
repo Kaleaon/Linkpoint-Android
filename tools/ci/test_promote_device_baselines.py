@@ -21,6 +21,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import baseline_common
+import inspect_promotion_candidate
 import promote_device_baselines
 import report_benchmarks
 import report_junit
@@ -424,6 +425,15 @@ def _build_valid_opensim_workload_candidate(
             "median": 28.4,
             "p95": 41.2,
         },
+        "region-crossing::borderCrossingAvgDurationMs": {
+            "suite": "region-crossing",
+            "metric": "borderCrossingAvgDurationMs",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 215.0,
+            "p95": 295.0,
+        },
     }
     digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
     return {
@@ -503,6 +513,12 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         guardrails_text = re.sub(
             r'^([A-Z0-9_]*STRICT[A-Z0-9_]*)="\$\{\1:-1\}"$',
             r'\1="${\1:-0}"',
+            guardrails_text,
+            flags=re.MULTILINE,
+        )
+        guardrails_text = re.sub(
+            r'(if kind == "jvm":\n\s+commit = data\.get\("commit"\) if isinstance\(data\.get\("commit"\), dict\) else \{\}\n\s+return any\(bool\(str\(commit\.get\(k\) or ""\)\.strip\(\)\) for k in )\("workflow", "runId", "benchmarksSha256"\)(\))',
+            r'\1("workflow", "runId")\2',
             guardrails_text,
             flags=re.MULTILINE,
         )
@@ -1132,12 +1148,34 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             )
         self.assertIn("pendingCalibration", str(ctx.exception))
 
-        # Workflow promotes-device-baselines.yml enforces instrumentationSha256 matching.
+        # Workflow promote-device-baselines.yml delegates instrumentationSha256 matching to inspect_promotion_candidate.py.
         workflow_text = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("compute_live_instrumentation_digest", workflow_text)
-        self.assertIn('provenance.get("instrumentationSha256")', workflow_text)
+        self.assertIn("tools/ci/inspect_promotion_candidate.py", workflow_text)
+        self.assertIn("--check-instrumentation-digest", workflow_text)
+        stale_zip_bytes, _ = _make_zip_bytes(
+            {
+                "opensim_live_latency_baseline_candidate.json": json.dumps(stale_candidate).encode(
+                    "utf-8"
+                )
+            }
+        )
+        stale_zip_path = self.artifacts_dir / "stale-opensim-latency.zip"
+        stale_zip_path.write_bytes(stale_zip_bytes)
+        with self.assertRaisesRegex(
+            inspect_promotion_candidate.CandidateInspectionError,
+            "instrumentationSha256",
+        ):
+            inspect_promotion_candidate.inspect_candidate_archive(
+                stale_zip_path,
+                suite="opensim-live-latency",
+                run_id=str(stale_candidate["commit"]["runId"]),
+                sha=str(stale_candidate["commit"]["sha"]),
+                workflow=str(stale_candidate["commit"]["workflow"]),
+                repo_root=self.root,
+                check_instrumentation_digest=True,
+            )
 
     def test_rejects_opensim_workload_missing_provenance_or_tampered_digest(self) -> None:
         for field in ("workflow", "runId", "benchmarksSha256"):
@@ -1537,8 +1575,20 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
         guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
         self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn(
+            'if kind == "jvm":\n'
+            '        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}\n'
+            '        return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId", "benchmarksSha256"))',
+            guardrails,
+        )
         self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
-        self.assertEqual(ratchets, ["check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1"])
+        self.assertEqual(
+            ratchets,
+            [
+                "check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1",
+                "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256",
+            ],
+        )
         self.assertEqual(
             (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
             original_macro,
@@ -1692,7 +1742,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         )
 
         self.assertEqual(len(validated), 11)
-        self.assertEqual(len(ratchets), 12)
+        self.assertEqual(len(ratchets), 13)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
         self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
         self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
@@ -2290,8 +2340,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             '.conclusion == "success"',
             '.workflow_run.head_sha == $sha',
             'sha256sum -c -',
-            'Candidate provenance does not match verified run',
-            'Unsafe candidate archive entry',
+            'tools/ci/inspect_promotion_candidate.py',
             'physical-lab-macrobenchmark-reports-',
             'physical-lab-instrumentation-reports-',
             'physical-lab-baseline-profile-candidate-',
@@ -2305,6 +2354,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'uses: ./.github/actions/mint-pr-automation-token',
             'vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID',
             'secrets.PR_AUDIT_APP_PRIVATE_KEY',
+            'secrets.BRANCH_UPDATE_TOKEN',
             'secrets.PR_AUTOMATION_TOKEN',
             'HAS_CUSTOM_TOKEN',
             'available=false',
@@ -2588,14 +2638,26 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         ("app-test-shard-timings", "ci.yml", "app-unit-tests-shard-timings-"),
     )
 
+    WORKFLOW_DISPLAY_NAMES: dict[str, str] = {
+        "benchmark-baseline-refresh.yml": "Benchmark Baseline Refresh",
+        "macrobenchmark-baseline-refresh.yml": "Macrobenchmark Baseline Refresh",
+        "pss-soak-baseline-refresh.yml": "PSS Soak Baseline Refresh",
+        "thermal-stability-baseline-refresh.yml": "Thermal Stability Baseline Refresh",
+        "baseline-profile-refresh.yml": "Baseline Profile Refresh",
+        "physical-device-lab.yml": "Physical Device Lab (Vulkan & OpenGL ES)",
+        "opensim-live-latency-baseline-refresh.yml": "OpenSim Live Latency Baseline Refresh",
+        "opensim-workload-baseline-refresh.yml": "OpenSim Workload Baseline Refresh",
+        "ci.yml": "CI",
+    }
+
     def setUp(self) -> None:
-        if shutil.which("bash") is None or shutil.which("jq") is None:
-            self.skipTest("bash and jq are required for resolve-scopes behavioral tests")
+        if shutil.which("bash") is None or shutil.which("jq") is None or shutil.which("sha256sum") is None:
+            self.skipTest("bash, jq, and sha256sum are required for resolve-scopes behavioral tests")
         self.tmpdir = Path(tempfile.mkdtemp(prefix="resolve-scopes-test-"))
         self.bin_dir = self.tmpdir / "bin"
         self.bin_dir.mkdir()
         self.fake_gh = self.bin_dir / "gh"
-        self.fake_gh.write_text(_FAKE_GH_SCRIPT, encoding="utf-8")
+        self.fake_gh.write_text(_FAKE_GH_WITH_ZIP_SCRIPT, encoding="utf-8")
         self.fake_gh.chmod(self.fake_gh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         self.script_path = self.tmpdir / "resolve_scopes.sh"
         self.script_path.write_text(_extract_resolve_scopes_script(), encoding="utf-8")
@@ -2603,23 +2665,83 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
     def tearDown(self) -> None:
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
+    @staticmethod
+    def _default_candidate_files(
+        scope: str,
+        *,
+        workflow_name: str,
+        run_id: str,
+        head_sha: str,
+    ) -> dict[str, bytes]:
+        if scope == "jvm":
+            doc = _build_valid_jvm_benchmark_candidate(workflow=workflow_name, run_id=run_id)
+            doc["commit"]["sha"] = head_sha
+            return {"benchmark_baseline_candidate.json": json.dumps(doc).encode("utf-8")}
+        if scope == "emulator-macrobenchmark":
+            doc = _build_valid_macrobenchmark_candidate(physical=False, workflow=workflow_name, run_id=run_id)
+            doc["commit"]["sha"] = head_sha
+            return {"macrobenchmark_baseline_candidate.json": json.dumps(doc).encode("utf-8")}
+        if scope == "pss-soak":
+            doc = _build_valid_pss_soak_candidate(physical=False, workflow=workflow_name, run_id=run_id)
+            doc["provenance"]["commitSha"] = head_sha
+            return {"pss_soak_baseline_candidate.json": json.dumps(doc).encode("utf-8")}
+        if scope == "thermal-stability":
+            doc = _build_valid_thermal_candidate(physical=False, workflow=workflow_name, run_id=run_id)
+            doc["provenance"]["commitSha"] = head_sha
+            return {"thermal_stability_baseline_candidate.json": json.dumps(doc).encode("utf-8")}
+        if scope in ("profile", "physical-profile"):
+            return {
+                "baseline-prof.txt": _build_valid_baseline_profile_text().encode("utf-8"),
+                "startup-prof.txt": _build_valid_startup_profile_text().encode("utf-8"),
+            }
+        if scope == "physical-macrobenchmark":
+            doc = _build_valid_macrobenchmark_candidate(physical=True, workflow=workflow_name, run_id=run_id)
+            doc["commit"]["sha"] = head_sha
+            return {"macrobenchmark_baseline_physical_candidate.json": json.dumps(doc).encode("utf-8")}
+        if scope == "physical-instrumentation":
+            pss_doc = _build_valid_pss_soak_candidate(physical=True, workflow=workflow_name, run_id=run_id)
+            pss_doc["provenance"]["commitSha"] = head_sha
+            thermal_doc = _build_valid_thermal_candidate(physical=True, workflow=workflow_name, run_id=run_id)
+            thermal_doc["provenance"]["commitSha"] = head_sha
+            return {
+                "pss_soak_baseline_physical_candidate.json": json.dumps(pss_doc).encode("utf-8"),
+                "thermal_stability_baseline_physical_candidate.json": json.dumps(thermal_doc).encode("utf-8"),
+            }
+        if scope == "opensim-live-latency":
+            doc = _build_valid_opensim_live_latency_candidate(workflow=workflow_name, run_id=run_id)
+            doc["commit"]["sha"] = head_sha
+            return {"opensim_live_latency_baseline_candidate.json": json.dumps(doc).encode("utf-8")}
+        if scope == "opensim-workload":
+            doc = _build_valid_opensim_workload_candidate(workflow=workflow_name, run_id=run_id)
+            doc["commit"]["sha"] = head_sha
+            return {"opensim_workload_baseline_candidate.json": json.dumps(doc).encode("utf-8")}
+        raise ValueError(f"Unsupported scope for default candidate zip: {scope}")
+
     def _build_state(
         self,
         *,
         enabled_scopes: set[str],
         run_overrides: dict[str, dict] | None = None,
         artifact_overrides: dict[str, dict] | None = None,
+        candidate_overrides: dict[str, dict[str, bytes]] | None = None,
+        run_id_overrides: dict[str, str] | None = None,
         compare_status: dict[str, str] | None = None,
     ) -> dict:
+        import base64
+
         run_overrides = run_overrides or {}
         artifact_overrides = artifact_overrides or {}
+        candidate_overrides = candidate_overrides or {}
+        run_id_overrides = run_id_overrides or {}
         workflow_ids: dict[str, int] = {}
         latest_run_by_workflow: dict[str, str] = {}
         runs: dict[str, dict] = {}
         artifacts_by_run: dict[str, list[dict]] = {}
+        artifact_zips_b64: dict[str, str] = {}
 
         next_wf_id = 100
         next_run_id = 1000
+        next_artifact_id = 5000
         workflow_run_ids: dict[str, str] = {}
 
         for scope, workflow_file, artifact_prefix in self.WORKFLOW_ARTIFACTS:
@@ -2629,13 +2751,17 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
             if scope not in enabled_scopes:
                 continue
             if workflow_file not in workflow_run_ids:
-                next_run_id += 1
-                run_id = str(next_run_id)
+                if workflow_file in run_id_overrides:
+                    run_id = str(run_id_overrides[workflow_file])
+                else:
+                    next_run_id += 1
+                    run_id = str(next_run_id)
                 workflow_run_ids[workflow_file] = run_id
                 latest_run_by_workflow[workflow_file] = run_id
                 run_record = {
                     "id": int(run_id),
                     "workflow_id": workflow_ids[workflow_file],
+                    "name": self.WORKFLOW_DISPLAY_NAMES[workflow_file],
                     "path": f".github/workflows/{workflow_file}",
                     "repository": {"full_name": self.REPO},
                     "head_repository": {"full_name": self.REPO},
@@ -2655,7 +2781,9 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
             run_record = runs[run_id]
             if scope == "app-test-shard-timings":
                 for shard_idx in range(4):
+                    next_artifact_id += 1
                     artifact_record = {
+                        "id": next_artifact_id,
                         "name": f"{artifact_prefix}{shard_idx}-of-4-{run_record['run_attempt']}",
                         "expired": False,
                         "digest": self.VALID_DIGEST,
@@ -2668,10 +2796,22 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
                         artifact_record.update(artifact_overrides[scope])
                     artifacts_by_run[run_id].append(artifact_record)
             else:
+                next_artifact_id += 1
+                files = candidate_overrides.get(scope)
+                if files is None:
+                    files = self._default_candidate_files(
+                        scope,
+                        workflow_name=str(run_record["name"]),
+                        run_id=run_id,
+                        head_sha=str(run_record["head_sha"]),
+                    )
+                zip_bytes, zip_sha = _make_zip_bytes(files)
+                artifact_zips_b64[str(next_artifact_id)] = base64.b64encode(zip_bytes).decode("ascii")
                 artifact_record = {
+                    "id": next_artifact_id,
                     "name": f"{artifact_prefix}{run_record['run_attempt']}",
                     "expired": False,
-                    "digest": self.VALID_DIGEST,
+                    "digest": f"sha256:{zip_sha}",
                     "workflow_run": {
                         "id": int(run_id),
                         "head_sha": run_record["head_sha"],
@@ -2686,6 +2826,7 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
             "latest_run_by_workflow": latest_run_by_workflow,
             "runs": runs,
             "artifacts_by_run": artifacts_by_run,
+            "artifact_zips_b64": artifact_zips_b64,
             "compare_status": compare_status or {},
         }
 
@@ -2719,6 +2860,7 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         )
         proc = subprocess.run(
             ["bash", str(self.script_path)],
+            cwd=str(REPO_ROOT),
             env=env,
             capture_output=True,
             text=True,
@@ -2882,14 +3024,35 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         self.assertIn("::error::Invalid promotion scope 'unknown-scope'.", proc_bad.stdout)
 
     def test_schedule_falls_back_to_verified_shard_timings_refresh_when_ci_unavailable(self) -> None:
+        import base64
+
         state = self._build_state(enabled_scopes=set())
         refresh_wf = "app-test-shard-timings-refresh.yml"
         refresh_run_id = "2050"
+        refresh_wf_name = "App Test Shard Timings Refresh"
+        artifact_id = 9250
+        candidate_doc = {
+            "schemaVersion": 1,
+            "source": "App Test Shard Timings Refresh (4-Shard Full Replace)",
+            "provenance": {
+                "workflow": refresh_wf_name,
+                "runId": refresh_run_id,
+                "commitSha": VALID_COMMIT_SHA,
+                "shardCount": 4,
+            },
+            "classCount": 1,
+            "totalSeconds": 1.25,
+            "classTimingsSeconds": {"app/linkpoint/viewer/ExampleTest": 1.25},
+        }
+        zip_bytes, zip_sha = _make_zip_bytes(
+            {"app_test_shard_timings.json": json.dumps(candidate_doc).encode("utf-8")}
+        )
         state["workflow_ids"][refresh_wf] = 250
         state["latest_run_by_workflow"][refresh_wf] = refresh_run_id
         state["runs"][refresh_run_id] = {
             "id": int(refresh_run_id),
             "workflow_id": 250,
+            "name": refresh_wf_name,
             "path": f".github/workflows/{refresh_wf}",
             "repository": {"full_name": self.REPO},
             "head_repository": {"full_name": self.REPO},
@@ -2902,15 +3065,17 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         }
         state["artifacts_by_run"][refresh_run_id] = [
             {
+                "id": artifact_id,
                 "name": "app-test-shard-timings-candidate-1",
                 "expired": False,
-                "digest": self.VALID_DIGEST,
+                "digest": f"sha256:{zip_sha}",
                 "workflow_run": {
                     "id": int(refresh_run_id),
                     "head_sha": VALID_COMMIT_SHA,
                 },
             }
         ]
+        state["artifact_zips_b64"][str(artifact_id)] = base64.b64encode(zip_bytes).decode("ascii")
 
         proc, outputs, _ = self._run_resolve_scopes(state=state, event_name="schedule")
 
@@ -2931,6 +3096,7 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         state["runs"][refresh_run_id] = {
             "id": int(refresh_run_id),
             "workflow_id": 251,
+            "name": "App Test Shard Timings Refresh",
             "path": f".github/workflows/{refresh_wf}",
             "repository": {"full_name": self.REPO},
             "head_repository": {"full_name": self.REPO},
@@ -2943,6 +3109,7 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         }
         state["artifacts_by_run"][refresh_run_id] = [
             {
+                "id": 9251,
                 "name": "app-test-shard-timings-candidate-1",
                 "expired": False,
                 "digest": self.VALID_DIGEST,
@@ -2959,6 +3126,74 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         self.assertEqual(outputs["has_scopes"], "false")
         self.assertEqual(json.loads(outputs["scopes"]), [])
         self.assertIn("::notice::Skipping scheduled 'app-test-shard-timings' promotion", proc.stdout)
+
+    def test_schedule_and_available_skip_legacy_pre_provenance_jvm_run_without_blocking_healthy_scopes(
+        self,
+    ) -> None:
+        legacy_jvm = _build_valid_jvm_benchmark_candidate(
+            workflow="Benchmark Baseline Refresh",
+            run_id="50441065286",
+        )
+        # Simulate pre-provenance run 50441065286 lacking commit.runId and commit.workflow.
+        legacy_jvm["commit"].pop("runId", None)
+        legacy_jvm["commit"].pop("workflow", None)
+
+        state = self._build_state(
+            enabled_scopes={"jvm", "opensim-live-latency"},
+            run_id_overrides={
+                "benchmark-baseline-refresh.yml": "50441065286",
+                "opensim-live-latency-baseline-refresh.yml": "52238761901",
+            },
+            candidate_overrides={
+                "jvm": {"benchmark_baseline_candidate.json": json.dumps(legacy_jvm).encode("utf-8")},
+            },
+        )
+
+        for event_name, input_scope, mode_label in (
+            ("schedule", "emulator-and-profile", "scheduled"),
+            ("workflow_dispatch", "available", "available"),
+        ):
+            with self.subTest(event_name=event_name, input_scope=input_scope):
+                proc, outputs, summary = self._run_resolve_scopes(
+                    state=state,
+                    event_name=event_name,
+                    input_scope=input_scope,
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                self.assertEqual(outputs["has_scopes"], "true")
+                self.assertEqual(json.loads(outputs["scopes"]), ["opensim-live-latency"])
+                self.assertIn(
+                    f"::notice::Skipping {mode_label} 'jvm' promotion: legacy pre-provenance metadata in run 50441065286",
+                    proc.stdout,
+                )
+                self.assertIn("commit.runId", proc.stdout)
+                self.assertIn("commit.workflow", proc.stdout)
+                self.assertIn("50441065286", summary)
+                self.assertIn("legacy pre-provenance metadata", summary)
+                self.assertIn("commit.runId, commit.workflow", summary)
+
+    def test_schedule_skips_mismatched_embedded_provenance_without_blocking_other_scopes(self) -> None:
+        mismatched_pss = _build_valid_pss_soak_candidate(
+            physical=False,
+            workflow="Wrong Workflow Name",
+            run_id="999999999",
+        )
+        state = self._build_state(
+            enabled_scopes={"pss-soak", "opensim-workload"},
+            candidate_overrides={
+                "pss-soak": {"pss_soak_baseline_candidate.json": json.dumps(mismatched_pss).encode("utf-8")},
+            },
+        )
+
+        proc, outputs, summary = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(json.loads(outputs["scopes"]), ["opensim-workload"])
+        self.assertIn("::notice::Skipping scheduled 'pss-soak' promotion:", proc.stdout)
+        self.assertIn("Candidate provenance does not match verified run", proc.stdout)
+        self.assertIn("provenance.runId", summary)
+        self.assertIn("provenance.workflow", summary)
 
 
 def _extract_workflow_step_script(step_name: str) -> str:
@@ -3088,6 +3323,7 @@ class CollectCandidatesPhysicalProfileBehaviorTest(unittest.TestCase):
         self.tmpdir = Path(tempfile.mkdtemp(prefix="collect-physical-profile-test-"))
         self.workdir = self.tmpdir / "repo"
         self.workdir.mkdir()
+        (self.workdir / "tools").symlink_to(REPO_ROOT / "tools")
         self.bin_dir = self.tmpdir / "bin"
         self.bin_dir.mkdir()
         self.fake_gh = self.bin_dir / "gh"
@@ -3370,6 +3606,7 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
         )
         self.assertEqual(pr_token["with"]["app-id"], "${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}")
         self.assertEqual(pr_token["with"]["app-private-key"], "${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}")
+        self.assertEqual(pr_token["with"]["branch-update-token"], "${{ secrets.BRANCH_UPDATE_TOKEN }}")
         self.assertEqual(pr_token["with"]["pr-automation-token"], "${{ secrets.PR_AUTOMATION_TOKEN }}")
         self.assertEqual(pr_token["with"]["default-github-token"], "${{ github.token }}")
         self.assertEqual(str(pr_token["with"]["fail-on-verification-error"]), "true")
@@ -3377,6 +3614,18 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
         preflight_step = self._step_by_id("preflight-creds")
         self.assertEqual(preflight_step["env"]["HAS_CUSTOM_TOKEN"], "${{ steps.pr-token.outputs.has-token }}")
         self.assertEqual(preflight_step["env"]["TOKEN_SOURCE"], "${{ steps.pr-token.outputs.token-source }}")
+        self.assertEqual(
+            preflight_step["env"]["APP_CREDENTIAL_STATUS"],
+            "${{ steps.pr-token.outputs.app-credential-status }}",
+        )
+        self.assertEqual(
+            preflight_step["env"]["BRANCH_UPDATE_TOKEN_SLOT_STATUS"],
+            "${{ steps.pr-token.outputs.branch-update-token-status }}",
+        )
+        self.assertEqual(
+            preflight_step["env"]["PR_AUTOMATION_TOKEN_SLOT_STATUS"],
+            "${{ steps.pr-token.outputs.pr-automation-token-status }}",
+        )
 
         # Preflight credential check must run before full checkout and baseline staging.
         idx_preflight_checkout = self._step_index_by_name("Check out preflight tooling")
@@ -3410,12 +3659,13 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
     def test_early_preflight_step_blocks_missing_credentials_before_full_checkout(self) -> None:
         preflight_script = self._step_by_id("preflight-creds")["run"]
 
-        for has_custom, token_source, existing_pr, expected_rc in (
-            ("false", "unset", "", 1),
-            ("false", "unset", "42", 0),
-            ("true", "github-app", "", 0),
+        for has_custom, token_source, app_status, branch_status, pr_auto_status, existing_pr, expected_rc in (
+            ("false", "unset", "unset", "unset", "unset", "", 1),
+            ("false", "unset", "unset", "unset", "unset", "42", 0),
+            ("true", "github-app", "configured", "unset", "unset", "", 0),
+            ("true", "BRANCH_UPDATE_TOKEN", "unset", "configured", "unset", "", 0),
         ):
-            with self.subTest(has_custom=has_custom, existing_pr=existing_pr):
+            with self.subTest(has_custom=has_custom, token_source=token_source, existing_pr=existing_pr):
                 with tempfile.TemporaryDirectory() as tmpdir:
                     tmp = Path(tmpdir)
                     fake_bin = tmp / "bin"
@@ -3441,6 +3691,9 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
                             "GH_TOKEN": "ghs_default_job_token",
                             "HAS_CUSTOM_TOKEN": has_custom,
                             "TOKEN_SOURCE": token_source,
+                            "APP_CREDENTIAL_STATUS": app_status,
+                            "BRANCH_UPDATE_TOKEN_SLOT_STATUS": branch_status,
+                            "PR_AUTOMATION_TOKEN_SLOT_STATUS": pr_auto_status,
                             "REPO": "Kaleaon/Linkpoint-Android",
                             "SCOPE": "opensim-live-latency",
                             "EXISTING_PR": existing_pr,
@@ -3451,11 +3704,18 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
                     )
                     self.assertEqual(proc.returncode, expected_rc, proc.stdout + proc.stderr)
                     summary = summary_file.read_text(encoding="utf-8")
+                    self.assertIn("`PR_AUDIT_APP_ID` + `PR_AUDIT_APP_PRIVATE_KEY`", summary)
+                    self.assertIn("`BRANCH_UPDATE_TOKEN`", summary)
+                    self.assertIn("`PR_AUTOMATION_TOKEN`", summary)
                     if expected_rc == 1:
                         self.assertIn("failing preflight before full checkout", proc.stdout + proc.stderr)
                         self.assertIn("pr-automation", summary)
+                        self.assertIn("Remediation:", summary)
                     elif has_custom == "true":
-                        self.assertIn("github-app", summary)
+                        self.assertIn(token_source, summary)
+                    else:
+                        self.assertIn("PR #42", summary)
+                        self.assertIn("Remediation:", summary)
 
     def _run_push_preflight_scenario(
         self,
@@ -3679,6 +3939,7 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
         mint_step = next(
             s for s in steps if str(s.get("uses") or "").strip() == "./.github/actions/mint-pr-automation-token"
         )
+        self.assertEqual(mint_step["with"]["branch-update-token"], "${{ secrets.BRANCH_UPDATE_TOKEN }}")
         self.assertEqual(str(mint_step["with"]["fail-on-verification-error"]), "true")
         verify_step = next(
             s for s in steps if s.get("name") == "Verify promotion credential readiness (dry-run)"
@@ -3696,6 +3957,8 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
                     "HAS_CUSTOM_TOKEN": "true",
                     "TOKEN_SOURCE": "github-app",
                     "APP_CREDENTIAL_STATUS": "configured",
+                    "BRANCH_UPDATE_TOKEN_SLOT_STATUS": "unset",
+                    "PR_AUTOMATION_TOKEN_SLOT_STATUS": "unset",
                     "REPO": "Kaleaon/Linkpoint-Android",
                 },
                 capture_output=True,
@@ -3703,8 +3966,10 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc_ok.returncode, 0, proc_ok.stdout + proc_ok.stderr)
-            self.assertIn("github-app", summary_ok.read_text(encoding="utf-8"))
-            self.assertIn("--verify-refresh-token", summary_ok.read_text(encoding="utf-8"))
+            ok_summary_text = summary_ok.read_text(encoding="utf-8")
+            self.assertIn("github-app", ok_summary_text)
+            self.assertIn("--verify-refresh-token", ok_summary_text)
+            self.assertIn("`BRANCH_UPDATE_TOKEN`", ok_summary_text)
 
             summary_fail = Path(tmp_dir) / "summary-fail.md"
             summary_fail.write_text("", encoding="utf-8")
@@ -3716,6 +3981,8 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
                     "HAS_CUSTOM_TOKEN": "false",
                     "TOKEN_SOURCE": "unset",
                     "APP_CREDENTIAL_STATUS": "unset",
+                    "BRANCH_UPDATE_TOKEN_SLOT_STATUS": "unset",
+                    "PR_AUTOMATION_TOKEN_SLOT_STATUS": "unset",
                     "REPO": "Kaleaon/Linkpoint-Android",
                 },
                 capture_output=True,
@@ -3724,7 +3991,83 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
             )
             self.assertEqual(proc_fail.returncode, 1)
             self.assertIn("::error::", proc_fail.stdout + proc_fail.stderr)
-            self.assertIn("refusing fallback to `GITHUB_TOKEN`", summary_fail.read_text(encoding="utf-8"))
+            fail_summary_text = summary_fail.read_text(encoding="utf-8")
+            self.assertIn("refusing fallback to `GITHUB_TOKEN`", fail_summary_text)
+            self.assertIn("`BRANCH_UPDATE_TOKEN`", fail_summary_text)
+            self.assertIn("`PR_AUTOMATION_TOKEN`", fail_summary_text)
+
+    def test_credential_precedence_matches_pr_audit_app_branch_update_pr_automation(self) -> None:
+        action_path = REPO_ROOT / ".github/actions/mint-pr-automation-token/action.yml"
+        action_doc = json.loads(
+            subprocess.check_output(
+                [
+                    "ruby",
+                    "-ryaml",
+                    "-rjson",
+                    "-e",
+                    "puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), permitted_classes: [Symbol], aliases: true))",
+                    str(action_path),
+                ],
+                text=True,
+            )
+        )
+        resolve_step = next(
+            s for s in action_doc["runs"]["steps"] if s.get("id") == "resolve-and-verify"
+        )
+        resolve_script = resolve_step["run"]
+
+        cases = (
+            ("true", "app-tok", "branch-pat", "auto-pat", "true", "github-app", "app-tok"),
+            ("false", "", "branch-pat", "auto-pat", "true", "BRANCH_UPDATE_TOKEN", "branch-pat"),
+            ("false", "", "", "auto-pat", "true", "PR_AUTOMATION_TOKEN", "auto-pat"),
+            ("false", "", "", "", "false", "unset", ""),
+        )
+        for app_cfg, app_tok, branch_tok, auto_tok, expected_has, expected_src, expected_tok in cases:
+            with self.subTest(expected_src=expected_src):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    tmp = Path(tmpdir)
+                    output_file = tmp / "github_output.txt"
+                    summary_file = tmp / "summary.md"
+                    output_file.write_text("", encoding="utf-8")
+                    summary_file.write_text("", encoding="utf-8")
+                    tools_ci = tmp / "tools/ci"
+                    tools_ci.mkdir(parents=True)
+                    (tools_ci / "audit_open_prs.py").write_text(
+                        "import os, sys\n"
+                        "tok = os.environ.get('BRANCH_UPDATE_TOKEN', '')\n"
+                        "gh = os.environ.get('GH_TOKEN', '')\n"
+                        "sys.exit(0 if tok and tok != gh else 1)\n",
+                        encoding="utf-8",
+                    )
+                    proc = subprocess.run(
+                        ["bash", "-c", resolve_script],
+                        cwd=str(tmp),
+                        env={
+                            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                            "GITHUB_OUTPUT": str(output_file),
+                            "GITHUB_STEP_SUMMARY": str(summary_file),
+                            "APP_CONFIGURED": app_cfg,
+                            "APP_TOKEN": app_tok,
+                            "SECRET_BRANCH_UPDATE_TOKEN": branch_tok,
+                            "SECRET_PR_AUTOMATION_TOKEN": auto_tok,
+                            "DEFAULT_GITHUB_TOKEN": "ghs_default_job_token",
+                            "TARGET_REPO": "Kaleaon/Linkpoint-Android",
+                            "FAIL_ON_VERIFICATION_ERROR": "true",
+                            "CONTEXT_LABEL": "device baseline promotion",
+                        },
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                    outputs = dict(
+                        line.split("=", 1)
+                        for line in output_file.read_text(encoding="utf-8").splitlines()
+                        if "=" in line
+                    )
+                    self.assertEqual(outputs["has_token"], expected_has)
+                    self.assertEqual(outputs["token_source"], expected_src)
+                    self.assertEqual(outputs["token"], expected_tok)
 
     def test_physical_device_lab_target_ref_and_build_health_preflight_behavior(self) -> None:
         workflow_path = REPO_ROOT / ".github/workflows/physical-device-lab.yml"
@@ -4292,6 +4635,140 @@ class CollectCandidatesShardTimingsBehaviorTest(unittest.TestCase):
         )
         proc_ancestry = self._run_collect(state=diverged_state)
         self.assertNotEqual(proc_ancestry.returncode, 0)
+
+
+class InspectPromotionCandidateTests(unittest.TestCase):
+    """Behavioral tests for tools/ci/inspect_promotion_candidate.py."""
+
+    def test_valid_commit_and_provenance_candidates_pass_inspect_and_extract(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            jvm_doc = _build_valid_jvm_benchmark_candidate(
+                workflow="Benchmark Baseline Refresh",
+                run_id="52345678901",
+            )
+            jvm_zip_bytes, _ = _make_zip_bytes(
+                {"benchmark_baseline_candidate.json": json.dumps(jvm_doc).encode("utf-8")}
+            )
+            jvm_zip = tmp / "jvm.zip"
+            jvm_zip.write_bytes(jvm_zip_bytes)
+
+            result = inspect_promotion_candidate.inspect_candidate_archive(
+                jvm_zip,
+                suite="jvm",
+                run_id="52345678901",
+                sha=VALID_COMMIT_SHA,
+                workflow="Benchmark Baseline Refresh",
+            )
+            self.assertTrue(result.ok)
+            self.assertEqual(result.files, ("benchmark_baseline_candidate.json",))
+
+            dest = tmp / "extracted"
+            inspect_promotion_candidate.inspect_candidate_archive(
+                jvm_zip,
+                suite="jvm",
+                run_id="52345678901",
+                sha=VALID_COMMIT_SHA,
+                workflow="Benchmark Baseline Refresh",
+                dest_dir=dest,
+            )
+            self.assertTrue((dest / "benchmark_baseline_candidate.json").is_file())
+
+    def test_legacy_pre_provenance_candidate_reports_missing_fields_and_json_result(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            legacy_doc = _build_valid_jvm_benchmark_candidate(
+                workflow="Benchmark Baseline Refresh",
+                run_id="50441065286",
+            )
+            legacy_doc["commit"].pop("runId", None)
+            legacy_doc["commit"].pop("workflow", None)
+            archive_bytes, _ = _make_zip_bytes(
+                {"benchmark_baseline_candidate.json": json.dumps(legacy_doc).encode("utf-8")}
+            )
+            archive_path = tmp / "legacy.zip"
+            archive_path.write_bytes(archive_bytes)
+
+            with self.assertRaises(inspect_promotion_candidate.CandidateInspectionError) as ctx:
+                inspect_promotion_candidate.inspect_candidate_archive(
+                    archive_path,
+                    suite="jvm",
+                    run_id="50441065286",
+                    sha=VALID_COMMIT_SHA,
+                    workflow="Benchmark Baseline Refresh",
+                )
+            self.assertTrue(ctx.exception.legacy_pre_provenance)
+            self.assertEqual(ctx.exception.missing_fields, ("commit.runId", "commit.workflow"))
+            self.assertEqual(ctx.exception.mismatched_fields, ())
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "tools/ci/inspect_promotion_candidate.py"),
+                    "--archive",
+                    str(archive_path),
+                    "--suite",
+                    "jvm",
+                    "--run-id",
+                    "50441065286",
+                    "--sha",
+                    VALID_COMMIT_SHA,
+                    "--workflow",
+                    "Benchmark Baseline Refresh",
+                    "--json-result",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            payload = json.loads(proc.stdout)
+            self.assertFalse(payload["ok"])
+            self.assertTrue(payload["legacyPreProvenance"])
+            self.assertEqual(payload["missingFields"], ["commit.runId", "commit.workflow"])
+
+    def test_rejects_mismatched_provenance_and_unsafe_archive_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            pss_doc = _build_valid_pss_soak_candidate(
+                physical=False,
+                workflow="PSS Soak Baseline Refresh",
+                run_id="12345",
+            )
+            pss_doc["provenance"]["commitSha"] = "0" * 40
+            bad_sha_bytes, _ = _make_zip_bytes(
+                {"pss_soak_baseline_candidate.json": json.dumps(pss_doc).encode("utf-8")}
+            )
+            bad_sha_zip = tmp / "bad-sha.zip"
+            bad_sha_zip.write_bytes(bad_sha_bytes)
+
+            with self.assertRaises(inspect_promotion_candidate.CandidateInspectionError) as ctx:
+                inspect_promotion_candidate.inspect_candidate_archive(
+                    bad_sha_zip,
+                    suite="pss-soak",
+                    run_id="12345",
+                    sha=VALID_COMMIT_SHA,
+                    workflow="PSS Soak Baseline Refresh",
+                )
+            self.assertFalse(ctx.exception.legacy_pre_provenance)
+            self.assertEqual(ctx.exception.mismatched_fields, ("provenance.commitSha",))
+
+            traversal_bytes, _ = _make_zip_bytes(
+                {"../benchmark_baseline_candidate.json": b"{}"}
+            )
+            traversal_zip = tmp / "traversal.zip"
+            traversal_zip.write_bytes(traversal_bytes)
+            with self.assertRaisesRegex(
+                inspect_promotion_candidate.CandidateInspectionError,
+                "Unsafe candidate archive entry: benchmark_baseline_candidate.json",
+            ):
+                inspect_promotion_candidate.inspect_candidate_archive(
+                    traversal_zip,
+                    suite="jvm",
+                    run_id="12345",
+                    sha=VALID_COMMIT_SHA,
+                    workflow="Benchmark Baseline Refresh",
+                )
 
 
 if __name__ == "__main__":

@@ -2007,6 +2007,7 @@
     <string name="shell_login_custom_profile">— ملف شخصي مخصّص —</string>
     <string name="shell_login_custom_region_or_slurl">منطقة مخصصة أو رابط SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // مصادقة الشبكة</string>
+    <string name="shell_login_delete_active_custom_grid_error">اقطع الاتصال أو ألغِ إعادة الاتصال قبل حذف شبكة مخصصة نشطة.</string>
     <string name="shell_login_delete_grid_cd">حذف %1$s</string>
     <string name="shell_login_destination">الوجهة: %1$s</string>
     <string name="shell_login_edit_grid_cd">تعديل %1$s</string>
@@ -2094,6 +2095,7 @@
     <string name="shell_login_start_custom_placeholder">منطقة مخصصة أو SLurl</string>
     <string name="shell_login_start_favorites">المفضلة</string>
     <string name="shell_login_start_recent_locations">المواقع الأخيرة</string>
+    <string name="shell_login_start_region_prefix">المنطقة: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · الوصول للشبكة</string>
     <string name="shell_login_tab_sign_in">تسجيل الدخول</string>
     <string name="shell_login_tab_splash_destinations">الواجهة والوجهات</string>
