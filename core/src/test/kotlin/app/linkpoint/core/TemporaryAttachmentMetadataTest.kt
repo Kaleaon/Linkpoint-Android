@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -925,6 +926,31 @@ class TemporaryAttachmentMetadataTest {
                                 true,
                             ),
                             zero = true,
+                        )
+                        // Real simulators publish populated self appearance after movement;
+                        // empty-wearables legacy sync waits for persisted visual params.
+                        val visualParams = VisualParams.defaultParams()
+                        val appearanceWriter = WireWriter()
+                            .uuid(agent)
+                            .bool(false)
+                            .bin2(ByteArray(0))
+                            .u8(visualParams.size)
+                        for (param in visualParams) {
+                            appearanceWriter.u8(param.toInt() and 0xFF)
+                        }
+                        send(
+                            Outgoing(
+                                Msg.AvatarAppearance,
+                                appearanceWriter
+                                    .u8(1)
+                                    .u8(1)
+                                    .s32(1)
+                                    .u32(0L)
+                                    .u8(1)
+                                    .vec3(0f, 0f, 0f)
+                                    .toByteArray(),
+                                true,
+                            ),
                         )
                     }
 

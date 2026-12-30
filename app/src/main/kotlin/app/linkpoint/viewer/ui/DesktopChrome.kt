@@ -451,6 +451,7 @@ internal fun DesktopMenuBar(
         isSharpBevel = isSharpBevel,
         isChamfer = state.layout.look.card == CardStyle.CHAMFER,
         flatOverlayChrome = state.look.flatOverlayChrome,
+        chamferMode = state.layout.chamferMode,
     )
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
@@ -863,6 +864,7 @@ internal fun DesktopMenuButtonsRow(
                         isSharpBevel = isSharpBevel,
                         isChamfer = look.look.card == CardStyle.CHAMFER,
                         flatOverlayChrome = look.flatOverlayChrome,
+                        chamferMode = look.chamferMode,
                     )
                     val controlShape = menuBarChrome.controlShape
                     val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
@@ -1243,6 +1245,7 @@ internal fun DesktopTaskbar(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = state.layout.look.card == CardStyle.CHAMFER,
+        chamferMode = state.layout.chamferMode,
     )
     val dockHorizontalArrangement = when (taskbarChrome.dockAlignment) {
         DesktopDockAlignment.LEFT -> Arrangement.spacedBy(compactGap, Alignment.Start)

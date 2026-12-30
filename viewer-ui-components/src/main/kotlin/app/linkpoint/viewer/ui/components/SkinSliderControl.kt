@@ -345,7 +345,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(colors.fill)
-                                    .border(1.5.dp, colors.border, resolved.controlThumbShape),
+                                    .border(resolveXmbControlBorderWidth(resolved), colors.border, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_xmb"),
                             )
                         }
 

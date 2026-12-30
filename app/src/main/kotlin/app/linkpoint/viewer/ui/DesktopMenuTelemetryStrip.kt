@@ -84,6 +84,7 @@ internal fun DesktopMenuTelemetryStrip(
         desktopAdaptation = look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = look.look.card == CardStyle.CHAMFER,
+        chamferMode = look.chamferMode,
     ).controlShape
     val showRegion = telemetryLayout?.showRegion ?: true
     val regionMaxWidth = telemetryLayout?.regionMaxWidth ?: DESKTOP_MENU_REGION_WIDE_MAX_WIDTH

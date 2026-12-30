@@ -483,6 +483,57 @@ internal fun GlesPostBloomPass.destroyRefractionFbo() {
     refractFboAllocated = false
 }
 
+internal fun GlesPostBloomPass.allocateGodRaysFbo(
+    halfW: Int,
+    halfH: Int,
+    colorSpec: GlesColorTargetSpec,
+): Boolean {
+    destroyGodRaysFbo()
+    val fbos = IntArray(1)
+    GLES20.glGenFramebuffers(1, fbos, 0)
+    godRaysFbo = fbos[0]
+    if (godRaysFbo == 0) return false
+
+    godRaysTex = createColorTexture(halfW, halfH, colorSpec)
+    if (godRaysTex == 0) {
+        destroyGodRaysFbo()
+        return false
+    }
+
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, godRaysFbo)
+    GLES20.glFramebufferTexture2D(
+        GLES20.GL_FRAMEBUFFER,
+        GLES20.GL_COLOR_ATTACHMENT0,
+        GLES20.GL_TEXTURE_2D,
+        godRaysTex,
+        0,
+    )
+    if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        destroyGodRaysFbo()
+        return false
+    }
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+    godRaysWidth = halfW
+    godRaysHeight = halfH
+    godRaysFboAllocated = true
+    return true
+}
+
+internal fun GlesPostBloomPass.destroyGodRaysFbo() {
+    if (godRaysTex != 0) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glDeleteTextures(1, intArrayOf(godRaysTex), 0)
+    }
+    if (godRaysFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(godRaysFbo), 0)
+    godRaysFbo = 0
+    godRaysTex = 0
+    godRaysWidth = 0
+    godRaysHeight = 0
+    godRaysFboAllocated = false
+}
+
 internal fun GlesPostBloomPass.allocateSsaoFbos(
     halfW: Int,
     halfH: Int,

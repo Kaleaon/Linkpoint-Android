@@ -6,6 +6,9 @@ import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryCreationKind
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
@@ -15,9 +18,12 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshUploadEncoder
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -1005,6 +1011,155 @@ class AssetUploadFlowTest {
                     assertArrayEquals(sampleBytes, body)
                 }
             } finally {
+                try {
+                    session.logout()
+                } catch (_: Throwable) {
+                }
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun uploadQuoteAndSettingsSaveRejectTrashAndCurrentOutfitSubtreesBeforeHttpRequest(): Unit = runBlocking {
+        val rootFolderId = UUID.randomUUID()
+        val texturesFolderId = UUID.randomUUID()
+        val trashFolderId = UUID.randomUUID()
+        val trashSubfolderId = UUID.randomUUID()
+        val currentOutfitFolderId = UUID.randomUUID()
+        val currentOutfitSubfolderId = UUID.randomUUID()
+
+        val seedUrl = "https://fake.grid/seed"
+        val capUrl = "https://fake.grid/cap/new_file"
+        val capCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                seedUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("NewFileAgentInventory" to capUrl)).toByteArray(Charsets.UTF_8),
+                )
+
+                capUrl -> {
+                    val _ = capCalls.incrementAndGet()
+                    HttpResponse(500, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val notices = mutableListOf<ViewerNotice>()
+            val noticeJob = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                session.notices.collect { notices += it }
+            }
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = UUID.randomUUID().toString(),
+                        circuitCode = 46,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = seedUrl,
+                        firstName = "Upload",
+                        lastName = "Guard",
+                        regionX = 256000,
+                        regionY = 256256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = rootFolderId.toString(),
+                        mfaHash = null,
+                        raw = emptyMap(),
+                        inventorySkeleton = listOf(
+                            app.linkpoint.core.model.InventoryFolder(rootFolderId, null, "My Inventory", 8, 1),
+                            app.linkpoint.core.model.InventoryFolder(texturesFolderId, rootFolderId, "Textures", 0, 1),
+                            app.linkpoint.core.model.InventoryFolder(trashFolderId, rootFolderId, "Trash", 14, 1),
+                            app.linkpoint.core.model.InventoryFolder(trashSubfolderId, trashFolderId, "Trashed Uploads", -1, 1),
+                            app.linkpoint.core.model.InventoryFolder(currentOutfitFolderId, rootFolderId, "Current Outfit", 46, 1),
+                            app.linkpoint.core.model.InventoryFolder(currentOutfitSubfolderId, currentOutfitFolderId, "Nested Outfit Uploads", -1, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "upload capability loaded") { session.hasUploadCapability() }
+
+                for (blockedTrash in listOf(trashFolderId, trashSubfolderId)) {
+                    val uploadErr = assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            val _ = session.requestTextureUploadQuote(name = "TrashTex", targetFolderId = blockedTrash)
+                        }
+                    }
+                    assertTrue(uploadErr.message.orEmpty().contains("Trash", ignoreCase = true))
+
+                    val settingsErr = assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            val _ = session.saveSettingsAsset(
+                                name = "TrashSky",
+                                settingsXml = "<llsd><map/></llsd>",
+                                targetFolderId = blockedTrash,
+                            )
+                        }
+                    }
+                    assertTrue(settingsErr.message.orEmpty().contains("Trash", ignoreCase = true))
+                }
+
+                for (blockedCof in listOf(currentOutfitFolderId, currentOutfitSubfolderId)) {
+                    val uploadErr = assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            val _ = session.requestTextureUploadQuote(name = "CofTex", targetFolderId = blockedCof)
+                        }
+                    }
+                    assertTrue(uploadErr.message.orEmpty().contains("Current Outfit", ignoreCase = true))
+
+                    val settingsErr = assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking {
+                            val _ = session.saveSettingsAsset(
+                                name = "CofSky",
+                                settingsXml = "<llsd><map/></llsd>",
+                                targetFolderId = blockedCof,
+                            )
+                        }
+                    }
+                    assertTrue(settingsErr.message.orEmpty().contains("Current Outfit", ignoreCase = true))
+                }
+
+                assertEquals(
+                    listOf(
+                        SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.UPLOAD),
+                        SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.UPLOAD),
+                        SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.UPLOAD),
+                        SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.UPLOAD),
+                        SessionNoticeReason.CannotCreateInCurrentOutfit,
+                        SessionNoticeReason.CannotCreateInCurrentOutfit,
+                        SessionNoticeReason.CannotCreateInCurrentOutfit,
+                        SessionNoticeReason.CannotCreateInCurrentOutfit,
+                    ),
+                    notices.filterIsInstance<ViewerNotice.Error>().map { it.typedReason },
+                )
+                assertEquals(
+                    "Blocked upload targets must not call NewFileAgentInventory",
+                    0,
+                    capCalls.get(),
+                )
+            } finally {
+                noticeJob.cancel()
                 try {
                     session.logout()
                 } catch (_: Throwable) {

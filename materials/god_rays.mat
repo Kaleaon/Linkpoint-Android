@@ -22,7 +22,8 @@ material {
         { type : sampler2d, name : uSceneDepthMap },
         { type : float,     name : uUseSceneDepth, default : 0.0 },
         { type : float,     name : uDepthNear,     default : 0.1 },
-        { type : float,     name : uDepthFar,      default : 1100.0 }
+        { type : float,     name : uDepthFar,      default : 1100.0 },
+        { type : float,     name : uSampleCount,   default : 12.0 }
     ]
 }
 
@@ -67,14 +68,19 @@ fragment {
         vec2 aspectDelta = vec2(delta.x * materialParams.uAspect, delta.y);
         float dist = length(aspectDelta);
         float verticalMask = smoothstep(0.0, 0.28, uv.y + 0.15);
+        const float MAX_RADIAL_DIST = 1.5;
+        if (verticalMask <= 0.001 || dist >= MAX_RADIAL_DIST) {
+            discard;
+        }
 
         float scattered = 0.0;
         if (materialParams.uUseSceneDepth > 0.5) {
-            const int NUM_SAMPLES = 16;
+            const int MAX_SAMPLES = 16;
+            int sampleCount = int(clamp(materialParams.uSampleCount + 0.5, 4.0, float(MAX_SAMPLES)));
             const float density = 0.96;
             const float decay = 0.92;
             vec2 toSun = materialParams.uSunScreenPos - uv;
-            vec2 stepUv = toSun * (density / float(NUM_SAMPLES));
+            vec2 stepUv = toSun * (density / float(sampleCount));
             float jitter = godRaysInterleavedNoise(gl_FragCoord.xy);
             vec2 sampleUv = uv + stepUv * jitter;
             highp float skyThreshold = materialParams.uDepthFar * 0.92;
@@ -82,7 +88,10 @@ fragment {
             float illuminationDecay = 1.0;
             float accum = 0.0;
             float weightSum = 0.0;
-            for (int i = 0; i < NUM_SAMPLES; i++) {
+            for (int i = 0; i < MAX_SAMPLES; i++) {
+                if (i >= sampleCount) {
+                    break;
+                }
                 vec2 clampedUv = clamp(sampleUv, vec2(0.002), vec2(0.998));
                 vec2 depthUv = uvToRenderTargetUV(clampedUv);
                 highp float sceneDepth = texture(materialParams_uSceneDepthMap, depthUv).r;
@@ -108,7 +117,8 @@ fragment {
             scattered = radialDecay + coreGlow;
         }
 
-        float intensity = clamp(scattered * verticalMask * materialParams.uRayStrength * 0.42, 0.0, 0.45);
+        float edgeFade = 1.0 - smoothstep(MAX_RADIAL_DIST * 0.72, MAX_RADIAL_DIST, dist);
+        float intensity = clamp(scattered * edgeFade * verticalMask * materialParams.uRayStrength * 0.42, 0.0, 0.45);
         if (intensity <= 0.002) {
             discard;
         }
