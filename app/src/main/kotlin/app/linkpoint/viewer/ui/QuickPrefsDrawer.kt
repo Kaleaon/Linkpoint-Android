@@ -1281,7 +1281,23 @@ private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
     val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
+    val privatePointAtTarget by host.privatePointAtTarget.collectAsStateWithLifecycle()
 
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_pointat_show_beam_title),
+        summary = stringResource(R.string.world_quick_prefs_pointat_show_beam_summary),
+        checked = showSelectionBeam,
+        onCheckedChange = host::setShowSelectionBeam,
+        modifier = Modifier.testTag("quick_prefs_pointat_show_beam"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_pointat_private_title),
+        summary = stringResource(R.string.world_quick_prefs_pointat_private_summary),
+        checked = privatePointAtTarget,
+        onCheckedChange = host::setPrivatePointAtTarget,
+        modifier = Modifier.testTag("quick_prefs_pointat_private"),
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
         summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),
