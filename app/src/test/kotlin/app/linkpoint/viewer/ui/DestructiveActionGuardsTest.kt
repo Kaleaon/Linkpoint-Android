@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarHostState
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelInfo
@@ -13,10 +14,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -280,7 +278,7 @@ class DestructiveActionGuardsTest {
             parcelAdmin.contains("parcelPropertiesRevision"),
         )
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val receiver = DatagramSocket(0).apply { soTimeout = 250 }
         val session = ViewerSession(http = NoOpHttp, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val circuit =
