@@ -17,7 +17,7 @@ class SoundRadarObstacleLaneLayoutTest {
     @Test
     fun resolveSoundRadarOverlaySuppressedEvaluatesEverySuppressionModeIndividually() {
         assertFalse(
-            "Active 3D viewport with no non-edit overlays must not suppress radar",
+            "Active 3D viewport or 2D HUD edit preview with no blocking non-edit overlays must not suppress radar",
             resolveSoundRadarOverlaySuppressed(
                 zenMode = false,
                 capturing360 = false,

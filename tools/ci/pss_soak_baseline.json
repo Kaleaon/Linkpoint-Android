@@ -14,11 +14,12 @@
       "teleport-churn": "bd1ed4609fa718591dc3b121e17a5fd7c14e21adf4dbd3ad8320bd35a0ceaf69"
     },
     "pendingCalibration": {
-      "targetManifestSha256": "fc033788b8b275ec337c10d2dec7b086a9d49937104486addb98064de72a8590",
+      "targetManifestSha256": "9623c5c0da042f7a704f2adad4dc590f49dd1085857fc68623f38cda6d047307",
       "targetTierFingerprints": {
-        "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c"
+        "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c",
+        "region-crossing": "5c9f8c0f3a99259738a9886c250bc6499a18cc08f3de2935affa34210c46d5af"
       },
-      "reason": "Pending measured PSS soak baseline recalibration after unifying AndroidLoopbackMultiRegionGrid on CanonicalLoopbackEngine with canonical teleport-churn geometry, mixed textureDimensions, and periodic terse updates."
+      "reason": "Pending measured PSS soak baseline recalibration after unifying AndroidLoopbackMultiRegionGrid on CanonicalLoopbackEngine with canonical teleport-churn and region-crossing geometry, mixed textureDimensions, and periodic terse updates."
     }
   },
   "defaults": {

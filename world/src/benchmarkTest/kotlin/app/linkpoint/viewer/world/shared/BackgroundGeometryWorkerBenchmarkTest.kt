@@ -97,7 +97,7 @@ class BackgroundGeometryWorkerBenchmarkTest {
         try {
             val warmupIterations = 40
             val sampleCount = 50
-            val drainBatchesPerSample = 10
+            val drainBatchesPerSample = 100
             var sink = 0L
 
             repeat(warmupIterations) {
@@ -152,24 +152,55 @@ class BackgroundGeometryWorkerBenchmarkTest {
                 sink = sink xor uploadedBytes
             }
 
+            // Capture 24 pre-built ReadyPackedGeometry entries once outside Phase 2 so prim
+            // tessellation and buffer allocation never trigger GC pauses inside the drain loop.
+            worker.invalidate()
+            for (i in 0 until shapeCount) {
+                val _ = worker.enqueue(
+                    key = keys[i],
+                    spec = specs[i],
+                    distanceSq = (i + 1).toFloat() * 3.5f,
+                    localId = 1_000L + i,
+                )
+            }
+            val baseReadyEntries = ArrayList<ReadyPackedGeometry>(shapeCount)
+            val captureDrained = worker.drainReadyWithinBudget(
+                uploadTimeBudgetNs = Long.MAX_VALUE,
+                maxEntries = shapeCount,
+            ) { ready ->
+                val _ = baseReadyEntries.add(ready)
+            }
+            assertEquals(shapeCount, captureDrained.uploadedCount)
+            assertEquals(shapeCount, baseReadyEntries.size)
+
+            // Pre-build per-permutation ReadyPackedGeometry lists with varied distanceSq ordering
+            // outside the timed loop so Phase 2 performs zero geometry tessellation or per-batch allocation.
+            val drainBatches = Array<List<ReadyPackedGeometry>>(shapeCount) { phase ->
+                List(shapeCount) { i ->
+                    baseReadyEntries[i].withDistanceSq(((i * 7 + phase) % shapeCount + 1).toFloat() * 3.5f)
+                }
+            }
+
+            // Warm up Phase 2 seeding + closest-first draining before recording samples.
+            repeat(warmupIterations) { w ->
+                worker.invalidate()
+                worker.seedReadyForTest(drainBatches[w % shapeCount])
+                val drained = worker.drainReadyWithinBudget(
+                    uploadTimeBudgetNs = Long.MAX_VALUE,
+                    maxEntries = shapeCount,
+                ) { ready ->
+                    sink += ready.estimatedBytes
+                }
+                assertEquals(shapeCount, drained.uploadedCount)
+            }
+
             // Phase 2: Measure ready-queue draining amortized across multiple passes per sample
-            // to smooth out sub-microsecond timer and GC jitter.
+            // to smooth out sub-microsecond timer jitter without tessellation/GC interference.
             for (s in 0 until sampleCount) {
                 var totalDrainNs = 0L
                 for (b in 0 until drainBatchesPerSample) {
                     worker.invalidate()
-                    var enqueued = 0
-                    for (i in 0 until shapeCount) {
-                        if (worker.enqueue(
-                                key = keys[i],
-                                spec = specs[i],
-                                distanceSq = ((i * 7 + s + b) % shapeCount + 1).toFloat() * 3.5f,
-                                localId = 1_000L + i,
-                            )
-                        ) {
-                            enqueued++
-                        }
-                    }
+                    worker.seedReadyForTest(drainBatches[(s + b) % shapeCount])
                     val drainStart = System.nanoTime()
                     var uploadedBytes = 0L
                     val drained = worker.drainReadyWithinBudget(
@@ -179,7 +210,7 @@ class BackgroundGeometryWorkerBenchmarkTest {
                         uploadedBytes += ready.estimatedBytes
                     }
                     totalDrainNs += System.nanoTime() - drainStart
-                    assertEquals(enqueued, drained.uploadedCount)
+                    assertEquals(shapeCount, drained.uploadedCount)
                     sink = sink xor uploadedBytes
                 }
                 drainSamples[s] = totalDrainNs

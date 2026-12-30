@@ -66,6 +66,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
@@ -578,10 +579,11 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("obstacle_radar_viewport").performClick()
         assertEquals(1, viewportClicks)
 
-        // 2D HUD edit mode keeps a live preview while anyNonEditOverlayOpen stays false.
+        // 2D HUD edit mode with no non-edit overlay keeps a live preview and renders preview lanes.
         composeRule.runOnIdle { hud2dEditLayoutMode = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
@@ -590,17 +592,16 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("obstacle_radar_viewport").performClick()
         assertEquals(2, viewportClicks)
 
-        // Concurrent non-edit modal overlay suppresses the edit preview until dismissed.
+        // Opening a non-edit modal overlay during 2D HUD edit mode suppresses the preview.
         composeRule.runOnIdle { anyNonEditOverlayOpen = true }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
-        composeRule.runOnIdle { anyNonEditOverlayOpen = false }
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
 
         // AR passthrough suppresses both canvases.
         composeRule.runOnIdle {
+            anyNonEditOverlayOpen = false
             hud2dEditLayoutMode = false
             showArPassthroughHud = true
         }
@@ -633,6 +634,190 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("obstacle_radar_viewport").performClick()
         assertEquals(3, viewportClicks)
+    }
+
+    @Test
+    fun worldScreenStateRendersSoundRadarEditPreviewAndSuppressesOnConcurrentModals() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        lateinit var worldState: WorldScreenState
+        var dockedViewportHostActive by mutableStateOf(false)
+        var showArPassthroughHud by mutableStateOf(false)
+        var layoutEditorClicks = 0
+        var blipActions = 0
+        val sourceId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000001")
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "sound:edit_preview",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = 0f,
+                    elevationRad = 0f,
+                    distanceMeters = 5f,
+                    intensity = 0.85f,
+                    label = "Ambient Fountain",
+                    sourceId = sourceId,
+                    mixerSourceKey = sourceId,
+                ),
+            ),
+        )
+        var observedRadarSuppressed = true
+        var observedSoundRadarVisible = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                worldState = rememberTestWorldScreenState(app = app, renderer = renderer)
+                val radarSuppressed = resolveSoundRadarOverlaySuppressed(
+                    zenMode = worldState.zenMode,
+                    capturing360 = worldState.capturing360,
+                    dockedViewportHostActive = dockedViewportHostActive,
+                    showArPassthroughHud = showArPassthroughHud,
+                    imeVisible = worldState.imeVisible,
+                    anyNonEditOverlayOpen = worldState.anyNon2dEditOverlayOpen,
+                )
+                val soundRadarVisible = !radarSuppressed &&
+                    (
+                        worldState.audioSettings.isSoundRadarActive ||
+                            worldState.effectiveShowEdgeVoiceCaptionPills ||
+                            (worldState.hud2dEditLayoutMode && worldState.hudVisibility.showSoundRadar)
+                        )
+                observedRadarSuppressed = radarSuppressed
+                observedSoundRadarVisible = soundRadarVisible
+
+                Box(modifier = Modifier.size(800.dp, 360.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("hud_2d_edit_layout_surface")
+                            .clickable { layoutEditorClicks++ },
+                    )
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = soundRadarVisible,
+                        hudTopClearance = 66.dp,
+                        hudBottomClearance = 70.dp,
+                        showRadarRing = worldState.audioSettings.isSoundRadarActive ||
+                            (worldState.hud2dEditLayoutMode && worldState.hudVisibility.showSoundRadar),
+                        showEdgeVoiceCaptionPills = worldState.effectiveShowEdgeVoiceCaptionPills,
+                        editPreviewMode = worldState.hud2dEditLayoutMode,
+                        onOpenMixer = { blipActions++ },
+                    )
+                }
+            }
+        }
+
+        // Entering 2D HUD edit mode with showSoundRadar enabled and no other blocking overlay
+        // keeps anyOverlayOpen == true for input/focus suppression while keeping the preview visible.
+        composeRule.runOnUiThread {
+            worldState.hudVisibility = HudClusterVisibilitySettings.DEFAULT.copy(
+                soundRadarMode = SoundRadarMode.ALWAYS_ON,
+            )
+            worldState.hud2dEditLayoutMode = true
+        }
+        composeRule.waitForIdle()
+        assertTrue("anyOverlayOpen must remain true during 2D HUD edit mode", worldState.anyOverlayOpen)
+        assertFalse("anyNon2dEditOverlayOpen must remain false when only 2D HUD edit mode is active", worldState.anyNon2dEditOverlayOpen)
+        assertFalse("radarSuppressed must be false in clean 2D HUD edit mode", observedRadarSuppressed)
+        assertTrue("soundRadarVisible must be true in clean 2D HUD edit mode", observedSoundRadarVisible)
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag("sound_radar_blip_hit_$sourceId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("hud_2d_edit_layout_surface").performClick()
+        assertEquals("Touch events must pass through edit preview to the layout editor", 1, layoutEditorClicks)
+        assertEquals("Preview blips must remain non-interactive", 0, blipActions)
+
+        // Concurrent HUD menu suppresses the radar preview while keeping 2D edit mode active.
+        composeRule.runOnUiThread { worldState.hudMenuOpen = true }
+        composeRule.waitForIdle()
+        assertTrue(worldState.anyOverlayOpen)
+        assertTrue(worldState.anyNon2dEditOverlayOpen)
+        assertTrue(observedRadarSuppressed)
+        assertFalse(observedSoundRadarVisible)
+        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertDoesNotExist()
+
+        // Concurrent activeError suppresses the radar preview.
+        composeRule.runOnUiThread {
+            worldState.hudMenuOpen = false
+            worldState.activeError = DiagnosticError(
+                code = "TELEPORT_FAILED",
+                category = "teleport",
+                message = "Region offline",
+                attempts = 3,
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(worldState.anyOverlayOpen)
+        assertTrue(worldState.anyNon2dEditOverlayOpen)
+        assertTrue(observedRadarSuppressed)
+        assertFalse(observedSoundRadarVisible)
+        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
+
+        // Concurrent pendingTeleportPrompt suppresses the radar preview.
+        composeRule.runOnUiThread {
+            worldState.activeError = null
+            worldState.pendingTeleportPrompt = SlurlDestination(region = "Sandbox", x = 128, y = 128, z = 25)
+        }
+        composeRule.waitForIdle()
+        assertTrue(worldState.anyOverlayOpen)
+        assertTrue(worldState.anyNon2dEditOverlayOpen)
+        assertTrue(observedRadarSuppressed)
+        assertFalse(observedSoundRadarVisible)
+        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
+
+        // Closing the modal restores the live preview while 2D edit mode remains active.
+        composeRule.runOnUiThread { worldState.pendingTeleportPrompt = null }
+        composeRule.waitForIdle()
+        assertTrue(worldState.anyOverlayOpen)
+        assertFalse(worldState.anyNon2dEditOverlayOpen)
+        assertFalse(observedRadarSuppressed)
+        assertTrue(observedSoundRadarVisible)
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
+
+        // Zen mode, 360 capture, docked viewport host, AR passthrough, and IME still suppress in 2D edit mode.
+        composeRule.runOnUiThread { worldState.zenMode = true }
+        composeRule.waitForIdle()
+        assertTrue(observedRadarSuppressed)
+        assertFalse(observedSoundRadarVisible)
+
+        composeRule.runOnUiThread {
+            worldState.zenMode = false
+            worldState.capturing360 = true
+        }
+        composeRule.waitForIdle()
+        assertTrue(observedRadarSuppressed)
+        assertFalse(observedSoundRadarVisible)
+
+        composeRule.runOnUiThread {
+            worldState.capturing360 = false
+            dockedViewportHostActive = true
+        }
+        composeRule.waitForIdle()
+        assertTrue(observedRadarSuppressed)
+        assertFalse(observedSoundRadarVisible)
+
+        composeRule.runOnUiThread {
+            dockedViewportHostActive = false
+            showArPassthroughHud = true
+        }
+        composeRule.waitForIdle()
+        assertTrue(observedRadarSuppressed)
+        assertFalse(observedSoundRadarVisible)
+
+        composeRule.runOnUiThread {
+            showArPassthroughHud = false
+            worldState.imeVisible = true
+        }
+        composeRule.waitForIdle()
+        assertTrue(observedRadarSuppressed)
+        assertFalse(observedSoundRadarVisible)
+
+        composeRule.runOnUiThread { worldState.imeVisible = false }
+        composeRule.waitForIdle()
+        assertFalse(observedRadarSuppressed)
+        assertTrue(observedSoundRadarVisible)
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
     }
 
     @Test
@@ -1222,19 +1407,19 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
-        // 2. Tapping Mute Session emits TOGGLE_ON, and tapping Unmute emits TOGGLE_OFF.
+        // 2. Tapping Mute Session emits TOGGLE_OFF, and tapping Unmute emits TOGGLE_ON.
         val muteBtn = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG)
         captured.clear()
         val _ = muteBtn.performClick()
         composeRule.waitForIdle()
         assertTrue(overridesFlow.value.isMuted(boomboxId))
-        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
         captured.clear()
         val _ = muteBtn.performClick()
         composeRule.waitForIdle()
         assertTrue(!overridesFlow.value.isMuted(boomboxId))
-        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
 
         // 3. Tapping popover Close emits only DRAWER_CLOSE (no BUTTON_TAP).
         captured.clear()
@@ -1539,153 +1724,11 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
     }
 
-    @Test
-    fun worldScreenState2dEditModeRendersRadarPreviewAndSuppressesOnConcurrentNonEditOverlays() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
-        lateinit var worldState: WorldScreenState
-        var observedRadarSuppressed = true
-        var observedSoundRadarVisible = false
-        var editorClicks = 0
-        val blipsFlow = MutableStateFlow(emptyList<SoundRadarBlip>())
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                worldState = rememberTestWorldScreenState(app = app, renderer = renderer)
-                val radarSuppressed = resolveSoundRadarOverlaySuppressed(
-                    zenMode = worldState.zenMode,
-                    capturing360 = worldState.capturing360,
-                    dockedViewportHostActive = false,
-                    showArPassthroughHud = false,
-                    imeVisible = worldState.imeVisible,
-                    anyNonEditOverlayOpen = worldState.anyNon2dEditOverlayOpen,
-                )
-                val soundRadarVisible = !radarSuppressed &&
-                    (
-                        worldState.audioSettings.isSoundRadarActive ||
-                            (worldState.hud2dEditLayoutMode && worldState.hudVisibility.showSoundRadar)
-                        )
-                observedRadarSuppressed = radarSuppressed
-                observedSoundRadarVisible = soundRadarVisible
-
-                Box(modifier = Modifier.size(800.dp, 360.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("world_2d_edit_surface")
-                            .clickable { editorClicks++ },
-                    )
-                    SoundRadarOverlay(
-                        blipsFlow = blipsFlow,
-                        visible = soundRadarVisible,
-                        hudTopClearance = 66.dp,
-                        hudBottomClearance = 70.dp,
-                        showRadarRing = worldState.audioSettings.isSoundRadarActive ||
-                            (worldState.hud2dEditLayoutMode && worldState.hudVisibility.showSoundRadar),
-                        editPreviewMode = worldState.hud2dEditLayoutMode,
-                    )
-                }
-            }
-        }
-
-        // Entering 2D HUD edit mode with showSoundRadar enabled keeps anyOverlayOpen true
-        // while keeping anyNon2dEditOverlayOpen false so the passive edit preview renders.
-        composeRule.runOnUiThread {
-            worldState.hudVisibility = worldState.hudVisibility.copy(soundRadarMode = SoundRadarMode.ALWAYS_ON)
-            worldState.hud2dEditLayoutMode = true
-        }
-        composeRule.waitForIdle()
-        assertTrue(worldState.anyOverlayOpen)
-        assertFalse(worldState.anyNon2dEditOverlayOpen)
-        assertFalse(observedRadarSuppressed)
-        assertTrue(observedSoundRadarVisible)
-        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("world_2d_edit_surface").performClick()
-        assertEquals(1, editorClicks)
-
-        // Concurrent hudMenuOpen suppresses the edit preview.
-        composeRule.runOnUiThread { worldState.hudMenuOpen = true }
-        composeRule.waitForIdle()
-        assertTrue(worldState.anyOverlayOpen)
-        assertTrue(worldState.anyNon2dEditOverlayOpen)
-        assertTrue(observedRadarSuppressed)
-        assertFalse(observedSoundRadarVisible)
-        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
-        composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertDoesNotExist()
-
-        // Concurrent pendingTeleportPrompt suppresses the edit preview.
-        composeRule.runOnUiThread {
-            worldState.hudMenuOpen = false
-            worldState.pendingTeleportPrompt = SlurlDestination(region = "Sandbox")
-        }
-        composeRule.waitForIdle()
-        assertTrue(worldState.anyOverlayOpen)
-        assertTrue(worldState.anyNon2dEditOverlayOpen)
-        assertTrue(observedRadarSuppressed)
-        assertFalse(observedSoundRadarVisible)
-        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
-
-        // Concurrent activeError suppresses the edit preview.
-        composeRule.runOnUiThread {
-            worldState.pendingTeleportPrompt = null
-            worldState.activeError = DiagnosticError(
-                code = "TEST_ERR",
-                category = "network",
-                message = "Simulated error",
-                attempts = 1,
-            )
-        }
-        composeRule.waitForIdle()
-        assertTrue(worldState.anyOverlayOpen)
-        assertTrue(worldState.anyNon2dEditOverlayOpen)
-        assertTrue(observedRadarSuppressed)
-        assertFalse(observedSoundRadarVisible)
-        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
-
-        // Clearing activeError while 2D edit mode remains active restores the edit preview.
-        composeRule.runOnUiThread { worldState.activeError = null }
-        composeRule.waitForIdle()
-        assertTrue(worldState.anyOverlayOpen)
-        assertFalse(worldState.anyNon2dEditOverlayOpen)
-        assertFalse(observedRadarSuppressed)
-        assertTrue(observedSoundRadarVisible)
-        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("world_2d_edit_surface").performClick()
-        assertEquals(2, editorClicks)
-
-        // Zen mode, 360 capture, and IME continue to suppress even during 2D edit mode.
-        composeRule.runOnUiThread { worldState.zenMode = true }
-        composeRule.waitForIdle()
-        assertTrue(observedRadarSuppressed)
-        assertFalse(observedSoundRadarVisible)
-        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
-
-        composeRule.runOnUiThread {
-            worldState.zenMode = false
-            worldState.capturing360 = true
-        }
-        composeRule.waitForIdle()
-        assertTrue(observedRadarSuppressed)
-        assertFalse(observedSoundRadarVisible)
-        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
-
-        composeRule.runOnUiThread {
-            worldState.capturing360 = false
-            worldState.imeVisible = true
-        }
-        composeRule.waitForIdle()
-        assertTrue(observedRadarSuppressed)
-        assertFalse(observedSoundRadarVisible)
-        composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertDoesNotExist()
-    }
-
     @Composable
     private fun rememberTestWorldScreenState(
         app: TestLinkpointApp,
         renderer: WorldRenderEngine,
     ): WorldScreenState {
-        val host = app.host
         val owner = LocalLifecycleOwner.current
         val density = LocalDensity.current
         val focusManager = LocalFocusManager.current
@@ -1698,9 +1741,9 @@ class SoundRadarOverlayComposeRobolectricTest {
             requestedBackend = RenderEngineBackend.FILAMENT,
             activeBackend = RenderEngineBackend.FILAMENT,
         )
-        val state = remember(renderer, host) {
+        val state = remember(renderer, app.host) {
             WorldScreenState(
-                host = host,
+                host = app.host,
                 renderer = renderer,
                 selection = renderer to status,
                 engineHolder = arrayOf(renderer),
