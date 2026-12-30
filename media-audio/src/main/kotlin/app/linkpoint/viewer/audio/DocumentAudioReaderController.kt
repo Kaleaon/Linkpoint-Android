@@ -716,15 +716,25 @@ class DocumentAudioReaderController(
 
     private fun onEngineUnbound() {
         if (released.get()) return
-        synchronized(lock) {
-            if (status != DocumentAudioPlaybackStatus.PLAYING &&
+        val shouldReinitialize = synchronized(lock) {
+            val wasInitializing = engineStatus == SpokenReadoutEngineStatus.INITIALIZING
+            val isIdle = status != DocumentAudioPlaybackStatus.PLAYING &&
                 activeUtteranceId == null &&
-                !pendingPlayAfterInit &&
+                !pendingPlayAfterInit
+            if ((isIdle || wasInitializing) &&
                 engineStatus != SpokenReadoutEngineStatus.UNINITIALIZED
             ) {
                 engineStatus = SpokenReadoutEngineStatus.UNINITIALIZED
                 publishStateLocked()
+                wasInitializing &&
+                    status == DocumentAudioPlaybackStatus.PLAYING &&
+                    pendingPlayAfterInit
+            } else {
+                false
             }
+        }
+        if (shouldReinitialize) {
+            ensureEngineInitialized()
         }
     }
 

@@ -40,27 +40,51 @@ class SharedSpokenReadoutTtsEngineTest {
     private class RebindableFakeTtsEngine(
         var initStatus: SpokenReadoutEngineStatus = SpokenReadoutEngineStatus.READY,
         var supportedLanguageTags: Set<String> = setOf("en", "es", "fr", "ja"),
+        var deferInit: Boolean = false,
     ) : SpokenReadoutTtsEngine {
         var bound = false
+        var initializing = false
         var terminalShutdown = false
         var initCalls = 0
         var unbindCalls = 0
         var shutdownCalls = 0
         var stopAllCalls = 0
+        var throwOnInitialize: RuntimeException? = null
         val stoppedUtteranceIds = mutableListOf<String>()
         val spokenIds = mutableListOf<String>()
         var refreshStatusOverride: SpokenReadoutEngineStatus? = null
         val refreshedLocales = mutableListOf<Locale?>()
         private val activeUtterances = LinkedHashMap<String, ActiveUtterance>()
+        private val pendingInitCallbacks = mutableListOf<(SpokenReadoutEngineStatus) -> Unit>()
         private var currentUtteranceId: String? = null
+        private var onUnboundListener: (() -> Unit)? = null
+
+        val pendingInitCallbackCount: Int
+            get() = pendingInitCallbacks.size
+
+        override fun setOnUnboundListener(listener: (() -> Unit)?) {
+            onUnboundListener = listener
+        }
 
         override fun initialize(onReady: (SpokenReadoutEngineStatus) -> Unit) {
+            throwOnInitialize?.let { failure ->
+                throwOnInitialize = null
+                throw failure
+            }
             if (terminalShutdown) {
                 onReady(SpokenReadoutEngineStatus.UNAVAILABLE)
                 return
             }
             if (bound) {
                 onReady(initStatus)
+                return
+            }
+            if (deferInit) {
+                val _ = pendingInitCallbacks.add(onReady)
+                if (!initializing) {
+                    initializing = true
+                    initCalls++
+                }
                 return
             }
             initCalls++
@@ -127,8 +151,11 @@ class SharedSpokenReadoutTtsEngineTest {
             if (terminalShutdown) return false
             unbindCalls++
             bound = false
+            initializing = false
+            pendingInitCallbacks.clear()
             currentUtteranceId = null
             activeUtterances.clear()
+            onUnboundListener?.invoke()
             return true
         }
 
@@ -136,8 +163,46 @@ class SharedSpokenReadoutTtsEngineTest {
             shutdownCalls++
             terminalShutdown = true
             bound = false
+            initializing = false
+            pendingInitCallbacks.clear()
             currentUtteranceId = null
             activeUtterances.clear()
+        }
+
+        fun completePendingInit(status: SpokenReadoutEngineStatus = initStatus): Int {
+            val callbacks = pendingInitCallbacks.toList()
+            pendingInitCallbacks.clear()
+            initializing = false
+            if (!terminalShutdown &&
+                callbacks.isNotEmpty() &&
+                (status == SpokenReadoutEngineStatus.READY || status == SpokenReadoutEngineStatus.LANGUAGE_MISSING)
+            ) {
+                bound = true
+            }
+            for (callback in callbacks) {
+                callback(status)
+            }
+            return callbacks.size
+        }
+
+        fun invokeFirstPendingInitCallback(
+            status: SpokenReadoutEngineStatus = initStatus,
+            times: Int = 1,
+        ): Boolean {
+            if (pendingInitCallbacks.isEmpty()) return false
+            val callback = pendingInitCallbacks.removeAt(0)
+            if (pendingInitCallbacks.isEmpty()) {
+                initializing = false
+            }
+            if (!terminalShutdown &&
+                (status == SpokenReadoutEngineStatus.READY || status == SpokenReadoutEngineStatus.LANGUAGE_MISSING)
+            ) {
+                bound = true
+            }
+            repeat(times) {
+                callback(status)
+            }
+            return true
         }
 
         fun hasCallbackFor(utteranceId: String): Boolean = activeUtterances.containsKey(utteranceId)
@@ -517,5 +582,269 @@ class SharedSpokenReadoutTtsEngineTest {
         shared.shutdown()
         assertEquals(1, delegate.shutdownCalls)
         assertTrue(delegate.terminalShutdown)
+    }
+
+    @Test
+    fun trimMemoryDuringAsyncColdDocumentInitBlocksUnbindAndStartsPlaybackOnReady() {
+        for (tier in listOf(MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE)) {
+            val delegate = RebindableFakeTtsEngine(deferInit = true)
+            val (_, spokenReadout, documentReader) = createControllers(delegate)
+
+            documentReader.playDocument(
+                DocumentAudioDocument(
+                    id = "note-cold-$tier",
+                    title = "Cold Start Notecard",
+                    sourceKind = DocumentAudioSourceKind.NOTECARD,
+                    rawText = "Paragraph spoken after async TTS bind.",
+                ),
+            )
+            assertEquals(DocumentAudioPlaybackStatus.PLAYING, documentReader.state.value.status)
+            assertEquals(SpokenReadoutEngineStatus.INITIALIZING, documentReader.state.value.engineStatus)
+            assertEquals(1, delegate.initCalls)
+            assertEquals(1, delegate.pendingInitCallbackCount)
+
+            // Host trim order runs spokenReadout.trimMemory(tier) then documentReader.trimMemory(tier).
+            spokenReadout.trimMemory(tier)
+            documentReader.trimMemory(tier)
+
+            assertEquals(0, delegate.unbindCalls)
+            assertEquals(1, delegate.pendingInitCallbackCount)
+            assertEquals(DocumentAudioPlaybackStatus.PLAYING, documentReader.state.value.status)
+            assertEquals(SpokenReadoutEngineStatus.INITIALIZING, documentReader.state.value.engineStatus)
+
+            // Once async TTS bind finishes, document playback starts and completes normally.
+            assertEquals(1, delegate.completePendingInit(SpokenReadoutEngineStatus.READY))
+            assertTrue(delegate.bound)
+            assertEquals(SpokenReadoutEngineStatus.READY, documentReader.state.value.engineStatus)
+            assertEquals(DocumentAudioPlaybackStatus.PLAYING, documentReader.state.value.status)
+            assertEquals(1, delegate.spokenIds.size)
+            assertTrue(delegate.completeLatest())
+            assertEquals(DocumentAudioPlaybackStatus.COMPLETED, documentReader.state.value.status)
+
+            // Once both controllers are idle, memory trim still unbinds the shared engine.
+            spokenReadout.trimMemory(tier)
+            documentReader.trimMemory(tier)
+            assertFalse(delegate.bound)
+            assertTrue(delegate.unbindCalls >= 1)
+            assertEquals(SpokenReadoutEngineStatus.UNINITIALIZED, documentReader.state.value.engineStatus)
+        }
+    }
+
+    @Test
+    fun trimMemoryDuringAsyncColdSpokenReadoutInitBlocksUnbindAndDrainsQueueOnReady() {
+        for (tier in listOf(MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE)) {
+            val delegate = RebindableFakeTtsEngine(deferInit = true)
+            val (_, spokenReadout, documentReader) = createControllers(delegate)
+
+            spokenReadout.enqueue(
+                SpokenReadoutItem(
+                    channel = SpokenReadoutChannel.PRIVATE_IM,
+                    priority = AlertPriority.HIGH,
+                    rawText = "Queued alert during cold TTS bind",
+                    senderName = "Bob",
+                ),
+            )
+            assertEquals(SpokenReadoutEngineStatus.INITIALIZING, spokenReadout.state.value.engineStatus)
+            assertEquals(1, spokenReadout.state.value.queueDepth)
+            assertEquals(1, delegate.initCalls)
+            assertEquals(1, delegate.pendingInitCallbackCount)
+
+            // Idle document reader and spoken readout both receive memory trim during async init.
+            documentReader.trimMemory(tier)
+            spokenReadout.trimMemory(tier)
+
+            assertEquals(0, delegate.unbindCalls)
+            assertEquals(1, delegate.pendingInitCallbackCount)
+            assertEquals(SpokenReadoutEngineStatus.INITIALIZING, spokenReadout.state.value.engineStatus)
+
+            // Completing async init drains and speaks the queued utterance.
+            assertEquals(1, delegate.completePendingInit(SpokenReadoutEngineStatus.READY))
+            assertTrue(delegate.bound)
+            assertEquals(SpokenReadoutEngineStatus.READY, spokenReadout.state.value.engineStatus)
+            assertTrue(spokenReadout.state.value.isSpeaking)
+            assertEquals(1, delegate.spokenIds.size)
+            assertTrue(delegate.completeLatest())
+            assertFalse(spokenReadout.state.value.isSpeaking)
+
+            // Once idle, memory trim unbinds the shared engine normally.
+            documentReader.trimMemory(tier)
+            spokenReadout.trimMemory(tier)
+            assertFalse(delegate.bound)
+            assertTrue(delegate.unbindCalls >= 1)
+            assertEquals(SpokenReadoutEngineStatus.UNINITIALIZED, spokenReadout.state.value.engineStatus)
+        }
+    }
+
+    @Test
+    fun releasingInitializingClientClearsPendingInitCountSoIdleClientCanUnbind() {
+        val delegate = RebindableFakeTtsEngine(deferInit = true)
+        val shared = SharedSpokenReadoutTtsEngine(delegate)
+        val initializingClient = shared.createClient()
+        val idleClient = shared.createClient()
+
+        initializingClient.initialize {}
+        assertEquals(1, delegate.pendingInitCallbackCount)
+        assertFalse(idleClient.unbind())
+        assertEquals(0, delegate.unbindCalls)
+
+        // Releasing the initializing client clears its pending init guard so idle unbind succeeds.
+        initializingClient.shutdown()
+        assertTrue(idleClient.unbind())
+        assertEquals(1, delegate.unbindCalls)
+        assertFalse(delegate.bound)
+    }
+
+    @Test
+    fun synchronousInitializeExceptionDecrementsPendingInitCountSoIdleClientCanUnbind() {
+        val delegate = RebindableFakeTtsEngine(deferInit = true).apply {
+            throwOnInitialize = IllegalStateException("TTS bind failed synchronously")
+        }
+        val shared = SharedSpokenReadoutTtsEngine(delegate)
+        val clientA = shared.createClient()
+        val clientB = shared.createClient()
+
+        var caught: IllegalStateException? = null
+        try {
+            clientA.initialize {}
+        } catch (ex: IllegalStateException) {
+            caught = ex
+        }
+        assertEquals("TTS bind failed synchronously", caught?.message)
+
+        // Pending init count must have been decremented in catch so unbind is not wedged.
+        assertTrue(clientB.unbind())
+        assertEquals(1, delegate.unbindCalls)
+    }
+
+    @Test
+    fun duplicateOnReadyCallbackDecrementsPendingInitCountAtMostOnce() {
+        val delegate = RebindableFakeTtsEngine(deferInit = true)
+        val shared = SharedSpokenReadoutTtsEngine(delegate)
+        val clientA = shared.createClient()
+        val clientB = shared.createClient()
+
+        var callbacksA = 0
+        var callbacksB = 0
+        clientA.initialize { callbacksA++ }
+        clientA.initialize { callbacksB++ }
+        assertEquals(2, delegate.pendingInitCallbackCount)
+
+        // Faulty delegate fires the first callback twice; the second init is still pending.
+        assertTrue(delegate.invokeFirstPendingInitCallback(SpokenReadoutEngineStatus.READY, times = 2))
+        assertEquals(2, callbacksA)
+        assertEquals(0, callbacksB)
+        assertFalse(clientB.unbind())
+        assertEquals(0, delegate.unbindCalls)
+
+        // Once the second callback finishes, unbind is allowed.
+        assertEquals(1, delegate.completePendingInit(SpokenReadoutEngineStatus.READY))
+        assertEquals(1, callbacksB)
+        assertTrue(clientB.unbind())
+        assertEquals(1, delegate.unbindCalls)
+    }
+
+    @Test
+    fun documentAudioReaderRecoversWhenEngineUnbindsDuringInitializing() {
+        val engine = RebindableFakeTtsEngine(deferInit = true)
+        val focusCoordinator = AppAudioFocusCoordinator(FakeFocusBridge())
+        val documentReader = DocumentAudioReaderController(
+            engine = engine,
+            audioFocusCoordinator = focusCoordinator,
+            settingsProvider = { AudioSettings(spokenReadoutEnabled = true) },
+            scope = testScope,
+            splitDispatcher = Dispatchers.Unconfined,
+        )
+
+        documentReader.playDocument(
+            DocumentAudioDocument(
+                id = "note-direct-unbind",
+                title = "Recovery Notecard",
+                sourceKind = DocumentAudioSourceKind.NOTECARD,
+                rawText = "Playback recovers after unexpected unbind.",
+            ),
+        )
+        assertEquals(DocumentAudioPlaybackStatus.PLAYING, documentReader.state.value.status)
+        assertEquals(SpokenReadoutEngineStatus.INITIALIZING, documentReader.state.value.engineStatus)
+        assertEquals(1, engine.initCalls)
+
+        // Direct unbind drops the first pending callback and notifies onEngineUnbound().
+        // Controller must reset INITIALIZING and immediately re-trigger initialize().
+        assertTrue(engine.unbind())
+        assertEquals(1, engine.unbindCalls)
+        assertEquals(2, engine.initCalls)
+        assertEquals(1, engine.pendingInitCallbackCount)
+        assertEquals(SpokenReadoutEngineStatus.INITIALIZING, documentReader.state.value.engineStatus)
+        assertEquals(DocumentAudioPlaybackStatus.PLAYING, documentReader.state.value.status)
+
+        // Completing the recovery init starts and finishes playback.
+        assertEquals(1, engine.completePendingInit(SpokenReadoutEngineStatus.READY))
+        assertEquals(SpokenReadoutEngineStatus.READY, documentReader.state.value.engineStatus)
+        assertEquals(1, engine.spokenIds.size)
+        assertTrue(engine.completeLatest())
+        assertEquals(DocumentAudioPlaybackStatus.COMPLETED, documentReader.state.value.status)
+    }
+
+    @Test
+    fun spokenReadoutCoordinatorRecoversWhenEngineUnbindsDuringInitializing() {
+        val engine = RebindableFakeTtsEngine(deferInit = true)
+        val focusCoordinator = AppAudioFocusCoordinator(FakeFocusBridge())
+        val spokenReadout = SpokenReadoutCoordinator(
+            engine = engine,
+            audioFocusCoordinator = focusCoordinator,
+            settingsProvider = { AudioSettings(spokenReadoutEnabled = true) },
+        )
+
+        spokenReadout.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Alert recovering from direct unbind",
+            ),
+        )
+        assertEquals(SpokenReadoutEngineStatus.INITIALIZING, spokenReadout.state.value.engineStatus)
+        assertEquals(1, spokenReadout.state.value.queueDepth)
+        assertEquals(1, engine.initCalls)
+
+        // Direct unbind notifies onEngineUnbound(), which resets INITIALIZING and re-initializes.
+        assertTrue(engine.unbind())
+        assertEquals(1, engine.unbindCalls)
+        assertEquals(2, engine.initCalls)
+        assertEquals(1, engine.pendingInitCallbackCount)
+        assertEquals(SpokenReadoutEngineStatus.INITIALIZING, spokenReadout.state.value.engineStatus)
+
+        // Completing the recovery init drains the queued alert.
+        assertEquals(1, engine.completePendingInit(SpokenReadoutEngineStatus.READY))
+        assertEquals(SpokenReadoutEngineStatus.READY, spokenReadout.state.value.engineStatus)
+        assertTrue(spokenReadout.state.value.isSpeaking)
+        assertEquals(1, engine.spokenIds.size)
+        assertTrue(engine.completeLatest())
+        assertFalse(spokenReadout.state.value.isSpeaking)
+    }
+
+    @Test
+    fun spokenReadoutCoordinatorResetsInitializingWithoutReinitWhenMutedDuringDirectUnbind() {
+        val engine = RebindableFakeTtsEngine(deferInit = true)
+        val focusCoordinator = AppAudioFocusCoordinator(FakeFocusBridge())
+        val spokenReadout = SpokenReadoutCoordinator(
+            engine = engine,
+            audioFocusCoordinator = focusCoordinator,
+            settingsProvider = { AudioSettings(spokenReadoutEnabled = true) },
+        )
+
+        spokenReadout.enqueue(
+            SpokenReadoutItem(
+                channel = SpokenReadoutChannel.LOCAL_CHAT,
+                priority = AlertPriority.NORMAL,
+                rawText = "Queued while muted",
+            ),
+        )
+        spokenReadout.setMuted(true)
+        assertEquals(SpokenReadoutEngineStatus.INITIALIZING, spokenReadout.state.value.engineStatus)
+        assertEquals(1, engine.initCalls)
+
+        // Direct unbind while muted resets status to UNINITIALIZED without re-initializing yet.
+        assertTrue(engine.unbind())
+        assertEquals(1, engine.initCalls)
+        assertEquals(SpokenReadoutEngineStatus.UNINITIALIZED, spokenReadout.state.value.engineStatus)
     }
 }

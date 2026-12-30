@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.audio
 
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Coordinates a single rebindable [SpokenReadoutTtsEngine] across multiple isolated client handles
@@ -10,9 +11,10 @@ import java.util.Locale
  *   and [SpokenReadoutTtsEngine.stopUtterance] calls are scoped strictly to that client's active
  *   utterance so one controller cannot stop or clear callbacks belonging to another controller.
  * - Soft [SpokenReadoutTtsEngine.unbind] releases the underlying service binding only when no
- *   client is actively speaking, and notifies all registered clients via their unbound listeners so
- *   their cached engine status resets to [SpokenReadoutEngineStatus.UNINITIALIZED] for clean
- *   re-initialization on the next playback request.
+ *   client is actively speaking or initializing, and notifies all registered clients via their
+ *   unbound listeners so their cached engine status resets to
+ *   [SpokenReadoutEngineStatus.UNINITIALIZED] for clean re-initialization on the next playback
+ *   request.
  * - Client handle [SpokenReadoutTtsEngine.shutdown] releases only that client's handle without
  *   terminally shutting down the shared delegate; host teardown invokes [shutdown] once after all
  *   controllers have released their handles.
@@ -80,12 +82,14 @@ class SharedSpokenReadoutTtsEngine(
 
     private inner class ClientHandle : SpokenReadoutTtsEngine {
         var activeUtteranceId: String? = null
+        var pendingInitCount: Int = 0
         private var clientReleased = false
         private var onUnboundListener: (() -> Unit)? = null
 
         fun markReleasedLocked() {
             clientReleased = true
             activeUtteranceId = null
+            pendingInitCount = 0
             onUnboundListener = null
         }
 
@@ -102,12 +106,37 @@ class SharedSpokenReadoutTtsEngine(
         }
 
         override fun initialize(onReady: (SpokenReadoutEngineStatus) -> Unit) {
-            val blocked = synchronized(lock) { terminalShutdown || clientReleased }
+            val blocked = synchronized(lock) {
+                if (terminalShutdown || clientReleased) {
+                    true
+                } else {
+                    pendingInitCount++
+                    false
+                }
+            }
             if (blocked) {
                 onReady(SpokenReadoutEngineStatus.UNAVAILABLE)
                 return
             }
-            delegate.initialize(onReady)
+            val completed = AtomicBoolean(false)
+            val finishInit = {
+                if (completed.compareAndSet(false, true)) {
+                    synchronized(lock) {
+                        if (pendingInitCount > 0) {
+                            pendingInitCount--
+                        }
+                    }
+                }
+            }
+            try {
+                delegate.initialize { status ->
+                    finishInit()
+                    onReady(status)
+                }
+            } catch (t: Throwable) {
+                finishInit()
+                throw t
+            }
         }
 
         override fun isLanguageAvailable(localeTag: String): Boolean {
@@ -204,7 +233,9 @@ class SharedSpokenReadoutTtsEngine(
             val listeners: List<() -> Unit>
             synchronized(lock) {
                 if (terminalShutdown || clientReleased) return false
-                if (activeSpeakerClient != null || clients.any { it.activeUtteranceId != null }) {
+                if (activeSpeakerClient != null ||
+                    clients.any { it.activeUtteranceId != null || it.pendingInitCount > 0 }
+                ) {
                     return false
                 }
                 listeners = clients.mapNotNull { it.snapshotUnboundListenerLocked() }
