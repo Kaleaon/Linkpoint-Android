@@ -83,6 +83,44 @@ class GlesAvatarSkinSubsurfaceTest {
             assertTrue("$label must declare uSubsurfaceColor", fs.contains("uniform vec3 uSubsurfaceColor;"))
             assertTrue("$label must define evalSkinSubsurface helper", fs.contains("vec3 evalSkinSubsurface("))
 
+            val diffuseProjIdx = fs.indexOf("vec3 evalSpotProjectorsDiffuse(")
+            val pbrProjIdx = fs.indexOf("vec3 evalSpotProjectorsPbr(")
+            val mainIdx = fs.indexOf("void main()")
+            assertTrue("$label must define evalSpotProjectorsDiffuse", diffuseProjIdx > 0)
+            assertTrue("$label must define evalSpotProjectorsPbr", pbrProjIdx > diffuseProjIdx)
+            assertTrue("$label must define main", mainIdx > pbrProjIdx)
+
+            val diffuseProjBody = fs.substring(diffuseProjIdx, pbrProjIdx)
+            assertTrue(
+                "$label evalSpotProjectorsDiffuse must accept viewDir",
+                diffuseProjBody.contains("vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin, vec3 viewDir)"),
+            )
+            assertTrue(
+                "$label evalSpotProjectorsDiffuse must hoist uSubsurfaceParams.x > 0.001 before loop",
+                diffuseProjBody.indexOf("uSubsurfaceParams.x > 0.001") in 1 until diffuseProjBody.indexOf("for (int i = 0;"),
+            )
+            assertTrue(
+                "$label evalSpotProjectorsDiffuse must invoke evalSkinSubsurface",
+                diffuseProjBody.contains("evalSkinSubsurface(") &&
+                    diffuseProjBody.contains("dlit * (3.25 * distAtten / 3.14159265)"),
+            )
+            assertTrue(
+                "$label evalSpotProjectorsDiffuse must modulate subsurface by projVis",
+                diffuseProjBody.contains(") * projVis;"),
+            )
+
+            val pbrProjBody = fs.substring(pbrProjIdx, mainIdx)
+            assertTrue(
+                "$label evalSpotProjectorsPbr must hoist uSubsurfaceParams.x > 0.001 before loop",
+                pbrProjBody.indexOf("uSubsurfaceParams.x > 0.001") in 1 until pbrProjBody.indexOf("for (int i = 0;"),
+            )
+            assertTrue(
+                "$label evalSpotProjectorsPbr must invoke evalSkinSubsurface scaled by (1.0 - metallic) and projVis",
+                pbrProjBody.contains("evalSkinSubsurface(") &&
+                    pbrProjBody.contains("projRadiance,") &&
+                    pbrProjBody.contains(") * ((1.0 - metallic) * projVis);"),
+            )
+
             val pbrBranchIdx = fs.indexOf("if (uPbrParams.z > 0.5)")
             val nonPbrBranchIdx = fs.indexOf("gFogInscatterAlpha = 1.0;", startIndex = pbrBranchIdx)
             assertTrue("$label must have PBR branch", pbrBranchIdx > 0)
@@ -93,6 +131,27 @@ class GlesAvatarSkinSubsurfaceTest {
             assertTrue("$label PBR branch must invoke evalSkinSubsurface", pbrBranch.contains("evalSkinSubsurface("))
             assertTrue("$label non-PBR branch must invoke evalSkinSubsurface", nonPbrBranch.contains("evalSkinSubsurface("))
 
+            val nonPbrLoopIdx = nonPbrBranch.indexOf("for (int i = 0;")
+            val nonPbrShadedIdx = nonPbrBranch.indexOf("vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb, viewDir);")
+            assertTrue("$label non-PBR branch must have point-light loop", nonPbrLoopIdx > 0)
+            assertTrue("$label non-PBR branch must pass viewDir to evalSpotProjectorsDiffuse", nonPbrShadedIdx > nonPbrLoopIdx)
+            assertTrue(
+                "$label non-PBR point-light subsurface must hoist uSubsurfaceParams.x > 0.001 before loop",
+                nonPbrBranch.indexOf("uSubsurfaceParams.x > 0.001") in 1 until nonPbrLoopIdx,
+            )
+            val nonPbrPointLoop = nonPbrBranch.substring(nonPbrLoopIdx, nonPbrShadedIdx)
+            assertTrue(
+                "$label non-PBR point-light loop must invoke evalSkinSubsurface with point-light radiance and base.rgb",
+                nonPbrPointLoop.contains("pointLightSss += evalSkinSubsurface(") &&
+                    nonPbrPointLoop.contains("uLightColorInt[i].rgb * att,") &&
+                    nonPbrPointLoop.contains("base.rgb,"),
+            )
+            val nonPbrPostShaded = nonPbrBranch.substring(nonPbrShadedIdx)
+            assertTrue(
+                "$label non-PBR branch must add accumulated pointLightSss to shaded",
+                nonPbrPostShaded.contains(") + pointLightSss;"),
+            )
+
             // Zero extra samplers: no subsurface sampler uniform may be declared.
             assertFalse("$label must not declare subsurface sampler", fs.contains("uSubsurfaceMap"))
             assertFalse("$label must not declare thickness sampler", fs.contains("uThicknessMap"))
@@ -100,13 +159,16 @@ class GlesAvatarSkinSubsurfaceTest {
     }
 
     @Test
-    fun `CONSTRAINED ES 3_0 and ES 2_0 lit shaders omit subsurface uniforms and helper`() {
+    fun `CONSTRAINED ES 3_0, ES 2_0, and terrain shaders omit subsurface uniforms and helper`() {
         val strippedPairs = listOf(
             "PRIM_LIT_LOW" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true, profile = GlesShaderProfile.CONSTRAINED),
             "PRIM_LIT_INSTANCED_LOW" to GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT, profile = GlesShaderProfile.CONSTRAINED)!!,
             "RIGGED_MESH_LOW" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true, profile = GlesShaderProfile.CONSTRAINED),
             "PRIM_LIT_ES2" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = false, profile = GlesShaderProfile.STANDARD),
             "RIGGED_MESH_ES2" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = false, profile = GlesShaderProfile.STANDARD),
+            "TERRAIN_ES3" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = true, profile = GlesShaderProfile.STANDARD),
+            "TERRAIN_ES3_LOW" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = true, profile = GlesShaderProfile.CONSTRAINED),
+            "TERRAIN_ES2" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = false, profile = GlesShaderProfile.STANDARD),
         )
 
         for ((label, pair) in strippedPairs) {

@@ -25,8 +25,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import kotlin.math.roundToInt
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.roundToInt
 
 private const val PRIM_METER_SEGMENTS = 20
 private const val PHYSICS_FPS_WARN_THRESHOLD = 35f

@@ -387,9 +387,8 @@ private fun TrackedRegionCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
-        borderColor = if (isOffline) cs.error else cs.outlineVariant,
+        borderColor = if (isOffline) cs.error else null,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("region_tracker_card_$regionTagSuffix"),

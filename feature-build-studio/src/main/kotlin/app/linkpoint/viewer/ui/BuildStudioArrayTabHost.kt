@@ -22,11 +22,11 @@ import app.linkpoint.core.scene.ProceduralArraySourceMode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /**
  * Live Build Studio host for [BuildStudioTab.ARRAY].

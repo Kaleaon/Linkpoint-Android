@@ -12,11 +12,11 @@ import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.abs
 
 @Composable

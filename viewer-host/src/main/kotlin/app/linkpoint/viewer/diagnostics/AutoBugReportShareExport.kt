@@ -374,7 +374,7 @@ internal fun AutoBugReporter.autoSaveReportToDownloadsAsync(report: BugReport) {
 internal fun AutoBugReporter.shareReportImpl(
     ctx: Context,
     report: BugReport,
-) {
+): Boolean {
     val clean = BugReportSanitizer.sanitizeReport(report)
     val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
     val _ = AutoBugReporter.sweepExpiredSharedExports(dir)
@@ -417,13 +417,17 @@ internal fun AutoBugReporter.shareReportImpl(
             addNewTaskFlag = activity == null,
             sceneJsonUri = sceneJsonUri,
         )
-    val _ =
+    val launched =
         runCatching {
             launchCtx.startActivity(chooser)
+            true
         }.onFailure { err ->
             Log.w(AutoBugReporter.TAG, "Failed to launch bug report share chooser", err)
-        }
-    markReviewed(clean.id)
+        }.getOrDefault(false)
+    if (launched) {
+        markReviewed(clean.id)
+    }
+    return launched
 }
 
 internal fun AutoBugReporter.copyReportToClipboardImpl(

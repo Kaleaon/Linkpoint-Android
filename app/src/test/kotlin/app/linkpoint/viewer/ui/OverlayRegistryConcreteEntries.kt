@@ -2669,11 +2669,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 105. ContactSetsUi.kt#TeleportRallyDetailSheet
+        // 105. FriendsTeleportRallyOverlays.kt#TeleportRallyDetailSheet
         ConcreteOverlayEntry(
             surfaceId = "teleport_rally_detail_sheet",
             displayName = "Teleport Rally Detail Sheet",
-            relativeFilePath = "ContactSetsUi.kt",
+            relativeFilePath = "FriendsTeleportRallyOverlays.kt",
             composableSymbol = "TeleportRallyDetailSheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
