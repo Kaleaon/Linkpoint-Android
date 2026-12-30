@@ -595,7 +595,7 @@ private fun WorldActiveGestureRow(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -666,7 +666,7 @@ private fun WorldInventoryGestureRow(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

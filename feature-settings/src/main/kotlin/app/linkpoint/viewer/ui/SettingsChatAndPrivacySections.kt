@@ -385,8 +385,17 @@ fun settingsChatBehaviorSubtitle(
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
     showChatTimestamps: Boolean = true,
     showChatTimestampSeconds: Boolean = false,
+    showImsInLocalChat: Boolean = false,
+    showGroupChatInLocalChat: Boolean = false,
 ): String {
     val activeLabels = buildList {
+        if (showImsInLocalChat && showGroupChatInLocalChat) {
+            add(viewerStringResource("settings_chat_behavior_subtitle_mirror_im_and_group", "IM & group mirroring"))
+        } else if (showImsInLocalChat) {
+            add(viewerStringResource("settings_chat_behavior_subtitle_mirror_im", "IM mirroring"))
+        } else if (showGroupChatInLocalChat) {
+            add(viewerStringResource("settings_chat_behavior_subtitle_mirror_group", "Group mirroring"))
+        }
         if (showChatTimestamps) {
             add(
                 stringResource(
@@ -440,6 +449,8 @@ fun SettingsChatBehaviorPanel(
             chatFontSize = chatDisplayPrefs.chatFontSize,
             showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
             showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+            showImsInLocalChat = chatDisplayPrefs.showImsInLocalChat,
+            showGroupChatInLocalChat = chatDisplayPrefs.showGroupChatInLocalChat,
         ),
         accentColor = accentColor,
         collapsible = collapsible,

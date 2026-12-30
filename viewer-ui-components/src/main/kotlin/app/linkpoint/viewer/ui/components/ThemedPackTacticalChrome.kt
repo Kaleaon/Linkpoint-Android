@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -46,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MetallicEffect
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 
 /**
@@ -1240,36 +1242,50 @@ fun resolveCyberpunkTelemetryCardColors(
 }
 
 /**
- * Shared telemetry card container that resolves [LocalLinkpointLook] shapes (`cardShape` or
- * `badgeShape`), applies [LocalLinkpointLayout.current.borderWidth], adds CRT phosphor
- * corner-bracket framing when `pack.navChrome == NavChrome.PIP_BOY`, and adds contrast-verified
- * wireframe border and corner ticks when `pack.navChrome == NavChrome.CYBERPUNK`.
+ * Resolved border and rule-routing configuration for [ThemedTelemetryCard].
  */
-@Composable
-fun ThemedTelemetryCard(
-    modifier: Modifier = Modifier,
-    useBadgeShape: Boolean = false,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    contentColor: Color = Color.Unspecified,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
-    borderColor: Color? = null,
-    showBorder: Boolean = true,
-    backdropColor: Color = LocalLinkpointLook.current.cardContrastSurface,
-    content: @Composable () -> Unit,
-) {
-    val pack = LocalLinkpointLayout.current
-    val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
+@Immutable
+data class ThemedTelemetryCardChromeSpec(
+    val border: BorderStroke?,
+    val useDefaultBorder: Boolean,
+    val allowRuleBorderRouting: Boolean,
+    val pipBoyBorderColor: Color?,
+    val cyberpunkCardColors: CyberpunkTelemetryCardColors?,
+)
+
+/**
+ * Resolves [ThemedTelemetryCard] border stroke, hairline-rule routing flags, and tactical chrome
+ * colors for the active [pack] and [look].
+ *
+ * When `look.look.card == CardStyle.RULE`, [useBadgeShape] is `false`, [showBorder] is `true`,
+ * and neither Pip-Boy nor Cyberpunk is active, this enables `useDefaultBorder` and
+ * `allowRuleBorderRouting` so [ThemedSurface] renders top/bottom hairline rules instead of a
+ * 4-sided box border.
+ */
+fun resolveThemedTelemetryCardChromeSpec(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    useBadgeShape: Boolean,
+    containerColor: Color,
+    accentColor: Color,
+    borderColor: Color?,
+    showBorder: Boolean,
+    backdropColor: Color,
+    highContrast: Boolean,
+): ThemedTelemetryCardChromeSpec {
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
-    val highContrast = rememberHighContrastEnabled()
-    val shape = if (useBadgeShape) look.badgeShape else look.cardShape
+    val isRuleCard = look.look.card == CardStyle.RULE &&
+        !useBadgeShape &&
+        showBorder &&
+        !isPipBoy &&
+        !isCyberpunk
     val resolvedBorderWidth = pack.borderWidth.coerceAtLeast(1.dp)
-    val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
 
     val pipBoyBorderColor = if (isPipBoy) {
         resolvePipBoyTelemetryCardBorderColor(
-            colorScheme = cs,
+            colorScheme = colorScheme,
             containerColor = containerColor,
             backdropColor = backdropColor,
             accentColor = accentColor,
@@ -1282,7 +1298,7 @@ fun ThemedTelemetryCard(
 
     val cyberpunkCardColors = if (isCyberpunk) {
         resolveCyberpunkTelemetryCardColors(
-            colorScheme = cs,
+            colorScheme = colorScheme,
             containerColor = containerColor,
             backdropColor = backdropColor,
             accentColor = accentColor,
@@ -1306,21 +1322,80 @@ fun ThemedTelemetryCard(
             width = resolvedBorderWidth,
         )
 
+        isRuleCard -> borderColor?.let {
+            look.borderStroke(
+                color = it,
+                width = resolvedBorderWidth,
+                containerColor = containerColor,
+                extraBackgrounds = listOf(backdropColor),
+            )
+        }
+
         else -> look.borderStroke(
-            color = borderColor ?: cs.outlineVariant,
+            color = borderColor ?: colorScheme.outlineVariant,
             width = resolvedBorderWidth,
+            containerColor = containerColor,
+            extraBackgrounds = listOf(backdropColor),
         )
     }
 
+    return ThemedTelemetryCardChromeSpec(
+        border = resolvedBorder,
+        useDefaultBorder = isRuleCard,
+        allowRuleBorderRouting = isRuleCard,
+        pipBoyBorderColor = pipBoyBorderColor,
+        cyberpunkCardColors = cyberpunkCardColors,
+    )
+}
+
+/**
+ * Shared telemetry card container that resolves [LocalLinkpointLook] shapes (`cardShape` or
+ * `badgeShape`), applies [LocalLinkpointLayout.current.borderWidth], routes `CardStyle.RULE`
+ * cards (`!useBadgeShape && showBorder`) through [ThemedSurface] hairline rules, adds CRT
+ * phosphor corner-bracket framing when `pack.navChrome == NavChrome.PIP_BOY`, and adds
+ * contrast-verified wireframe border and corner ticks when `pack.navChrome == NavChrome.CYBERPUNK`.
+ */
+@Composable
+fun ThemedTelemetryCard(
+    modifier: Modifier = Modifier,
+    useBadgeShape: Boolean = false,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color = Color.Unspecified,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    borderColor: Color? = null,
+    showBorder: Boolean = true,
+    backdropColor: Color = LocalLinkpointLook.current.cardContrastSurface,
+    content: @Composable () -> Unit,
+) {
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val highContrast = rememberHighContrastEnabled()
+    val shape = if (useBadgeShape) look.badgeShape else look.cardShape
+    val resolvedBorderWidth = pack.borderWidth.coerceAtLeast(1.dp)
+    val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
+    val chrome = resolveThemedTelemetryCardChromeSpec(
+        pack = pack,
+        look = look,
+        colorScheme = cs,
+        useBadgeShape = useBadgeShape,
+        containerColor = containerColor,
+        accentColor = accentColor,
+        borderColor = borderColor,
+        showBorder = showBorder,
+        backdropColor = backdropColor,
+        highContrast = highContrast,
+    )
+
     val surfaceModifier = when {
-        pipBoyBorderColor != null -> modifier.pipBoyCornerBrackets(
-            color = pipBoyBorderColor,
+        chrome.pipBoyBorderColor != null -> modifier.pipBoyCornerBrackets(
+            color = chrome.pipBoyBorderColor,
             armLength = 6.dp,
             strokeWidth = resolvedBorderWidth,
         )
 
-        cyberpunkCardColors != null -> modifier.cyberpunkCornerTicks(
-            color = cyberpunkCardColors.tick,
+        chrome.cyberpunkCardColors != null -> modifier.cyberpunkCornerTicks(
+            color = chrome.cyberpunkCardColors.tick,
             cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
             armLength = 6.dp,
             strokeWidth = resolvedBorderWidth,
@@ -1335,10 +1410,12 @@ fun ThemedTelemetryCard(
         shape = shape,
         containerColor = containerColor,
         contentColor = resolvedContentColor,
-        border = resolvedBorder,
-        useDefaultBorder = false,
+        border = chrome.border,
+        useDefaultBorder = chrome.useDefaultBorder,
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
+        allowRuleBorderRouting = chrome.allowRuleBorderRouting,
+        backdropColor = backdropColor,
         content = content,
     )
 }

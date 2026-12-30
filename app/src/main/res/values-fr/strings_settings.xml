@@ -902,6 +902,7 @@
     <string name="settings_cache_shared_exports_label">Exports partagés</string>
     <string name="settings_cache_shared_filamat_cache_label">Matériaux de shader compilés</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Palette de gestes</string>
+    <string name="settings_cache_shared_group_notice_composer_label">Brouillons et avis de groupe programmés</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinéraires de saut</string>
     <string name="settings_cache_shared_hypergrid_passport_label">Passeport Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">Images partagées reçues</string>
@@ -1016,6 +1017,9 @@
     <string name="settings_chat_behavior_subtitle_default">Saisie et bulles désactivées</string>
     <string name="settings_chat_behavior_subtitle_dictation">Envoi auto de la dictée</string>
     <string name="settings_chat_behavior_subtitle_font_size">Texte %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Miroir de groupe</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">Miroir de MI</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">Miroir de MI et de groupe</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Horodatages</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Horodatages (secondes)</string>
     <string name="settings_chat_behavior_subtitle_typing">Indicateurs de frappe</string>
@@ -1756,6 +1760,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">Matériaux PBR d’avatar</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Contrôle les matériaux glTF 2.0 PBR sur les accessoires d’avatar indépendamment des prims et du terrain. Couleur de base ignore les cartes normale, ORM et émissive.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La catégorie d’appareil, la protection thermique ou l’économiseur de batterie désactivent actuellement les cartes PBR secondaires sur les avatars.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Désactivé automatiquement sur les pilotes Vulkan inférieurs à 1.2 — les attaches d’avatar utilisent des matériaux Blinn-Phong classiques.</string>
     <string name="settings_graphics_avatar_physics_label">Physique de l\'avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulation en temps réel de rebond et de balancement pour les couches physiques de l\'avatar (poitrine, ventre, fesses).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Désactivé (0 %) — volumes de collision statiques.</string>
@@ -3097,8 +3102,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Afficher les secondes dans les horodatages</string>
     <string name="settings_show_chat_timestamps_summary">Afficher les horaires des messages dans le chat local, les MI, les groupes et les conférences</string>
     <string name="settings_show_chat_timestamps_title">Afficher les horodatages du chat</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Afficher le chat de groupe actif dans le chat local</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Afficher le chat de groupe dans le chat local</string>
     <string name="settings_show_huds_in_mouselook_summary">Garder les HUD portés visibles et interactifs en vue subjective, sauf blocage par RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Afficher les HUD en vue subjective</string>
+    <string name="settings_show_ims_in_local_chat_summary">Afficher les MI individuels et de conférence entrants dans le chat local</string>
+    <string name="settings_show_ims_in_local_chat_title">Afficher les MI dans le chat local</string>
     <string name="settings_sound_3d_ambient">Sons d’objets 3D et d’ambiance</string>
     <string name="settings_sound_music_stream_summary">Moteur Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS et .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Flux musical</string>
@@ -3419,6 +3428,7 @@
     <string name="sound_ui_event_money_increase">Argent reçu</string>
     <string name="sound_ui_event_offer_received">Offre d\'inventaire</string>
     <string name="sound_ui_event_preview_cd">Écouter %1$s</string>
+    <string name="sound_ui_event_radar_alert">Alerte radar</string>
     <string name="sound_ui_event_snapshot_shutter">Déclencheur photo</string>
     <string name="sound_ui_event_teleport">Téléportation</string>
     <string name="sound_ui_event_vip_friend_im">MI d\'ami VIP</string>

@@ -66,11 +66,11 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -144,7 +144,6 @@ internal fun PhototoolsStudioLightRigSection(
             role = ThemedSurfaceRole.TILE,
             shape = look.tileShape,
             containerColor = cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
             contentPadding = PaddingValues(density.listSpacing / 2),
         ) {
             Row(
@@ -171,7 +170,6 @@ internal fun PhototoolsStudioLightRigSection(
                         shape = look.tileShape,
                         containerColor = if (isSelected) cs.surfaceContainerHighest else Color.Transparent,
                         useDefaultBorder = isSelected,
-                        borderColor = if (isSelected) cs.outlineVariant else null,
                     ) {
                         Box(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -287,10 +285,11 @@ internal fun PhototoolsStudioLightRigSection(
                                 contentDescription = swatchLabel
                                 selected = isSwatchSelected
                             }
-                            .audioClickable(
+                            .themedAudioClickable(
                                 interactionSource = interactionSource,
                                 indication = LocalIndication.current,
                                 role = Role.Button,
+                                shape = look.badgeShape,
                             ) {
                                 onStudioLightChange(
                                     studioLight.withSlot(
@@ -312,7 +311,7 @@ internal fun PhototoolsStudioLightRigSection(
                             role = ThemedSurfaceRole.TILE,
                             shape = look.badgeShape,
                             containerColor = Color(swatch.r, swatch.g, swatch.b),
-                            borderColor = if (isSwatchSelected) cs.onSurface else cs.outlineVariant,
+                            borderColor = if (isSwatchSelected) cs.onSurface else null,
                         ) {}
                     }
                 }
@@ -553,7 +552,6 @@ private fun StudioLightOrbitPad(
         role = ThemedSurfaceRole.TILE,
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerLowest,
-        borderColor = cs.outlineVariant,
     ) {
         Box(
             modifier = Modifier.size(164.dp),
@@ -621,7 +619,6 @@ private fun StudioLightOrbitPad(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.badgeShape,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant,
             ) {
                 Box(
                     modifier = Modifier.size(28.dp),

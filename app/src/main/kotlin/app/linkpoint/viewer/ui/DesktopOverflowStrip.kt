@@ -32,14 +32,17 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.retroBevelChrome
+import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private val DESKTOP_OVERFLOW_SCROLL_STEP = 144.dp
 private val DESKTOP_OVERFLOW_WHEEL_STEP = 64.dp
-private val DESKTOP_OVERFLOW_CHEVRON_BUTTON_WIDTH = 24.dp
 
 internal fun Modifier.desktopHorizontalWheelScroll(
     scrollState: ScrollState,
@@ -76,7 +79,12 @@ internal fun DesktopOverflowChevronButton(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLinkpointLook.current
+    val useRetroBevelChrome = look.usesRetroBevelChrome()
     val interactionSource = remember { MutableInteractionSource() }
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = interactionSource,
+    )
     val coroutineScope = rememberCoroutineScope()
     val stepPx = with(LocalDensity.current) { DESKTOP_OVERFLOW_SCROLL_STEP.roundToPx() }
     val contentDescription = stringResource(
@@ -99,11 +107,18 @@ internal fun DesktopOverflowChevronButton(
                             end = if (isStart) 0.dp else ruleWidth,
                         )
                         .background(surfaceBackground.copy(alpha = 1f))
+                } else if (useRetroBevelChrome) {
+                    Modifier
+                        .background(surfaceBackground.copy(alpha = 1f))
+                        .retroBevelChrome(
+                            look = look,
+                            polarity = bevelPolarity,
+                        )
                 } else {
                     Modifier
                 },
             )
-            .widthIn(min = DESKTOP_OVERFLOW_CHEVRON_BUTTON_WIDTH)
+            .widthIn(min = DESKTOP_MIN_TARGET_SIZE)
             .pointerHoverIcon(PointerIcon.Hand)
             .linkpointFocusRingIndicator(
                 interactionSource = interactionSource,
@@ -111,7 +126,7 @@ internal fun DesktopOverflowChevronButton(
             )
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = ripple(),
+                indication = if (useRetroBevelChrome) null else ripple(),
                 role = Role.Button,
             ) {
                 val target = (scrollState.value + if (isStart) -stepPx else stepPx)

@@ -496,7 +496,6 @@ private fun BuildStudioMediaSummaryCard(
     val cardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
     ThemedSurface(
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("build_media_summary_card"),
@@ -516,7 +515,7 @@ private fun BuildStudioMediaSummaryCard(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
                         .themedBorder(color = cs.themedBorderTint(cs.primaryContainer, alpha = 0.45f), shape = MaterialTheme.shapes.small),
                 ) {
@@ -651,7 +650,7 @@ private fun BuildStudioMediaGeneralControls(
 
     ThemedSurface(
         containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
@@ -732,7 +731,6 @@ private fun BuildStudioMediaGeneralControls(
 
     ThemedSurface(
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -818,7 +816,6 @@ private fun BuildStudioMediaPermissionsAccordion(
 
     ThemedSurface(
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -946,7 +943,6 @@ private fun BuildStudioMediaWhitelistAccordion(
 
     ThemedSurface(
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

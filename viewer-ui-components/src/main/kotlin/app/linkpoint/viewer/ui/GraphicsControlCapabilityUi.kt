@@ -90,10 +90,8 @@ fun BackendCapabilityBadge(
     val density = LocalLinkpointDensity.current
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        shape = MaterialTheme.shapes.extraSmall,
         containerColor = cs.surfaceVariant,
         contentColor = cs.onSurfaceVariant,
-        borderColor = cs.outlineVariant,
         modifier = modifier,
     ) {
         Text(
