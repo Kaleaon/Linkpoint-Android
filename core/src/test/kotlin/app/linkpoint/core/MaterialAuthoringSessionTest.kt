@@ -7,6 +7,8 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Http
@@ -19,11 +21,13 @@ import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -44,6 +48,8 @@ class MaterialAuthoringSessionTest {
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val materialsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000057")
     private val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+    private val currentOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+    private val currentOutfitSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000146")
     private val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
     private val libraryMaterialsId = UUID.fromString("00000000-0000-4000-8000-000000000098")
 
@@ -66,6 +72,8 @@ class MaterialAuthoringSessionTest {
             InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
             InventoryFolder(materialsFolderId, rootId, "Materials", 57, 1),
             InventoryFolder(trashFolderId, rootId, "Trash", 14, 1),
+            InventoryFolder(currentOutfitFolderId, rootId, "Current Outfit", 46, 1),
+            InventoryFolder(currentOutfitSubfolderId, currentOutfitFolderId, "Nested Outfit Materials", -1, 1),
         ),
         libraryRootId = libraryRootId.toString(),
         librarySkeleton = listOf(
@@ -495,6 +503,36 @@ class MaterialAuthoringSessionTest {
                 fail("Expected TRASH_FOLDER_READ_ONLY")
             } catch (e: MaterialAuthoringValidationException) {
                 assertEquals(MaterialAuthoringError.TRASH_FOLDER_READ_ONLY, e.error)
+            }
+
+            // Creating in Current Outfit and subfolder rejected
+            val cofNotices = mutableListOf<ViewerNotice>()
+            val cofNoticeJob = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                session.notices.collect { cofNotices += it }
+            }
+            try {
+                for (blockedFolder in listOf(currentOutfitFolderId, currentOutfitSubfolderId)) {
+                    try {
+                        val _ = session.createMaterialAsync(blockedFolder, "COF Mat", GltfMaterial())
+                        fail("Expected CURRENT_OUTFIT_FOLDER_READ_ONLY for $blockedFolder")
+                    } catch (e: MaterialAuthoringValidationException) {
+                        assertEquals(MaterialAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY, e.error)
+                        assertTrue(e.message.orEmpty().contains("Current Outfit", ignoreCase = true))
+                    }
+                }
+                assertEquals(
+                    listOf(
+                        SessionNoticeReason.CannotCreateInCurrentOutfit,
+                        SessionNoticeReason.CannotCreateInCurrentOutfit,
+                    ),
+                    cofNotices.filterIsInstance<ViewerNotice.Error>().map { it.typedReason },
+                )
+                assertTrue(
+                    "Blocked Current Outfit material creations must not send CreateInventoryItem",
+                    sim.received.none { it == Msg.CreateInventoryItem },
+                )
+            } finally {
+                cofNoticeJob.cancel()
             }
 
             // Saving Library item rejected

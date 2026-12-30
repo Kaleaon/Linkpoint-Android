@@ -4,6 +4,8 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -14,6 +16,8 @@ import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.LLWearable
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -35,6 +39,8 @@ class InventoryScriptAndWearableCreationTest {
     private val bodyPartsId = UUID.fromString("00000000-0000-4000-8000-000000000013")
     private val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
     private val trashChildId = UUID.fromString("00000000-0000-4000-8000-000000000015")
+    private val currentOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+    private val currentOutfitChildId = UUID.fromString("00000000-0000-4000-8000-000000000146")
     private val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
     private val libScriptsId = UUID.fromString("00000000-0000-4000-8000-000000000110")
     private val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
@@ -64,6 +70,8 @@ class InventoryScriptAndWearableCreationTest {
             InventoryFolder(bodyPartsId, rootId, "Body Parts", 13, 1),
             InventoryFolder(trashId, rootId, "Trash", 14, 1),
             InventoryFolder(trashChildId, trashId, "Old Folder", -1, 1),
+            InventoryFolder(currentOutfitId, rootId, "Current Outfit", 46, 1),
+            InventoryFolder(currentOutfitChildId, currentOutfitId, "Nested Outfit Folder", -1, 1),
         ),
         libraryRootId = libRootId.toString(),
         libraryOwnerId = libOwnerId.toString(),
@@ -286,6 +294,57 @@ class InventoryScriptAndWearableCreationTest {
                 }
                 assertTrue("Blocked creations must not send CreateInventoryItem", sim.received.none { it == Msg.CreateInventoryItem })
             } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createScriptAndWearableRejectCurrentOutfitAndSubfolders() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http = buildHttp(), scope = scope)
+            val notices = mutableListOf<ViewerNotice>()
+            val noticeJob = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                session.notices.collect { notices += it }
+            }
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+
+                for (blockedFolder in listOf(currentOutfitId, currentOutfitChildId)) {
+                    try {
+                        val _ = session.createScriptAsync(folderId = blockedFolder, name = "Blocked COF Script")
+                        fail("Expected IllegalArgumentException for createScriptAsync in $blockedFolder")
+                    } catch (e: IllegalArgumentException) {
+                        assertTrue(
+                            "Error message should mention Current Outfit: ${e.message}",
+                            e.message.orEmpty().contains("Current Outfit", ignoreCase = true),
+                        )
+                    }
+                    try {
+                        val _ = session.createWearableAsync(
+                            wearableType = WearableType.ALPHA,
+                            folderId = blockedFolder,
+                            name = "Blocked COF Alpha",
+                        )
+                        fail("Expected IllegalArgumentException for createWearableAsync in $blockedFolder")
+                    } catch (e: IllegalArgumentException) {
+                        assertTrue(
+                            "Error message should mention Current Outfit: ${e.message}",
+                            e.message.orEmpty().contains("Current Outfit", ignoreCase = true),
+                        )
+                    }
+                }
+                assertEquals(
+                    "Expected CannotCreateInCurrentOutfit notice for script and wearable in COF root and subfolder",
+                    List(4) { SessionNoticeReason.CannotCreateInCurrentOutfit },
+                    notices.filterIsInstance<ViewerNotice.Error>().map { it.typedReason },
+                )
+                assertTrue("Blocked COF creations must not send CreateInventoryItem", sim.received.none { it == Msg.CreateInventoryItem })
+            } finally {
+                noticeJob.cancel()
                 session.logout()
                 scope.cancel()
             }
