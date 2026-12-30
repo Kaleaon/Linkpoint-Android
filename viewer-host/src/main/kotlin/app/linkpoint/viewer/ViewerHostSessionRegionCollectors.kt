@@ -125,13 +125,22 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         }
     }
     val _ = scope.launch {
-        var initialized = false
-        audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged().collect { enabled ->
-            if (enabled) {
+        combine(
+            audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged(),
+            documentAudioReader.state.map { it.isPlaying }.distinctUntilChanged(),
+        ) { spokenReadoutEnabled, documentPlaying ->
+            spokenReadoutEnabled || documentPlaying
+        }.distinctUntilChanged().collect { shouldListen ->
+            if (shouldListen) {
                 registerSpokenReadoutOutputListeners()
             } else {
                 unregisterSpokenReadoutOutputListeners()
             }
+        }
+    }
+    val _ = scope.launch {
+        var initialized = false
+        audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged().collect { enabled ->
             if (initialized) {
                 syncSystemAudioPolicyObservation(spokenReadoutEnabled = enabled)
             } else {
@@ -144,6 +153,15 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         commuteBriefingController.state.map { it.isActive }.distinctUntilChanged().collect { active ->
             if (initialized || active) {
                 syncSystemAudioPolicyObservation(commuteBriefingActive = active)
+            }
+            initialized = true
+        }
+    }
+    val _ = scope.launch {
+        var initialized = false
+        documentAudioReader.state.map { it.isPlaying }.distinctUntilChanged().collect { playing ->
+            if (initialized || playing) {
+                syncSystemAudioPolicyObservation(documentAudioReaderPlaying = playing)
             }
             initialized = true
         }
