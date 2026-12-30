@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.resolvePhototoolsDofStatusRowBorder
 import app.linkpoint.viewer.ui.resolvePhototoolsVideoTimerBorder
 import app.linkpoint.viewer.ui.resolvePresetGroupCardBorder
 import app.linkpoint.viewer.ui.resolveRadialPieButtonBorder
+import app.linkpoint.viewer.ui.resolveSettingsAccentBadgeColors
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveTextureConsoleControlBorder
 import app.linkpoint.viewer.ui.resolveViewportHoverTooltipFrameStyle
@@ -2626,6 +2627,81 @@ class TonalBorderlessSurfaceContractTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun tonalSettingsAccentBadgeSuppressesNormalContrastBorderAndPreservesHighContrastBorderAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        assertEquals(CardStyle.TONAL, m3Pack.look.card)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, m3Pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = m3Pack,
+                    scheme = cs,
+                    highContrast = highContrast,
+                )
+                val look = LookResolver.resolve(m3Pack, cs, extra, highContrast = highContrast)
+                val expectedTextFloor = ColorContrast.textFloor(highContrast)
+                val expectedChromeFloor = ColorContrast.chromeFloor(highContrast)
+                val badgeAccents = listOf(
+                    "primary" to cs.primary,
+                    "secondary" to cs.secondary,
+                    "tertiary" to cs.tertiary,
+                    "ok" to extra.ok,
+                    "warn" to extra.warn,
+                    "info" to extra.info,
+                )
+
+                for ((accentName, accent) in badgeAccents) {
+                    val tag = "${palette.key}[m3_expressive,hc=$highContrast,$accentName]"
+                    val badge = resolveSettingsAccentBadgeColors(
+                        layout = m3Pack,
+                        colorScheme = cs,
+                        look = look,
+                        accent = accent,
+                    )
+                    val surfaceStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = badge.containerColor,
+                        contentColor = badge.contentColor,
+                        border = badge.border,
+                        useDefaultBorder = false,
+                    )
+
+                    val textRatio = ColorContrast.contrastRatio(badge.contentColor, badge.containerColor)
+                    if (textRatio < expectedTextFloor) {
+                        failures += "$tag text=${"%.2f".format(textRatio)} < ${"%.2f".format(expectedTextFloor)}"
+                    }
+
+                    if (!highContrast) {
+                        assertNull("$tag must suppress border in normal contrast", badge.border)
+                        assertNull("$tag ThemedSurface border must stay null in normal contrast", surfaceStyle.border)
+                    } else {
+                        val border = badge.border
+                        assertNotNull("$tag must preserve border in high contrast", border)
+                        assertEquals("$tag high-contrast border width must be 2.dp", 2.dp, border!!.width)
+                        val borderColor = (border.brush as SolidColor).value
+                        val borderRatio = ColorContrast.contrastRatio(borderColor, badge.containerColor)
+                        if (borderRatio < expectedChromeFloor) {
+                            failures += "$tag border=${"%.2f".format(borderRatio)} < ${"%.2f".format(expectedChromeFloor)}"
+                        }
+                        assertNotNull("$tag ThemedSurface border must remain non-null in high contrast", surfaceStyle.border)
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Tonal SettingsAccentBadge contract failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test

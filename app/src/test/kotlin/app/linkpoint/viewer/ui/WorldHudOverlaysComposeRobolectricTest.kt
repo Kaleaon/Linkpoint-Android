@@ -1367,6 +1367,157 @@ class WorldHudOverlaysComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun renderStatsOverlayUsesMediumShapeAndClearsCornerInsetsUnderPillPacks() {
+        val packs = listOf(
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.LCARS,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        var activePack by mutableStateOf(packs.first())
+        var fontScale by mutableFloatStateOf(1.0f)
+        var expectedCardShape: Shape? = null
+        var pillBadgeShape: Shape? = null
+        var densityPx = 1f
+
+        val statsFlow = MutableStateFlow(
+            WorldStats(
+                fps = 60,
+                drawn = 42,
+                objectsInRegion = 100,
+                avatars = 5,
+                particles = 12,
+                meshesPending = 4,
+                texturesPending = 7,
+            ),
+        )
+        val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            densityPx = baseDensity.density
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activePack,
+                ) {
+                    expectedCardShape = LocalLinkpointLook.current.cardShape
+                    pillBadgeShape = LocalLinkpointLook.current.badgeShape
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = false,
+                        showRenderStats = true,
+                        latestWorldStatsFlow = statsFlow,
+                        preloadTelemetryFlow = preloadFlow,
+                        vramBudgetMb = 512,
+                        developerMode = false,
+                        onDisablePerfMonitor = {},
+                        perfOverlayScale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+                    )
+                }
+            }
+        }
+
+        for (pack in packs) {
+            for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+                composeRule.runOnUiThread {
+                    activePack = pack
+                    fontScale = scale
+                }
+                composeRule.waitForIdle()
+
+                val cardShape = requireNotNull(expectedCardShape) as RoundedCornerShape
+                val badgeShape = requireNotNull(pillBadgeShape)
+                assertNotEquals(badgeShape, cardShape)
+
+                val overlayNode = composeRule
+                    .onNodeWithTag("world_render_stats_overlay", useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                val appliedShapes = collectNodeShapes(overlayNode.layoutInfo)
+                assertTrue(
+                    "world_render_stats_overlay (${pack.key} @ ${scale}x) must apply look.cardShape ($cardShape), found $appliedShapes",
+                    appliedShapes.contains(cardShape),
+                )
+                assertFalse(
+                    "world_render_stats_overlay (${pack.key} @ ${scale}x) must not apply pill badgeShape ($badgeShape), found $appliedShapes",
+                    appliedShapes.contains(badgeShape),
+                )
+
+                val textNodes = collectTextDescendantNodes(overlayNode)
+                assertEquals(
+                    "Expected 3 telemetry lines when meshesPending > 0 (${pack.key} @ ${scale}x)",
+                    3,
+                    textNodes.size,
+                )
+
+                val overlayBounds = overlayNode.boundsInRoot
+                val overlayLeftDp = overlayBounds.left / densityPx
+                val overlayRightDp = overlayBounds.right / densityPx
+                val overlayTopDp = overlayBounds.top / densityPx
+                val overlayBottomDp = overlayBounds.bottom / densityPx
+                val radius = pack.cornerMedium.value
+
+                for ((index, textNode) in textNodes.withIndex()) {
+                    val childBounds = textNode.boundsInRoot
+                    val childLeftDp = childBounds.left / densityPx
+                    val childRightDp = childBounds.right / densityPx
+                    val childTopDp = childBounds.top / densityPx
+                    val childBottomDp = childBounds.bottom / densityPx
+
+                    assertTrue(
+                        "Line $index left (${childLeftDp}dp) must be >= overlay left (${overlayLeftDp}dp) (${pack.key} @ ${scale}x)",
+                        childLeftDp >= overlayLeftDp,
+                    )
+                    assertTrue(
+                        "Line $index right (${childRightDp}dp) must be <= overlay right (${overlayRightDp}dp) (${pack.key} @ ${scale}x)",
+                        childRightDp <= overlayRightDp,
+                    )
+                    assertTrue(
+                        "Line $index top (${childTopDp}dp) must be >= overlay top (${overlayTopDp}dp) (${pack.key} @ ${scale}x)",
+                        childTopDp >= overlayTopDp,
+                    )
+                    assertTrue(
+                        "Line $index bottom (${childBottomDp}dp) must be <= overlay bottom (${overlayBottomDp}dp) (${pack.key} @ ${scale}x)",
+                        childBottomDp <= overlayBottomDp,
+                    )
+
+                    val topVerticalInset = (childTopDp - overlayTopDp).coerceAtLeast(0f)
+                    val bottomVerticalInset = (overlayBottomDp - childBottomDp).coerceAtLeast(0f)
+                    val minVerticalInset = minOf(topVerticalInset, bottomVerticalInset)
+                    val requiredHorizontalInset = if (minVerticalInset < radius) {
+                        (radius - sqrt((minVerticalInset * (2f * radius - minVerticalInset)).toDouble())).toFloat()
+                    } else {
+                        0f
+                    }
+                    val leftInset = childLeftDp - overlayLeftDp
+                    val rightInset = overlayRightDp - childRightDp
+                    assertTrue(
+                        "Line $index left inset (${leftInset}dp) must clear ${radius}dp corner inset (${requiredHorizontalInset}dp) (${pack.key} @ ${scale}x)",
+                        leftInset >= requiredHorizontalInset,
+                    )
+                    assertTrue(
+                        "Line $index right inset (${rightInset}dp) must clear ${radius}dp corner inset (${requiredHorizontalInset}dp) (${pack.key} @ ${scale}x)",
+                        rightInset >= requiredHorizontalInset,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun collectTextDescendantNodes(
+        node: androidx.compose.ui.semantics.SemanticsNode,
+    ): List<androidx.compose.ui.semantics.SemanticsNode> = buildList {
+        fun visit(current: androidx.compose.ui.semantics.SemanticsNode) {
+            if (SemanticsProperties.Text in current.config) {
+                add(current)
+            }
+            current.children.forEach(::visit)
+        }
+        node.children.forEach(::visit)
+    }
+
     private fun collectNodeShapes(layoutInfo: LayoutInfo): List<Shape> = buildList {
         layoutInfo.getModifierInfo().forEach { info ->
             val mod = info.modifier

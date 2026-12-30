@@ -1,9 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -14,9 +21,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -25,6 +36,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.GroupNotificationRule
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -33,8 +45,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.rememberGuardedThemedBottomSheetState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +59,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 
 /**
  * Verifies that all 21 Linkpoint navigation shells honour the shared compact-height rail and
@@ -635,5 +653,265 @@ class CompactHeightAllShellsRobolectricTest {
             "Compact-height tabletop 640x480dp contract violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun titlelessThemedBottomSheet_compactLandscape_usesReserveAndFooterHeightForUnifiedScroll() {
+        var observedUnifiedScroll = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    paneTitleText = "Titleless Compact Sheet",
+                    scrollableBody = false,
+                    compactBodyHeaderReserve = 220.dp,
+                    footer = {
+                        ThemedButton(
+                            onClick = {},
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("titleless_sheet_footer_action"),
+                        ) {
+                            Text("Apply")
+                        }
+                    },
+                ) {
+                    observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("titleless_sheet_body"),
+                    ) {
+                        Text("Custom header")
+                        Text("Primary list item")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected titleless ThemedBottomSheet with footer and 220dp reserve to enable unified scroll at 640x360dp",
+            observedUnifiedScroll,
+        )
+        val _ = composeRule.onNodeWithTag("titleless_sheet_body").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("titleless_sheet_footer_action").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun titlelessThemedBottomSheet_tallPortraitWithoutReserve_keepsPinnedFooter() {
+        var observedUnifiedScroll = true
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    paneTitleText = "Titleless Tall Sheet",
+                    scrollableBody = false,
+                    compactBodyHeaderReserve = 0.dp,
+                    footer = {
+                        ThemedButton(
+                            onClick = {},
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("titleless_tall_footer"),
+                        ) {
+                            Text("Done")
+                        }
+                    },
+                ) {
+                    observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    Text("Body content", modifier = Modifier.testTag("titleless_tall_body"))
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse(
+            "Expected titleless ThemedBottomSheet with 0dp reserve on tall portrait to keep pinned footer",
+            observedUnifiedScroll,
+        )
+        val _ = composeRule.onNodeWithTag("titleless_tall_body").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("titleless_tall_footer").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun rememberGuardedThemedBottomSheetState_blocksHiddenOncePerGestureUntilCanDismiss() {
+        var canDismiss by mutableStateOf(false)
+        var dismissCount = 0
+        var blockedCount = 0
+        var capturedState: SheetState? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val guardedState = rememberGuardedThemedBottomSheetState(
+                    canDismiss = canDismiss,
+                    onDismissBlocked = { blockedCount++ },
+                )
+                capturedState = guardedState
+                ThemedBottomSheet(
+                    onDismissRequest = { dismissCount++ },
+                    title = "Submitting Sheet",
+                    sheetState = guardedState,
+                    canDismiss = canDismiss,
+                ) {
+                    Text(
+                        text = "Busy",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .testTag("guarded_sheet_body"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val state = requireNotNull(capturedState)
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").performTouchInput {
+            swipeDown(startY = top + 24f, endY = bottom + 300f, durationMillis = 120L)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Dismiss must not fire while canDismiss is false", 0, dismissCount)
+        assertEquals("Expected onDismissBlocked to fire once per blocked swipe gesture", 1, blockedCount)
+        assertTrue(
+            "Expected guarded SheetState to veto SheetValue.Hidden while canDismiss is false",
+            state.currentValue != SheetValue.Hidden,
+        )
+        val _ = composeRule.onNodeWithTag("guarded_sheet_body").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            canDismiss = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").performTouchInput {
+            swipeDown(startY = top + 24f, endY = bottom + 300f, durationMillis = 120L)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Dismiss must fire once canDismiss is true", 1, dismissCount)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape2xFontScale_affectedSheetsAndRosterRemainReachable() {
+        val sampleParticipants = (1..5).map { idx ->
+            GroupRosterParticipant(
+                id = UUID(0L, idx.toLong()),
+                name = "Resident $idx",
+                isOnline = true,
+                isNearby = idx == 1,
+                isFriend = idx == 2,
+                isSavedContact = false,
+                isBlocked = false,
+                isSelf = false,
+                messageCount = idx,
+                isModerator = idx == 1,
+            )
+        }
+        var activeCase by mutableStateOf(0)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    when (activeCase) {
+                        0 -> TranslationTargetLanguageSheet(
+                            selectedCode = "en",
+                            onSelect = {},
+                            onDismiss = {},
+                        )
+
+                        1 -> OfflineLanguagePacksSheet(
+                            downloadedModels = setOf("en"),
+                            packStates = emptyMap(),
+                            onDownload = {},
+                            onDelete = {},
+                            onDismiss = {},
+                        )
+
+                        2 -> Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                            GroupRosterPanel(
+                                groupName = "Builders Guild",
+                                participants = sampleParticipants,
+                                onClose = {},
+                                onOpenProfile = { _, _ -> },
+                                onToggleBlock = { _, _, _ -> },
+                                moderationStatus = "Updated mute state",
+                            )
+                        }
+
+                        3 -> GroupNotificationRulesSheet(
+                            groupName = "Builders Guild",
+                            initialRule = GroupNotificationRule(),
+                            activeSilenceRule = null,
+                            onSaveRule = {},
+                            onQuickSnooze = {},
+                            onUnmute = {},
+                            onDismiss = {},
+                        )
+
+                        4 -> InventoryFilterSheet(
+                            filterState = InventoryFilterState(),
+                            selectedAssetTypes = emptySet(),
+                            enabled = true,
+                            onSelectAssetFilter = {},
+                            onToggleExtraAssetType = {},
+                            onTogglePermissionFilter = {},
+                            onToggleIncludeTrash = {},
+                            onToggleDemosOnly = {},
+                            onReset = {},
+                            onDismiss = {},
+                        )
+
+                        5 -> ConferenceParticipantPickerSheet(
+                            host = testHost(),
+                            isConnected = false,
+                            title = "Invite to Conference",
+                            subtitle = "Select residents",
+                            confirmLabel = { count -> "Invite ($count)" },
+                            excludedIds = emptySet(),
+                            onDismiss = {},
+                            onConfirm = {},
+                            isSubmitting = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        val expectedTags = listOf(
+            "translation_language_search_input",
+            "offline_packs_search_input",
+            "group_roster_list",
+            "group_notif_rules_sheet",
+            "inventory_filter_sheet_done",
+            "conference_participant_picker_sheet",
+        )
+        for ((idx, tag) in expectedTags.withIndex()) {
+            composeRule.runOnUiThread {
+                activeCase = idx
+            }
+            composeRule.waitForIdle()
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected $tag to have non-zero height at 640x360dp 2.0x font scale, got ${bounds.height}",
+                bounds.height > 0.dp,
+            )
+        }
     }
 }

@@ -67,7 +67,9 @@ private sealed class ProxyStatusBanner {
 fun proxyRoutingStatusSummary(config: ProxyConfig): String = when {
     config.socks5Enabled && config.httpEnabled &&
         config.socks5Host.isNotBlank() && config.httpHost.isNotBlank() ->
-        viewerStringResource("settings_proxy_status_socks5_and_http", "SOCKS5 UDP (%1\$s:%2\$d) + HTTP (%3\$s:%4\$d)",
+        viewerStringResource(
+            "settings_proxy_status_socks5_and_http",
+            "SOCKS5 UDP (%1\$s:%2\$d) + HTTP (%3\$s:%4\$d)",
             config.socks5Host,
             config.socks5Port,
             config.httpHost,

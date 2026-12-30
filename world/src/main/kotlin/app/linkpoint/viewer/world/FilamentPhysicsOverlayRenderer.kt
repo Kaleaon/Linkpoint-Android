@@ -62,6 +62,15 @@ internal class FilamentPhysicsOverlayRenderer(
             }
             return total.coerceAtLeast(0L)
         }
+
+    @Volatile
+    internal var activeDrawCalls: Int = 0
+        private set
+
+    @Volatile
+    internal var activeTriangleCount: Int = 0
+        private set
+
     private val activeEntities = ArrayList<Int>()
     private val activeMaterials = ArrayList<MaterialInstance>()
     private val scratchTx = FloatArray(16)
@@ -229,10 +238,12 @@ internal class FilamentPhysicsOverlayRenderer(
             val fillEnt = EntityManager.get().create()
             tm.create(fillEnt)
             val fb = RenderableManager.Builder(faces.size)
+            var fillTriangles = 0
             for (i in faces.indices) {
                 val f = faces[i]
                 fb.geometry(i, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                 fb.material(i, fillMat)
+                fillTriangles += f.indexCount / 3
             }
             fb.boundingBox(faces[0].bounds)
                 .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -244,6 +255,8 @@ internal class FilamentPhysicsOverlayRenderer(
             tm.setTransform(tm.getInstance(fillEnt), scratchTx)
             scene.addEntity(fillEnt)
             activeEntities.add(fillEnt)
+            activeDrawCalls += faces.size
+            activeTriangleCount += fillTriangles
 
             // Pass 2: crisp collision wire outline (LINES)
             val wireFaces = faces.mapNotNull { f ->
@@ -269,6 +282,7 @@ internal class FilamentPhysicsOverlayRenderer(
                 tm.setTransform(tm.getInstance(wireEnt), scratchTx)
                 scene.addEntity(wireEnt)
                 activeEntities.add(wireEnt)
+                activeDrawCalls += wireFaces.size
             }
         }
     }
@@ -315,6 +329,8 @@ internal class FilamentPhysicsOverlayRenderer(
         }
         activeEntities.clear()
         activeMaterials.clear()
+        activeDrawCalls = 0
+        activeTriangleCount = 0
     }
 
     fun clearGpuResources(engine: Engine, scene: Scene) {
