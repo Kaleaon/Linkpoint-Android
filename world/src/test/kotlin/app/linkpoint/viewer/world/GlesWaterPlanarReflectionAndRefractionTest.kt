@@ -188,6 +188,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             isolatedLocalId: Long? = null,
             cameraZ: Float = 24f,
             waterHeight: Float = 20f,
+            shadowDetail: Int = 1,
         ): Boolean = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
             isEs3 = isEs3,
             fboBroken = fboBroken,
@@ -206,10 +207,27 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             cameraZ = cameraZ,
             waterHeight = waterHeight,
             allowPlanarMirrorsBudget = allowPlanarMirrorsBudget,
+            shadowDetail = shadowDetail,
         )
 
         assertTrue("Standard ES 3.0 above water must be eligible", eligible(deviceTier = DeviceTier.STANDARD))
         assertTrue("High-end ES 3.0 above water must be eligible", eligible(deviceTier = DeviceTier.HIGH_END))
+        assertTrue("Positive shadowDetail (2) must keep planar reflection eligible", eligible(shadowDetail = 2))
+        assertTrue(
+            "MID preset shadowDetail must keep planar reflection eligible",
+            eligible(shadowDetail = GraphicsPreset.MID.shadowDetail),
+        )
+
+        assertFalse("Disabled shadows (shadowDetail = 0) must disable planar reflection", eligible(shadowDetail = 0))
+        assertFalse("Negative shadowDetail must disable planar reflection", eligible(shadowDetail = -1))
+        assertFalse(
+            "LOW preset (shadowDetail = 0) must disable planar reflection",
+            eligible(shadowDetail = GraphicsPreset.LOW.shadowDetail),
+        )
+        assertFalse(
+            "LOW_MID preset (shadowDetail = 0) must disable planar reflection",
+            eligible(shadowDetail = GraphicsPreset.LOW_MID.shadowDetail),
+        )
 
         assertFalse("ES 2.0 must disable planar reflection", eligible(isEs3 = false))
         assertFalse("Broken FBO must disable planar reflection", eligible(fboBroken = true))
@@ -1777,6 +1795,103 @@ class GlesWaterPlanarReflectionAndRefractionTest {
                 markSkippedThisFrame = pass::markSkippedThisFrame,
             ),
         )
+        assertEquals(3, deleteCalls)
+    }
+
+    @Test
+    fun planarReflectionReleasesAllocatedTargetsWhenShadowDetailDropsToZero() {
+        val glFramebufferComplete = 0x8CD5
+        var nextId = 100
+        var deleteCalls = 0
+        val pass = GlesWaterPlanarReflectionPass(
+            isEs3 = true,
+            gpuMipmapsSupported = true,
+            gl = GlesOffscreenGlHooks(
+                glBindFramebuffer = { _, _ -> },
+                glViewport = { _, _, _, _ -> },
+                glInvalidateFramebuffer = { _, _ -> },
+                glGenFramebuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteFramebuffers = { _, _, _ -> deleteCalls++ },
+                glGenTextures = { _, out, off -> out[off] = nextId++ },
+                glDeleteTextures = { _, _, _ -> deleteCalls++ },
+                glGenRenderbuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteRenderbuffers = { _, _, _ -> deleteCalls++ },
+                glFramebufferTexture2D = { _, _, _, _, _ -> },
+                glCheckFramebufferStatus = { glFramebufferComplete },
+                glGetError = { 0 },
+                glBindRenderbuffer = { _, _ -> },
+                glRenderbufferStorage = { _, _, _, _ -> },
+                glFramebufferRenderbuffer = { _, _, _, _ -> },
+                glActiveTexture = { },
+                glBindTexture = { _, _ -> },
+                glTexParameteri = { _, _, _ -> },
+                glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+                glGenerateMipmap = { },
+            ),
+        )
+        val pose = CameraPose(
+            eye = Vec3(128f, 128f, 26f),
+            center = Vec3(128f, 150f, 18f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        assertTrue(
+            GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                showWater = true,
+                isolatedLocalId = null,
+                cameraZ = pose.eye.z,
+                waterHeight = 20f,
+                allowPlanarMirrorsBudget = true,
+                shadowDetail = 1,
+            ),
+        )
+        assertTrue(pass.beginPass(1920, 1080, wantHdrColorTarget = true, restoreFbo = 0))
+        pass.endPass(
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1920,
+            restoreHeight = 1080,
+            cameraPose = pose,
+            waterHeight = 20f,
+            structuralVersion = 1L,
+        )
+        assertTrue(pass.hasAllocatedTargets)
+        assertTrue(pass.allocatedTargetBytes > 0L)
+
+        // Switching to LOW_MID (shadowDetail = 0) disables the pass and releases FBO VRAM immediately.
+        val canRunWithShadowsOff = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
+            isEs3 = true,
+            fboBroken = false,
+            optionalPostAllowed = true,
+            pictureInPictureMode = false,
+            stereoPreviewEnabled = false,
+            cubemapOverrideActive = false,
+            showWater = true,
+            isolatedLocalId = null,
+            cameraZ = pose.eye.z,
+            waterHeight = 20f,
+            allowPlanarMirrorsBudget = true,
+            shadowDetail = GraphicsPreset.LOW_MID.shadowDetail,
+        )
+        assertFalse(canRunWithShadowsOff)
+        assertTrue(
+            handleGlesWaterPlanarReflectionDisabled(
+                canRunWaterReflection = canRunWithShadowsOff,
+                hasAllocatedTargets = pass.hasAllocatedTargets,
+                releaseTargets = pass::releaseTargets,
+                markSkippedThisFrame = pass::markSkippedThisFrame,
+            ),
+        )
+        assertFalse(pass.hasAllocatedTargets)
+        assertEquals(0L, pass.allocatedTargetBytes)
+        assertFalse(pass.isReadyThisFrame)
+        assertEquals(0, pass.reflectionTextureId)
         assertEquals(3, deleteCalls)
     }
 

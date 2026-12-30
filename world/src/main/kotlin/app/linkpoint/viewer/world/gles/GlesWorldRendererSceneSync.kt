@@ -266,6 +266,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         cameraZ = camPos[2],
         waterHeight = waterHeight,
         allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+        shadowDetail = effectiveShadowDetail,
     ) && FilamentRenderPolicy.isWaterVisibleInFrustum(
         pose = pose,
         aspect = safeAspectSync.coerceAtLeast(0.2f),
@@ -319,6 +320,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         hasReflectionProbes = session.scene.hasReflectionProbes,
         deviceTier = deviceTier,
         allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+        shadowDetail = effectiveShadowDetail,
     )
     val visibleMirrorForSync = if (mirrorEligible) {
         PlanarMirrorMath.findNearestVisibleMirror(

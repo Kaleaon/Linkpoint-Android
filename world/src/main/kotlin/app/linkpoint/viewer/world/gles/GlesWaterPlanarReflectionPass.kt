@@ -419,9 +419,11 @@ internal class GlesWaterPlanarReflectionPass(
             waterHeight: Float,
             minClearanceMeters: Float = MIN_CAMERA_CLEARANCE_METERS,
             allowPlanarMirrorsBudget: Boolean = true,
+            shadowDetail: Int = 1,
         ): Boolean = isEs3 &&
             !fboBroken &&
             optionalPostAllowed &&
+            shadowDetail > 0 &&
             allowPlanarMirrorsBudget &&
             !pictureInPictureMode &&
             !stereoPreviewEnabled &&
@@ -842,6 +844,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
             cameraZ = viewCamPos[2],
             waterHeight = lighting.waterHeight,
             allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+            shadowDetail = effectiveShadowDetail,
         )
     if (reflPass == null) return canRunPlanarReflection
 

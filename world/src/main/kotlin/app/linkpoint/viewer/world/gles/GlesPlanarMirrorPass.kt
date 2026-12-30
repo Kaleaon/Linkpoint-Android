@@ -390,9 +390,11 @@ internal class GlesPlanarMirrorPass(
             hasReflectionProbes: Boolean,
             deviceTier: DeviceTier = DeviceTier.STANDARD,
             allowPlanarMirrorsBudget: Boolean = true,
+            shadowDetail: Int = 1,
         ): Boolean = isEs3 &&
             !fboBroken &&
             optionalPostAllowed &&
+            shadowDetail > 0 &&
             !pictureInPictureMode &&
             !stereoPreviewEnabled &&
             !cubemapOverrideActive &&
