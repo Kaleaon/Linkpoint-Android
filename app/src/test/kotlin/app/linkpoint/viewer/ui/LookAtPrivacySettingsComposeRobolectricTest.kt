@@ -24,6 +24,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
+import app.linkpoint.viewer.world.shared.ProjectedPointAtBeam
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +50,8 @@ class LookAtPrivacySettingsComposeRobolectricTest {
         app.host.setShowLookAtNames(true)
         app.host.setHideOwnLookAtCrosshair(true)
         app.host.setShowLookAtLines(false)
+        app.host.setShowSelectionBeam(true)
+        app.host.setPrivatePointAtTarget(false)
     }
 
     @Test
@@ -74,10 +77,13 @@ class LookAtPrivacySettingsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("quick_prefs_lookat_show_names").performScrollTo().assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("quick_prefs_lookat_hide_own").performScrollTo().assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("quick_prefs_lookat_show_lines").performScrollTo().assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pointat_show_beam").performScrollTo().assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pointat_private").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
         assertTrue(app.host.session.lookAtPrivacyPolicy.value.dontSendLookAtToOthers)
         assertTrue(app.host.session.lookAtPrivacyPolicy.value.dontSendAnyLookAt)
+        assertTrue(app.host.session.privatePointAtTarget.value)
 
         // Verify persistence across a fresh Prefs instance (simulated restart)
         val reloaded = Prefs(app)
@@ -87,6 +93,8 @@ class LookAtPrivacySettingsComposeRobolectricTest {
         assertFalse(reloaded.showLookAtNames)
         assertFalse(reloaded.hideOwnLookAtCrosshair)
         assertTrue(reloaded.showLookAtLines)
+        assertFalse(reloaded.showSelectionBeam)
+        assertTrue(reloaded.privatePointAtTarget)
     }
 
     @Test
@@ -112,6 +120,8 @@ class LookAtPrivacySettingsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("settings_lookat_show_names_toggle").performScrollTo().assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("settings_lookat_hide_own_toggle").performScrollTo().assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("settings_lookat_show_lines_toggle").performScrollTo().assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("settings_pointat_show_beam_toggle").performScrollTo().assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("settings_pointat_private_toggle").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
         val reloaded = Prefs(app)
@@ -121,6 +131,8 @@ class LookAtPrivacySettingsComposeRobolectricTest {
         assertFalse(reloaded.showLookAtNames)
         assertFalse(reloaded.hideOwnLookAtCrosshair)
         assertTrue(reloaded.showLookAtLines)
+        assertFalse(reloaded.showSelectionBeam)
+        assertTrue(reloaded.privatePointAtTarget)
     }
 
     @Test
@@ -163,6 +175,49 @@ class LookAtPrivacySettingsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_lookat_crosshair_overlay").assertIsDisplayed()
         // Canvas overlay must not add duplicate TalkBack text nodes for resident names
         assertEquals(0, composeRule.onAllNodesWithText("Maya Lin").fetchSemanticsNodes().size)
+        // Pointer events must pass through to underlying viewport controls
+        val _ = composeRule.onNodeWithTag("underlying_viewport_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun projectedPointAtBeamOverlayDoesNotInterceptPointersOrAddTalkBackNodes() {
+        val beams = MutableStateFlow(
+            listOf(
+                ProjectedPointAtBeam(
+                    sourceId = UUID.randomUUID(),
+                    colorArgb = 0xFF57F1DB.toInt(),
+                    sourceScreenX = 120f,
+                    sourceScreenY = 420f,
+                    targetScreenX = 280f,
+                    targetScreenY = 220f,
+                    pointAtType = 1,
+                    distanceMeters = 6f,
+                    isSelf = true,
+                ),
+            ),
+        )
+        var clicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Button(
+                        onClick = { clicks++ },
+                        modifier = Modifier.testTag("underlying_viewport_button"),
+                    ) {
+                        Text("Viewport")
+                    }
+                    ProjectedPointAtBeamOverlay(
+                        beamsFlow = beams,
+                        visible = true,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_pointat_beam_overlay").assertIsDisplayed()
         // Pointer events must pass through to underlying viewport controls
         val _ = composeRule.onNodeWithTag("underlying_viewport_button").performClick()
         composeRule.waitForIdle()

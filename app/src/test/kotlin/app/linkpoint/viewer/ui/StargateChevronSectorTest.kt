@@ -9,11 +9,12 @@ import org.junit.Test
 class StargateChevronSectorTest {
 
     @Test
-    fun forDestinationMapsAllTwelveDestinationsToExpectedSectors() {
+    fun forDestinationMapsAllThirteenDestinationsToExpectedSectors() {
         val expected = mapOf(
             NavDestination.CHAT to StargateChevronSector.COMMS,
             NavDestination.FRIENDS to StargateChevronSector.CONTACTS,
             NavDestination.RADAR to StargateChevronSector.CONTACTS,
+            NavDestination.GROUPS to StargateChevronSector.CONTACTS,
             NavDestination.MAP to StargateChevronSector.CARTOGRAPHY,
             NavDestination.PARCEL to StargateChevronSector.CARTOGRAPHY,
             NavDestination.WORLD to StargateChevronSector.GATE_ROOM,
@@ -26,7 +27,7 @@ class StargateChevronSectorTest {
         )
 
         assertEquals(
-            "Expected exhaustive mapping for all 12 NavDestination entries",
+            "Expected exhaustive mapping for all 13 NavDestination entries",
             NavDestination.entries.size,
             expected.size,
         )

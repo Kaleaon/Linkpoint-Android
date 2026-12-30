@@ -91,7 +91,39 @@ internal fun WorldRenderer.peekOrmRepackForFace(
     mrTex: GpuTexture?,
     occlusionTex: GpuTexture?,
     secondaryTargetDim: Int,
-): ProgressiveOrmSelection<GpuTexture> {
+): ProgressiveOrmSelection<GpuTexture> = peekOrmRepackSelection(
+    pbr = pbr,
+    wantsExtendedPbr = wantsExtendedPbr,
+    mrId = mrId,
+    occlusionId = occlusionId,
+    mrTex = mrTex,
+    occlusionTex = occlusionTex,
+    secondaryTargetDim = secondaryTargetDim,
+) { key ->
+    if (!ormRepackGpuCacheLazy.isInitialized()) return@peekOrmRepackSelection null
+    val packedGpu = ormRepackGpuCache.peek(key) ?: return@peekOrmRepackSelection null
+    GpuTexture(
+        texture = packedGpu.texture,
+        hasAlpha = false,
+        width = packedGpu.width,
+        height = packedGpu.height,
+    ) to packedGpu.outputTransform
+}
+
+/**
+ * Pure-Kotlin seam for [peekOrmRepackForFace]: resolves a resident ORM repack selection without
+ * enqueuing work or falling back to evicted GPU handles.
+ */
+internal fun <T> peekOrmRepackSelection(
+    pbr: ResolvedPbr?,
+    wantsExtendedPbr: Boolean,
+    mrId: UUID?,
+    occlusionId: UUID?,
+    mrTex: T?,
+    occlusionTex: T?,
+    secondaryTargetDim: Int,
+    peekPackedOrm: (OrmRepackKey) -> Pair<T, TextureTransform>?,
+): ProgressiveOrmSelection<T> {
     val mrXform = pbr?.mrTransform() ?: TextureTransform()
     val occXform = pbr?.occlusionTransform() ?: TextureTransform()
     if (!wantsExtendedPbr || pbr == null || mrId == null || occlusionId == null || mrId == occlusionId ||
@@ -111,15 +143,7 @@ internal fun WorldRenderer.peekOrmRepackForFace(
         occlusionTextureId = occlusionId,
         targetMaxDimension = secondaryTargetDim,
     )
-    val packedGpu = if (ormRepackGpuCacheLazy.isInitialized()) ormRepackGpuCache.peek(key) else null
-    val packedGpuTex = packedGpu?.let {
-        GpuTexture(
-            texture = it.texture,
-            hasAlpha = false,
-            width = it.width,
-            height = it.height,
-        )
-    }
+    val packedGpu = peekPackedOrm(key)
     return resolveProgressiveOrm(
         mrTextureId = mrId,
         mrTransform = mrXform,
@@ -128,8 +152,8 @@ internal fun WorldRenderer.peekOrmRepackForFace(
         occlusionStrength = pbr.occlusionStrength,
         mrTexture = mrTex,
         occlusionTexture = occlusionTex,
-        packedOrmTexture = packedGpuTex,
-        packedTransform = packedGpu?.outputTransform,
+        packedOrmTexture = packedGpu?.first,
+        packedTransform = packedGpu?.second,
     )
 }
 
