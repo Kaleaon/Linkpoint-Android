@@ -1,1 +1,0 @@
-attachment_point_picker_dialog|overlay_catalog_phone_360dp_ime_open|collapsed_node|node#4 (child='attach_picker_point_0', ancestor='hinge_safe_dialog_pane')

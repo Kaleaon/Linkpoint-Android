@@ -47,19 +47,24 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDateTimePickerRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -123,35 +128,41 @@ internal fun LandQuotaHudChip(
             .fillMaxWidth()
             .testTag("land_quota_hud_chip"),
     ) {
-        Row(
+        val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Warning,
-                contentDescription = null,
-                tint = cs.onErrorContainer,
-                modifier = Modifier.size(18.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = headline,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onErrorContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier
+                    .linkpointAssertiveAlert(mergeDescendants = true)
+                    .testTag("land_quota_hud_alert_message"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
+                    contentDescription = null,
+                    tint = cs.onErrorContainer,
+                    modifier = Modifier.size(18.dp),
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onErrorContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column {
+                    Text(
+                        text = headline,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onErrorContainer,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onErrorContainer,
+                    )
+                }
             }
             ThemedButton(
                 onClick = onOpenTarget,
@@ -160,7 +171,7 @@ internal fun LandQuotaHudChip(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("land_quota_hud_open_button"),
             ) {
-                Text(actionLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(actionLabel)
             }
             ThemedIconButton(
                 onClick = onDismiss,
@@ -176,6 +187,11 @@ internal fun LandQuotaHudChip(
             }
         }
     }
+}
+
+private enum class RentLeaseConfirmGridField {
+    EXPIRY,
+    CYCLE,
 }
 
 /**
@@ -264,38 +280,46 @@ internal fun RentLeaseConfirmDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("rent_lease_confirm_slurl_field"),
             )
-            Row(
+            val confirmGridFields = remember {
+                listOf(RentLeaseConfirmGridField.EXPIRY, RentLeaseConfirmGridField.CYCLE)
+            }
+            AdaptiveTwoColumnGrid(
+                items = confirmGridFields,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = expiryInput,
-                    onValueChange = {
-                        expiryInput = it
-                        formError = null
-                    },
-                    label = { Text(stringResource(R.string.land_watchdog_field_expiry)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.4f).testTag("rent_lease_confirm_expiry_field"),
-                )
-                ThemedTextField(
-                    value = cycleInput,
-                    onValueChange = { cycleInput = it },
-                    label = { Text(stringResource(R.string.land_watchdog_field_cycle_days)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(0.8f).testTag("rent_lease_confirm_cycle_field"),
-                )
+            ) { field, itemModifier ->
+                when (field) {
+                    RentLeaseConfirmGridField.EXPIRY -> ThemedTextField(
+                        value = expiryInput,
+                        onValueChange = {
+                            expiryInput = it
+                            formError = null
+                        },
+                        label = { Text(stringResource(R.string.land_watchdog_field_expiry)) },
+                        isError = formError != null,
+                        errorMessage = formError,
+                        singleLine = true,
+                        modifier = itemModifier.testTag("rent_lease_confirm_expiry_field"),
+                    )
+
+                    RentLeaseConfirmGridField.CYCLE -> ThemedTextField(
+                        value = cycleInput,
+                        onValueChange = { cycleInput = it },
+                        label = { Text(stringResource(R.string.land_watchdog_field_cycle_days)) },
+                        singleLine = true,
+                        modifier = itemModifier.testTag("rent_lease_confirm_cycle_field"),
+                    )
+                }
             }
             Text(
                 text = stringResource(R.string.land_watchdog_stages_summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (formError != null) {
-                Text(
-                    text = formError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+            formError?.let { error ->
+                ThemedInlineStatusBanner(
+                    message = error,
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("rent_lease_confirm_error_banner"),
                 )
             }
         }
@@ -491,25 +515,35 @@ private fun RentLeaseCard(
                 .padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Row(
+            val leaseTitle = lease.displayTitle()
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = lease.displayTitle(),
+                    text = leaseTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.testTag("rent_lease_title_${lease.id}"),
                 )
+                if (isUrgent) {
+                    ThemedStatusBadge(
+                        label = stringResource(R.string.land_watchdog_urgent_badge),
+                        icon = LinkpointIcons.Status.Warning,
+                        tone = StatusBadgeTone.ERROR,
+                        surface = contentCs.surfaceContainerLow,
+                        modifier = Modifier.testTag("rent_lease_urgent_badge_${lease.id}"),
+                    )
+                }
                 Text(
                     text = countdown,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isUrgent) contentCs.error else contentCs.primary,
+                    modifier = Modifier.testTag("rent_lease_countdown_${lease.id}"),
                 )
             }
             Text(
@@ -538,6 +572,8 @@ private fun RentLeaseCard(
                     ThemedChip(
                         label = stringResource(R.string.land_watchdog_action_teleport),
                         icon = LinkpointIcons.World.LocationPlace,
+                        contentDescription = stringResource(R.string.land_watchdog_action_teleport_cd, leaseTitle),
+                        labelMaxLines = 2,
                         onClick = onTeleport,
                         modifier = Modifier.testTag("rent_lease_teleport_${lease.id}"),
                     )
@@ -545,18 +581,24 @@ private fun RentLeaseCard(
                 ThemedChip(
                     label = stringResource(R.string.land_watchdog_action_calendar),
                     icon = LinkpointIcons.World.Event,
+                    contentDescription = stringResource(R.string.land_watchdog_action_calendar_cd, leaseTitle),
+                    labelMaxLines = 2,
                     onClick = onExportCalendar,
                     modifier = Modifier.testTag("rent_lease_calendar_${lease.id}"),
                 )
                 ThemedChip(
                     label = stringResource(R.string.land_watchdog_action_edit),
                     icon = LinkpointIcons.Action.Edit,
+                    contentDescription = stringResource(R.string.land_watchdog_action_edit_cd, leaseTitle),
+                    labelMaxLines = 2,
                     onClick = onEdit,
                     modifier = Modifier.testTag("rent_lease_edit_${lease.id}"),
                 )
                 ThemedChip(
                     label = stringResource(R.string.land_watchdog_action_delete),
                     icon = LinkpointIcons.Action.Trash,
+                    contentDescription = stringResource(R.string.land_watchdog_action_delete_cd, leaseTitle),
+                    labelMaxLines = 2,
                     onClick = onDelete,
                     modifier = Modifier.testTag("rent_lease_delete_${lease.id}"),
                 )
@@ -668,6 +710,8 @@ internal fun RentLeaseEditorDialog(
                     validationError = null
                 },
                 label = { Text(stringResource(R.string.land_watchdog_field_box_name)) },
+                isError = validationError != null,
+                errorMessage = validationError,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("rent_lease_editor_name"),
             )
@@ -732,11 +776,11 @@ internal fun RentLeaseEditorDialog(
                     modifier = Modifier.testTag("rent_lease_stage_2h"),
                 )
             }
-            if (validationError != null) {
-                Text(
-                    text = validationError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+            validationError?.let { error ->
+                ThemedInlineStatusBanner(
+                    message = error,
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("rent_lease_editor_error_banner"),
                 )
             }
         }

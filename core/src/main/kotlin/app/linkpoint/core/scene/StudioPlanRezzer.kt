@@ -475,6 +475,7 @@ class StudioPlanRezCoordinator(
         var deletedCount = 0
         var untrackedCount = 0
         var manifestDirty = false
+        var manifestPersisted = initialManifest != null
         val promotedTextureMap = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
         val promotedMaterialMap = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
         val trackedLocalIds = ArrayList<Long>(project.prims.size)
@@ -535,9 +536,12 @@ class StudioPlanRezCoordinator(
                     store.save(snapshot)
                 }
             }
+            synchronized(stateLock) {
+                manifestPersisted = true
+            }
         }
 
-        return try {
+        suspend fun executeRezPhases(): StudioPlanRezOutcome {
             // Phase 1: Upload and promote un-promoted bundled/local textures with bounded concurrency.
             if (textureUploadQueue.isNotEmpty()) {
                 assetUploader.uploadTextures(
@@ -1405,7 +1409,7 @@ class StudioPlanRezCoordinator(
                 session.deselectObject(localId)
             }
 
-            StudioPlanRezOutcome.Completed(
+            return StudioPlanRezOutcome.Completed(
                 rezzedCount = rezzedCount,
                 linked = linked,
                 uploadedTexturesCount = uploadedTexturesCount,
@@ -1421,6 +1425,10 @@ class StudioPlanRezCoordinator(
                 failedMaterialPrimCount = failedMaterialPrimIds.size,
                 failedMediaPrimCount = failedMediaPrimIds.size,
             )
+        }
+
+        val rawOutcome = try {
+            executeRezPhases()
         } catch (e: PhaseDisconnectedException) {
             StudioPlanRezOutcome.Interrupted(
                 rezzedCount = rezzedCount,
@@ -1454,6 +1462,31 @@ class StudioPlanRezCoordinator(
             }
         } finally {
             persistManifestSnapshot()
+        }
+
+        val persistedRef = synchronized(stateLock) {
+            if (manifestPersisted && manifestStore != null && accountScope.isNotBlank()) {
+                StudioPlanPersistedManifestRef(
+                    projectId = persistProjectId,
+                    provenanceToken = activeProvenanceToken,
+                )
+            } else {
+                null
+            }
+        }
+
+        return when (rawOutcome) {
+            is StudioPlanRezOutcome.Completed -> rawOutcome.copy(persistedManifest = persistedRef)
+
+            is StudioPlanRezOutcome.Cancelled -> rawOutcome.copy(persistedManifest = persistedRef)
+
+            is StudioPlanRezOutcome.Interrupted -> rawOutcome.copy(persistedManifest = persistedRef)
+
+            is StudioPlanRezOutcome.Failed -> rawOutcome.copy(persistedManifest = persistedRef)
+
+            is StudioPlanRezOutcome.Blocked,
+            is StudioPlanRezOutcome.ConflictDetected,
+            -> rawOutcome
         }
     }
 
