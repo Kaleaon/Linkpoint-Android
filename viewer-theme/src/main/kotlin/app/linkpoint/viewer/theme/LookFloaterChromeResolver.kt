@@ -474,12 +474,17 @@ fun resolveFloaterChromeInternal(
         alternate = colorScheme.onSurface,
         minRatio = textFloor,
     )
+    val elbowBadgeCapRadius = if (isSweepDesk) {
+        effectiveTitleCapRadius.coerceAtMost(roundedTopCornerRadius)
+    } else {
+        effectiveTitleCapRadius
+    }
     val elbowBadge = FloaterElbowBadgeTokens(
         visible = elbowBadgeVisible,
         label = if (isActive) "LCARS" else "SYS",
         background = elbowBadgeBackground,
         foreground = elbowBadgeForeground,
-        shape = LcarsChromeTokens.Default.floaterElbowBadgeShape(effectiveTitleCapRadius),
+        shape = LcarsChromeTokens.Default.floaterElbowBadgeShape(elbowBadgeCapRadius),
         letterSpacingEm = 0.10f,
         elbowWidth = sweep.elbowWidth,
         titleCapRadius = effectiveTitleCapRadius,

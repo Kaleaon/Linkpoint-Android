@@ -639,6 +639,8 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         emissiveTex = liveEmissiveTex,
                         legacyMaterial = legacyMat,
                         occlusionTex = staticOrmSel.occlusionTexture,
+                        mrKhrOverride = if (staticOrmSel.usingPackedOrm) staticOrmSel.occlusionTransform else null,
+                        occlusionKhrOverride = if (staticOrmSel.usingPackedOrm) staticOrmSel.occlusionTransform else null,
                         specularTextureOverride = staticSpecSel.texture?.texture,
                         specularRequiresSrgbOverride = staticSpecSel.texture?.requiresShaderSrgbDecode,
                         specularKhrOverride = if (staticSpecSel.texture != null) staticSpecSel.transform else null,

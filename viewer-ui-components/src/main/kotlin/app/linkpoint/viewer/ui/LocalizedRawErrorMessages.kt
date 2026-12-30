@@ -10,6 +10,7 @@ import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.TimeoutCancellationException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -21,7 +22,6 @@ import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeoutException
 import javax.net.ssl.SSLException
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 fun AutoReconnectState.formatStatusLocalized(context: Context): String? = when (this) {
     is AutoReconnectState.WaitingForNetwork ->
@@ -63,7 +63,8 @@ private fun classifyRawErrorMessageResId(
             lower.contains("missing scriptresourcesummary") ||
             lower.contains("scriptresourcedetails") ||
             lower.contains("fetchinventorydescendents2") ||
-            lower.contains("fetchlibdescendents2") ->
+            lower.contains("fetchlibdescendents2") ||
+            lower.contains("does not advertise extenvironment") ->
             ViewerResourceBridge.stringResByName("core_error_capability_unavailable", "This feature is currently unavailable in this region.")
 
         HTTP_STATUS_ERROR_PATTERN.containsMatchIn(msg) ||

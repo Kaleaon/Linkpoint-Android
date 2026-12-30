@@ -47,6 +47,7 @@ import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -66,9 +67,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.roundToInt
 
 private const val SCALE_STEP = 0.05f
 private const val PADDING_STEP = 0.02f
@@ -865,13 +865,11 @@ fun computeHudOverlayPreviewSafeArea(
 
 /**
  * Lightweight preview indicator kinds for active non-cluster overlays rendered in the live 3D
- * viewport (`SoundRadarOverlay`, `WorldInlineSubViewOverlay`, and `WorldSideToolbarDockRails`).
+ * viewport (`SoundRadarOverlay` and `WorldInlineSubViewOverlay`).
  */
 enum class HudOverlayPreviewIndicatorKind {
     SOUND_RADAR,
     INLINE_CAM_GFX,
-    SIDE_TOOLBAR_DOCK_RAIL_LEFT,
-    SIDE_TOOLBAR_DOCK_RAIL_RIGHT,
 }
 
 /**
@@ -894,9 +892,8 @@ data class HudOverlayPreviewIndicator(
 }
 
 /**
- * Computes lightweight preview indicators for active non-cluster overlays (`SoundRadarOverlay`,
- * `WorldInlineSubViewOverlay`, and `WorldSideToolbarDockRails`) strictly inside the projected
- * safe-area bounds.
+ * Computes lightweight preview indicators for active non-cluster overlays (`SoundRadarOverlay`
+ * and `WorldInlineSubViewOverlay`) strictly inside the projected safe-area bounds.
  */
 fun computeHudOverlayPreviewIndicators(
     settings: HudOverlayLayoutSettings,
@@ -907,7 +904,6 @@ fun computeHudOverlayPreviewIndicators(
     density: Float,
     viewportWidthDp: Float = 0f,
     viewportHeightDp: Float = 0f,
-    showSideToolbarDockRails: Boolean = true,
 ): List<HudOverlayPreviewIndicator> {
     if (!canvasWidthPx.isFinite() || !canvasHeightPx.isFinite() || canvasWidthPx <= 0f || canvasHeightPx <= 0f) {
         return emptyList()
@@ -933,7 +929,7 @@ fun computeHudOverlayPreviewIndicators(
     if (safeWidth <= 0f || safeHeight <= 0f) return emptyList()
 
     val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT && normalized.oneHandedMode.isActive
-    val indicators = ArrayList<HudOverlayPreviewIndicator>(4)
+    val indicators = ArrayList<HudOverlayPreviewIndicator>(2)
 
     if (visibility?.showSoundRadar == true) {
         val maxDiameter = minOf(safeWidth, safeHeight) * 0.72f
@@ -965,27 +961,6 @@ fun computeHudOverlayPreviewIndicators(
             top = top,
             width = stripW,
             height = stripH,
-        )
-    }
-
-    if (showSideToolbarDockRails && !applyOneHandedStacking) {
-        val railW = minOf(3f.dpToPx(), safeWidth * 0.08f).coerceAtLeast(1f)
-        val railMaxH = (safeHeight * 0.36f).coerceAtMost(safeHeight)
-        val railH = (26f.dpToPx()).coerceIn(minOf(10f.dpToPx(), railMaxH), railMaxH)
-        val railTop = (safeTop + (safeHeight - railH) * 0.5f).coerceIn(safeTop, (safeBottom - railH).coerceAtLeast(safeTop))
-        indicators += HudOverlayPreviewIndicator(
-            kind = HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_LEFT,
-            left = safeLeft,
-            top = railTop,
-            width = railW,
-            height = railH,
-        )
-        indicators += HudOverlayPreviewIndicator(
-            kind = HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_RIGHT,
-            left = (safeRight - railW).coerceAtLeast(safeLeft),
-            top = railTop,
-            width = railW,
-            height = railH,
         )
     }
 
@@ -1430,7 +1405,8 @@ private fun HudOverlayLayoutPreview(
     val visibleClusterCount = Hud2dClusterId.entries.count {
         isPreviewClusterVisible(it, visibility, isDesktopViewport = isDesktopViewport)
     }
-    val previewCd = viewerStringResource("hud_layout_preview_cd", "%1\$s HUD overlay layout preview (visible: %2\$d/%7\$d), scale %3\$d%%, padding horizontal %4\$d%%, top %5\$d%%, bottom %6\$d%%",
+    val previewCd = viewerStringResource(
+        "hud_layout_preview_cd", "%1\$s HUD overlay layout preview (visible: %2\$d/%7\$d), scale %3\$d%%, padding horizontal %4\$d%%, top %5\$d%%, bottom %6\$d%%",
         orientationLabel,
         visibleClusterCount,
         settings.globalScalePercent,
@@ -1502,7 +1478,8 @@ private fun HudOverlayLayoutPreview(
                 stroke = safeAreaStroke,
             )
 
-            // Lightweight non-cluster overlay cues (Sound Radar, Inline CAM/GFX, Side Dock Rails)
+            // Lightweight non-cluster overlay cues (Sound Radar, Inline CAM/GFX); active side dock
+            // rails are rendered exclusively from previewBlocks below.
             val previewIndicators = computeHudOverlayPreviewIndicators(
                 settings = settings,
                 visibility = visibility,
@@ -1542,19 +1519,6 @@ private fun HudOverlayLayoutPreview(
                             size = Size(indicator.width, indicator.height),
                             cornerSizePx = blockCornerPx,
                             stroke = Stroke(width = 0.75.dp.toPx()),
-                        )
-                    }
-
-                    HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_LEFT,
-                    HudOverlayPreviewIndicatorKind.SIDE_TOOLBAR_DOCK_RAIL_RIGHT,
-                    -> {
-                        drawHudOverlayFrame(
-                            cornerStyle = previewStyle.cornerStyle,
-                            path = shapePath,
-                            color = cs.outline.copy(alpha = 0.52f),
-                            topLeft = Offset(indicator.left, indicator.top),
-                            size = Size(indicator.width, indicator.height),
-                            cornerSizePx = blockCornerPx,
                         )
                     }
                 }

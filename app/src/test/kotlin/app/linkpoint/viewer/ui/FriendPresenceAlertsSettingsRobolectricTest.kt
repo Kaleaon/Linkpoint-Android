@@ -231,7 +231,7 @@ class FriendPresenceAlertsSettingsRobolectricTest {
         val _ = composeRule.onNodeWithTag("settings_friend_presence_sound_toggle").performScrollTo().assertIsOff()
 
         // Setting RADAR_ALERTS notification tone to Silent shows suppression hint on radar chime.
-        host.setNotificationToneUri(BackgroundNotificationChannel.RADAR_ALERTS, Prefs.NOTIFICATION_TONE_SILENT)
+        host.setNotificationTone(BackgroundNotificationChannel.RADAR_ALERTS, Prefs.NOTIFICATION_TONE_SILENT)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("Silent notification tone").performScrollTo().assertIsDisplayed()
 

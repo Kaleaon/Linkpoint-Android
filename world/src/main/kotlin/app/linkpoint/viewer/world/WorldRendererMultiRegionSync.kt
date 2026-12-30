@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.RegionWorldEntry
 import app.linkpoint.core.RegionWorldStore
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.model.RegionInfo
@@ -382,7 +381,3 @@ internal fun WorldRenderer.updateNeighborTerrainsUnderwaterCaustics(
         nt.updateUnderwaterCaustics(strength, timeSeconds, colorR, colorG, colorB, frozen = frozen)
     }
 }
-
-internal fun WorldRenderer.neighborEntriesSnapshot(): List<RegionWorldEntry> = session.worldRegions.neighborEntries(
-    excludeHandle = session.region.value?.handle ?: 0L,
-)
