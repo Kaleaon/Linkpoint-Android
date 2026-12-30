@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.appsearch.app.GenericDocument
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
@@ -42,6 +43,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -54,6 +56,8 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class RecursiveOutfitSyncRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class InMemorySearchBackend(
         override val storageKind: AppSearchStorageKind = AppSearchStorageKind.PLATFORM,

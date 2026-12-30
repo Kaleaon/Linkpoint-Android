@@ -11,12 +11,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class RegionHandoffCoordinatorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val targetA = RegionHandoffTarget("127.0.0.1", 9000, "https://caps.test/a/seed")
     private val targetB = RegionHandoffTarget("127.0.0.1", 9001, "https://caps.test/b/seed")
     private val targetC = RegionHandoffTarget("127.0.0.1", 9002, "https://caps.test/c/seed")

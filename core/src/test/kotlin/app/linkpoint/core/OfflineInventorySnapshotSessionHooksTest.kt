@@ -21,12 +21,15 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
 
 class OfflineInventorySnapshotSessionHooksTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FailingHttp : Http {
         override suspend fun get(

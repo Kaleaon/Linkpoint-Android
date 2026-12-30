@@ -132,4 +132,166 @@ class PrivacyShieldPolicyRedactionTest {
             )
         }
     }
+
+    @Test
+    fun redactRegionOrParcelLabelAndLureBodyHonorHideLocation() {
+        assertEquals(
+            "Location Hidden",
+            PrivacyShieldPolicy.redactRegionOrParcelLabel(
+                rawLabel = "Secret Sim",
+                hideLocation = true,
+            ),
+        )
+        assertEquals(
+            "Secret Sim",
+            PrivacyShieldPolicy.redactRegionOrParcelLabel(
+                rawLabel = "Secret Sim",
+                hideLocation = false,
+            ),
+        )
+        assertEquals(
+            "—",
+            PrivacyShieldPolicy.redactRegionOrParcelLabel(
+                rawLabel = "   ",
+                hideLocation = false,
+            ),
+        )
+        assertEquals(
+            PrivacyShieldPolicy.DEFAULT_REDACTED_LURE_BODY,
+            PrivacyShieldPolicy.redactLureBody(
+                rawBody = "Come visit Secret Sim (128, 64, 25)",
+                hideLocation = true,
+            ),
+        )
+        assertEquals(
+            "Come visit Secret Sim (128, 64, 25)",
+            PrivacyShieldPolicy.redactLureBody(
+                rawBody = "Come visit Secret Sim (128, 64, 25)",
+                hideLocation = false,
+            ),
+        )
+    }
+
+    @Test
+    fun redactNotificationSubtitleTitleBodyAndRecordLineRespectPrivacyFlagsAndExemptions() {
+        val lureRecord = app.linkpoint.core.model.NotificationRecord(
+            id = "lure-1",
+            category = app.linkpoint.core.model.NotificationCategory.ACTIONABLE,
+            kind = app.linkpoint.core.model.NotificationKind.OFFER,
+            offerSubtype = app.linkpoint.core.model.NotificationOfferSubtype.LURE,
+            title = "Teleport offer",
+            subtitle = "Alice Resident",
+            body = "Meet me at Secret Sim secondlife://Secret%20Sim/128/128/25",
+            senderName = "Alice Resident",
+            timestampMs = 1_000L,
+        )
+        assertEquals(
+            "Anonymous Resident",
+            PrivacyShieldPolicy.redactNotificationSubtitle(
+                item = lureRecord,
+                hideNames = true,
+                anonymousResidentLabel = "Anonymous Resident",
+            ),
+        )
+        assertEquals(
+            "Alice Resident",
+            PrivacyShieldPolicy.redactNotificationSubtitle(
+                item = lureRecord,
+                hideNames = false,
+                anonymousResidentLabel = "Anonymous Resident",
+            ),
+        )
+        assertEquals(
+            PrivacyShieldPolicy.DEFAULT_REDACTED_LURE_BODY,
+            PrivacyShieldPolicy.redactNotificationBody(
+                item = lureRecord,
+                hideNames = false,
+                hideLocation = true,
+            ),
+        )
+
+        val objectOfferRecord = app.linkpoint.core.model.NotificationRecord(
+            id = "obj-1",
+            category = app.linkpoint.core.model.NotificationCategory.ACTIONABLE,
+            kind = app.linkpoint.core.model.NotificationKind.OFFER,
+            offerSubtype = app.linkpoint.core.model.NotificationOfferSubtype.INVENTORY,
+            title = "Inventory offer",
+            subtitle = "Vendor Box",
+            body = "Free Hat",
+            senderName = "Vendor Box",
+            senderIsObject = true,
+            timestampMs = 1_001L,
+        )
+        assertEquals(
+            "Vendor Box",
+            PrivacyShieldPolicy.redactNotificationSubtitle(
+                item = objectOfferRecord,
+                hideNames = true,
+                anonymousResidentLabel = "Anonymous Resident",
+            ),
+        )
+
+        val presenceRecord = app.linkpoint.core.model.NotificationRecord(
+            id = "presence-1",
+            category = app.linkpoint.core.model.NotificationCategory.ALERTS,
+            kind = app.linkpoint.core.model.NotificationKind.FRIEND_PRESENCE,
+            title = "Alice Resident is online",
+            subtitle = "Alice Resident",
+            body = "Alice Resident signed in at secondlife://Secret%20Sim/10/20/30",
+            senderName = "Alice Resident",
+            timestampMs = 1_002L,
+        )
+        assertEquals(
+            "Anonymous Resident",
+            PrivacyShieldPolicy.redactNotificationSubtitle(
+                item = presenceRecord,
+                hideNames = true,
+                anonymousResidentLabel = "Anonymous Resident",
+            ),
+        )
+        val redactedLine = PrivacyShieldPolicy.formatNotificationRecordLine(
+            record = presenceRecord,
+            hideNames = true,
+            hideLocation = true,
+            anonymousResidentLabel = "Anonymous Resident",
+            hiddenLocationLabel = "Location Hidden",
+        )
+        assertFalse("Should not leak resident name: $redactedLine", redactedLine.contains("Alice"))
+        assertFalse("Should not leak SLURL: $redactedLine", redactedLine.contains("Secret%20Sim"))
+        assertTrue("Should include redacted location: $redactedLine", redactedLine.contains("Location Hidden"))
+
+        val directMissedCall = app.linkpoint.core.model.NotificationRecord(
+            id = "voice-1",
+            category = app.linkpoint.core.model.NotificationCategory.ALERTS,
+            kind = app.linkpoint.core.model.NotificationKind.MISSED_VOICE_CALL,
+            title = "Missed voice call",
+            subtitle = "Bob Resident",
+            body = "",
+            senderName = "Bob Resident",
+            voiceIsGroupCall = false,
+            timestampMs = 1_003L,
+        )
+        assertEquals(
+            "Anonymous Resident",
+            PrivacyShieldPolicy.redactNotificationSubtitle(
+                item = directMissedCall,
+                hideNames = true,
+                anonymousResidentLabel = "Anonymous Resident",
+            ),
+        )
+
+        val groupMissedCall = directMissedCall.copy(
+            id = "voice-2",
+            subtitle = "Builders Guild",
+            voiceIsGroupCall = true,
+        )
+        assertEquals(
+            "Builders Guild",
+            PrivacyShieldPolicy.redactNotificationSubtitle(
+                item = groupMissedCall,
+                hideNames = true,
+                anonymousResidentLabel = "Anonymous Resident",
+            ),
+        )
+    }
 }
