@@ -776,7 +776,7 @@
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
-        <item quantity="other">%1$d 变相器 ^ %2$d 在聊天范围内</item>
+        <item quantity="other">%1$d 位化身 · %2$d 位在聊天范围内</item>
     </plurals>
     <plurals name="radar_avatar_census_filtered">
         <item quantity="other">%1$d / %2$d 化身 · %3$d 在聊天范围内</item>
@@ -810,7 +810,7 @@
     <string name="radar_object_attachment">附录</string>
     <string name="radar_object_beacon">音轨</string>
     <plurals name="radar_object_census">
-        <item quantity="other">%1$d 对象 ^ %2$d 在聊天范围内</item>
+        <item quantity="other">%1$d 个对象 · %2$d 个在聊天范围内</item>
     </plurals>
     <plurals name="radar_object_census_filtered">
         <item quantity="other">%1$d / %2$d 物体 · %3$d 在聊天范围内</item>
@@ -1215,7 +1215,7 @@
     <string name="social_info_inside_folder">内部: %1$s</string>
     <string name="social_info_inventory_fallback">物品栏</string>
     <plurals name="social_info_inventory_loaded_only">
-        <item quantity="other">只装入了文件夹 ^ %1$d 文件夹尚未装入</item>
+        <item quantity="other">仅加载了文件夹 · 还有 %1$d 个文件夹未加载</item>
     </plurals>
     <string name="social_info_inventory_sort_alpha">亚 - Z</string>
     <string name="social_info_inventory_sort_newest">最新数据</string>
@@ -1640,7 +1640,7 @@
     <string name="social_profile_groups_empty">没有列出任何公共团体。</string>
     <string name="social_profile_groups_empty_title">暂无公开群组</string>
     <string name="social_profile_groups_header">公共团体(%1$d)</string>
-    <string name="social_profile_groups_tap_to_inspect">磁带检查组</string>
+    <string name="social_profile_groups_tap_to_inspect">点击查看群组</string>
     <string name="social_profile_hidden_from_search">在搜索中隐藏</string>
     <string name="social_profile_hide_ad_form">隐藏广告表单</string>
     <string name="social_profile_hide_pick_form">隐藏精选表单</string>
@@ -2003,7 +2003,7 @@
     <string name="social_social_and_rlva_deny">拒绝</string>
     <string name="social_social_and_rlva_grant">赠款</string>
     <string name="social_social_and_rlva_requests">请求: %1$s</string>
-    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">restractLove API( RLVa) 默认禁用。 如果您使用 RLVa 启用的附件, 请在设置 → 高级和安全 中启用它 。</string>
+    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API（RLVa）默认禁用。如果您使用支持 RLVa 的附件，请在“设置 → 高级与安全”中启用它。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa 已激活。 目前没有对象对您的查看器施加限制 。</string>
     <string name="social_teleport_default_offer_message">来加入我</string>
     <string name="social_teleport_default_request_message">你能给我发一个传送吗？</string>
@@ -2028,7 +2028,7 @@
     <string name="social_voice_action_leave">离开</string>
     <string name="social_voice_action_mute_mic">静音 Mic</string>
     <string name="social_voice_action_resume_audio">恢复音频</string>
-    <string name="social_voice_action_unmute_mic">解密密克语Name</string>
+    <string name="social_voice_action_unmute_mic">取消静音麦克风</string>
     <string name="social_voice_active_speakers_header">主动发言者(%1$d)</string>
     <string name="social_voice_aec_title">回声取消( AEC)</string>
     <string name="social_voice_agc_title">自动增益控制( AGC)</string>
@@ -2145,7 +2145,7 @@
     <string name="social_voice_ptt_mode_toggle">切换</string>
     <string name="social_voice_ptt_state_idle">闲置</string>
     <string name="social_voice_ptt_state_transmitting">传送</string>
-    <string name="social_voice_ptt_tap_to_mute">将 ^ 磁带切入静音</string>
+    <string name="social_voice_ptt_tap_to_mute">正在发射 · 点击静音</string>
     <string name="social_voice_ptt_tap_to_talk">敲打到说话</string>
     <string name="social_voice_ptt_transmitting">传送…</string>
     <string name="social_voice_resume_audio_cd">语音音频已被其他应用暂停。轻点以恢复语音音频。</string>
@@ -2166,17 +2166,17 @@
     <string name="social_voice_state_disconnected">已断开</string>
     <string name="social_voice_state_failed">连接失败</string>
     <plurals name="social_voice_status_call_connected">
-        <item quantity="other">语音呼叫已连接 ^ %1$d 活动</item>
+        <item quantity="other">语音通话已连接 · %1$d 位活跃</item>
     </plurals>
     <string name="social_voice_status_connecting">谈判 WebRTC SDP &amp; ICE…</string>
     <string name="social_voice_status_failed">语音连接失败</string>
     <plurals name="social_voice_status_group_connected">
-        <item quantity="other">分组呼叫已连接 ^ %1$d 活动</item>
+        <item quantity="other">群组通话已连接 · %1$d 位活跃</item>
     </plurals>
     <string name="social_voice_status_ready_spatial">语音已就绪（空间地块频道）</string>
     <string name="social_voice_status_ready_webrtc">区域支持 WebRTC 语音</string>
     <plurals name="social_voice_status_spatial_connected">
-        <item quantity="other">空间语音连接 ^ %1$d 活动</item>
+        <item quantity="other">空间语音已连接 · %1$d 位活跃</item>
     </plurals>
     <string name="social_voice_status_suffix_audio_paused"> · 音频已暂停</string>
     <string name="social_voice_status_suffix_listen_only">· 仅听话</string>

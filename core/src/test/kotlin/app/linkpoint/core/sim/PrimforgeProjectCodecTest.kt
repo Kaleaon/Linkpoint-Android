@@ -1557,6 +1557,173 @@ class PrimforgeProjectCodecTest {
     }
 
     @Test
+    fun readClassifiesGlbAsMeshAndHandlesLegacyGlbManifestAlongsideValidMaterials() {
+        val indexedGlbId = UUID.fromString("cccccccc-0001-4000-8000-000000000001")
+        val legacyGlbId = UUID.fromString("cccccccc-0002-4000-8000-000000000002")
+        val fallbackKindGlbId = UUID.fromString("cccccccc-0003-4000-8000-000000000003")
+        val unindexedGlbId = UUID.fromString("cccccccc-0004-4000-8000-000000000004")
+        val validMatId = UUID.fromString("cccccccc-0005-4000-8000-000000000005")
+
+        // Binary GLB 2.0 header ("glTF", version 2, length 12) + dummy payload.
+        val glbBytes = byteArrayOf(0x67, 0x6C, 0x54, 0x46, 0x02, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00)
+        val unindexedGlbBytes = byteArrayOf(0x67, 0x6C, 0x54, 0x46, 0x02, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04)
+        val validMaterial = GltfMaterial(metallicFactor = 0.7f, roughnessFactor = 0.35f)
+        val validMatBytes = validMaterial.toGltfJson().toByteArray(Charsets.UTF_8)
+
+        val indexedGlbPath = "assets/$indexedGlbId.glb"
+        val legacyGlbPath = "assets/$legacyGlbId.glb"
+        val fallbackKindGlbPath = "assets/$fallbackKindGlbId.glb"
+        val validMatPath = "assets/$validMatId.gltf"
+        val manifestJson = """
+            {
+              "schemaVersion": 4,
+              "projectId": "glb-mesh-test",
+              "projectName": "GLB Mesh Project",
+              "assetIndex": {
+                "$indexedGlbId": {
+                  "path": "$indexedGlbPath",
+                  "sha256": "${PrimforgeProjectCodec.sha256Hex(glbBytes)}",
+                  "sizeBytes": ${glbBytes.size},
+                  "kind": "MESH"
+                },
+                "$legacyGlbId": {
+                  "path": "$legacyGlbPath",
+                  "sha256": "${PrimforgeProjectCodec.sha256Hex(glbBytes)}",
+                  "sizeBytes": ${glbBytes.size},
+                  "kind": "GLTF_MATERIAL"
+                },
+                "$fallbackKindGlbId": {
+                  "path": "$fallbackKindGlbPath",
+                  "sha256": "${PrimforgeProjectCodec.sha256Hex(glbBytes)}",
+                  "sizeBytes": ${glbBytes.size},
+                  "kind": "UNKNOWN_LEGACY_KIND"
+                },
+                "$validMatId": {
+                  "path": "$validMatPath",
+                  "sha256": "${PrimforgeProjectCodec.sha256Hex(validMatBytes)}",
+                  "sizeBytes": ${validMatBytes.size},
+                  "kind": "GLTF_MATERIAL"
+                }
+              }
+            }
+        """.trimIndent()
+        val sceneJson = """{"regionName":"GLB Mesh Project","prims":[]}"""
+
+        val zipBytes = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to manifestJson.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to sceneJson.toByteArray(Charsets.UTF_8),
+            indexedGlbPath to glbBytes,
+            legacyGlbPath to glbBytes,
+            fallbackKindGlbPath to glbBytes,
+            "assets/$unindexedGlbId.glb" to unindexedGlbBytes,
+            validMatPath to validMatBytes,
+        )
+
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(zipBytes)).project
+
+        assertEquals(PfsAssetKind.MESH, imported.assets[indexedGlbId]?.kind)
+        assertArrayEquals(glbBytes, imported.assets[indexedGlbId]?.bytes)
+        assertNull(imported.pbrMaterials[indexedGlbId])
+
+        assertEquals(PfsAssetKind.GLTF_MATERIAL, imported.assets[legacyGlbId]?.kind)
+        assertArrayEquals(glbBytes, imported.assets[legacyGlbId]?.bytes)
+        assertNull(imported.pbrMaterials[legacyGlbId])
+
+        assertEquals(PfsAssetKind.MESH, imported.assets[fallbackKindGlbId]?.kind)
+        assertArrayEquals(glbBytes, imported.assets[fallbackKindGlbId]?.bytes)
+        assertNull(imported.pbrMaterials[fallbackKindGlbId])
+
+        assertEquals(PfsAssetKind.MESH, imported.assets[unindexedGlbId]?.kind)
+        assertEquals("glb", imported.assets[unindexedGlbId]?.extension)
+        assertArrayEquals(unindexedGlbBytes, imported.assets[unindexedGlbId]?.bytes)
+        assertNull(imported.pbrMaterials[unindexedGlbId])
+
+        assertEquals(PfsAssetKind.GLTF_MATERIAL, imported.assets[validMatId]?.kind)
+        assertEquals(0.7f, imported.pbrMaterials[validMatId]?.metallicFactor ?: -1f, 1e-4f)
+        assertEquals(0.35f, imported.pbrMaterials[validMatId]?.roughnessFactor ?: -1f, 1e-4f)
+    }
+
+    @Test
+    fun readDegradesGracefullyOnCorruptOrBinaryGltfEntriesWhileLoadingValidMaterials() {
+        val corruptIndexedId = UUID.fromString("dddddddd-0001-4000-8000-000000000001")
+        val binaryWithGltfExtId = UUID.fromString("dddddddd-0002-4000-8000-000000000002")
+        val corruptUnindexedId = UUID.fromString("dddddddd-0003-4000-8000-000000000003")
+        val emptyMaterialsId = UUID.fromString("dddddddd-0004-4000-8000-000000000004")
+        val validIndexedMatId = UUID.fromString("dddddddd-0005-4000-8000-000000000005")
+        val validUnindexedMatId = UUID.fromString("dddddddd-0006-4000-8000-000000000006")
+
+        val corruptJsonBytes = "{not valid json".toByteArray(Charsets.UTF_8)
+        val binaryGlbHeaderBytes = byteArrayOf(0x67, 0x6C, 0x54, 0x46, 0x02, 0x00, 0x00, 0x00)
+        val emptyMaterialsBytes = """{"asset":{"version":"2.0"},"materials":[]}""".toByteArray(Charsets.UTF_8)
+        val validIndexedMat = GltfMaterial(metallicFactor = 0.9f, roughnessFactor = 0.1f)
+        val validIndexedMatBytes = validIndexedMat.toGltfJson().toByteArray(Charsets.UTF_8)
+        val validUnindexedMat = GltfMaterial(metallicFactor = 0.25f, roughnessFactor = 0.8f)
+        val validUnindexedMatBytes = validUnindexedMat.toGltfJson().toByteArray(Charsets.UTF_8)
+
+        val corruptIndexedPath = "assets/$corruptIndexedId.gltf"
+        val binaryWithGltfExtPath = "assets/$binaryWithGltfExtId.gltf"
+        val validIndexedMatPath = "assets/$validIndexedMatId.gltf"
+        val manifestJson = """
+            {
+              "schemaVersion": 4,
+              "projectId": "corrupt-gltf-guard",
+              "projectName": "Corrupt glTF Guard",
+              "assetIndex": {
+                "$corruptIndexedId": {
+                  "path": "$corruptIndexedPath",
+                  "sha256": "${PrimforgeProjectCodec.sha256Hex(corruptJsonBytes)}",
+                  "sizeBytes": ${corruptJsonBytes.size},
+                  "kind": "GLTF_MATERIAL"
+                },
+                "$binaryWithGltfExtId": {
+                  "path": "$binaryWithGltfExtPath",
+                  "sha256": "${PrimforgeProjectCodec.sha256Hex(binaryGlbHeaderBytes)}",
+                  "sizeBytes": ${binaryGlbHeaderBytes.size},
+                  "kind": "GLTF_MATERIAL"
+                },
+                "$validIndexedMatId": {
+                  "path": "$validIndexedMatPath",
+                  "sha256": "${PrimforgeProjectCodec.sha256Hex(validIndexedMatBytes)}",
+                  "sizeBytes": ${validIndexedMatBytes.size},
+                  "kind": "GLTF_MATERIAL"
+                }
+              }
+            }
+        """.trimIndent()
+        val sceneJson = """{"regionName":"Corrupt glTF Guard","prims":[]}"""
+
+        val zipBytes = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to manifestJson.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to sceneJson.toByteArray(Charsets.UTF_8),
+            corruptIndexedPath to corruptJsonBytes,
+            binaryWithGltfExtPath to binaryGlbHeaderBytes,
+            validIndexedMatPath to validIndexedMatBytes,
+            "assets/$corruptUnindexedId.gltf" to corruptJsonBytes,
+            "assets/$emptyMaterialsId.gltf" to emptyMaterialsBytes,
+            "assets/$validUnindexedMatId.gltf" to validUnindexedMatBytes,
+        )
+
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(zipBytes)).project
+
+        assertArrayEquals(corruptJsonBytes, imported.assets[corruptIndexedId]?.bytes)
+        assertNull(imported.pbrMaterials[corruptIndexedId])
+
+        assertArrayEquals(binaryGlbHeaderBytes, imported.assets[binaryWithGltfExtId]?.bytes)
+        assertNull(imported.pbrMaterials[binaryWithGltfExtId])
+
+        assertArrayEquals(corruptJsonBytes, imported.assets[corruptUnindexedId]?.bytes)
+        assertNull(imported.pbrMaterials[corruptUnindexedId])
+
+        assertArrayEquals(emptyMaterialsBytes, imported.assets[emptyMaterialsId]?.bytes)
+        assertNull(imported.pbrMaterials[emptyMaterialsId])
+
+        assertEquals(0.9f, imported.pbrMaterials[validIndexedMatId]?.metallicFactor ?: -1f, 1e-4f)
+        assertEquals(0.1f, imported.pbrMaterials[validIndexedMatId]?.roughnessFactor ?: -1f, 1e-4f)
+        assertEquals(0.25f, imported.pbrMaterials[validUnindexedMatId]?.metallicFactor ?: -1f, 1e-4f)
+        assertEquals(0.8f, imported.pbrMaterials[validUnindexedMatId]?.roughnessFactor ?: -1f, 1e-4f)
+    }
+
+    @Test
     fun encodeDecodePrimJsonAndJournalReplayPreserveInspectCreationDateAndTaskInventoryProvenance() {
         val objId = UUID.fromString("11000000-0000-4000-8000-000000000101")
         val creatorId = UUID.fromString("11000000-0000-4000-8000-000000000201")

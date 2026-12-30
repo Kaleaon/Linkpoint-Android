@@ -11,6 +11,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.APP_FUNCTIONS_ERROR_CANCELLED -> R.string.app_functions_error_cancelled
         ViewerHostStringKey.APP_FUNCTIONS_ERROR_DISABLED -> R.string.app_functions_error_disabled
         ViewerHostStringKey.APP_FUNCTIONS_ERROR_DISALLOWED_ROUTINE_TOOL -> R.string.app_functions_error_disallowed_routine_tool
+        ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_TIMEOUT -> R.string.app_functions_error_external_routine_timeout
+        ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_UNEXPECTED -> R.string.app_functions_error_external_routine_unexpected
         ViewerHostStringKey.APP_FUNCTIONS_ERROR_KILL_SWITCH_ENGAGED -> R.string.app_functions_error_kill_switch_engaged
         ViewerHostStringKey.APP_FUNCTIONS_ERROR_MISSING_ROUTINE_SELECTOR -> R.string.app_functions_error_missing_routine_selector
         ViewerHostStringKey.APP_FUNCTIONS_ERROR_ROUTINE_ALREADY_RUNNING -> R.string.app_functions_error_routine_already_running

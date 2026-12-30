@@ -12,21 +12,25 @@ package app.linkpoint.core.scene
  *
  * - the main View shows layer 0 + water + non-caster + screen overlay
  *   ([MAIN_VIEW_LAYERS]), or layer 0 + water + mirror + non-caster + screen
- *   overlay when planar mirrors are enabled ([MAIN_VIEW_WITH_MIRROR_LAYERS]);
+ *   overlay when planar mirrors are enabled ([MAIN_VIEW_WITH_MIRROR_LAYERS]),
+ *   excluding [MOUSELOOK_SELF_HIDDEN_LAYER];
  * - the refraction View shows layer 0 + non-caster ([REFRACTION_VIEW_LAYERS]),
- *   so the offscreen target holds the scene behind the water;
- * - the water planar reflection View shows layer 0 + non-caster
- *   ([WATER_REFLECTION_VIEW_LAYERS]), excluding [WATER_LAYER] to prevent
- *   self-reflection, [MIRROR_LAYER] to prevent mirror feedback, and
- *   [SCREEN_OVERLAY_LAYER] so mono screen-space overlays never bake into
- *   water reflections;
+ *   so the offscreen target holds the scene behind the water while excluding
+ *   [MOUSELOOK_SELF_HIDDEN_LAYER];
+ * - the water planar reflection View shows layer 0 + non-caster +
+ *   mouselook-self-hidden ([WATER_REFLECTION_VIEW_LAYERS]), excluding
+ *   [WATER_LAYER] to prevent self-reflection, [MIRROR_LAYER] to prevent mirror
+ *   feedback, and [SCREEN_OVERLAY_LAYER] so mono screen-space overlays never
+ *   bake into water reflections;
  * - the planar mirror and local probe capture Views show layer 0 + water +
- *   non-caster ([MIRROR_VIEW_LAYERS] / [PROBE_CAPTURE_VIEW_LAYERS]), excluding
- *   [MIRROR_LAYER] to prevent self-reflection and [SCREEN_OVERLAY_LAYER] so
- *   mono screen-space overlays never bake into reflections;
+ *   non-caster + mouselook-self-hidden ([MIRROR_VIEW_LAYERS] /
+ *   [PROBE_CAPTURE_VIEW_LAYERS]), excluding [MIRROR_LAYER] to prevent
+ *   self-reflection and [SCREEN_OVERLAY_LAYER] so mono screen-space overlays
+ *   never bake into reflections;
  * - the projector shadow View shows layer 0 only ([PROJECTOR_SHADOW_VIEW_LAYERS]),
  *   excluding water (bit 1), planar mirrors (bit 2), non-shadow-casting
- *   effects/translucent prims (bit 3), and screen overlays (bit 4).
+ *   effects/translucent prims (bit 3), screen overlays (bit 4), and
+ *   mouselook-hidden self geometry (bit 5).
  *
  * Bit 1 is assigned to water (region water, prim-water surfaces and finite-box
  * walls). Bit 2 is assigned to planar mirrors. Bit 3 is assigned to
@@ -34,7 +38,9 @@ package app.linkpoint.core.scene
  * particles, weather, beacon, and translucent blend prims). Bit 4 is assigned
  * to mono screen-space overlays (radial sun/moon god rays) that depend on the
  * mono viewport projection and must stay excluded from offscreen, panorama,
- * and stereo views.
+ * and stereo views. Bit 5 is assigned to mouselook-hidden local avatar and
+ * attachment geometry so planar mirrors, water reflections, and local probes
+ * reflect the complete avatar without obstructing the first-person camera.
  *
  * This object is pure (no Filament dependency) so the assignment is pinned
  * by JVM unit tests ([WaterRenderLayersTest]); the app code only passes
@@ -65,6 +71,12 @@ object WaterRenderLayers {
     /** Mask with only the screen-overlay bit set. */
     const val SCREEN_OVERLAY_LAYER_MASK = 0x10
 
+    /** Bit index of the mouselook-hidden self avatar/attachment layer (visible in reflection/probe views only). */
+    const val MOUSELOOK_SELF_HIDDEN_LAYER = 5
+
+    /** Mask with only the mouselook-self-hidden bit set. */
+    const val MOUSELOOK_SELF_HIDDEN_LAYER_MASK = 0x20
+
     /** Mask with only the default layer (layer 0) set. */
     const val DEFAULT_LAYER_MASK = 0x01
 
@@ -76,19 +88,22 @@ object WaterRenderLayers {
     const val MAIN_VIEW_WITH_MIRROR_LAYERS =
         DEFAULT_LAYER_MASK or WATER_LAYER_MASK or MIRROR_LAYER_MASK or NON_CASTER_LAYER_MASK or SCREEN_OVERLAY_LAYER_MASK // 0x1F
 
-    /** Layers the refraction View shows: default + non-caster — water and screen overlays excluded. */
+    /** Layers the refraction View shows: default + non-caster — water, screen overlays, and mouselook-hidden self excluded. */
     const val REFRACTION_VIEW_LAYERS = DEFAULT_LAYER_MASK or NON_CASTER_LAYER_MASK // 0x09
 
-    /** Layers the water planar reflection View shows: default + non-caster — water, mirror, and screen-overlay layers excluded. */
-    const val WATER_REFLECTION_VIEW_LAYERS = DEFAULT_LAYER_MASK or NON_CASTER_LAYER_MASK // 0x09
+    /** Layers the water planar reflection View shows: default + non-caster + mouselook-self-hidden — water, mirror, and screen-overlay layers excluded. */
+    const val WATER_REFLECTION_VIEW_LAYERS =
+        DEFAULT_LAYER_MASK or NON_CASTER_LAYER_MASK or MOUSELOOK_SELF_HIDDEN_LAYER_MASK // 0x29
 
-    /** Layers the planar mirror View shows: default + water + non-caster — mirror and screen-overlay layers excluded. */
-    const val MIRROR_VIEW_LAYERS = DEFAULT_LAYER_MASK or WATER_LAYER_MASK or NON_CASTER_LAYER_MASK // 0x0B
+    /** Layers the planar mirror View shows: default + water + non-caster + mouselook-self-hidden — mirror and screen-overlay layers excluded. */
+    const val MIRROR_VIEW_LAYERS =
+        DEFAULT_LAYER_MASK or WATER_LAYER_MASK or NON_CASTER_LAYER_MASK or MOUSELOOK_SELF_HIDDEN_LAYER_MASK // 0x2B
 
-    /** Layers the local probe cubemap capture View shows: default + water + non-caster — mirror and screen-overlay layers excluded. */
-    const val PROBE_CAPTURE_VIEW_LAYERS = DEFAULT_LAYER_MASK or WATER_LAYER_MASK or NON_CASTER_LAYER_MASK // 0x0B
+    /** Layers the local probe cubemap capture View shows: default + water + non-caster + mouselook-self-hidden — mirror and screen-overlay layers excluded. */
+    const val PROBE_CAPTURE_VIEW_LAYERS =
+        DEFAULT_LAYER_MASK or WATER_LAYER_MASK or NON_CASTER_LAYER_MASK or MOUSELOOK_SELF_HIDDEN_LAYER_MASK // 0x2B
 
-    /** Layers the projector shadow View shows: default casters only — water, mirrors, non-casters, and screen overlays excluded. */
+    /** Layers the projector shadow View shows: default casters only — water, mirrors, non-casters, screen overlays, and mouselook-hidden self excluded. */
     const val PROJECTOR_SHADOW_VIEW_LAYERS = DEFAULT_LAYER_MASK // 0x01
 
     /**
@@ -142,6 +157,27 @@ object WaterRenderLayers {
     const val SCREEN_OVERLAY_LAYER_VALUES = SCREEN_OVERLAY_LAYER_MASK // 0x10
 
     /**
+     * The `select` argument for `RenderableManager.Builder.layerMask` when
+     * moving a default-layer entity onto [MOUSELOOK_SELF_HIDDEN_LAYER] (bits 0 and 5).
+     */
+    const val MOUSELOOK_SELF_HIDDEN_LAYER_SELECT = DEFAULT_LAYER_MASK or MOUSELOOK_SELF_HIDDEN_LAYER_MASK // 0x21
+
+    /**
+     * Exclusive `select` argument covering default (bit 0), non-caster (bit 3), and
+     * mouselook-self-hidden (bit 5) so dynamic avatar/attachment renderables (including
+     * translucent hair/blend attachments) never leak a stale non-caster or mouselook bit
+     * when toggling visibility across mouselook transitions.
+     */
+    const val MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT =
+        DEFAULT_LAYER_MASK or NON_CASTER_LAYER_MASK or MOUSELOOK_SELF_HIDDEN_LAYER_MASK // 0x29
+
+    /**
+     * The `values` argument paired with [MOUSELOOK_SELF_HIDDEN_LAYER_SELECT] or
+     * [MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT]: bit 5 set, default/non-caster bits clear.
+     */
+    const val MOUSELOOK_SELF_HIDDEN_LAYER_VALUES = MOUSELOOK_SELF_HIDDEN_LAYER_MASK // 0x20
+
+    /**
      * The `values` argument paired with [NON_CASTER_LAYER_SELECT] to restore an
      * entity back to the default shadow-caster layer (bit 0 set, bit 3 clear).
      */
@@ -175,6 +211,14 @@ object WaterRenderLayers {
      */
     fun screenOverlayOnlyLayerMask(mask: Int): Int = (mask and SCREEN_OVERLAY_LAYER_SELECT.inv()) or SCREEN_OVERLAY_LAYER_VALUES
 
+    /**
+     * The renderable mask that results from moving [mask] onto the mouselook-self-hidden
+     * layer only: bits 0, 3, and 5 are replaced by [MOUSELOOK_SELF_HIDDEN_LAYER_VALUES], all
+     * other bits are kept. Both a default renderable (0x01) and a non-caster renderable (0x08)
+     * become 0x20.
+     */
+    fun mouselookSelfHiddenOnlyLayerMask(mask: Int): Int = (mask and MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT.inv()) or MOUSELOOK_SELF_HIDDEN_LAYER_VALUES
+
     /** True when [mask] has the water bit set. */
     fun isOnWaterLayer(mask: Int): Boolean = mask and WATER_LAYER_MASK != 0
 
@@ -187,6 +231,9 @@ object WaterRenderLayers {
     /** True when [mask] has the screen-overlay bit set. */
     fun isOnScreenOverlayLayer(mask: Int): Boolean = mask and SCREEN_OVERLAY_LAYER_MASK != 0
 
+    /** True when [mask] has the mouselook-self-hidden bit set. */
+    fun isOnMouselookSelfHiddenLayer(mask: Int): Boolean = mask and MOUSELOOK_SELF_HIDDEN_LAYER_MASK != 0
+
     /** True when a View showing [visibleLayers] renders the water layer. */
     fun waterVisible(visibleLayers: Int): Boolean = visibleLayers and WATER_LAYER_MASK != 0
 
@@ -198,4 +245,7 @@ object WaterRenderLayers {
 
     /** True when a View showing [visibleLayers] renders the screen-overlay layer. */
     fun screenOverlayVisible(visibleLayers: Int): Boolean = visibleLayers and SCREEN_OVERLAY_LAYER_MASK != 0
+
+    /** True when a View showing [visibleLayers] renders the mouselook-self-hidden layer. */
+    fun mouselookSelfHiddenVisible(visibleLayers: Int): Boolean = visibleLayers and MOUSELOOK_SELF_HIDDEN_LAYER_MASK != 0
 }

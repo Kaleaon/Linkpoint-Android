@@ -134,12 +134,13 @@ object AppLocaleController {
         onImmediateRefreshRequired: () -> Unit = {},
     ): String {
         val storedTag = readStoredTag(prefs)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val sdkInt = currentSdkInt()
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
             val manager = runCatching { context.getSystemService(LocaleManager::class.java) }.getOrNull()
             if (manager != null) {
                 val platformTag = readAndMigratePlatformTag(manager)
                 val decision = reconcileStartupTagInternal(
-                    sdkInt = Build.VERSION.SDK_INT,
+                    sdkInt = sdkInt,
                     alreadyMigrated = prefs.appLocaleMigratedToPlatform,
                     platformTag = platformTag,
                     storedTag = storedTag,
@@ -581,13 +582,19 @@ object AppLocaleController {
         return systemLocale ?: readSystemResourcesLocale() ?: Locale.getDefault()
     }
 
+    @Volatile
+    @androidx.annotation.VisibleForTesting
+    var sdkIntOverrideForTest: Int? = null
+
+    private fun currentSdkInt(): Int = sdkIntOverrideForTest ?: Build.VERSION.SDK_INT
+
     /**
      * Wraps an Activity, Service, Widget, or Tile [Context] using the stored canonical language
      * tag on API 26–32. On API 33+, returns [base] unchanged because [LocaleManager] propagates
      * per-app locales natively.
      */
     fun wrapContext(base: Context): Context {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (currentSdkInt() >= Build.VERSION_CODES.TIRAMISU) {
             return base
         }
         val languageTag = readStoredTag(base)
@@ -602,7 +609,7 @@ object AppLocaleController {
         base: Context,
         languageTag: String,
     ): Context {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (currentSdkInt() >= Build.VERSION_CODES.TIRAMISU) {
             return base
         }
         return createLocalizedContext(base, languageTag)

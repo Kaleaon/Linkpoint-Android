@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.KeyedTextureLruTracker
@@ -12,6 +13,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.world.gles.GlesDrawnObject
@@ -19,14 +21,18 @@ import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
 import app.linkpoint.viewer.world.gles.GlesLegacyBumpCache
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesNeighborTerrain
 import app.linkpoint.viewer.world.gles.GlesOwnedGeometryTracker
 import app.linkpoint.viewer.world.gles.GlesParcelOverlayRenderer
 import app.linkpoint.viewer.world.gles.GlesSplitSpecularCache
 import app.linkpoint.viewer.world.gles.GlesTerrainArrayGlOps
+import app.linkpoint.viewer.world.gles.GlesTerrainChunkSink
+import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
+import app.linkpoint.viewer.world.gles.computeGpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
@@ -1109,5 +1115,171 @@ class TerrainVramAccountingAndTieredTrimTest {
         setField(goboPass, "resources", null)
         assertEquals(0L, renderer.estimateFilamentShadowTargetBytes())
         assertEquals(0L, renderer.computeGpuMemoryBreakdown(breakdown).passBufferBytes)
+    }
+
+    @Test(timeout = 15_000L)
+    fun glesEnvironmentPassesTracksNeighborTerrainChunksAndCompositionTexturesAndZeroesOnTeardown() {
+        val unsafe = unsafeInstance()
+
+        // Uninitialized Unsafe GlesEnvironmentPasses must be null-safe and report 0 bytes.
+        val uninitEnv = unsafe.allocateInstance(GlesEnvironmentPasses::class.java) as GlesEnvironmentPasses
+        assertEquals(0L, uninitEnv.estimatedGeometryBytes)
+        assertEquals(0L, uninitEnv.estimatedGpuTextureBytes)
+
+        val harness = createGlesCacheHarness()
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+            )
+
+            // Unallocated handles must contribute 0 even when sizes are non-zero.
+            env.terrainCompTex = 0
+            env.terrainCompTexSize = Heightmap.SIZE
+            assertEquals(0L, env.estimatedGpuTextureBytes)
+
+            // Root GL_LUMINANCE composition texture (1 Bpp): 256 * 256 = 65,536 bytes.
+            env.terrainCompTex = 101
+            val rootCompBytes = Heightmap.SIZE.toLong() * Heightmap.SIZE.toLong()
+            assertEquals(65_536L, rootCompBytes)
+            assertEquals(rootCompBytes, env.estimatedGpuTextureBytes)
+
+            // Root terrain chunk buffer.
+            val rootChunk = GlesMeshBuffer(
+                vbo = 1,
+                ibo = 2,
+                indexCount = 1536,
+                indexType = GLES20.GL_UNSIGNED_SHORT,
+                vertexCount = 289,
+                faceIndex = 0,
+                isRigged = false,
+                boundsCenter = Vec3(16f, 16f, 0f),
+                boundsHalfExtents = Vec3(16f, 16f, 4f),
+            )
+            env.terrainChunkUpdater.chunkSlots[0] = rootChunk
+
+            // Two neighbor terrains: one with allocated GL_RGBA compTex (4 Bpp = 262,144 bytes)
+            // and 2 chunks; one with unallocated compTex (handle 0) and 1 chunk.
+            val noOpSink = object : GlesTerrainChunkSink<GlesMeshBuffer> {
+                override fun chunkVertexCount(chunk: GlesMeshBuffer): Int = chunk.vertexCount
+                override fun chunkIndexCount(chunk: GlesMeshBuffer): Int = chunk.indexCount
+                override fun updateChunkVertices(
+                    chunk: GlesMeshBuffer,
+                    face: app.linkpoint.core.scene.MeshFace,
+                ): Boolean = true
+                override fun uploadChunk(face: app.linkpoint.core.scene.MeshFace): GlesMeshBuffer? = null
+                override fun destroyChunk(chunk: GlesMeshBuffer) = Unit
+                override fun uploadComposition(
+                    size: Int,
+                    bytes: ByteArray,
+                    rect: TerrainComposition.DirtyRect,
+                    fullUpload: Boolean,
+                ): Boolean = true
+            }
+            val n1Updater = GlesTerrainChunkUpdater(sink = noOpSink)
+            val n1ChunkA = GlesMeshBuffer(
+                vbo = 3,
+                ibo = 4,
+                indexCount = 1536,
+                indexType = GLES20.GL_UNSIGNED_SHORT,
+                vertexCount = 289,
+                faceIndex = 0,
+                isRigged = false,
+                boundsCenter = Vec3(0f, 0f, 0f),
+                boundsHalfExtents = Vec3(16f, 16f, 4f),
+            )
+            val n1ChunkB = GlesMeshBuffer(
+                vbo = 5,
+                ibo = 6,
+                indexCount = 1536,
+                indexType = GLES20.GL_UNSIGNED_SHORT,
+                vertexCount = 289,
+                faceIndex = 1,
+                isRigged = false,
+                boundsCenter = Vec3(32f, 0f, 0f),
+                boundsHalfExtents = Vec3(16f, 16f, 4f),
+            )
+            n1Updater.chunkSlots[0] = n1ChunkA
+            n1Updater.chunkSlots[1] = n1ChunkB
+            val neighbor1 = GlesNeighborTerrain(
+                updater = n1Updater,
+                compTex = 201,
+                compTexSize = Heightmap.SIZE,
+            )
+
+            val n2Updater = GlesTerrainChunkUpdater(sink = noOpSink)
+            val n2Chunk = GlesMeshBuffer(
+                vbo = 7,
+                ibo = 8,
+                indexCount = 1536,
+                indexType = GLES20.GL_UNSIGNED_SHORT,
+                vertexCount = 289,
+                faceIndex = 0,
+                isRigged = false,
+                boundsCenter = Vec3(0f, 0f, 0f),
+                boundsHalfExtents = Vec3(16f, 16f, 4f),
+            )
+            n2Updater.chunkSlots[0] = n2Chunk
+            val neighbor2 = GlesNeighborTerrain(
+                updater = n2Updater,
+                compTex = 0,
+                compTexSize = Heightmap.SIZE,
+            )
+
+            env.neighborTerrains[1L] = neighbor1
+            env.neighborTerrains[2L] = neighbor2
+
+            val neighbor1CompBytes = Heightmap.SIZE.toLong() * Heightmap.SIZE.toLong() * 4L
+            assertEquals(262_144L, neighbor1CompBytes)
+            val expectedTexBytes = rootCompBytes + neighbor1CompBytes
+            val expectedGeomBytes =
+                rootChunk.estimatedGpuBytes() +
+                    n1ChunkA.estimatedGpuBytes() +
+                    n1ChunkB.estimatedGpuBytes() +
+                    n2Chunk.estimatedGpuBytes()
+
+            assertEquals(expectedTexBytes, env.estimatedGpuTextureBytes)
+            assertEquals(expectedGeomBytes, env.estimatedGeometryBytes)
+
+            // Verify GlesWorldRenderer.computeGpuMemoryBreakdown reflects these totals.
+            val glesRenderer = unsafe.allocateInstance(GlesWorldRenderer::class.java) as GlesWorldRenderer
+            setField(glesRenderer, "envPasses", env)
+            val breakdown = GpuMemoryBreakdown()
+            val populated = glesRenderer.computeGpuMemoryBreakdown(breakdown)
+            assertEquals(expectedTexBytes, populated.textureBytes)
+            assertEquals(expectedGeomBytes, populated.geometryBytes)
+
+            // Context loss zeroes root composition texture, neighbor composition textures, and all terrain chunks.
+            env.handleContextLost()
+            assertEquals(0L, env.estimatedGpuTextureBytes)
+            assertEquals(0L, env.estimatedGeometryBytes)
+            val afterContextLost = glesRenderer.computeGpuMemoryBreakdown(breakdown)
+            assertEquals(0L, afterContextLost.textureBytes)
+            assertEquals(0L, afterContextLost.geometryBytes)
+
+            // Re-seed and verify region change clears neighbor terrains while keeping root composition texture,
+            // and destroy() zeroes root composition texture as well.
+            env.terrainCompTex = 102
+            env.terrainCompTexSize = Heightmap.SIZE
+            n1Updater.chunkSlots[0] = n1ChunkA
+            neighbor1.compTex = 202
+            neighbor1.compTexSize = Heightmap.SIZE
+            env.neighborTerrains[1L] = neighbor1
+            assertEquals(rootCompBytes + neighbor1CompBytes, env.estimatedGpuTextureBytes)
+            assertEquals(n1ChunkA.estimatedGpuBytes(), env.estimatedGeometryBytes)
+
+            env.resetTerrainForRegionChange()
+            assertEquals(rootCompBytes, env.estimatedGpuTextureBytes)
+            assertEquals(0L, env.estimatedGeometryBytes)
+
+            env.destroy()
+            assertEquals(0L, env.estimatedGpuTextureBytes)
+            assertEquals(0L, env.estimatedGeometryBytes)
+        } finally {
+            harness.close()
+        }
     }
 }

@@ -358,6 +358,22 @@ class FilamentRendererSafetyTest {
             studioBody.contains("arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)"),
         )
 
+        val studioRendererSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineBuildStudioRenderer")
+        val trimHostStart = studioRendererSrc.indexOf("private val trimHost: FilamentBuildStudioTrimHost<Texture>")
+        val drainTrimStart = studioRendererSrc.indexOf("private fun drainPendingTrim(")
+        val drainFlushStart = studioRendererSrc.indexOf("private fun drainPendingGpuCacheFlush(")
+        assertTrue("OfflineBuildStudioRenderer trimHost and drainPendingTrim located", trimHostStart in 0 until drainTrimStart && drainTrimStart < drainFlushStart)
+        val trimHostBody = studioRendererSrc.substring(trimHostStart, drainTrimStart)
+        val drainTrimBody = studioRendererSrc.substring(drainTrimStart, drainFlushStart)
+        assertTrue(
+            "OfflineBuildStudioRenderer trimHost.onClearSceneGeometry clears prim scene and arrayGhostOverlayRenderer",
+            trimHostBody.contains("clearPrimScene()") && trimHostBody.contains("arrayGhostOverlayRenderer.clearGpuResources(engine, it)"),
+        )
+        assertFalse(
+            "OfflineBuildStudioRenderer drainPendingTrim must not conditionally clear arrayGhostOverlayRenderer outside trimHost",
+            drainTrimBody.contains("arrayGhostOverlayRenderer.clearGpuResources"),
+        )
+
         assertTrue("HudRenderer collects MutableSet<Long>", hudSrc.contains("fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager)"))
         assertTrue("HudRenderer queries rm.getPrimitiveCount(ri)", hudSrc.contains("rm.getPrimitiveCount(ri)"))
         assertTrue("Materials.reclaimUnusedRetired accepts Set<Long>", materialsSrc.contains("fun reclaimUnusedRetired(activeNativeObjects: Set<Long>): Int"))
