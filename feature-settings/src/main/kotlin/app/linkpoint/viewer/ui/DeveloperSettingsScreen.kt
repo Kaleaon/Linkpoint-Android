@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -60,10 +61,9 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.roundToInt
 
 /**
  * Dedicated Developer Settings screen under the main Settings menu.
@@ -397,6 +397,21 @@ fun DeveloperSettingsScreen(
                         )
                     }
                     ThemedSwitchRow(
+                        title = viewerStringResource("world_show_object_updates_title", "Show Object Updates"),
+                        summary = viewerStringResource(
+                            "world_show_object_updates_summary",
+                            "Flash rising 3D blips for terse, full, kill, and material updates",
+                        ),
+                        checked = renderDebugFilter.showObjectUpdates,
+                        onCheckedChange = host::setShowObjectUpdates,
+                        modifier = Modifier.testTag("dev_settings_show_object_updates_toggle"),
+                    )
+                    if (renderDebugFilter.showObjectUpdates) {
+                        ObjectUpdatesLegendRow(
+                            modifier = Modifier.testTag("dev_settings_object_updates_legend"),
+                        )
+                    }
+                    ThemedSwitchRow(
                         title = viewerStringResource("world_highlight_transparent_title", "Highlight Transparent"),
                         summary = viewerStringResource("world_highlight_transparent_summary", "Tint invisible and semi-transparent prim and mesh faces in translucent red"),
                         checked = renderDebugFilter.highlightTransparent,
@@ -565,7 +580,9 @@ fun DeveloperSettingsScreen(
                             val onLabel = viewerStringResource("world_always_run_state_on", "On")
                             val offLabel = viewerStringResource("settings_cellular_data_saver_mode_off", "Off")
                             Text(
-                                text = viewerStringResource("settings_developer_settings_dynres_eco_preload_queued_ready", "DynRes=%1\$s · Eco=%2\$s · Preload=%3\$s queued / %4\$s ready / %5\$s full",
+                                text = viewerStringResource(
+                                    "settings_developer_settings_dynres_eco_preload_queued_ready",
+                                    "DynRes=%1\$s · Eco=%2\$s · Preload=%3\$s queued / %4\$s ready / %5\$s full",
                                     if (dynamicResolution) onLabel else offLabel,
                                     if (batterySaver) onLabel else offLabel,
                                     preloadStats.totalMipsQueued,
