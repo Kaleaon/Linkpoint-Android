@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -50,6 +52,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -3157,6 +3160,177 @@ class DesktopFloatersComposeRobolectricTest {
             assertFalse(host.layoutState.value.panels[panelId]?.shaded == true)
             assertNull(host.layoutState.value.panels[panelId]?.floatRectDp)
         }
+    }
+
+    @Test
+    fun rtlDesktopFloaterTitlebarDragAndPerimeterResizesTrackPhysicalPointerDirections() {
+        for (panelId in CANONICAL_FLOATER_IDS) {
+            host.closeLayoutPanel(panelId)
+        }
+        val initialRect = LpRect(xDp = 240, yDp = 120, widthDp = 360, heightDp = 280)
+        host.floatLayoutPanel("chat", initialRect)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = false,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ -> },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialBounds = composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot()
+        assertEquals(
+            "RTL floater must anchor to physical top-left xDp instead of mirroring from right edge",
+            initialRect.xDp.toFloat(),
+            initialBounds.left.value,
+            2f,
+        )
+
+        // Titlebar drag right moves the floater physically right (increasing xDp).
+        val _ = composeRule.onNodeWithTag("floater_titlebar_chat").performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX + 80f, centerY),
+                durationMillis = 120,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val afterDragRightRect = requireNotNull(host.layoutState.value.panels["chat"]?.floatRectDp)
+        val afterDragRightBounds = composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot()
+        assertTrue(
+            "RTL titlebar drag right must increase xDp (was ${initialRect.xDp}, now ${afterDragRightRect.xDp})",
+            afterDragRightRect.xDp > initialRect.xDp + 20,
+        )
+        assertTrue(
+            "RTL titlebar drag right must move rendered left bound right (was ${initialBounds.left}, now ${afterDragRightBounds.left})",
+            afterDragRightBounds.left > initialBounds.left + 20.dp,
+        )
+
+        // Titlebar drag left moves the floater physically left (decreasing xDp).
+        val _ = composeRule.onNodeWithTag("floater_titlebar_chat").performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX - 60f, centerY),
+                durationMillis = 120,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val afterDragLeftRect = requireNotNull(host.layoutState.value.panels["chat"]?.floatRectDp)
+        val afterDragLeftBounds = composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot()
+        assertTrue(
+            "RTL titlebar drag left must decrease xDp (was ${afterDragRightRect.xDp}, now ${afterDragLeftRect.xDp})",
+            afterDragLeftRect.xDp < afterDragRightRect.xDp - 15,
+        )
+        assertTrue(
+            "RTL titlebar drag left must move rendered left bound left (was ${afterDragRightBounds.left}, now ${afterDragLeftBounds.left})",
+            afterDragLeftBounds.left < afterDragRightBounds.left - 15.dp,
+        )
+
+        // Verify left/right edge and corner handles stay pinned to physical edges in RTL.
+        val floaterBounds = composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot()
+        val leftEdgeBounds = composeRule.onNodeWithTag("floater_resize_left_chat").getUnclippedBoundsInRoot()
+        val rightEdgeBounds = composeRule.onNodeWithTag("floater_resize_right_chat").getUnclippedBoundsInRoot()
+        val topLeftBounds = composeRule.onNodeWithTag("floater_resize_top_left_chat").getUnclippedBoundsInRoot()
+        val topRightBounds = composeRule.onNodeWithTag("floater_resize_top_right_chat").getUnclippedBoundsInRoot()
+        val bottomLeftBounds = composeRule.onNodeWithTag("floater_resize_bottom_left_chat").getUnclippedBoundsInRoot()
+        val bottomRightBounds = composeRule.onNodeWithTag("floater_resize_chat").getUnclippedBoundsInRoot()
+        val primaryGripBounds = composeRule.onNodeWithTag("floater_resize_grip_chat").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "LEFT resize handle ($leftEdgeBounds) must sit on physical left of floater ($floaterBounds)",
+            leftEdgeBounds.left < floaterBounds.left + floaterBounds.width / 4,
+        )
+        assertTrue(
+            "RIGHT resize handle ($rightEdgeBounds) must sit on physical right of floater ($floaterBounds)",
+            rightEdgeBounds.right > floaterBounds.right - floaterBounds.width / 4,
+        )
+        assertTrue(
+            "TOP_LEFT handle ($topLeftBounds) must be left of TOP_RIGHT ($topRightBounds)",
+            topLeftBounds.left < topRightBounds.left,
+        )
+        assertTrue(
+            "BOTTOM_LEFT handle ($bottomLeftBounds) must be left of BOTTOM_RIGHT ($bottomRightBounds)",
+            bottomLeftBounds.left < bottomRightBounds.left,
+        )
+        assertTrue(
+            "Primary grip icon ($primaryGripBounds) must align inside physical bottom-right handle ($bottomRightBounds)",
+            primaryGripBounds.left >= bottomRightBounds.left - 0.5.dp &&
+                primaryGripBounds.right <= bottomRightBounds.right + 0.5.dp,
+        )
+
+        // Verify corner cursor directions match physical corners in RTL.
+        val expectedCornerIcons = mapOf(
+            "floater_resize_top_left_chat" to AndroidPointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW,
+            "floater_resize_top_right_chat" to AndroidPointerIcon.TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW,
+            "floater_resize_bottom_left_chat" to AndroidPointerIcon.TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW,
+            "floater_resize_chat" to AndroidPointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW,
+        )
+        for ((tag, iconType) in expectedCornerIcons) {
+            assertEquals(
+                "$tag must attach physical diagonal PointerIcon($iconType) in RTL",
+                listOf(PointerIcon(iconType)),
+                pointerHoverIconsForTag(tag),
+            )
+        }
+
+        // Right-edge resize dragging physically right expands width while anchoring xDp.
+        val beforeRightResize = requireNotNull(host.layoutState.value.panels["chat"]?.floatRectDp)
+        val _ = composeRule.onNodeWithTag("floater_resize_right_chat").performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX + 70f, centerY),
+                durationMillis = 120,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val afterRightResize = requireNotNull(host.layoutState.value.panels["chat"]?.floatRectDp)
+        assertEquals("RTL right-edge resize must keep xDp anchored", beforeRightResize.xDp, afterRightResize.xDp)
+        assertTrue(
+            "RTL right-edge drag right must widen floater (was ${beforeRightResize.widthDp}, now ${afterRightResize.widthDp})",
+            afterRightResize.widthDp > beforeRightResize.widthDp + 20,
+        )
+
+        // Left-edge resize dragging physically right shrinks width and moves xDp right while anchoring right edge.
+        val beforeLeftResize = afterRightResize
+        val anchoredRightEdge = beforeLeftResize.xDp + beforeLeftResize.widthDp
+        val _ = composeRule.onNodeWithTag("floater_resize_left_chat").performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX + 60f, centerY),
+                durationMillis = 120,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val afterLeftResize = requireNotNull(host.layoutState.value.panels["chat"]?.floatRectDp)
+        assertTrue(
+            "RTL left-edge drag right must move xDp right (was ${beforeLeftResize.xDp}, now ${afterLeftResize.xDp})",
+            afterLeftResize.xDp > beforeLeftResize.xDp + 15,
+        )
+        assertTrue(
+            "RTL left-edge drag right must narrow floater (was ${beforeLeftResize.widthDp}, now ${afterLeftResize.widthDp})",
+            afterLeftResize.widthDp < beforeLeftResize.widthDp - 15,
+        )
+        assertEquals(
+            "RTL left-edge resize must keep physical right edge anchored",
+            anchoredRightEdge,
+            afterLeftResize.xDp + afterLeftResize.widthDp,
+        )
     }
 
     private companion object {

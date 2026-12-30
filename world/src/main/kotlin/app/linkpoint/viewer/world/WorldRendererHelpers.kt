@@ -235,6 +235,7 @@ internal fun shouldRebindForRefractTierChange(
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         -> false
 
@@ -259,11 +260,13 @@ internal fun shouldRebindForBomSkinSssTierChange(
     val opaqueLitFallback = appliedShaderPath == "prim_lit" ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE ||
-        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2
     val maskedLitFallback = appliedShaderPath == "prim_lit_mask" ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
-        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK
     return (!bomSkinSssEligible && appliedBomSss) || (
         bomSkinSssEligible && (
             (opaqueLitFallback && allowOpaqueSubsurface) ||

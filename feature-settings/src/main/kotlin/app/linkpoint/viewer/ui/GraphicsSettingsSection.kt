@@ -88,6 +88,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
@@ -195,6 +196,11 @@ fun GraphicsSettingsPanel(
     val effectiveBatterySaver = controlCap.batterySaverEnabled
     val thermalProtectionActive = controlCap.thermalProtectionActive
     val activeGovernorBudget = runtimePolicy.governorBudget
+    val avatarQualityState = rememberAvatarQualityUiState(
+        host = host,
+        controlCap = controlCap,
+        budget = activeGovernorBudget,
+    )
     val activeCrowdBudget = remember(
         controlCap.tierPolicy,
         activeGovernorBudget,
@@ -875,6 +881,14 @@ fun GraphicsSettingsPanel(
                     governorBadgeLabel = maxNonImpostorsBadgeLabel,
                     badgeTestTag = "settings_max_non_impostor_avatars_governor_badge",
                 )
+                val avatarQuality = avatarQualityState.resolution
+                val avatarQualitySafetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
+                    thermalProtectionActive ||
+                    effectiveBatterySaver ||
+                    activeGovernorBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL ||
+                    avatarQuality.lodClampedBySafetyCeiling ||
+                    avatarQuality.secondaryMapsClampedBySafetyCeiling ||
+                    avatarQuality.attachmentsClampedBySafetyCeiling
                 AvatarQualityBudgetControls(
                     avatarLodFactor = avatarLodFactor,
                     onAvatarLodFactorChange = host::setAvatarLodFactor,
@@ -884,10 +898,13 @@ fun GraphicsSettingsPanel(
                     onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
                     maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                     onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
-                    safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
-                        thermalProtectionActive ||
-                        effectiveBatterySaver,
+                    safetyCeilingActive = avatarQualitySafetyCeilingActive,
                     testTagPrefix = "settings",
+                    avatarQuality = avatarQuality,
+                    requestedAvatarLodFactor = avatarQualityState.requestedAvatarLodFactor,
+                    effectiveWorldDrawDistanceMeters = avatarQualityState.effectiveWorldDrawDistanceMeters,
+                    worldDrawDistanceScaledDown = avatarQualityState.worldDrawDistanceScaledDown,
+                    governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel(),
                     pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
                     pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
                 )

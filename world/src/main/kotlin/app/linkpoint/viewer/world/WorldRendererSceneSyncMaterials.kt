@@ -869,7 +869,12 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                         anisotropyKhr = extAnisotropyKhr,
                         stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
-                    ) to materials.selectExtShaderPath("prim_lit_mask", hasExtPbrTextures, extAnisotropyTex != null)
+                    ) to materials.selectExtShaderPath(
+                        "prim_lit_mask",
+                        hasExtPbrTextures,
+                        extAnisotropyTex != null,
+                        hasLocalProbe = localProbeId != 0L,
+                    )
                 }
 
             WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
@@ -943,7 +948,12 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                         anisotropyKhr = extAnisotropyKhr,
                         stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
-                    ) to materials.selectExtShaderPath("prim_lit", hasExtPbrTextures, extAnisotropyTex != null)
+                    ) to materials.selectExtShaderPath(
+                        "prim_lit",
+                        hasExtPbrTextures,
+                        extAnisotropyTex != null,
+                        hasLocalProbe = localProbeId != 0L,
+                    )
                 }
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
@@ -984,7 +994,12 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                     anisotropyKhr = extAnisotropyKhr,
                     stripTint = canonicalUntinted,
                     localProbeId = localProbeId,
-                ) to materials.selectExtShaderPath(baseBlendLabel, hasExtPbrTextures, extAnisotropyTex != null)
+                ) to materials.selectExtShaderPath(
+                    baseBlendLabel,
+                    hasExtPbrTextures,
+                    extAnisotropyTex != null,
+                    hasLocalProbe = localProbeId != 0L,
+                )
             }
 
             WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
