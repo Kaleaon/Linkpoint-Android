@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
@@ -57,6 +58,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 class LocalTextureSketchpadComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

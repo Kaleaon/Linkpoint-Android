@@ -41,13 +41,42 @@ object SafOutputStreamScanner {
 
     private val OPEN_OUTPUT_STREAM_CALL_REGEX = Regex("""\bopenOutputStream\s*\(""")
 
-    fun resolveAppMainRoot(): File {
-        val candidates = listOf(
-            File("src/main/kotlin"),
-            File("app/src/main/kotlin"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate app/src/main/kotlin from ${File(".").absolutePath}")
+    fun resolveMainKotlinRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> {
+        val roots = UiSourceRootManifest.resolveMainKotlinRoots(repoRoot).toMutableList()
+        val worldMainRoot = File(repoRoot, "world/src/main/kotlin")
+        if (worldMainRoot.isDirectory && roots.none { it.canonicalFile == worldMainRoot.canonicalFile }) {
+            roots += worldMainRoot
+        }
+        return roots
+    }
+
+    fun resolveAppMainRoot(): File = resolveMainKotlinRoots().first()
+
+    fun scanDirectories(
+        mainRoots: List<File> = resolveMainKotlinRoots(),
+        allowlist: Map<String, Int> = MEDIASTORE_PENDING_INSERT_ALLOWLIST,
+    ): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        val observedCounts = linkedMapOf<String, Int>()
+        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(mainRoots)) {
+            val found = scanSource(relativePath, file.readText())
+            observedCounts[relativePath] = (observedCounts[relativePath] ?: 0) + found.size
+            val allowedCount = allowlist[relativePath] ?: 0
+            if (found.size > allowedCount) {
+                violations += found
+            }
+        }
+        for ((relativePath, allowedCount) in allowlist) {
+            val observed = observedCounts[relativePath] ?: 0
+            if (observed < allowedCount) {
+                violations += Violation(
+                    filePath = relativePath,
+                    lineNumber = 1,
+                    line = "stale MEDIASTORE_PENDING_INSERT_ALLOWLIST entry (observed=$observed, allowed=$allowedCount; tighten or remove)",
+                )
+            }
+        }
+        return violations
     }
 
     fun scanDirectory(

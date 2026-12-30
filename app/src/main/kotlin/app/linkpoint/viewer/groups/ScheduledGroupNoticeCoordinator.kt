@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.LocalizedContextProvider
@@ -29,6 +30,7 @@ import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.data.notificationChannelRevision
 import app.linkpoint.viewer.data.notificationToneUri
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
@@ -38,6 +40,7 @@ interface ScheduledNoticeSessionAdapter {
     val accountScope: String
     val isConnected: Boolean
     val rlvaBlocksShare: Boolean
+    val inventoryState: InventoryState
     fun findInventoryItem(itemId: UUID): InventoryItem?
     fun sendGroupNotice(
         groupId: UUID,
@@ -59,6 +62,9 @@ class ViewerHostScheduledNoticeAdapter(
 
     override val rlvaBlocksShare: Boolean
         get() = host.rlvaEnabled.value && !host.session.rlva.canShare()
+
+    override val inventoryState: InventoryState
+        get() = host.session.inventory.value
 
     override fun findInventoryItem(itemId: UUID): InventoryItem? = host.session.inventory.value.findItem(itemId)
 
@@ -331,11 +337,12 @@ object ScheduledGroupNoticeCoordinator {
                 ?: return failNotice(noticeStore, notice, "Invalid attachment ID")
             val found = session.findInventoryItem(itemUuid)
                 ?: return failNotice(noticeStore, notice, "Attached inventory item is no longer available")
-            if (found.isLink) {
-                return failNotice(noticeStore, notice, "Inventory links cannot be attached to a group notice")
-            }
-            if (!found.canOwnerCopy || !found.canOwnerTransfer) {
-                return failNotice(noticeStore, notice, "Group notice attachments must have Copy and Transfer permissions")
+            InventoryActionLogic.groupNoticeAttachmentValidationError(
+                state = session.inventoryState,
+                item = found,
+                rlvaAllowsShare = !session.rlvaBlocksShare,
+            )?.let { validationError ->
+                return failNotice(noticeStore, notice, validationError)
             }
             found
         }

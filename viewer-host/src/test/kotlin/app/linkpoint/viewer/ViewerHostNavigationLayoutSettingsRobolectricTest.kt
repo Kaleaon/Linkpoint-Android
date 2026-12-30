@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.KEY_COMPACT_GROUPS_SLOT
 import app.linkpoint.viewer.data.NavigationLayoutPreset
 import app.linkpoint.viewer.data.NavigationLayoutSettings
@@ -14,6 +15,7 @@ import app.linkpoint.viewer.data.navigationLayoutSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,6 +25,8 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class ViewerHostNavigationLayoutSettingsRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val createdHosts = mutableListOf<ViewerHost>()
 

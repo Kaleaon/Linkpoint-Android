@@ -1,5 +1,6 @@
 package app.linkpoint.core.mcp
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.NetworkTransport
 import app.linkpoint.core.tools.RegionRatingKind
 import kotlinx.coroutines.CompletableDeferred
@@ -17,11 +18,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
 class AutomationRuleEngineTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class RecordingBridge : McpSessionBridge {
         val calls = CopyOnWriteArrayList<Pair<String, JsonObject>>()

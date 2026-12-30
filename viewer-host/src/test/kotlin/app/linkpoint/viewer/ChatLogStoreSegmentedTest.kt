@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,6 +23,8 @@ import java.nio.file.Files
 import java.util.UUID
 
 class ChatLogStoreSegmentedTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `appending 10000 700-byte lines rotates segments without rewriting and stays within tier ceiling plus active segment`() {
@@ -332,6 +336,8 @@ class ChatLogStoreSegmentedTest {
 
 @RunWith(RobolectricTestRunner::class)
 class ChatLogStoreViewerHostWiringTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `ViewerHost wires ChatLogStore maxLogBytes from DeviceTierDefaults and logs group notices on IO dispatcher`() {

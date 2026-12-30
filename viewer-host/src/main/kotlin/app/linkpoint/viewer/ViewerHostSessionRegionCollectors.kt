@@ -184,6 +184,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         val activeUpload = pendingInboundUpload.value
         val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
         val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+            ?: activeBulkUploadBatchDirPath
         val _ = InboundShareStager.cleanupStaleFiles(
             cacheDir = app.cacheDir,
             keepFilePath = activeStagedPath,

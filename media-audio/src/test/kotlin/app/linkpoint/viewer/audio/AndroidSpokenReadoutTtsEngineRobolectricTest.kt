@@ -3,6 +3,7 @@ package app.linkpoint.viewer.audio
 import android.app.Application
 import android.speech.tts.TextToSpeech
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,6 +21,9 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class AndroidSpokenReadoutTtsEngineRobolectricTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 

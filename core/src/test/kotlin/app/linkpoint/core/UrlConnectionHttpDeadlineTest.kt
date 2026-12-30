@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
@@ -20,6 +21,8 @@ import java.net.SocketTimeoutException
  * `timeoutMs` per phase.
  */
 class UrlConnectionHttpDeadlineTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun remainingTimeoutMsThrowsWhenExpiredAndNeverReturnsZeroForFiniteDeadline() {

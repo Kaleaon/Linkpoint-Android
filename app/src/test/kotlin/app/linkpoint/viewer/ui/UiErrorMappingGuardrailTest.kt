@@ -19,8 +19,8 @@ class UiErrorMappingGuardrailTest {
 
     @Test
     fun viewerUiHasNoClassSimpleNameOrUnallowlistedRawThrowableMessageLeaks() {
-        val uiDir = UiErrorMappingScanner.resolveUiDir()
-        val report = UiErrorMappingScanner.scanDirectory(uiDir)
+        val uiDirs = UiErrorMappingScanner.resolveUiDirs()
+        val report = UiErrorMappingScanner.scanDirectories(uiDirs)
         assertTrue(report.formatFailures(), report.isClean)
     }
 

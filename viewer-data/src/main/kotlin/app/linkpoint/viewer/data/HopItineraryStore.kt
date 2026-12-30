@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.tools.DecodedHopTour
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
@@ -384,8 +385,14 @@ object HopItineraryReducer {
  */
 open class HopItineraryStore(
     private val storageDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val lock = Any()
 
@@ -434,6 +441,15 @@ open class HopItineraryStore(
             }
             if (written && resolved.legacyFile.exists()) {
                 val _ = resolved.legacyFile.delete()
+            }
+            if (written) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = storageDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = parentDir,
+                    allowProtectedEviction = false,
+                    includeRootLevelFiles = true,
+                )
             }
         }
     }
@@ -492,6 +508,27 @@ open class HopItineraryStore(
     /** Total bytes occupied by all persisted hop itinerary files across canonical and legacy locations. */
     fun totalBytesOnDisk(): Long = synchronized(lock) {
         perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account itineraries first and only touching [activeAccountScope] if inactive
+     * scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = storageDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::dirForAccount),
+                allowProtectedFallback = true,
+                includeRootLevelFiles = true,
+            )
+        }
     }
 
     internal fun dirForAccount(accountScope: String): File? {
@@ -609,6 +646,7 @@ open class HopItineraryStore(
     companion object {
         private const val DIRECTORY_NAME = "hop_itineraries"
         const val ITINERARIES_FILENAME = "itineraries.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
         private const val LEGACY_FILE_PREFIX = "itineraries_"
         private const val LEGACY_FILE_SUFFIX = ".json"
         private const val TMP_SUFFIX = ".tmp"
