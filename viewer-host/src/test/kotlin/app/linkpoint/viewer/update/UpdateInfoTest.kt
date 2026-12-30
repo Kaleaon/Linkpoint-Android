@@ -190,6 +190,30 @@ class UpdateInfoTest {
         assertEquals(45_927_654L, info?.apk?.sizeBytes)
     }
 
+    @Test
+    fun `parseReleaseJson fails closed on wrong root types and skips malformed assets`() {
+        assertNull(parseReleaseJson("""{"tag_name":123,"assets":[]}"""))
+        assertNull(parseReleaseJson("""{"tag_name":"v2.0.0.15","assets":"not-an-array"}"""))
+
+        val mixed = """
+            {
+              "tag_name": "v2.0.0.42",
+              "name": null,
+              "assets": [
+                {"name":"broken.apk","browser_download_url":"https://github.com/Kaleaon/Linkpoint-Android/releases/download/v2.0.0.42/broken.apk","size":"bad"},
+                {"name":"Linkpoint-2.0.0.42.apk","browser_download_url":"https://github.com/Kaleaon/Linkpoint-Android/releases/download/v2.0.0.42/Linkpoint-2.0.0.42.apk","size":1024,"digest":null}
+              ]
+            }
+        """.trimIndent()
+        val parsed = parseReleaseJson(mixed)
+        assertNotNull(parsed)
+        assertEquals("v2.0.0.42", parsed?.tag)
+        assertNull(parsed?.name)
+        assertEquals("Linkpoint-2.0.0.42.apk", parsed?.apk?.name)
+        assertEquals(1024L, parsed?.apk?.sizeBytes)
+        assertNull(parsed?.apk?.sha256)
+    }
+
     // ---- isUpdateAvailable ----------------------------------------------
 
     private fun release(tag: String, apk: ReleaseAsset? = asset("Linkpoint.apk")) = ReleaseInfo(

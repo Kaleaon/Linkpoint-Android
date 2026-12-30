@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.LookAtTargetState
+import app.linkpoint.core.PointAtTargetState
 import app.linkpoint.core.net.LookAtTargetType
+import app.linkpoint.core.net.PointAtTargetType
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
@@ -232,5 +234,120 @@ class LookAtCrosshairProjectionTest {
         // Disabling crosshairs clears immediately
         coordinator.showLookAtCrosshairs = false
         assertTrue(coordinator.projectedLookAtCrosshairs.value.isEmpty())
+    }
+
+    @Test
+    fun projectsPointAtBeamsForObjectAndGlobalTargetsAndFiltersBehindCamera() {
+        val scene = SceneStore()
+        val objId = UUID.randomUUID()
+        val sourceA = UUID.randomUUID()
+        val sourceBehind = UUID.randomUUID()
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = objId,
+                pcode = PCode.PRIM,
+                position = Vec3(12f, 1f, 2f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = sourceA,
+                pcode = PCode.AVATAR,
+                position = Vec3(8f, -1f, 2f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+            ),
+        )
+
+        val targets = listOf(
+            PointAtTargetState(
+                sourceId = sourceA,
+                targetId = objId,
+                targetOffsetX = 0.0,
+                targetOffsetY = 0.0,
+                targetOffsetZ = 0.0,
+                pointAtType = PointAtTargetType.SELECT,
+                colorArgb = 0xFF57F1DB.toInt(),
+                updatedAtMs = 1_000L,
+            ),
+            PointAtTargetState(
+                sourceId = sourceBehind,
+                targetId = UUID(0L, 0L),
+                targetOffsetX = -5.0,
+                targetOffsetY = 0.0,
+                targetOffsetZ = 2.0,
+                pointAtType = PointAtTargetType.GRAB,
+                colorArgb = 0xFF57F1DB.toInt(),
+                updatedAtMs = 1_000L,
+            ),
+        )
+
+        val projected = WorldLabelProjector.projectPointAtBeams(
+            scene = scene,
+            targets = targets,
+            selfAvatarId = sourceA,
+            regionHandle = 0L,
+            pose = testPose(),
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            width = 1000,
+            height = 2000,
+        )
+
+        assertEquals(1, projected.size)
+        val beam = projected.single()
+        assertEquals(sourceA, beam.sourceId)
+        assertTrue(beam.isSelf)
+        assertEquals(PointAtTargetType.SELECT, beam.pointAtType)
+        assertTrue(beam.targetScreenX > 0f)
+        assertTrue(beam.sourceScreenX > 0f)
+    }
+
+    @Test
+    fun coordinatorProjectsAndImmediatelyPrunesPointAtBeamsOnToggle() {
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val beamTarget = PointAtTargetState(
+            sourceId = selfId,
+            targetId = UUID(0L, 0L),
+            targetOffsetX = 10.0,
+            targetOffsetY = 0.0,
+            targetOffsetZ = 2.0,
+            pointAtType = PointAtTargetType.SELECT,
+            colorArgb = 0xFF57F1DB.toInt(),
+            updatedAtMs = 1_000L,
+        )
+
+        coordinator.showSelectionBeam = true
+        coordinator.update(
+            scene = scene,
+            selfAvatarId = selfId,
+            knownNameProvider = { null },
+            pose = testPose(),
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = 100_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            pointAtTargets = listOf(beamTarget),
+        )
+        assertEquals(1, coordinator.projectedPointAtBeams.value.size)
+        assertEquals(selfId, coordinator.projectedPointAtBeams.value.single().sourceId)
+
+        // Disabling selection beam immediately clears projected beams without waiting for next frame
+        coordinator.showSelectionBeam = false
+        assertTrue(coordinator.projectedPointAtBeams.value.isEmpty())
     }
 }

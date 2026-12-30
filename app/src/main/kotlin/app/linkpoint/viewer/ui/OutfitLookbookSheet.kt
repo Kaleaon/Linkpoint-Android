@@ -191,7 +191,7 @@ internal fun OutfitLookbookThumbnailBox(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(4f / 3f)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .background(cs.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {

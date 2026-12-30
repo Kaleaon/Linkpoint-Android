@@ -2614,11 +2614,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 103. ContactSetsUi.kt#TeleportMessageDialog
+        // 103. TeleportMessageDialog.kt#TeleportMessageDialog
         ConcreteOverlayEntry(
             surfaceId = "teleport_message_dialog",
             displayName = "Teleport Message Dialog",
-            relativeFilePath = "ContactSetsUi.kt",
+            relativeFilePath = "TeleportMessageDialog.kt",
             composableSymbol = "TeleportMessageDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
@@ -2702,11 +2702,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 106. InventoryShoppingToolsUi.kt#InventoryTexturePreviewDialog
+        // 106. InventoryTexturePreviewDialog.kt#InventoryTexturePreviewDialog
         ConcreteOverlayEntry(
             surfaceId = "inventory_texture_preview_dialog",
             displayName = "Inventory Texture Preview Dialog",
-            relativeFilePath = "InventoryShoppingToolsUi.kt",
+            relativeFilePath = "InventoryTexturePreviewDialog.kt",
             composableSymbol = "InventoryTexturePreviewDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
@@ -4484,5 +4484,5 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-    )
+    ) + OverlayRegistryEmbeddedEntries.ENTRIES
 }

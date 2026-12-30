@@ -1827,12 +1827,12 @@
     <string name="world_build_array_auto_link_title">Erzeugte Prims automatisch verknüpfen</string>
     <string name="world_build_array_blocker_invalid_count">Die Reihe muss mindestens 1 Prim enthalten.</string>
     <plurals name="world_build_array_blocker_parcel_capacity">
-        <item quantity="one">Angefordertes %1$d Prim überschreitet die %2$d freien Parzellen-Prims.</item>
+        <item quantity="one">Das angeforderte %1$d Prim überschreitet die %2$d freien Parzellen-Prims.</item>
         <item quantity="other">Angeforderte %1$d Prims überschreiten die %2$d freien Parzellen-Prims.</item>
     </plurals>
     <string name="world_build_array_blocker_parcel_forbids">Auf dieser Parzelle ist das Erstellen von Objekten nicht erlaubt.</string>
     <plurals name="world_build_array_blocker_too_many_prims">
-        <item quantity="one">Angefordertes %1$d Prim überschreitet das Limit von %2$d Prims.</item>
+        <item quantity="one">Das angeforderte %1$d Prim überschreitet das Limit von %2$d Prims.</item>
         <item quantity="other">Angeforderte %1$d Prims überschreiten das Limit von %2$d Prims.</item>
     </plurals>
     <string name="world_build_array_cancel_action">Abbrechen</string>
@@ -2212,6 +2212,8 @@
     <string name="world_build_studio_apply_texture_material">Textur &amp; Material anwenden</string>
     <string name="world_build_studio_apply_transform">Anwenden von Transform</string>
     <string name="world_build_studio_base_material_load_failed">Basismaterial-Asset konnte nicht geladen werden.</string>
+    <string name="world_build_studio_beam_off">Strahl aus</string>
+    <string name="world_build_studio_beam_on">Strahl an</string>
     <string name="world_build_studio_blank">Rohling</string>
     <string name="world_build_studio_blank_texture_name">Leere Textur</string>
     <string name="world_build_studio_box_select">Rahmenauswahl</string>
@@ -4440,6 +4442,10 @@
     <string name="world_object_trait_particles">Partikel</string>
     <string name="world_object_trait_root">Wurzel</string>
     <string name="world_object_trait_shared_media">Gemeinsame Medien</string>
+    <string name="world_object_updates_legend_full">Voll</string>
+    <string name="world_object_updates_legend_kill">Entfernt</string>
+    <string name="world_object_updates_legend_material">Werkstoff</string>
+    <string name="world_object_updates_legend_terse">Kurz</string>
     <string name="world_object_weights_download">Herunterladen</string>
     <string name="world_object_weights_error">Objektgewichte konnten nicht geladen werden (%1$s).</string>
     <string name="world_object_weights_land_impact">Land-Impact</string>
@@ -5204,6 +5210,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">Max. Avatar-Komplexität</string>
     <string name="world_quick_prefs_panel_title">Schnelleinstellungen</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parzellen</string>
+    <string name="world_quick_prefs_pointat_private_summary">Auswahlstrahl vor nahen Bewohnern verbergen</string>
+    <string name="world_quick_prefs_pointat_private_title">Keine Auswahlziel-Hinweise senden</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Auswahlstrahlen beim Bearbeiten von Objekten anzeigen</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Auswahlstrahl anzeigen</string>
     <string name="world_quick_prefs_presence_auto_response">Automatische Antwort</string>
     <string name="world_quick_prefs_privacy_section">Datenschutz</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Während der Bildschirmaufnahme automatisch aktiv</string>
@@ -5412,6 +5422,8 @@
     <string name="world_shared_media_url_placeholder">Medien-URL eingeben</string>
     <string name="world_shared_media_video_cd">Videoplayer für geteilte Medien</string>
     <string name="world_shared_media_webview_cd">Webseite für geteilte Medien</string>
+    <string name="world_show_object_updates_summary">Aufsteigende 3D-Markierungen für Kurz-, Voll-, Lösch- und Materialaktualisierungen anzeigen</string>
+    <string name="world_show_object_updates_title">Objektaktualisierungen anzeigen</string>
     <string name="world_slider_milestone_cd">Markierung %1$s</string>
     <string name="world_snapshot_360_capturing">6 Cubemap-Seiten werden erfasst…</string>
     <string name="world_snapshot_360_interrupted">360°-Aufnahme unterbrochen</string>

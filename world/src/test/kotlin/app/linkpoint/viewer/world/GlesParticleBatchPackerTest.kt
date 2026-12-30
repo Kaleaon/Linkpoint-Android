@@ -7,6 +7,8 @@ import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.ObjectUpdateBlip
+import app.linkpoint.core.scene.ObjectUpdateBlipKind
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.ParticleSprite
@@ -39,6 +41,7 @@ class GlesParticleBatchPackerTest {
         var lastUploadSizeBytes = -1
         val particleDraws = mutableListOf<ParticleDraw>()
         val beaconDraws = mutableListOf<BeaconDraw>()
+        val blipDraws = mutableListOf<BeaconDraw>()
 
         data class ParticleDraw(
             val textureId: UUID,
@@ -85,6 +88,14 @@ class GlesParticleBatchPackerTest {
         ) {
             beaconDraws += BeaconDraw(indexCount, indexByteOffset)
             events += "beacons:$indexCount:$indexByteOffset"
+        }
+
+        override fun drawObjectUpdateBlips(
+            indexCount: Int,
+            indexByteOffset: Int,
+        ) {
+            blipDraws += BeaconDraw(indexCount, indexByteOffset)
+            events += "blips:$indexCount:$indexByteOffset"
         }
     }
 
@@ -148,10 +159,11 @@ class GlesParticleBatchPackerTest {
         assertEquals(1536, packer.maxParticles)
         assertEquals(1 + BeaconClassifier.DEFAULT_MAX_BEACONS, packer.maxBeacons)
         assertEquals(65, packer.maxBeacons)
-        assertEquals(1601, packer.maxQuads)
-        assertEquals(1601 * 4 * 44, packer.vertexBufferCapacityBytes)
-        assertEquals(281_776, packer.vertexBufferCapacityBytes)
-        assertEquals(1601 * 6 * 2, packer.indexBufferCapacityBytes)
+        assertEquals(ObjectUpdateBlip.MAX_ACTIVE_BLIPS, packer.maxBlips)
+        assertEquals(2113, packer.maxQuads)
+        assertEquals(2113 * 4 * 44, packer.vertexBufferCapacityBytes)
+        assertEquals(371_888, packer.vertexBufferCapacityBytes)
+        assertEquals(2113 * 6 * 2, packer.indexBufferCapacityBytes)
         assertTrue(packer.maxQuads * GlesParticleBatchPacker.VERTICES_PER_QUAD <= 65_535)
     }
 
@@ -300,7 +312,7 @@ class GlesParticleBatchPackerTest {
         assertEquals(1000, packer.batchQuadCount(1))
         assertEquals(1536, packer.beaconFirstQuad)
         assertEquals(65, packer.beaconQuadCount)
-        assertEquals(packer.vertexBufferCapacityBytes, buffer.remaining())
+        assertEquals(1601 * GlesParticleBatchPacker.BYTES_PER_QUAD, buffer.remaining())
     }
 
     @Test
@@ -442,15 +454,16 @@ class GlesParticleBatchPackerTest {
         assertEquals(2, idxBuf.getShort().toInt() and 0xFFFF)
         assertEquals(3, idxBuf.getShort().toInt() and 0xFFFF)
 
-        // Verify last quad (1600 -> base vertex 6400)
+        // Verify last quad (maxQuads - 1 -> base vertex (maxQuads - 1) * 4)
+        val expectedBase = (packer.maxQuads - 1) * 4
         val lastQuadByteOffset = (packer.maxQuads - 1) * 6 * 2
         idxBuf.position(lastQuadByteOffset)
-        assertEquals(6400, idxBuf.getShort().toInt() and 0xFFFF)
-        assertEquals(6401, idxBuf.getShort().toInt() and 0xFFFF)
-        assertEquals(6402, idxBuf.getShort().toInt() and 0xFFFF)
-        assertEquals(6400, idxBuf.getShort().toInt() and 0xFFFF)
-        assertEquals(6402, idxBuf.getShort().toInt() and 0xFFFF)
-        assertEquals(6403, idxBuf.getShort().toInt() and 0xFFFF)
+        assertEquals(expectedBase, idxBuf.getShort().toInt() and 0xFFFF)
+        assertEquals(expectedBase + 1, idxBuf.getShort().toInt() and 0xFFFF)
+        assertEquals(expectedBase + 2, idxBuf.getShort().toInt() and 0xFFFF)
+        assertEquals(expectedBase, idxBuf.getShort().toInt() and 0xFFFF)
+        assertEquals(expectedBase + 2, idxBuf.getShort().toInt() and 0xFFFF)
+        assertEquals(expectedBase + 3, idxBuf.getShort().toInt() and 0xFFFF)
     }
 
     @Test
@@ -1078,5 +1091,69 @@ class GlesParticleBatchPackerTest {
         assertEquals(1, sink.beaconDraws.size)
         assertEquals(3 * 6, sink.beaconDraws[0].indexCount)
         assertEquals(0, sink.beaconDraws[0].indexByteOffset)
+        assertTrue(sink.blipDraws.isEmpty())
+    }
+
+    @Test
+    fun objectUpdateBlipsPackRisingQuadsWithKindColorAndDispatchSeparately() {
+        val packer = GlesParticleBatchPacker(maxParticles = 4, maxBeacons = 2, maxBlips = 8)
+        val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
+        val t0 = 10_000_000_000L
+        val tHalf = t0 + 500_000_000L // 0.5s -> +1.0m Z rise
+        val blips = listOf(
+            ObjectUpdateBlip(
+                x = 10f,
+                y = 20f,
+                z = 30f,
+                kind = ObjectUpdateBlipKind.FULL,
+                createdNanos = t0,
+            ),
+            ObjectUpdateBlip(
+                x = 12f,
+                y = 22f,
+                z = 32f,
+                kind = ObjectUpdateBlipKind.MATERIAL_OVERRIDE,
+                createdNanos = t0,
+            ),
+        )
+
+        val totalQuads = packer.packFrame(
+            outBuffer = buffer,
+            particleBatches = ParticleBatchSet.EMPTY,
+            beacon = null,
+            categoryBeacons = emptyList(),
+            rx = 1f,
+            ry = 0f,
+            rz = 0f,
+            ux = 0f,
+            uy = 0f,
+            uz = 1f,
+            objectUpdateBlips = blips,
+            nowNanos = tHalf,
+        )
+
+        assertEquals(2, totalQuads)
+        assertEquals(0, packer.blipFirstQuad)
+        assertEquals(2, packer.blipQuadCount)
+
+        // Quad 0 vertex 0: center at (10, 20, 31) with halfExtent = 0.12 -> (9.88, 20, 30.88), FULL color.
+        buffer.position(0)
+        assertEquals(10f - 0.12f, buffer.getFloat(), 1e-4f)
+        assertEquals(20f, buffer.getFloat(), 1e-4f)
+        assertEquals(31f - 0.12f, buffer.getFloat(), 1e-4f)
+        assertEquals(ObjectUpdateBlipKind.FULL.r, buffer.getFloat(), 1e-4f)
+        assertEquals(ObjectUpdateBlipKind.FULL.g, buffer.getFloat(), 1e-4f)
+        assertEquals(ObjectUpdateBlipKind.FULL.b, buffer.getFloat(), 1e-4f)
+        assertEquals(blips[0].resolveAlpha(tHalf), buffer.getFloat(), 1e-4f)
+
+        val sink = RecordingDrawSink()
+        packer.dispatch(buffer, sink)
+        assertEquals(1, sink.orphanCalls)
+        assertEquals(1, sink.uploadCalls)
+        assertTrue(sink.particleDraws.isEmpty())
+        assertTrue(sink.beaconDraws.isEmpty())
+        assertEquals(1, sink.blipDraws.size)
+        assertEquals(2 * 6, sink.blipDraws[0].indexCount)
+        assertEquals(0, sink.blipDraws[0].indexByteOffset)
     }
 }

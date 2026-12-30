@@ -51,6 +51,7 @@ internal fun ViewerHost.clearAccountScopedState() {
         aoController.reset()
         aoRuntime.value = AoRuntimeState()
     }
+    danceDeckController.reset()
     assetBlacklistStore.clearAll()
     mediaDomainFilterStore.clearAll()
     lindenLedger.reset()
@@ -58,8 +59,12 @@ internal fun ViewerHost.clearAccountScopedState() {
     landWatchdog.reset()
     parcelAudio.clearAccountScope()
     hopItineraryController.reset()
+    hypergridPassportController.reset()
+    pendingCrossGridTeleportTarget.value = null
     shoppingWishlistControllerIfCreated()?.reset()
+    inventoryOrganizationController.reset()
     roleplayController.resetSessionState()
+    clearSessionTransientSkyState()
 }
 
 internal suspend fun ViewerHost.switchActiveGridCacheLocked(
@@ -110,6 +115,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     }
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
+    clearSessionTransientSkyState()
     voiceLiveCaptions.resetForDisconnect()
     mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
     mcpApprovalNotifications.cancelForSessionReset()

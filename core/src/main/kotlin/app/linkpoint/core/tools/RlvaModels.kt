@@ -295,6 +295,9 @@ sealed class RlvaEffect {
         val canonicalBehaviour: String,
         val option: String = "",
         val param: String,
+        val globalEpoch: Long = 0L,
+        val objectEpoch: Long = 0L,
+        val commandSeq: Long = 0L,
     ) : RlvaEffect()
     data class ForceDetachAttachments(val pointName: String = "") : RlvaEffect()
     data class ForceRemoveOutfit(val layerName: String = "") : RlvaEffect()
@@ -305,4 +308,11 @@ sealed class RlvaEffect {
     data class GetDebugSetting(val channel: Int, val settingName: String) : RlvaEffect()
     data class ClearDebugSettings(val sourceObjectId: UUID, val filter: String = "") : RlvaEffect()
     data class AdjustHoverHeight(val hoverHeightMeters: Float, val sourceObjectId: UUID? = null) : RlvaEffect()
+    data class QuerySitId(val channel: Int) : RlvaEffect()
+    data class QueryActiveGroup(val channel: Int) : RlvaEffect()
+    data class ForceSetGroup(
+        val groupSpecifier: String,
+        val roleTitle: String? = null,
+        val sourceObjectId: UUID? = null,
+    ) : RlvaEffect()
 }

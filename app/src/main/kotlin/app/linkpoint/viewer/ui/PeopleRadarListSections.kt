@@ -51,6 +51,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -305,9 +307,9 @@ internal fun ColumnScope.RadarObjectListSection(
                                 leadingContent = {
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
-                                        shape = MaterialTheme.shapes.small,
-                                        containerColor = bandColor.copy(alpha = 0.14f),
-                                        borderColor = bandColor.copy(alpha = 0.45f),
+                                        shape = LocalLinkpointLook.current.tileShape,
+                                        containerColor = cs.themedSurfaceTint(bandColor, alpha = 0.14f),
+                                        borderColor = cs.themedBorderTint(bandColor, alpha = 0.45f),
                                         modifier = Modifier.size(36.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -992,8 +994,8 @@ private fun RadarAvatarCard(
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.BADGE,
                                     shape = LocalLinkpointLook.current.badgeShape,
-                                    containerColor = markerTint.copy(alpha = 0.14f),
-                                    borderColor = markerTint.copy(alpha = 0.45f),
+                                    containerColor = cs.themedSurfaceTint(markerTint, alpha = 0.14f),
+                                    borderColor = cs.themedBorderTint(markerTint, alpha = 0.45f),
                                     modifier = Modifier.size(36.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {

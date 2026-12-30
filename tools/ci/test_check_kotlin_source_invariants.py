@@ -5365,6 +5365,184 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                     msg=f"Expected {expected} violation in check_repo, got: {violations}",
                 )
 
+    def test_unguarded_brutalist_ui_wash_flags_container_border_and_background_washes(self) -> None:
+        from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
+
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    ThemedSurface(\n"
+            "        containerColor = cs.primary.copy(alpha = 0.2f),\n"
+            "        borderColor = cs.secondary.copy(alpha = 0.45f),\n"
+            "    ) {}\n"
+            "    val stroke = look.borderStroke(color = accent.copy(alpha = 0.55f))\n"
+            "    Box(Modifier.themedBorder(color = cs.outline.copy(alpha = 0.4f)))\n"
+            "    Box(Modifier.background(cs.tertiary.copy(alpha = 0.16f)))\n"
+            "}\n"
+        )
+        violations = find_unguarded_brutalist_ui_wash_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 5, msg=f"Unexpected violations: {violations}")
+        self.assertIn("Sample.kt:4:", violations[0])
+        self.assertIn("Sample.kt:5:", violations[1])
+        self.assertIn("Sample.kt:7:", violations[2])
+        self.assertIn("Sample.kt:8:", violations[3])
+        self.assertIn("Sample.kt:9:", violations[4])
+
+    def test_unguarded_brutalist_ui_wash_allows_helpers_opaque_scrims_and_exempt_overlays(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_unguarded_brutalist_ui_wash_violations,
+        )
+
+        safe = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Safe() {\n"
+            "    ThemedSurface(\n"
+            "        containerColor = cs.themedSurfaceTint(cs.primary, alpha = 0.2f),\n"
+            "        borderColor = cs.themedBorderTint(cs.secondary, alpha = 0.45f),\n"
+            "    ) {}\n"
+            "    ThemedSurface(containerColor = cs.surface.copy(alpha = 1f)) {}\n"
+            "    Box(Modifier.background(cs.scrim.copy(alpha = 0.45f)))\n"
+            "    // containerColor = cs.primary.copy(alpha = 0.2f)\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(
+                safe, "app/src/main/kotlin/app/linkpoint/viewer/ui/Safe.kt"
+            ),
+            [],
+        )
+
+        manifest = default_ui_token_exemption_manifest()
+        self.assertEqual(
+            set(manifest.brutalist_ui_wash_exempt_canvas_overlays.keys()),
+            {
+                "HudOverlayLayoutControls.kt",
+                "ProjectedWorldLabelOverlaySupport.kt",
+                "ParcelBoundsSelector.kt",
+            },
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / "app/src/main/kotlin/app/linkpoint/viewer/ui"
+            ui_dir.mkdir(parents=True, exist_ok=True)
+            parcel_src = (
+                "package app.linkpoint.viewer.ui\n"
+                "fun CanvasOverlay() {\n"
+                "    val borderColor = cs.onSurface.copy(alpha = 0.85f)\n"
+                "}\n"
+            )
+            feature_src = (
+                "package app.linkpoint.viewer.ui\n"
+                "fun FeatureCard() {\n"
+                "    ThemedSurface(containerColor = cs.primary.copy(alpha = 0.2f)) {}\n"
+                "}\n"
+            )
+            (ui_dir / "ParcelBoundsSelector.kt").write_text(parcel_src, encoding="utf-8")
+            (ui_dir / "FeatureCard.kt").write_text(feature_src, encoding="utf-8")
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {
+                    "ParcelBoundsSelector.kt": parcel_src,
+                    "FeatureCard.kt": feature_src,
+                },
+                manifest,
+                strict_manifest_checks=False,
+            )
+            wash_violations = [v for v in violations if "unguarded sub-opaque .copy(alpha" in v]
+            self.assertEqual(len(wash_violations), 1, msg=f"Unexpected wash violations: {wash_violations}")
+            self.assertIn("FeatureCard.kt:3:", wash_violations[0])
+
+    def test_themed_surface_material_shapes_scanner(self) -> None:
+        from ui_semantic_token_invariants import find_themed_surface_material_shapes_violations
+
+        src = "\n".join(
+            [
+                "ThemedSurface(role = ThemedSurfaceRole.CARD, shape = MaterialTheme.shapes.medium) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.TILE, shape = MaterialTheme.shapes.small) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = MaterialTheme.shapes.extraSmall) {}",
+                "ThemedClickableSurface(onClick = {}, shape = MaterialTheme.shapes.small) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.CARD) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = look.tileShape) {}",
+                "// ThemedSurface(shape = MaterialTheme.shapes.medium) {}",
+            ]
+        )
+        hits = find_themed_surface_material_shapes_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 4, msg=f"Unexpected hits: {hits}")
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:4:", hits[3])
+
+    def test_themed_surface_outline_variant_border_scanner(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_themed_surface_outline_variant_border_violations,
+        )
+
+        src = "\n".join(
+            [
+                "ThemedSurface(role = ThemedSurfaceRole.CARD, borderColor = cs.outlineVariant) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.TILE, borderColor = if (selected) cs.primary else cs.outlineVariant) {}",
+                "ThemedClickableSurface(onClick = {}, border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant)) {}",
+                "ThemedCard(borderColor = cs.outlineVariant) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.CARD) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.TILE, borderColor = if (selected) cs.primary else null) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.BADGE, borderColor = cs.primary) {}",
+                "// ThemedSurface(borderColor = cs.outlineVariant) {}",
+            ]
+        )
+        hits = find_themed_surface_outline_variant_border_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 4, msg=f"Unexpected hits: {hits}")
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:4:", hits[3])
+
+    def test_clip_material_shapes_scanner(self) -> None:
+        from ui_semantic_token_invariants import find_clip_material_shapes_violations
+
+        src = "\n".join(
+            [
+                "Box(Modifier.clip(MaterialTheme.shapes.small))",
+                "Box(Modifier.clip(MaterialTheme.shapes.medium))",
+                "Box(Modifier.clip(if (compact) MaterialTheme.shapes.extraSmall else look.tileShape))",
+                "Box(Modifier.clip(look.tileShape))",
+                "Box(Modifier.clip(LocalLinkpointLook.current.cardShape))",
+                "// Box(Modifier.clip(MaterialTheme.shapes.small))",
+            ]
+        )
+        hits = find_clip_material_shapes_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 3, msg=f"Unexpected hits: {hits}")
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:3:", hits[2])
+
+    def test_evaluate_ratcheted_count_map_binary_rejection_and_stale_pruning_without_ceiling(self) -> None:
+        from ui_semantic_token_invariants import _evaluate_ratcheted_count_map
+
+        allowlist = {
+            "ListedGrowing.kt": 1,
+            "StaleClean.kt": 2,
+        }
+        observed = {
+            "ListedGrowing.kt": ["ListedGrowing.kt:1: hit1", "ListedGrowing.kt:2: hit2", "ListedGrowing.kt:3: hit3"],
+            "UnlistedNew.kt": ["UnlistedNew.kt:10: unlisted hit"],
+        }
+        violations = _evaluate_ratcheted_count_map(
+            observed,
+            allowlist,
+            allowlist_name="test_allowlist",
+            label="test bypass",
+            display_prefix_for_key=lambda k: k,
+            strict_manifest_checks=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
+        )
+        # ListedGrowing.kt has 3 hits > budget 1, must NOT fail (no numeric count ceiling).
+        self.assertFalse(any("ListedGrowing.kt" in v for v in violations), msg=f"Unexpected ceiling failure: {violations}")
+        # UnlistedNew.kt must fail.
+        self.assertTrue(any("UnlistedNew.kt:10:" in v for v in violations), msg=f"Missing unlisted failure: {violations}")
+        # StaleClean.kt has 0 hits, must fail with stale entry message.
+        self.assertTrue(any("StaleClean.kt:1: stale test_allowlist entry" in v for v in violations), msg=f"Missing stale failure: {violations}")
+
 
 if __name__ == "__main__":
     unittest.main()

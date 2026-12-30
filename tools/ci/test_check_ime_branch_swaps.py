@@ -256,6 +256,99 @@ fun LegacyScreen(unifiedScroll: Boolean) {
             self.assertEqual(len(stale_errors), 1)
             self.assertIn("stale allowlist entry", stale_errors[0])
 
+    def test_scans_extracted_compose_modules_and_enforces_module_relative_allowlist(self) -> None:
+        settings_bad_kt = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun AppearancePicker(unifiedScroll: Boolean) {
+    if (unifiedScroll) {
+        Column { PickerContent() }
+    } else {
+        Box { PickerContent() }
+    }
+}
+"""
+        settings_legacy_kt = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun ControllerMappingDiagram(isCompactHeight: Boolean) {
+    if (isCompactHeight) {
+        Column { ClusterA() }
+    } else {
+        Row { ClusterA() }
+    }
+}
+"""
+        components_bad_kt = """
+package app.linkpoint.viewer.ui.components
+
+@Composable
+fun CompactChromeScrollContract(useCompactScroll: Boolean) {
+    if (useCompactScroll) {
+        Column { ChromeBody() }
+    } else {
+        Box { ChromeBody() }
+    }
+}
+"""
+        build_studio_bad_kt = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun BuildStudioInspector(imeVisible: Boolean) {
+    if (imeVisible) {
+        Column { InspectorBody() }
+    } else {
+        Box { InspectorBody() }
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            files = {
+                "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt": settings_bad_kt,
+                "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt": settings_legacy_kt,
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/CompactChromeScrollContract.kt": components_bad_kt,
+                "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioInspector.kt": build_studio_bad_kt,
+            }
+            for rel, content in files.items():
+                path = root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+
+            ci_dir = root / "tools/ci"
+            ci_dir.mkdir(parents=True)
+            allowlist = ci_dir / "ime_branch_swaps_allowlist.txt"
+            allowlist.write_text(
+                "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt 1\n",
+                encoding="utf-8",
+            )
+
+            findings = checker.scan_repository(root)
+            self.assertEqual(
+                [f.rel_path for f in findings],
+                sorted(files.keys()),
+            )
+
+            errors, _ = checker.check_ime_branch_swaps(root, allowlist_path=allowlist)
+            self.assertEqual(len(errors), 3, msg=errors)
+            joined = "\n".join(errors)
+            self.assertIn(
+                "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt:6:",
+                joined,
+            )
+            self.assertIn(
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/CompactChromeScrollContract.kt:6:",
+                joined,
+            )
+            self.assertIn(
+                "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioInspector.kt:6:",
+                joined,
+            )
+            self.assertNotIn("ControllerMappingDiagram.kt", joined)
+
     def test_live_repository_passes_baseline_within_five_seconds(self) -> None:
         started = time.monotonic()
         errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)

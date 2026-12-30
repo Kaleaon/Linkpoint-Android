@@ -24,6 +24,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.inventoryOrganizationController
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
@@ -116,6 +117,11 @@ fun InventoryScreen(
     val isOutfitSwapBusy = isOutfitMutationBusy
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val controllerSmartCollections by host.inventoryOrganizationController.smartCollections.collectAsStateWithLifecycle()
+    val controllerItemTags by host.inventoryOrganizationController.itemTags.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -258,6 +264,28 @@ fun InventoryScreen(
             selectedAssetTypes = emptySet()
             baseFilterState = InventoryFilterState(tab = baseFilterState.tab)
             emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW
+            activeSmartCollectionId = null
+        }
+        fun toggleSmartCollection(preset: InventorySmartCollection) {
+            clearActiveSelection()
+            if (activeSmartCollectionId == preset.id) {
+                clearSearchAndFilters()
+                return
+            }
+            val decoded = preset.filterSpec.toInventorySelection()
+            filterQuery = ""
+            baseFilterState = decoded.filterState
+            selectedAssetTypes = decoded.selectedAssetTypes
+            emptyFolderVisibility = decoded.filterState.emptyFolderVisibility
+            activeSmartCollectionId = preset.id
+            if (decoded.filterState.tab != activeTab) {
+                val targetSubView = InventoryNavigationLocation(
+                    tab = decoded.filterState.tab,
+                    path = emptyList(),
+                ).subViewKey()
+                selectSubView(targetSubView, recordHistory = true)
+            }
+            decoded.sortOrder?.let { sortOrder = it }
         }
         fun currentNavigationLocation(): InventoryNavigationLocation = InventoryNavigationLocation(
             tab = activeTab,
@@ -376,10 +404,12 @@ fun InventoryScreen(
             if (activeTab == InventoryTab.LIBRARY && selectionState.isMultiSelectMode) {
                 selectionState = selectionState.exitMultiSelect()
             }
-            when (activeTab) {
-                InventoryTab.RECENT -> sortOrder = InventorySortOrder.NEWEST_FIRST
-                InventoryTab.ALL, InventoryTab.LIBRARY -> sortOrder = InventorySortOrder.NAME_ASC
-                else -> Unit
+            if (activeSmartCollectionId == null) {
+                when (activeTab) {
+                    InventoryTab.RECENT -> sortOrder = InventorySortOrder.NEWEST_FIRST
+                    InventoryTab.ALL, InventoryTab.LIBRARY -> sortOrder = InventorySortOrder.NAME_ASC
+                    else -> Unit
+                }
             }
         }
 
@@ -647,7 +677,36 @@ fun InventoryScreen(
             inventoryLocked = inventoryLocked,
         )
 
-        val activeAccountKey = remember(host, isConnected) { host.activeAccountKey() }
+        val selfId = host.session.selfId
+        val selfName = host.session.selfName
+        val activeAccountKey = remember(
+            host,
+            connectionState,
+            activeGrid.key,
+            activeGridCacheKey,
+            selfId,
+            selfName,
+            savedAccounts,
+            host.prefs.gridKey,
+            host.prefs.rememberedName,
+        ) {
+            host.activeAccountKey()
+        }
+        LaunchedEffect(host, activeAccountKey) {
+            host.inventoryOrganizationController.ensureAccountBound(activeAccountKey)
+            host.inventoryOrganizationController.ensureHydrated()
+        }
+        if (smartCollections != controllerSmartCollections) {
+            smartCollections = controllerSmartCollections
+        }
+        if (itemTags != controllerItemTags) {
+            itemTags = controllerItemTags
+        }
+        LaunchedEffect(controllerSmartCollections, activeSmartCollectionId) {
+            if (activeSmartCollectionId != null && controllerSmartCollections.none { it.id == activeSmartCollectionId }) {
+                activeSmartCollectionId = null
+            }
+        }
         val persistedLastLogoffEpochSec = remember(activeAccountKey, host.session.loginTimestampSec, isConnected) {
             host.prefs.getLastLogoffEpochSec(activeAccountKey)
         }
@@ -1171,6 +1230,8 @@ fun InventoryScreen(
                         onMoveSelectionToOtherPane = actionRunners::moveSelectionToOtherPane,
                         onCopySelectionToOtherPane = actionRunners::copySelectionToOtherPane,
                         onLinkSelectionToOtherPane = actionRunners::linkSelectionToOtherPane,
+                        onToggleSmartCollection = ::toggleSmartCollection,
+                        onManageSmartCollection = { preset -> managingSmartCollection = preset },
                     )
                 }
                 if (hostSnack == null) {
@@ -1212,6 +1273,8 @@ fun InventoryScreen(
             onMoveTargetToOtherPane = actionRunners::moveSingleTargetToOtherPane,
             onCopyItemToOtherPane = actionRunners::copySingleItemToOtherPane,
             onPasteLinkItemToOtherPane = actionRunners::linkSingleItemToOtherPane,
+            onToggleSmartCollection = ::toggleSmartCollection,
+            onManageSmartCollection = { preset -> managingSmartCollection = preset },
         )
     }
 }

@@ -239,6 +239,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CHAT_FONT_SIZE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_IMS_IN_LOCAL_CHAT, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_GROUP_CHAT_IN_LOCAL_CHAT, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         for (source in ChatColorSource.entries) {
             add(ExactPrefKeySpec(source.prefKey, SettingsCategory.APPEARANCE_UI, PrefValueType.LONG))
         }
@@ -253,6 +255,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("visual_comfort_smooth_sky", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("visual_comfort_auto_quarantine", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("show_favorites_bar", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("show_favorites_bar_on_chat", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("minimap_visible", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("minimap_auto_center", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("minimap_show_chat_rings", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -273,6 +276,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_LOOKAT_SHOW_NAMES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LOOKAT_HIDE_OWN, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LOOKAT_SHOW_LINES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_POINTAT_PRIVATE_TARGET, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_SHOW_SELECTION_BEAM, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_AUTO_BACKUP_SETTINGS_ENABLED, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hud_global_scale", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
@@ -470,6 +475,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("ui_sounds_im_groups_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_inventory_commerce_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_world_events_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("damage_alert_sound_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("health_reduction_threshold", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("ui_sounds_camera_ui_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sound_muted_events", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("ui_sound_custom_uuids", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
@@ -507,6 +514,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("voice_mic_gain", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("media_auto_play_enable", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("media_tentative_auto_play", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("sleep_timer_default_minutes", SettingsCategory.CONTROLS_AUDIO, PrefValueType.INT))
+        add(ExactPrefKeySpec("sleep_timer_fade_seconds", SettingsCategory.CONTROLS_AUDIO, PrefValueType.INT))
+        add(ExactPrefKeySpec("sleep_timer_post_fade_action", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
 
         // ---- Grids & Navigation ----
         add(ExactPrefKeySpec("grid", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))

@@ -617,8 +617,11 @@ object LookResolver {
     /** Resolves semantic avatar clip shape for [layout]. */
     fun avatarClipShapeFor(layout: LayoutPack): Shape = resolveAvatarClipShape(layout)
 
-    /** Resolves semantic skin control profile for [layout]. */
-    fun controlProfileFor(layout: LayoutPack): SkinControlProfile = resolveControlProfile(layout)
+    /** Resolves semantic skin control profile for [layout], downgrading frosted styles when [highContrast] is active. */
+    fun controlProfileFor(
+        layout: LayoutPack,
+        highContrast: Boolean = false,
+    ): SkinControlProfile = resolveControlProfile(layout, highContrast = highContrast)
 
     /** Resolves semantic login header style for [layout]. */
     fun loginHeaderStyleFor(layout: LayoutPack): LoginHeaderStyle = resolveLoginHeaderStyle(layout)
@@ -643,6 +646,30 @@ object LookResolver {
     fun toolPanelChromeFor(layout: LayoutPack): ToolPanelChromeTokens = toolPanelChromeFor(layout.navChrome)
 
     fun toolPanelChromeFor(navChrome: NavChrome): ToolPanelChromeTokens = resolveToolPanelChrome(navChrome)
+
+    /**
+     * Exhaustively resolves [OverlayHeaderPaddingTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its overlay header padding tokens are explicitly configured.
+     */
+    fun overlayHeaderPaddingFor(layout: LayoutPack): OverlayHeaderPaddingTokens = resolveOverlayHeaderPadding(
+        navChrome = layout.navChrome,
+        lcars = lcarsTokensFor(layout),
+    )
+
+    fun overlayHeaderPaddingFor(
+        navChrome: NavChrome,
+        lcars: LcarsChromeTokens = LcarsChromeTokens(),
+    ): OverlayHeaderPaddingTokens = resolveOverlayHeaderPadding(navChrome, lcars)
+
+    /**
+     * Exhaustively resolves [DialogFooterChromeTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its dialog footer chrome tokens are explicitly configured.
+     */
+    fun dialogFooterChromeFor(layout: LayoutPack): DialogFooterChromeTokens = dialogFooterChromeFor(layout.navChrome)
+
+    fun dialogFooterChromeFor(navChrome: NavChrome): DialogFooterChromeTokens = resolveDialogFooterChrome(navChrome)
 
     /**
      * Exhaustively resolves [HudChipChromeTokens] for every [NavChrome] layout pack.
@@ -1099,6 +1126,7 @@ object LookResolver {
         val glossCardSurface = surfaceTokens.glossCardSurface
         val frostedCardEnvelope = surfaceTokens.frostedCardEnvelope
         val cardContentColor = surfaceTokens.cardContentColor
+        val rawBorderColor = surfaceTokens.rawBorderColor
         val cardBorder = surfaceTokens.cardBorder
         val panelBorder = surfaceTokens.panelBorder
         val viewportOverlaySurface = surfaceTokens.viewportOverlaySurface
@@ -1408,6 +1436,7 @@ object LookResolver {
             panelSurface = panelSurface,
             viewportOverlaySurface = viewportOverlaySurface,
             cardContentColor = cardContentColor,
+            rawBorderColor = rawBorderColor,
             cardBorder = cardBorder,
             panelBorder = panelBorder,
             viewportOverlayBorder = viewportOverlayBorder,
@@ -1471,7 +1500,7 @@ object LookResolver {
             checkboxShape = checkboxShapeFor(layout),
             radioShape = radioShapeFor(layout),
             sliderTrackStyle = sliderTrackStyleFor(layout),
-            controlProfile = controlProfileFor(layout),
+            controlProfile = controlProfileFor(layout, highContrast = highContrast),
             retroControlBevel = retroControlBevelFor(layout),
             focusRingColor = focusRingColor,
             focusRingHaloColor = focusRingHaloColor,
@@ -1487,6 +1516,8 @@ object LookResolver {
             previewCardChrome = previewCardChromeFor(layout),
             presetGroupHeaderIndicator = presetGroupHeaderIndicatorFor(layout),
             toolPanelChrome = toolPanelChromeFor(layout),
+            overlayHeaderPadding = overlayHeaderPaddingFor(layout.navChrome, lcarsTokens),
+            dialogFooterChrome = dialogFooterChromeFor(layout),
             hudChipChrome = hudChipChromeFor(layout),
             sectionTitleChrome = sectionTitleChromeFor(layout),
             worldChatChrome = worldChatChromeFor(layout.navChrome),

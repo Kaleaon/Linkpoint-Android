@@ -8,6 +8,9 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.OfflineInventoryAssetFilter
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -699,6 +702,91 @@ class OfflineInventorySnapshotStoreTest {
             assertTrue(store.hasOfflineData(osgridScope))
         } finally {
             executor.shutdownNow()
+            val _ = rootDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun wireFormatOmitsDefaultsIgnoresUnknownKeysAndFailsClosedOnWrongTypes() {
+        val rootDir = Files.createTempDirectory("inv-snap-wire").toFile()
+        try {
+            val store = OfflineInventorySnapshotStore(rootDir)
+            val scope = canonicalScope("agni", "7f")
+            val rootId = UUID.randomUUID()
+            val itemId = UUID.randomUUID()
+            val state = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "Root", -1, 1),
+                ),
+                items = mapOf(
+                    rootId to listOf(
+                        InventoryItem(
+                            id = itemId,
+                            parentId = rootId,
+                            name = "Plain Item",
+                            assetType = 7,
+                            invType = 0,
+                            description = "",
+                            assetId = null,
+                            creationDate = 0,
+                        ),
+                    ),
+                ),
+                loaded = setOf(rootId),
+            )
+            assertTrue(store.saveSnapshot(scope, state, savedAtMs = 42_000L))
+            val snapFile = rootDir.walkTopDown().first { it.name == "snapshot.json" }
+            val snapObj = Json.parseToJsonElement(snapFile.readText(Charsets.UTF_8)).jsonObject
+            // encodeDefaults = false: default version/truncated/folder/item fields are omitted.
+            assertFalse("version" in snapObj)
+            assertFalse("truncated" in snapObj)
+            val folderObj = snapObj["folders"]!!.jsonArray.single().jsonObject
+            assertFalse("parentId" in folderObj)
+            assertFalse("typeDefault" in folderObj)
+            val itemObj = snapObj["items"]!!.jsonArray.single().jsonObject
+            assertFalse("invType" in itemObj)
+            assertFalse("description" in itemObj)
+            assertFalse("assetId" in itemObj)
+            assertFalse("creationDate" in itemObj)
+
+            // Unknown keys are ignored during decoding.
+            snapFile.writeText(
+                """{"savedAtMs":42000,"extraField":"ignored","folders":[{"id":"$rootId","name":"Root","unknown":123}]}""",
+                Charsets.UTF_8,
+            )
+            val decodedWithUnknown = store.loadSnapshot(scope)
+            assertNotNull(decodedWithUnknown)
+            assertEquals(42_000L, decodedWithUnknown!!.savedAtMs)
+            assertEquals(1, decodedWithUnknown.folders.size)
+
+            // Wrong primitive types fail closed.
+            snapFile.writeText("""{"savedAtMs":"not-a-long"}""", Charsets.UTF_8)
+            assertNull(store.loadSnapshot(scope))
+
+            // Notecard index omits default version/itemId/folderPath and fails closed on wrong types.
+            assertTrue(
+                store.recordCachedNotecard(
+                    scope,
+                    CachedNotecardIndexEntry(
+                        itemId = null,
+                        assetId = "asset-1",
+                        title = "Note",
+                        folderPath = "",
+                        lastReadAtMs = 99_000L,
+                    ),
+                ),
+            )
+            val ncFile = rootDir.walkTopDown().first { it.name == "notecards.json" }
+            val ncObj = Json.parseToJsonElement(ncFile.readText(Charsets.UTF_8)).jsonObject
+            assertFalse("version" in ncObj)
+            val entryObj = ncObj["entries"]!!.jsonArray.single().jsonObject
+            assertFalse("itemId" in entryObj)
+            assertFalse("folderPath" in entryObj)
+
+            ncFile.writeText("""{"updatedAtMs":99000,"entries":[{"assetId":123,"title":"Note","lastReadAtMs":99000}]}""", Charsets.UTF_8)
+            assertTrue(store.loadCachedNotecards(scope).isEmpty())
+        } finally {
             val _ = rootDir.deleteRecursively()
         }
     }

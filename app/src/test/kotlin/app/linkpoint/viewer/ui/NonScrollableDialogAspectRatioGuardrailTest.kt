@@ -125,6 +125,103 @@ class NonScrollableDialogAspectRatioGuardrailTest {
     }
 
     @Test
+    fun scannerFlagsUnboundedAspectRatioInScrollableThemedModalDialog() {
+        val source =
+            """
+            @Composable
+            fun BadModalPreview(onDismiss: () -> Unit) {
+                ThemedModalDialog(
+                    onDismissRequest = onDismiss,
+                    maxWidth = 560.dp,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(4f / 5f),
+                        )
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = NonScrollableDialogAspectRatioGuardrailScanner.scanUiSource("BadModalPreview.kt", source)
+        assertFalse("Expected unbounded aspectRatio inside ThemedModalDialog to fail", violations.isEmpty())
+    }
+
+    @Test
+    fun scannerFlagsUnboundedAspectRatioInSameFileHelperCalledFromThemedModalDialog() {
+        val source =
+            """
+            @Composable
+            fun BadHelperModalDialog(onDismiss: () -> Unit) {
+                ThemedModalDialog(
+                    onDismissRequest = onDismiss,
+                    maxWidth = 560.dp,
+                ) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        PreviewViewport()
+                    }
+                }
+            }
+
+            @Composable
+            private fun PreviewViewport() {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 10f),
+                )
+            }
+            """.trimIndent()
+
+        val violations = NonScrollableDialogAspectRatioGuardrailScanner.scanUiSource("BadHelperModalDialog.kt", source)
+        assertFalse(
+            "Expected unbounded aspectRatio in same-file helper called from ThemedModalDialog to fail",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerAcceptsViewportBoundedPreviewContainerInThemedModalDialog() {
+        val source =
+            """
+            @Composable
+            fun GoodModalPreview(onDismiss: () -> Unit) {
+                ThemedModalDialog(
+                    onDismissRequest = onDismiss,
+                    maxWidth = 560.dp,
+                ) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        GoodPreviewCard()
+                    }
+                }
+            }
+
+            @Composable
+            private fun GoodPreviewCard() {
+                ViewportBoundedPreviewContainer(
+                    aspectRatio = 4f / 5f,
+                    compactHeightFraction = 0.55f,
+                    minHeight = 140.dp,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+            """.trimIndent()
+
+        val violations = NonScrollableDialogAspectRatioGuardrailScanner.scanUiSource("GoodModalPreview.kt", source)
+        assertTrue(
+            "Expected ViewportBoundedPreviewContainer in ThemedModalDialog to pass, got: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     fun scannerFlagsStaleAllowlistEntry() {
         val source =
             """

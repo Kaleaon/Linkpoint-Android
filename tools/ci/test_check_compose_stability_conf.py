@@ -17,9 +17,11 @@ if str(CI_DIR) not in sys.path:
     sys.path.insert(0, str(CI_DIR))
 
 from check_compose_stability_conf import (  # noqa: E402
+    COMPOSE_CONSUMER_MODULES,
     INTENTIONAL_EXCLUSIONS,
     NON_COMPOSE_LIBRARY_MODULES,
     check_compose_stability,
+    discover_compose_consumer_modules,
     is_package_level_wildcard,
     load_compose_stability_config,
     main,
@@ -697,6 +699,164 @@ class CheckComposeStabilityConfTest(unittest.TestCase):
             self.assertEqual(registered[module_name], expected_rel_path)
         for excluded_module in non_library_modules:
             self.assertNotIn(excluded_module, registered)
+
+    def test_scans_extracted_and_discovered_compose_library_modules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_file(
+                root,
+                "core/src/main/kotlin/app/linkpoint/core/model/ExtractedModels.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.core.model",
+                        "data class ComponentBadgeModel(val label: String)",
+                        "data class SettingsOptionModel(val key: String)",
+                        "data class BuildStudioBrushModel(val radius: Float)",
+                        "data class FutureModuleCardModel(val title: String)",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(
+                root,
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/BadgeChip.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui.components",
+                        "import androidx.compose.runtime.Composable",
+                        "import app.linkpoint.core.model.ComponentBadgeModel",
+                        "@Composable",
+                        "fun BadgeChip(model: ComponentBadgeModel) {}",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(
+                root,
+                "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsRow.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import androidx.compose.runtime.Composable",
+                        "import app.linkpoint.core.model.SettingsOptionModel",
+                        "@Composable",
+                        "fun SettingsRow(option: SettingsOptionModel) {}",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(
+                root,
+                "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BrushPanel.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import androidx.compose.runtime.Composable",
+                        "import app.linkpoint.core.model.BuildStudioBrushModel",
+                        "@Composable",
+                        "fun BrushPanel(brush: BuildStudioBrushModel) {}",
+                    ]
+                )
+                + "\n",
+            )
+            # Also verify a newly added Compose module in settings.gradle.kts is discovered dynamically.
+            _write_file(
+                root,
+                "settings.gradle.kts",
+                'include(":core")\ninclude(":feature-future-ui")\n',
+            )
+            _write_file(
+                root,
+                "feature-future-ui/build.gradle.kts",
+                "plugins {\n    alias(libs.plugins.android.library)\n    alias(libs.plugins.kotlin.compose)\n}\n",
+            )
+            _write_file(
+                root,
+                "feature-future-ui/src/main/kotlin/app/linkpoint/feature/future/FutureCard.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.feature.future",
+                        "import androidx.compose.runtime.Composable",
+                        "import app.linkpoint.core.model.FutureModuleCardModel",
+                        "@Composable",
+                        "fun FutureCard(card: FutureModuleCardModel) {}",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(root, "compose_stability.conf", "// empty\n")
+
+            discovered = dict(discover_compose_consumer_modules(root))
+            self.assertIn(":feature-future-ui", discovered)
+
+            violations, _ = check_compose_stability(root)
+            joined = "\n".join(violations)
+            self.assertEqual(len(violations), 4, msg=joined)
+            self.assertIn("app.linkpoint.core.model.ComponentBadgeModel", joined)
+            self.assertIn("app.linkpoint.core.model.SettingsOptionModel", joined)
+            self.assertIn("app.linkpoint.core.model.BuildStudioBrushModel", joined)
+            self.assertIn("app.linkpoint.core.model.FutureModuleCardModel", joined)
+
+            _write_file(
+                root,
+                "compose_stability.conf",
+                "\n".join(
+                    [
+                        "app.linkpoint.core.model.ComponentBadgeModel",
+                        "app.linkpoint.core.model.SettingsOptionModel",
+                        "app.linkpoint.core.model.BuildStudioBrushModel",
+                        "app.linkpoint.core.model.FutureModuleCardModel",
+                    ]
+                )
+                + "\n",
+            )
+            violations_after, stats = check_compose_stability(root)
+            self.assertEqual(violations_after, [])
+            self.assertEqual(stats["consumer_files"], 4)
+            self.assertEqual(stats["used_immutable_models"], 4)
+
+    def test_settings_gradle_compose_consumer_modules_are_registered(self) -> None:
+        raw_settings = (REPO_ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
+        settings_text = mask_kotlin_strings_and_comments(raw_settings)
+        included_modules: list[str] = []
+        for raw_line, masked_line in zip(raw_settings.splitlines(), settings_text.splitlines()):
+            if "include(" not in masked_line:
+                continue
+            for match in re.finditer(r'include\(\s*"(:[^"]+)"\s*\)', raw_line):
+                included_modules.append(match.group(1))
+
+        expected_compose_consumers: dict[str, Path] = {}
+        for module_name in included_modules:
+            module_dir_name = module_name.lstrip(":").replace(":", "/")
+            build_file = REPO_ROOT / module_dir_name / "build.gradle.kts"
+            kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
+            if not build_file.is_file() or not (REPO_ROOT / kotlin_src_rel).is_dir():
+                continue
+            build_masked = mask_kotlin_strings_and_comments(
+                build_file.read_text(encoding="utf-8")
+            )
+            uses_compose = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
+                    r"|\bcompose\s*=\s*true\b",
+                    build_masked,
+                )
+            )
+            if uses_compose:
+                expected_compose_consumers[module_name] = kotlin_src_rel
+
+        registered = dict(COMPOSE_CONSUMER_MODULES)
+        missing = sorted(set(expected_compose_consumers) - set(registered))
+        self.assertEqual(
+            missing,
+            [],
+            msg=(
+                f"Compose consumer module(s) from settings.gradle.kts missing from "
+                f"COMPOSE_CONSUMER_MODULES: {missing}"
+            ),
+        )
+        for module_name, expected_rel_path in expected_compose_consumers.items():
+            self.assertEqual(registered[module_name], expected_rel_path)
 
 
 if __name__ == "__main__":

@@ -52,6 +52,8 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
 
             UiSoundEffect.HEALTH_REDUCTION -> COMBAT_DAMAGE
 
+            UiSoundEffect.RADAR_ALERT -> RADAR_ALERT
+
             UiSoundEffect.ALERT -> ALERT
 
             UiSoundEffect.KEYWORD_ALERT -> KEYWORD_ALERT

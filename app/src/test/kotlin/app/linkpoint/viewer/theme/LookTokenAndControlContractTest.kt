@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
+import app.linkpoint.viewer.ui.components.resolveSegmentedBlockStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
@@ -1736,7 +1737,7 @@ class LookTokenAndControlContractTest {
         )
 
         // Terminal: canonical 1.dp borders, 4.dp track/checkbox/radio corners, 2.dp slider thumb
-        // corners, 4.dp segmented slider block corners, and 9.dp look.gap list spacing.
+        // corners, 2.dp segmented slider block corners, and 9.dp look.gap list spacing.
         assertEquals(1.dp, resolvedTerminal.controlBorderWidth)
         assertEquals(RoundedCornerShape(4.dp), LookResolver.controlTrackShapeFor(terminal))
         assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.controlTrackShape)
@@ -1747,7 +1748,7 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(terminal))
         assertEquals(RoundedCornerShape(2.dp), resolvedTerminal.controlThumbShape)
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedTerminal.sliderTrackStyle)
-        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
         assertEquals(9.dp, LookResolver.densityTokensFor(terminal).listSpacing)
         assertEquals(9.dp, resolvedTerminal.listSpacing)
         assertEquals(
@@ -1770,6 +1771,58 @@ class LookTokenAndControlContractTest {
         assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoy))
         assertEquals(10.dp, LookResolver.densityTokensFor(pipBoy).listSpacing)
         assertEquals(10.dp, resolvedPipBoy.listSpacing)
+    }
+
+    @Test
+    fun terminalAndPipBoySegmentedBlockStrokeScalesWithControlBorderWidth() {
+        val palette = Palettes.ALL.first()
+        val terminal = LayoutPacks.TERMINAL
+        val pipBoy = LayoutPacks.PIP_BOY
+
+        val resolvedTerminal = LookResolver.resolve(
+            terminal,
+            buildLinkpointColorScheme(palette, terminal, highContrast = false),
+            buildLinkpointExtraColors(palette, terminal),
+            highContrast = false,
+        )
+        val resolvedTerminalHighContrast = LookResolver.resolve(
+            terminal,
+            buildLinkpointColorScheme(palette, terminal, highContrast = true),
+            buildLinkpointExtraColors(palette, terminal),
+            highContrast = true,
+        )
+        val resolvedPipBoy = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy, highContrast = false),
+            buildLinkpointExtraColors(palette, pipBoy),
+            highContrast = false,
+        )
+        val resolvedPipBoyHighContrast = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy, highContrast = true),
+            buildLinkpointExtraColors(palette, pipBoy),
+            highContrast = true,
+        )
+
+        assertEquals(1.dp, resolveSegmentedBlockStrokeWidth(resolvedTerminal))
+        assertEquals(resolvedTerminal.controlBorderWidth, resolveSegmentedBlockStrokeWidth(resolvedTerminal))
+        assertEquals(2.dp, resolveSegmentedBlockStrokeWidth(resolvedTerminalHighContrast))
+        assertEquals(
+            resolvedTerminalHighContrast.controlBorderWidth,
+            resolveSegmentedBlockStrokeWidth(resolvedTerminalHighContrast),
+        )
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolvedTerminalHighContrast))
+
+        assertEquals(1.5.dp, resolveSegmentedBlockStrokeWidth(resolvedPipBoy))
+        assertEquals(resolvedPipBoy.controlBorderWidth, resolveSegmentedBlockStrokeWidth(resolvedPipBoy))
+        assertEquals(2.dp, resolveSegmentedBlockStrokeWidth(resolvedPipBoyHighContrast))
+        assertEquals(
+            resolvedPipBoyHighContrast.controlBorderWidth,
+            resolveSegmentedBlockStrokeWidth(resolvedPipBoyHighContrast),
+        )
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoy))
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoyHighContrast))
     }
 
     @Test
@@ -4226,6 +4279,7 @@ class LookTokenAndControlContractTest {
             SheetDragHandleStyle.SHARP_BAR,
             SheetDragHandleStyle.TERMINAL_RULE,
             SheetDragHandleStyle.CHAMFERED_BAR,
+            SheetDragHandleStyle.ART_DECO_STEPPED_RULE,
         )
 
         for (pack in sharpPacks) {
@@ -4281,7 +4335,7 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(4.dp), resolved.radioShape)
         assertEquals(9.dp, resolved.densityTokens.listSpacing)
         assertEquals(9.dp, resolved.listSpacing)
-        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolved))
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolved))
         assertTrue("TERMINAL must use wireframe HUD chrome", LookResolver.usesWireframeHudChrome(pack))
         assertEquals(1.dp, resolved.hudChipActiveBorderWidth)
         assertEquals(1.dp, LookResolver.hudChipActiveCueThicknessFor(pack.navChrome))
@@ -9945,15 +9999,15 @@ class LookTokenAndControlContractTest {
                 "fun resolveThemedTabColors(",
             ),
             "calibrateFrostedControlLook" to extractFunctionBody(
-                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
+                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
                 "internal fun calibrateFrostedControlLook(",
             ),
             "ThemedTab" to extractFunctionBody(
-                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
+                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
                 "fun ThemedTab(",
             ),
             "resolveDesktopTaskbarControlContentColor" to extractFunctionBody(
-                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
+                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
                 "internal fun resolveDesktopTaskbarControlContentColor(",
             ),
         )

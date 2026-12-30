@@ -5,6 +5,9 @@ import android.os.SystemClock
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridHealthProbeCache
+import app.linkpoint.core.login.GridHealthProbeResult
+import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.model.ConnectionState
@@ -130,6 +133,10 @@ interface ViewerHostAccountGridDomain {
     fun stopLocalGrid()
     var gridLiveInfoFetcherOverride: (suspend (Grid) -> GridLiveInfo)?
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo
+    val gridHealthSnapshots: StateFlow<Map<String, GridHealthProbeResult>>
+    val gridHealthRefreshing: StateFlow<Boolean>
+    var gridHealthProberOverride: (suspend (List<Grid>) -> Map<String, GridHealthProbeResult>)?
+    suspend fun probeAllSavedOnlineGrids(forceRefresh: Boolean = false): Map<String, GridHealthProbeResult>
     suspend fun addCustomGrid(
         rawUri: String,
         customLabel: String = "",
@@ -216,6 +223,16 @@ internal class ViewerHostAccountGridDomainImpl(
 
     override fun endpointPolicyForGrid(grid: Grid): EndpointPolicy {
         with(host) {
+            // Second Life (Agni/Aditi) strictly requires verified HTTPS; never relax cleartext
+            // or TLS verification for Linden Lab grids even if a Grid instance carries stale flags.
+            if (GridInfoClient.isSecondLifeGrid(grid)) {
+                return EndpointPolicy.forGrid(
+                    allowsLocal = false,
+                    allowCleartextCaps = false,
+                    allowInsecureTls = false,
+                    tlsFingerprintSha256 = null,
+                )
+            }
             // Per-grid transport policy: cleartext caps / unverified TLS come only
             // from this grid's explicit opt-ins (Grid.allowCleartextCaps /
             // allowInsecureTls; always false for Agni/Aditi). A custom grid the
@@ -987,6 +1004,48 @@ internal class ViewerHostAccountGridDomainImpl(
 
     override suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = with(host) {
         fetchGridLiveInfoImpl(grid)
+    }
+
+    internal val gridHealthProbeCache = GridHealthProbeCache()
+    internal val gridHealthStateLock = Any()
+    internal val gridHealthInvalidationEpochs = HashMap<String, Long>()
+    internal val _gridHealthSnapshots = MutableStateFlow<Map<String, GridHealthProbeResult>>(emptyMap())
+    override val gridHealthSnapshots: StateFlow<Map<String, GridHealthProbeResult>> = _gridHealthSnapshots.asStateFlow()
+
+    internal val _gridHealthRefreshing = MutableStateFlow(false)
+    override val gridHealthRefreshing: StateFlow<Boolean> = _gridHealthRefreshing.asStateFlow()
+
+    @androidx.annotation.VisibleForTesting
+    override var gridHealthProberOverride: (suspend (List<Grid>) -> Map<String, GridHealthProbeResult>)? = null
+
+    internal fun invalidateGridHealthState(vararg gridKeys: String) {
+        val normalizedKeys = gridKeys
+            .asSequence()
+            .map { it.trim().lowercase(Locale.US) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        if (normalizedKeys.isEmpty()) return
+        synchronized(gridHealthStateLock) {
+            for (key in normalizedKeys) {
+                gridHealthInvalidationEpochs[key] = (gridHealthInvalidationEpochs[key] ?: 0L) + 1L
+                gridHealthProbeCache.invalidate(key)
+            }
+            _gridHealthSnapshots.update { current ->
+                val filtered = current.filterKeys { it.trim().lowercase(Locale.US) !in normalizedKeys }
+                if (filtered.size == current.size) current else filtered
+            }
+        }
+    }
+
+    override suspend fun probeAllSavedOnlineGrids(forceRefresh: Boolean): Map<String, GridHealthProbeResult> = with(host) {
+        probeAllSavedOnlineGridsImpl(
+            forceRefresh = forceRefresh,
+            cache = gridHealthProbeCache,
+            snapshotsFlow = _gridHealthSnapshots,
+            refreshingFlow = _gridHealthRefreshing,
+            stateLock = gridHealthStateLock,
+            invalidationEpochs = gridHealthInvalidationEpochs,
+        )
     }
 
     override suspend fun addCustomGrid(

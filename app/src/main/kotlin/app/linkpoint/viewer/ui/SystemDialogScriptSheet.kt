@@ -184,7 +184,7 @@ internal fun ScriptDialogSheetContent(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.themedSubtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
                     contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
-                    border = look.borderStroke(color = if (activeRecording != null) cs.tertiary else cs.outlineVariant),
+                    borderColor = if (activeRecording != null) cs.tertiary else null,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)
@@ -338,13 +338,13 @@ internal fun ScriptDialogSheetContent(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.linkpointHeading(),
             )
-            if (dialog.ownerName.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.shell_root_by, dialog.ownerName),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
+            SystemDialogMetadataBox(
+                text = if (dialog.ownerName.isNotBlank()) {
+                    stringResource(R.string.shell_root_by, dialog.ownerName)
+                } else {
+                    ""
+                },
+            )
             if (dialog.message.isNotBlank()) {
                 TranslatableTextBlock(
                     contentKey = "script_dialog:${dialog.objectId}:${dialog.channel}:${dialog.message.hashCode()}",

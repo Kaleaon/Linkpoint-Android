@@ -18,6 +18,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -103,12 +104,9 @@ internal fun PhototoolsVideoCaptureBarRow(
                 containerColor = if (activeVideoState.isRecording) {
                     cs.themedSubtleContainerTint(ContainerTone.ERROR)
                 } else {
-                    cs.surfaceVariant.copy(alpha = 0.65f)
+                    cs.themedSurfaceTint(cs.surfaceVariant, alpha = 0.65f)
                 },
-                border = resolvePhototoolsVideoTimerBorder(
-                    look = LocalLinkpointLook.current,
-                    borderColor = if (activeVideoState.isRecording) cs.error else cs.outlineVariant,
-                ),
+                borderColor = if (activeVideoState.isRecording) cs.error else null,
                 modifier = Modifier.align(Alignment.CenterVertically),
             ) {
                 Text(

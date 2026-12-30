@@ -132,17 +132,6 @@ internal object EstatePathfindingLogic {
 }
 
 @Composable
-internal fun pathfindingUseTypeLabel(useType: PathfindingLinksetUseType): String = when (useType) {
-    PathfindingLinksetUseType.WALKABLE -> stringResource(R.string.settings_estate_pathfinding_type_walkable)
-    PathfindingLinksetUseType.STATIC_OBSTACLE -> stringResource(R.string.settings_estate_pathfinding_type_static_obstacle)
-    PathfindingLinksetUseType.DYNAMIC_OBSTACLE -> stringResource(R.string.settings_estate_pathfinding_type_dynamic_obstacle)
-    PathfindingLinksetUseType.MATERIAL_VOLUME -> stringResource(R.string.settings_estate_pathfinding_type_material_volume)
-    PathfindingLinksetUseType.EXCLUSION_VOLUME -> stringResource(R.string.settings_estate_pathfinding_type_exclusion_volume)
-    PathfindingLinksetUseType.DYNAMIC_PHANTOM -> stringResource(R.string.settings_estate_pathfinding_type_dynamic_phantom)
-    PathfindingLinksetUseType.UNKNOWN -> EstatePathfindingLogic.UNKNOWN_VALUE
-}
-
-@Composable
 internal fun EstatePathfindingTabContent(
     host: ViewerHost,
     isConnected: Boolean,
@@ -205,7 +194,6 @@ internal fun EstatePathfindingTabContent(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
@@ -337,7 +325,6 @@ internal fun EstatePathfindingTabContent(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointPoliteStatus()
@@ -368,7 +355,6 @@ internal fun EstatePathfindingTabContent(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainer,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("pathfinding_terrain_walkability_bar"),
@@ -422,7 +408,6 @@ internal fun EstatePathfindingTabContent(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointPoliteStatus()
@@ -807,7 +792,6 @@ private fun PathfindingLinksetCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("pathfinding_linkset_card_${linkset.objectId}"),
@@ -905,7 +889,6 @@ private fun PathfindingCharacterCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("pathfinding_character_card_${character.objectId}"),

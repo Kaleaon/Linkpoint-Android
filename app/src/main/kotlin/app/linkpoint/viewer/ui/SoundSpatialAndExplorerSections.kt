@@ -52,6 +52,7 @@ import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -478,11 +479,11 @@ internal fun SoundExplorerSection(
 
                 ThemedSurface(
                     containerColor = if (isExpanded) {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        MaterialTheme.colorScheme.themedSurfaceTint(MaterialTheme.colorScheme.surfaceVariant, alpha = 0.45f)
                     } else {
                         MaterialTheme.colorScheme.surface
                     },
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(

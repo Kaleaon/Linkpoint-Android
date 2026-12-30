@@ -31,11 +31,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -63,7 +71,6 @@ enum class ReminderLeadTime(val minutes: Int) {
  * [MAX_INVITE_FRIENDS] friend UUIDs to invite after arrival, and an opt-in
  * offline SLURL IM toggle.
  */
-@Serializable
 data class EventReadyKit(
     val outfitFolderId: String? = null,
     val outfitLabel: String? = null,
@@ -146,8 +153,14 @@ data class ScheduledEventReminder(
         get() = readyKit != null && !readyKit.isEmpty
 
     /** Rolls a recurring reminder forward by whole multiples of [recurrenceIntervalMs] past [nowMs]. */
-    fun rolledOverPast(nowMs: Long): ScheduledEventReminder {
+    fun rolledOverPast(nowMs: Long): ScheduledEventReminder = rolledOverPast(nowMs, ZoneId.systemDefault())
+
+    /** Rolls a recurring reminder forward past [nowMs], preserving calendar anniversary dates for rez-day reminders. */
+    fun rolledOverPast(nowMs: Long, zoneId: ZoneId): ScheduledEventReminder {
         if (recurrenceIntervalMs <= 0L || endTimeUtcMs > nowMs) return this
+        if (RezDayReminderSupport.isRezDayReminder(this)) {
+            return RezDayReminderSupport.rollOverRezDayReminder(this, nowMs = nowMs, zoneId = zoneId)
+        }
         val durationMs = (endTimeUtcMs - startTimeUtcMs).coerceAtLeast(MIN_DURATION_MS)
         val elapsedMs = (nowMs - endTimeUtcMs).coerceAtLeast(0L)
         val cycles = (elapsedMs / recurrenceIntervalMs) + 1L
@@ -163,31 +176,28 @@ data class ScheduledEventReminder(
         )
     }
 
-    fun toJson(): JsonObject = reminderJson.encodeToJsonElement(
-        ScheduledEventReminderDto.serializer(),
-        ScheduledEventReminderDto(
-            id = id,
-            title = title,
-            regionName = regionName,
-            localX = localX,
-            localY = localY,
-            localZ = localZ,
-            slurl = slurl,
-            startTimeUtcMs = startTimeUtcMs,
-            endTimeUtcMs = endTimeUtcMs,
-            leadTimeMinutes = leadTimeMinutes,
-            triggerAtUtcMs = triggerAtUtcMs,
-            description = description,
-            rawLocation = rawLocation,
-            numericId = numericId,
-            deliveredAtUtcMs = deliveredAtUtcMs,
-            gridScope = gridScope.takeIf { it.isNotBlank() },
-            seriesId = seriesId.takeIf { it.isNotBlank() },
-            stageIndex = stageIndex,
-            recurrenceIntervalMs = recurrenceIntervalMs,
-            readyKit = readyKit?.sanitized(),
-        ),
-    ).jsonObject
+    fun toJson(): JsonObject = buildJsonObject {
+        put("id", id)
+        put("title", title)
+        put("regionName", regionName)
+        put("localX", localX)
+        put("localY", localY)
+        put("localZ", localZ)
+        put("slurl", slurl)
+        put("startTimeUtcMs", startTimeUtcMs)
+        put("endTimeUtcMs", endTimeUtcMs)
+        put("leadTimeMinutes", leadTimeMinutes)
+        put("triggerAtUtcMs", triggerAtUtcMs)
+        put("description", description)
+        put("rawLocation", rawLocation)
+        put("numericId", numericId)
+        put("deliveredAtUtcMs", deliveredAtUtcMs)
+        gridScope.takeIf { it.isNotBlank() }?.let { put("gridScope", it) }
+        seriesId.takeIf { it.isNotBlank() }?.let { put("seriesId", it) }
+        put("stageIndex", stageIndex)
+        put("recurrenceIntervalMs", recurrenceIntervalMs)
+        readyKit?.sanitized()?.let { put("readyKit", encodeReadyKit(it)) }
+    }
 
     companion object {
         private const val MIN_DURATION_MS = 60_000L
@@ -198,64 +208,125 @@ data class ScheduledEventReminder(
             explicitNulls = false
         }
 
-        @Serializable
-        private data class ScheduledEventReminderDto(
-            val id: String = "",
-            val title: String = "",
-            val regionName: String = "",
-            val localX: Int = 128,
-            val localY: Int = 128,
-            val localZ: Int = 25,
-            val slurl: String = "",
-            val startTimeUtcMs: Long = 0L,
-            val endTimeUtcMs: Long? = null,
-            val leadTimeMinutes: Int = ReminderLeadTime.MINUTES_15.minutes,
-            val triggerAtUtcMs: Long? = null,
-            val description: String = "",
-            val rawLocation: String = "",
-            val numericId: Int = 0,
-            val deliveredAtUtcMs: Long = 0L,
-            val gridScope: String? = null,
-            val seriesId: String? = null,
-            val stageIndex: Int = 0,
-            val recurrenceIntervalMs: Long = 0L,
-            val readyKit: EventReadyKit? = null,
-        )
+        private fun encodeReadyKit(kit: EventReadyKit): JsonObject = buildJsonObject {
+            kit.outfitFolderId?.let { put("outfitFolderId", it) }
+            kit.outfitLabel?.let { put("outfitLabel", it) }
+            kit.lookPresetId?.let { put("lookPresetId", it) }
+            kit.lookPresetName?.let { put("lookPresetName", it) }
+            put(
+                "inviteFriendIds",
+                buildJsonArray {
+                    for (friendId in kit.inviteFriendIds) {
+                        add(friendId)
+                    }
+                },
+            )
+            put("sendOfflineSlurl", kit.sendOfflineSlurl)
+        }
 
-        fun fromJson(obj: JsonObject): ScheduledEventReminder? {
-            val dto = runCatching {
-                reminderJson.decodeFromJsonElement(ScheduledEventReminderDto.serializer(), obj)
-            }.getOrNull() ?: return null
-            val id = dto.id.trim()
-            val title = dto.title.trim()
-            val startTimeUtcMs = dto.startTimeUtcMs
+        private fun decodeReadyKit(obj: JsonObject): EventReadyKit {
+            val inviteFriends = obj["inviteFriendIds"]?.let { elem ->
+                val arr = elem as? JsonArray ?: throw IllegalArgumentException("Expected inviteFriendIds array")
+                ArrayList<String>(arr.size).apply {
+                    for (item in arr) {
+                        val prim = item as? JsonPrimitive ?: throw IllegalArgumentException("Expected friend id string")
+                        if (!prim.isString) throw IllegalArgumentException("Expected friend id string")
+                        val _ = add(prim.content)
+                    }
+                }
+            } ?: emptyList()
+            return EventReadyKit(
+                outfitFolderId = obj.strictNullableString("outfitFolderId"),
+                outfitLabel = obj.strictNullableString("outfitLabel"),
+                lookPresetId = obj.strictNullableString("lookPresetId"),
+                lookPresetName = obj.strictNullableString("lookPresetName"),
+                inviteFriendIds = inviteFriends,
+                sendOfflineSlurl = obj.strictBoolean("sendOfflineSlurl", false),
+            )
+        }
+
+        fun fromJson(obj: JsonObject): ScheduledEventReminder? = runCatching {
+            val id = obj.strictString("id", "").trim()
+            val title = obj.strictString("title", "").trim()
+            val startTimeUtcMs = obj.strictLong("startTimeUtcMs", 0L)
             if (id.isEmpty() || title.isEmpty() || startTimeUtcMs <= 0L) return null
-            val endTimeUtcMs = (dto.endTimeUtcMs ?: (startTimeUtcMs + 60L * 60_000L))
+            val rawEndTimeUtcMs = obj.strictNullableLong("endTimeUtcMs")
+            val endTimeUtcMs = (rawEndTimeUtcMs ?: (startTimeUtcMs + 60L * 60_000L))
                 .coerceAtLeast(startTimeUtcMs + MIN_DURATION_MS)
-            val leadMinutes = dto.leadTimeMinutes.coerceAtLeast(1)
-            val triggerAt = dto.triggerAtUtcMs ?: (startTimeUtcMs - leadMinutes * 60_000L)
-            return ScheduledEventReminder(
+            val leadMinutes = obj.strictInt("leadTimeMinutes", ReminderLeadTime.MINUTES_15.minutes).coerceAtLeast(1)
+            val rawTriggerAtUtcMs = obj.strictNullableLong("triggerAtUtcMs")
+            val triggerAt = rawTriggerAtUtcMs ?: (startTimeUtcMs - leadMinutes * 60_000L)
+            val readyKit = when (val rawKit = obj["readyKit"]) {
+                null, is JsonNull -> null
+                is JsonObject -> decodeReadyKit(rawKit)
+                else -> throw IllegalArgumentException("Expected readyKit object")
+            }
+            ScheduledEventReminder(
                 id = id,
                 title = title,
-                regionName = dto.regionName,
-                localX = dto.localX,
-                localY = dto.localY,
-                localZ = dto.localZ,
-                slurl = dto.slurl,
+                regionName = obj.strictString("regionName", ""),
+                localX = obj.strictInt("localX", 128),
+                localY = obj.strictInt("localY", 128),
+                localZ = obj.strictInt("localZ", 25),
+                slurl = obj.strictString("slurl", ""),
                 startTimeUtcMs = startTimeUtcMs,
                 endTimeUtcMs = endTimeUtcMs,
                 leadTimeMinutes = leadMinutes,
                 triggerAtUtcMs = triggerAt,
-                description = dto.description,
-                rawLocation = dto.rawLocation,
-                numericId = dto.numericId.coerceAtLeast(0),
-                deliveredAtUtcMs = dto.deliveredAtUtcMs.coerceAtLeast(0L),
-                gridScope = dto.gridScope.orEmpty().trim(),
-                seriesId = dto.seriesId.orEmpty().trim(),
-                stageIndex = dto.stageIndex.coerceAtLeast(0),
-                recurrenceIntervalMs = dto.recurrenceIntervalMs.coerceAtLeast(0L),
-                readyKit = dto.readyKit?.sanitized(),
+                description = obj.strictString("description", ""),
+                rawLocation = obj.strictString("rawLocation", ""),
+                numericId = obj.strictInt("numericId", 0).coerceAtLeast(0),
+                deliveredAtUtcMs = obj.strictLong("deliveredAtUtcMs", 0L).coerceAtLeast(0L),
+                gridScope = obj.strictNullableString("gridScope").orEmpty().trim(),
+                seriesId = obj.strictNullableString("seriesId").orEmpty().trim(),
+                stageIndex = obj.strictInt("stageIndex", 0).coerceAtLeast(0),
+                recurrenceIntervalMs = obj.strictLong("recurrenceIntervalMs", 0L).coerceAtLeast(0L),
+                readyKit = readyKit?.sanitized(),
             )
+        }.getOrNull()
+
+        private fun JsonObject.strictString(key: String, default: String): String {
+            val elem = this[key] ?: return default
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected string for $key")
+            if (!prim.isString) throw IllegalArgumentException("Expected string for $key")
+            return prim.content
+        }
+
+        private fun JsonObject.strictNullableString(key: String): String? {
+            val elem = this[key] ?: return null
+            if (elem is JsonNull) return null
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected nullable string for $key")
+            if (!prim.isString) throw IllegalArgumentException("Expected nullable string for $key")
+            return prim.content
+        }
+
+        private fun JsonObject.strictInt(key: String, default: Int): Int {
+            val elem = this[key] ?: return default
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected int for $key")
+            if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected int for $key")
+            return prim.intOrNull ?: throw IllegalArgumentException("Expected int for $key")
+        }
+
+        private fun JsonObject.strictLong(key: String, default: Long): Long {
+            val elem = this[key] ?: return default
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected long for $key")
+            if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected long for $key")
+            return prim.longOrNull ?: throw IllegalArgumentException("Expected long for $key")
+        }
+
+        private fun JsonObject.strictNullableLong(key: String): Long? {
+            val elem = this[key] ?: return null
+            if (elem is JsonNull) return null
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected nullable long for $key")
+            if (prim.isString) throw IllegalArgumentException("Expected nullable long for $key")
+            return prim.longOrNull ?: throw IllegalArgumentException("Expected nullable long for $key")
+        }
+
+        private fun JsonObject.strictBoolean(key: String, default: Boolean): Boolean {
+            val elem = this[key] ?: return default
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected boolean for $key")
+            if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected boolean for $key")
+            return prim.booleanOrNull ?: throw IllegalArgumentException("Expected boolean for $key")
         }
 
         fun fromDraft(
@@ -437,8 +508,18 @@ object EventReminderStore {
                     item
                 }
             }
-            val remaining = normalized.filter { it.endTimeUtcMs > nowMs }
-            if (migrated || remaining.size != current.size) {
+            var rolledOver = false
+            val remaining = buildList(normalized.size) {
+                for (item in normalized) {
+                    if (item.endTimeUtcMs > nowMs) {
+                        add(item)
+                    } else if (item.recurrenceIntervalMs > 0L) {
+                        add(item.rolledOverPast(nowMs))
+                        rolledOver = true
+                    }
+                }
+            }.sortedBy { it.startTimeUtcMs }
+            if (migrated || rolledOver || remaining.size != current.size) {
                 writeToPrefs(sp, remaining)
             }
             val scopedFlow = scopedFlows.getOrPut(scope) {

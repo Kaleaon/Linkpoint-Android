@@ -596,7 +596,7 @@ internal fun QuickPrefsAddSettingSheet(
         onClose = onDismiss,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 124.dp,
+        compactBodyHeaderReserve = 160.dp,
         modifier = modifier.testTag("quick_prefs_add_setting_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

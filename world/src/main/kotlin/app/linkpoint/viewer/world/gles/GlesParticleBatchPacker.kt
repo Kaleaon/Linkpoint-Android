@@ -4,6 +4,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.ObjectUpdateBlip
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleSpriteBuffer
 import app.linkpoint.core.scene.WorldBeacon
@@ -41,6 +42,11 @@ internal interface GlesParticleDrawSink {
         indexCount: Int,
         indexByteOffset: Int,
     )
+
+    fun drawObjectUpdateBlips(
+        indexCount: Int,
+        indexByteOffset: Int,
+    ) {}
 }
 
 /**
@@ -54,16 +60,18 @@ internal interface GlesParticleDrawSink {
 internal class GlesParticleBatchPacker(
     val maxParticles: Int = DEFAULT_MAX_PARTICLES,
     val maxBeacons: Int = MAX_BEACON_QUADS,
+    val maxBlips: Int = MAX_OBJECT_UPDATE_BLIP_QUADS,
 ) {
     init {
         require(maxParticles >= 0) { "maxParticles must be >= 0, got $maxParticles" }
         require(maxBeacons >= 0) { "maxBeacons must be >= 0, got $maxBeacons" }
-        require((maxParticles + maxBeacons) * VERTICES_PER_QUAD <= MAX_UNSIGNED_SHORT_VERTICES) {
-            "Total vertex count ${(maxParticles + maxBeacons) * VERTICES_PER_QUAD} exceeds 16-bit GL_UNSIGNED_SHORT limit"
+        require(maxBlips >= 0) { "maxBlips must be >= 0, got $maxBlips" }
+        require((maxParticles + maxBeacons + maxBlips) * VERTICES_PER_QUAD <= MAX_UNSIGNED_SHORT_VERTICES) {
+            "Total vertex count ${(maxParticles + maxBeacons + maxBlips) * VERTICES_PER_QUAD} exceeds 16-bit GL_UNSIGNED_SHORT limit"
         }
     }
 
-    val maxQuads: Int = maxParticles + maxBeacons
+    val maxQuads: Int = maxParticles + maxBeacons + maxBlips
     val vertexBufferCapacityBytes: Int = maxQuads * BYTES_PER_QUAD
     val indexBufferCapacityBytes: Int = maxQuads * INDICES_PER_QUAD * INDEX_BYTES
 
@@ -89,6 +97,12 @@ internal class GlesParticleBatchPacker(
         private set
 
     var beaconQuadCount: Int = 0
+        private set
+
+    var blipFirstQuad: Int = 0
+        private set
+
+    var blipQuadCount: Int = 0
         private set
 
     var totalQuads: Int = 0
@@ -164,6 +178,8 @@ internal class GlesParticleBatchPacker(
         camY: Float = 0f,
         camZ: Float = 0f,
         shouldRenderTexture: ((UUID) -> Boolean)? = null,
+        objectUpdateBlips: List<ObjectUpdateBlip> = emptyList(),
+        nowNanos: Long = 0L,
     ): Int {
         val prevBatchCount = particleBatchCount
         for (i in 0 until prevBatchCount) {
@@ -172,6 +188,8 @@ internal class GlesParticleBatchPacker(
         particleBatchCount = 0
         beaconFirstQuad = 0
         beaconQuadCount = 0
+        blipFirstQuad = 0
+        blipQuadCount = 0
         totalQuads = 0
 
         outBuffer.clear()
@@ -382,7 +400,8 @@ internal class GlesParticleBatchPacker(
 
         beaconFirstQuad = nextQuad
         var emittedBeacons = 0
-        if (beacon != null && nextQuad < effectiveMaxQuads) {
+        val beaconBudget = minOf(maxBeacons, effectiveMaxQuads - nextQuad)
+        if (beacon != null && emittedBeacons < beaconBudget) {
             val bx = beacon.position.x
             val by = beacon.position.y
             val bz = beacon.position.z
@@ -412,10 +431,10 @@ internal class GlesParticleBatchPacker(
             emittedBeacons++
             nextQuad++
         }
-        if (categoryBeacons.isNotEmpty() && nextQuad < effectiveMaxQuads) {
+        if (categoryBeacons.isNotEmpty() && emittedBeacons < beaconBudget) {
             val safeHalfW = beaconHalfWidth.coerceIn(0.08f, 1.0f)
             for (i in categoryBeacons.indices) {
-                if (nextQuad >= effectiveMaxQuads) break
+                if (emittedBeacons >= beaconBudget) break
                 val cb = categoryBeacons[i]
                 val bx = cb.position.x
                 val by = cb.position.y
@@ -461,6 +480,52 @@ internal class GlesParticleBatchPacker(
         }
 
         beaconQuadCount = emittedBeacons
+        blipFirstQuad = nextQuad
+        var emittedBlips = 0
+        val blipBudget = minOf(maxBlips, effectiveMaxQuads - nextQuad)
+        if (objectUpdateBlips.isNotEmpty() && emittedBlips < blipBudget) {
+            val halfSize = OBJECT_UPDATE_BLIP_HALF_SIZE_METERS
+            val rightX = rx * halfSize
+            val rightY = ry * halfSize
+            val rightZ = rz * halfSize
+            val upX = ux * halfSize
+            val upY = uy * halfSize
+            val upZ = uz * halfSize
+            for (i in objectUpdateBlips.indices) {
+                if (emittedBlips >= blipBudget) break
+                val blip = objectUpdateBlips[i]
+                val alpha = blip.resolveAlpha(nowNanos)
+                if (alpha <= 0f) continue
+                val cx = blip.x
+                val cy = blip.y
+                val cz = blip.resolveWorldZ(nowNanos)
+                val kind = blip.kind
+                putQuad(
+                    outBuffer,
+                    cx - rightX - upX,
+                    cy - rightY - upY,
+                    cz - rightZ - upZ,
+                    cx + rightX - upX,
+                    cy + rightY - upY,
+                    cz + rightZ - upZ,
+                    cx + rightX + upX,
+                    cy + rightY + upY,
+                    cz + rightZ + upZ,
+                    cx - rightX + upX,
+                    cy - rightY + upY,
+                    cz - rightZ + upZ,
+                    kind.r,
+                    kind.g,
+                    kind.b,
+                    alpha,
+                    0f,
+                    1f,
+                )
+                emittedBlips++
+                nextQuad++
+            }
+        }
+        blipQuadCount = emittedBlips
         totalQuads = nextQuad
         outBuffer.flip()
         return totalQuads
@@ -468,7 +533,8 @@ internal class GlesParticleBatchPacker(
 
     /**
      * Dispatches one VBO orphan, one VBO upload at offset 0, and offset-indexed draw commands for
-     * every recorded particle batch followed by the beacon batch. No-ops when [totalQuads] is 0.
+     * every recorded particle batch followed by the beacon batch and always-on-top object update blips.
+     * No-ops when [totalQuads] is 0.
      */
     fun dispatch(
         data: ByteBuffer,
@@ -489,6 +555,12 @@ internal class GlesParticleBatchPacker(
             sink.drawBeacons(
                 indexCount = beaconQuadCount * INDICES_PER_QUAD,
                 indexByteOffset = beaconFirstQuad * INDICES_PER_QUAD * INDEX_BYTES,
+            )
+        }
+        if (blipQuadCount > 0) {
+            sink.drawObjectUpdateBlips(
+                indexCount = blipQuadCount * INDICES_PER_QUAD,
+                indexByteOffset = blipFirstQuad * INDICES_PER_QUAD * INDEX_BYTES,
             )
         }
     }
@@ -732,6 +804,8 @@ internal class GlesParticleBatchPacker(
         const val MAX_UNSIGNED_SHORT_VERTICES: Int = 65_535
         const val DEFAULT_MAX_PARTICLES: Int = 1536
         const val MAX_BEACON_QUADS: Int = 1 + BeaconClassifier.DEFAULT_MAX_BEACONS
+        const val MAX_OBJECT_UPDATE_BLIP_QUADS: Int = ObjectUpdateBlip.MAX_ACTIVE_BLIPS
+        const val OBJECT_UPDATE_BLIP_HALF_SIZE_METERS: Float = 0.12f
         const val WORLD_BEACON_HALF_WIDTH: Float = 0.22f
         const val WORLD_BEACON_HEIGHT_METERS: Float = 96f
         private const val INITIAL_BATCH_CAPACITY: Int = 32
