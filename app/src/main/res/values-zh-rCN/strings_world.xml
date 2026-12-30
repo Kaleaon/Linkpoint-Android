@@ -3341,6 +3341,8 @@
     <string name="world_gestures_soundboard_new_pack">新建分组</string>
     <string name="world_gestures_soundboard_pack_add">添加分组</string>
     <string name="world_gestures_soundboard_pack_delete_cd">删除分组 %1$s</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_message">确定要删除音效板分组“%1$s”吗？你的手势仍会保留在库存中。</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_title">要删除音效板分组吗？</string>
     <string name="world_gestures_soundboard_pack_name_label">分组名称</string>
     <string name="world_gestures_soundboard_pack_name_placeholder">俱乐部、问候、角色扮演…</string>
     <string name="world_gestures_soundboard_packs_section">分组</string>

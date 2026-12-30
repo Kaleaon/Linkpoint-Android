@@ -8,6 +8,7 @@ enum class PlacesTab {
     HISTORY,
     DESTINATIONS,
     ITINERARIES,
+    TRACKER,
 }
 
 object PlacesFavoriteReorderLogic {

@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -80,7 +81,12 @@ fun WorldGesturesSheet(
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
+    playActiveAction: (ActiveGesture) -> Unit = { host.session.playGesture(it) },
+    playInventoryAction: (InventoryItem) -> Unit = { host.session.playGestureItem(it) },
+    activateAction: (InventoryItem) -> Unit = { host.session.activateGesture(it) },
+    deactivateAction: (UUID) -> Unit = { host.session.deactivateGesture(it) },
 ) {
+    val context = LocalContext.current
     if (rememberRlvaInventoryLocked(host)) {
         RlvaLockedModalPlaceholder(
             title = stringResource(R.string.world_gestures_title),
@@ -154,7 +160,7 @@ fun WorldGesturesSheet(
         actionError = actionError,
         onDismissActionError = { actionError = null },
         onPlayActive = { gesture ->
-            runCatching { host.session.playGesture(gesture) }
+            runCatching { playActiveAction(gesture) }
                 .onSuccess {
                     val _ = host.gestureSoundboardStore.recordUsage(
                         accountScope = accountScope,
@@ -162,10 +168,10 @@ fun WorldGesturesSheet(
                         usedAtMs = System.currentTimeMillis(),
                     )
                 }
-                .onFailure { actionError = it.message }
+                .onFailure { actionError = it.toUserFacingError(context) }
         },
         onPlayInventory = { item ->
-            runCatching { host.session.playGestureItem(item) }
+            runCatching { playInventoryAction(item) }
                 .onSuccess {
                     val _ = host.gestureSoundboardStore.recordUsage(
                         accountScope = accountScope,
@@ -173,15 +179,15 @@ fun WorldGesturesSheet(
                         usedAtMs = System.currentTimeMillis(),
                     )
                 }
-                .onFailure { actionError = it.message }
+                .onFailure { actionError = it.toUserFacingError(context) }
         },
         onActivate = { item ->
-            runCatching { host.session.activateGesture(item) }
-                .onFailure { actionError = it.message }
+            runCatching { activateAction(item) }
+                .onFailure { actionError = it.toUserFacingError(context) }
         },
         onDeactivate = { itemId ->
-            runCatching { host.session.deactivateGesture(itemId) }
-                .onFailure { actionError = it.message }
+            runCatching { deactivateAction(itemId) }
+                .onFailure { actionError = it.toUserFacingError(context) }
         },
         onToggleFavorite = { gestureId ->
             val _ = host.gestureSoundboardStore.toggleFavorite(accountScope, gestureId)

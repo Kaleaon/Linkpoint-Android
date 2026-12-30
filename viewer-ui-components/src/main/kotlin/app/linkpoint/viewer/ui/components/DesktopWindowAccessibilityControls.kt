@@ -300,7 +300,7 @@ fun DesktopWindowGeometryPopover(
         lifecycleKey = panelId,
     ) {
         LaunchedEffect(panelId) {
-            popoverFocusRequester.requestFocus()
+            val _ = popoverFocusRequester.requestFocusSafely()
         }
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
