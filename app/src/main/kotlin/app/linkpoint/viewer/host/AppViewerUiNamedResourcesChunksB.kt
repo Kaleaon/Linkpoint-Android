@@ -310,6 +310,8 @@ internal fun resolveStringResChunk8(name: String): Int = when (name) {
     "mic_permission_recovery_sound_upload_title" -> R.string.mic_permission_recovery_sound_upload_title
     "mic_permission_recovery_voice_body" -> R.string.mic_permission_recovery_voice_body
     "mic_permission_recovery_voice_title" -> R.string.mic_permission_recovery_voice_title
+    "more_destinations_label" -> R.string.more_destinations_label
+    "more_destinations_subtitle" -> R.string.more_destinations_subtitle
     "more_inventory_label" -> R.string.more_inventory_label
     "more_mcp_agent_label" -> R.string.more_mcp_agent_label
     "notif_channel_event_reminders_desc" -> R.string.notif_channel_event_reminders_desc

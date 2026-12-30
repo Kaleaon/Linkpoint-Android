@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.linkpoint.core.model.CategoryDefaultPermissions
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -228,6 +230,16 @@ class OfflineBuildStudioState(
 
     var gridSettings: BuildGridSettings by mutableStateOf(BuildGridSettings())
         private set
+
+    var defaultCreationPermissions: DefaultCreationPermissions by mutableStateOf(DefaultCreationPermissions.DEFAULT)
+        private set
+
+    fun updateDefaultCreationPermissions(permissions: DefaultCreationPermissions) {
+        val sanitized = permissions.sanitized()
+        if (defaultCreationPermissions != sanitized) {
+            defaultCreationPermissions = sanitized
+        }
+    }
 
     var referenceLocalId: Long? by mutableStateOf(null)
         private set
@@ -827,6 +839,8 @@ class OfflineBuildStudioState(
         scene.putObject(prim)
         val storedPrim = scene.get(localId) ?: prim
         committedSnapshots[localId] = storedPrim
+        val createdInspectInfo = createInitialInspectInfo(storedPrim)
+        inspectInfoMap[localId] = createdInspectInfo
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -843,6 +857,8 @@ class OfflineBuildStudioState(
             beforeSelectedFaceIndex = beforeFaceIndex,
             afterSelectedFaceIndex = selectedFaceIndex,
             label = preset.label,
+            beforeInspectInfo = mapOf(localId to null),
+            afterInspectInfo = mapOf(localId to createdInspectInfo),
         )
         sceneGeometryVersion++
         markSceneMutated()
@@ -893,6 +909,8 @@ class OfflineBuildStudioState(
         scene.putObject(foliage)
         val storedObj = scene.get(localId) ?: foliage
         committedSnapshots[localId] = storedObj
+        val createdInspectInfo = createInitialInspectInfo(storedObj)
+        inspectInfoMap[localId] = createdInspectInfo
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -909,6 +927,8 @@ class OfflineBuildStudioState(
             beforeSelectedFaceIndex = beforeFaceIndex,
             afterSelectedFaceIndex = selectedFaceIndex,
             label = speciesLabel,
+            beforeInspectInfo = mapOf(localId to null),
+            afterInspectInfo = mapOf(localId to createdInspectInfo),
         )
         sceneGeometryVersion++
         markSceneMutated()
@@ -1047,6 +1067,8 @@ class OfflineBuildStudioState(
         scene.putObject(prim)
         val storedPrim = scene.get(localId) ?: prim
         committedSnapshots[localId] = storedPrim
+        val createdInspectInfo = createInitialInspectInfo(storedPrim)
+        inspectInfoMap[localId] = createdInspectInfo
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -1062,6 +1084,8 @@ class OfflineBuildStudioState(
             afterReferenceLocalId = referenceLocalId,
             beforeSelectedFaceIndex = beforeFaceIndex,
             afterSelectedFaceIndex = selectedFaceIndex,
+            beforeInspectInfo = mapOf(localId to null),
+            afterInspectInfo = mapOf(localId to createdInspectInfo),
         )
         sceneGeometryVersion++
         markSceneMutated()
@@ -1914,6 +1938,23 @@ class OfflineBuildStudioState(
         historyRevision++
         sceneGeometryVersion++
         markSceneMutated()
+    }
+
+    private fun createInitialInspectInfo(
+        prim: SimObject,
+        permissions: CategoryDefaultPermissions = defaultCreationPermissions.objects,
+    ): ObjectInspectInfo {
+        val clean = permissions.sanitized()
+        return ObjectInspectInfo(
+            objectId = prim.fullId ?: UUID(0L, prim.localId),
+            baseMask = InventoryPermissions.PERM_ALL,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            groupMask = clean.groupMask,
+            everyoneMask = clean.everyoneMask,
+            nextOwnerMask = clean.nextOwnerMask,
+            name = primNameMap[prim.localId]?.takeIf { it.isNotBlank() } ?: "Object #${prim.localId}",
+            description = "",
+        )
     }
 
     private fun defaultInspectInfo(prim: SimObject): ObjectInspectInfo = ObjectInspectInfo(

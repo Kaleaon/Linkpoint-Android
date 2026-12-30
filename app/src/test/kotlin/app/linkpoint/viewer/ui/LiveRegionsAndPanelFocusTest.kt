@@ -229,6 +229,9 @@ class LiveRegionsAndPanelFocusTest {
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt")
         val root = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainEffects.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainActiveContent.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainShellHost.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
