@@ -2096,6 +2096,8 @@
     <string name="world_build_studio_apply_texture_material">テクスチャとマテリアルを適用</string>
     <string name="world_build_studio_apply_transform">トランスフォームを適用</string>
     <string name="world_build_studio_base_material_load_failed">ベースマテリアルアセットを読み込めませんでした。</string>
+    <string name="world_build_studio_beam_off">ビームオフ</string>
+    <string name="world_build_studio_beam_on">ビームオン</string>
     <string name="world_build_studio_blank">パンフレット</string>
     <string name="world_build_studio_blank_texture_name">空白テクスチャ</string>
     <string name="world_build_studio_box_select">矩形選択</string>
@@ -4999,6 +5001,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">最大アバター複雑度</string>
     <string name="world_quick_prefs_panel_title">クイック設定</string>
     <string name="world_quick_prefs_parcel_section">土地と区画</string>
+    <string name="world_quick_prefs_pointat_private_summary">近くの住民に選択ビームを表示しない</string>
+    <string name="world_quick_prefs_pointat_private_title">選択ターゲットのヒントを送信しない</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">オブジェクト編集時に選択ビームを表示する</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">選択ビームを表示</string>
     <string name="world_quick_prefs_presence_auto_response">自動応答</string>
     <string name="world_quick_prefs_privacy_section">プライバシー</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">画面録画中は自動的に有効になります</string>

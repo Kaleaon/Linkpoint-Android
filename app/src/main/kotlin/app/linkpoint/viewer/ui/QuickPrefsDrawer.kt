@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -76,6 +77,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
@@ -547,21 +549,43 @@ fun QuickPrefsDrawer(
                                 valueFormatter = { "${it.roundToInt()} m" },
                                 sliderModifier = Modifier.testTag("quick_prefs_draw_distance"),
                             )
+                            val activeLocale = LocalConfiguration.current.locales.get(0)
+                                ?: LocaleFormatters.defaultLocale()
+                            val unlimitedArcLabel = stringResource(
+                                R.string.settings_graphics_max_non_impostor_avatars_unlimited,
+                            )
+                            val clampedMaxComplexity = RenderSettingBounds.clampMaxAvatarComplexity(maxComplexity)
                             ThemedAccordionSection(
                                 title = stringResource(R.string.world_quick_prefs_graphics_advanced_section),
                                 icon = LinkpointIcons.System.Sliders,
-                                summary = "${(maxComplexity / 1_000f).roundToInt()}k ARC · ${stringResource(frameRateCap.labelRes())}",
+                                summary = "${
+                                    formatMaxAvatarComplexityCompactLabel(
+                                        limit = clampedMaxComplexity,
+                                        unlimitedLabel = unlimitedArcLabel,
+                                        locale = activeLocale,
+                                    )
+                                } · ${stringResource(frameRateCap.labelRes())}",
                                 expanded = graphicsAdvancedExpanded,
                                 onToggle = { graphicsAdvancedExpanded = !graphicsAdvancedExpanded },
                                 modifier = Modifier.testTag("quick_prefs_accordion_graphics_advanced"),
                             ) {
                                 ThemedLabeledSlider(
                                     label = stringResource(R.string.world_quick_prefs_max_avatar_complexity_label),
-                                    value = maxComplexity.toFloat(),
-                                    onValueChange = { host.setMaxAvatarComplexity((it / 5_000f).roundToInt() * 5_000) },
-                                    valueRange = 20_000f..350_000f,
+                                    value = maxAvatarComplexityToSliderValue(clampedMaxComplexity),
+                                    onValueChange = { incoming ->
+                                        val snapped = (incoming / MAX_AVATAR_COMPLEXITY_SLIDER_STEP).roundToInt() *
+                                            MAX_AVATAR_COMPLEXITY_SLIDER_STEP
+                                        host.setMaxAvatarComplexity(sliderValueToMaxAvatarComplexity(snapped))
+                                    },
+                                    valueRange = MAX_AVATAR_COMPLEXITY_SLIDER_MIN..MAX_AVATAR_COMPLEXITY_SLIDER_MAX,
                                     unit = SliderValueUnit.INTEGER,
-                                    valueFormatter = { "${(it / 1_000f).roundToInt()}k ARC" },
+                                    valueFormatter = { sliderValue ->
+                                        formatMaxAvatarComplexityCompactLabel(
+                                            limit = sliderValueToMaxAvatarComplexity(sliderValue),
+                                            unlimitedLabel = unlimitedArcLabel,
+                                            locale = activeLocale,
+                                        )
+                                    },
                                     sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
                                 )
                                 ThemedCard(
@@ -1270,7 +1294,23 @@ private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
     val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
+    val privatePointAtTarget by host.privatePointAtTarget.collectAsStateWithLifecycle()
 
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_pointat_show_beam_title),
+        summary = stringResource(R.string.world_quick_prefs_pointat_show_beam_summary),
+        checked = showSelectionBeam,
+        onCheckedChange = host::setShowSelectionBeam,
+        modifier = Modifier.testTag("quick_prefs_pointat_show_beam"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_pointat_private_title),
+        summary = stringResource(R.string.world_quick_prefs_pointat_private_summary),
+        checked = privatePointAtTarget,
+        onCheckedChange = host::setPrivatePointAtTarget,
+        modifier = Modifier.testTag("quick_prefs_pointat_private"),
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
         summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),

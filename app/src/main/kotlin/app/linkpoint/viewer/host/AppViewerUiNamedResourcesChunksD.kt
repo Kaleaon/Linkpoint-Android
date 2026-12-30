@@ -313,6 +313,8 @@ internal fun resolveStringResChunk22(name: String): Int = when (name) {
     "world_build_studio_apply_texture_material" -> R.string.world_build_studio_apply_texture_material
     "world_build_studio_apply_transform" -> R.string.world_build_studio_apply_transform
     "world_build_studio_base_material_load_failed" -> R.string.world_build_studio_base_material_load_failed
+    "world_build_studio_beam_off" -> R.string.world_build_studio_beam_off
+    "world_build_studio_beam_on" -> R.string.world_build_studio_beam_on
     "world_build_studio_blank" -> R.string.world_build_studio_blank
     "world_build_studio_blank_texture_name" -> R.string.world_build_studio_blank_texture_name
     "world_build_studio_box_select" -> R.string.world_build_studio_box_select
@@ -1342,6 +1344,10 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_quick_prefs_lookat_show_lines_title" -> R.string.world_quick_prefs_lookat_show_lines_title
     "world_quick_prefs_lookat_show_names_summary" -> R.string.world_quick_prefs_lookat_show_names_summary
     "world_quick_prefs_lookat_show_names_title" -> R.string.world_quick_prefs_lookat_show_names_title
+    "world_quick_prefs_pointat_private_summary" -> R.string.world_quick_prefs_pointat_private_summary
+    "world_quick_prefs_pointat_private_title" -> R.string.world_quick_prefs_pointat_private_title
+    "world_quick_prefs_pointat_show_beam_summary" -> R.string.world_quick_prefs_pointat_show_beam_summary
+    "world_quick_prefs_pointat_show_beam_title" -> R.string.world_quick_prefs_pointat_show_beam_title
     "world_quick_prefs_sky_preset_custom" -> R.string.world_quick_prefs_sky_preset_custom
     "world_quick_prefs_sky_preset_golden_hour" -> R.string.world_quick_prefs_sky_preset_golden_hour
     "world_quick_prefs_sky_preset_midday" -> R.string.world_quick_prefs_sky_preset_midday

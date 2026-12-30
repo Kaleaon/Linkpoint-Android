@@ -2223,6 +2223,8 @@
     <string name="world_build_studio_apply_texture_material">Apply Texture &amp; Material</string>
     <string name="world_build_studio_apply_transform">Apply Transform</string>
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
+    <string name="world_build_studio_beam_off">Beam Off</string>
+    <string name="world_build_studio_beam_on">Beam On</string>
     <string name="world_build_studio_blank">Blank</string>
     <string name="world_build_studio_blank_texture_name">Blank Texture</string>
     <string name="world_build_studio_box_select">Box Select</string>
@@ -5238,6 +5240,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">Max Avatar Complexity</string>
     <string name="world_quick_prefs_panel_title">Quick-Prefs</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parcels</string>
+    <string name="world_quick_prefs_pointat_private_summary">Hide your selection beam from nearby residents</string>
+    <string name="world_quick_prefs_pointat_private_title">Don\'t send selection target hints</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Display selection beams when editing objects</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Show selection beam</string>
     <string name="world_quick_prefs_presence_auto_response">Auto-Response</string>
     <string name="world_quick_prefs_privacy_section">Privacy</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Active automatically while screen recording</string>
