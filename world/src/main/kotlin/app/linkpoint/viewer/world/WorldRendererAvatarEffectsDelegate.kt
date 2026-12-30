@@ -13,6 +13,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_A11Y_SCENE_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_VIRTUAL_SCENE_NODES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
+import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
@@ -335,6 +336,14 @@ internal class WorldRendererAvatarEffectsDelegate(
                     secondaryVisibility = secondaryPassVisibility,
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                     isolatedLocalId = isolatedLocalId,
+                    avatarVisibilityFilter = AvatarVisibilityFilter(
+                        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+                        friendAvatarIds = friendAvatarIds,
+                        maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                        isolatedLocalId = isolatedLocalId,
+                        selfLocalId = ownLocalId,
+                        ownAvatarId = session.selfId,
+                    ),
                 )
             }
             ownerTransformCache.beginFrame()
@@ -826,11 +835,16 @@ internal class WorldRendererAvatarEffectsDelegate(
     /** Tick live `llSetTextureAnim` UV offsets and `PARAMS_FLEXIBLE` spine bends on drawn prims. */
     fun stepDynamicEffects(nowNanos: Long) {
         with(host) {
-            hudRenderer.stepTextureAnims(elapsedSeconds, rm, nowNanos = nowNanos)
+            val effectsBudget = resolveEffectsBudget()
+            hudRenderer.stepTextureAnims(
+                elapsedSeconds = elapsedSeconds,
+                rm = rm,
+                nowNanos = nowNanos,
+                stepDivisor = effectsBudget.hudTextureAnimStepDivisor,
+            )
             hudRenderer.stepAngularKinematics(nowNanos)
             if (flexDrawnIds.isEmpty() && texAnimDrawnIds.isEmpty()) return
             if (flexDrawnIds.isNotEmpty()) {
-                val effectsBudget = resolveEffectsBudget()
                 val _ = FilamentFlexiStepper.step(
                     flexDrawnIds = flexDrawnIds,
                     drawn = drawn,
@@ -905,6 +919,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                     griefGuard = griefGuard,
                     selfAvatarId = session.selfId,
                     selfLocalId = ownLocalId ?: 0L,
+                    camPos = camPos,
+                    frameIndex = texAnimFrameCounter++,
+                    stepDivisor = effectsBudget.textureAnimStepDivisor,
+                    maxDistanceMeters = effectsBudget.maxTextureAnimDistanceMeters,
                 )
             }
         }

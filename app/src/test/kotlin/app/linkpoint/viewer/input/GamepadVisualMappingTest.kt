@@ -115,8 +115,11 @@ class GamepadVisualMappingTest {
 
     @Test
     fun controllerMappingDiagramUsesAccessibleControlsAndNoRawMaterialControls() {
-        val direct = File("src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt")
-        val file = if (direct.exists()) direct else File("feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt")
+        val file = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt"),
+            File("../feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt"),
+            File("feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt"),
+        ).firstOrNull { it.exists() } ?: File("../feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt")
         assertTrue(file.exists())
         val source = file.readText()
         val rawWidgetPattern = Regex("""(?<![A-Za-z0-9_])(Switch|Checkbox|RadioButton|Slider)\s*\(""")

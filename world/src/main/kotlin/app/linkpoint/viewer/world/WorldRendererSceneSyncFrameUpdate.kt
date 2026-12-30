@@ -16,6 +16,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
@@ -27,7 +28,12 @@ import kotlinx.coroutines.flow.update
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? = WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+    filter: RenderDebugFilter,
+    thermalTier: ThermalHeadroomTier = host.appliedThermalTier,
+    batterySaverEnabled: Boolean = host.effectiveBatterySaver,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = host.currentBudget.tier,
+): OcclusionCullingConfig? = WorldRendererSceneSyncDelegate.buildOcclusionConfig(
     deviceTier = host.deviceTier,
     filter = filter,
     viewProjValid = occlusionViewProjValid,
@@ -36,6 +42,9 @@ internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(filter: RenderD
     textureHasAlpha = occlusionTextureHasAlphaResolver,
     meshOccluderProxyBox = occlusionMeshProxyBoxResolver,
     heightmapSnapshot = if (filter.showTerrain) snapshotHeightmapForFoliage() else null,
+    thermalTier = thermalTier,
+    batterySaverEnabled = batterySaverEnabled,
+    budgetTier = budgetTier,
 )
 
 internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
@@ -410,11 +419,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             materials.refog(lighting)
         }
         val waterPowerPolicy = currentPowerLoadPolicy()
-        val waterPresetLevel = currentGraphicsPreset().level
+        val waterEffectsTier = effectsBudgetTier.toCoreQualityTier()
         val rippleConfig = if (postProcessingSupported && renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
             WaterRipplePolicy.resolve(
                 deviceTier = deviceTier,
-                presetLevel = waterPresetLevel,
+                effectsBudgetTier = waterEffectsTier,
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = waterPowerPolicy.thermalThrottling,
                 conserveMode = waterPowerPolicy.conserveMode,
@@ -435,7 +444,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
             UnderwaterCausticsPolicy.resolve(
                 deviceTier = deviceTier,
-                presetLevel = waterPresetLevel,
+                effectsBudgetTier = waterEffectsTier,
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = waterPowerPolicy.thermalThrottling,
                 conserveMode = waterPowerPolicy.conserveMode,
@@ -443,6 +452,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         } else {
             UnderwaterCausticsConfig.DISABLED
         }
+        waterPrimRenderer.setEffectsEnabled(causticsConfig.enabled)
         if (causticsConfig.enabled) {
             UnderwaterCaustics.resolveTintColor(
                 lightDiffuseR = lighting.lightColor[0],
@@ -617,6 +627,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         }
         val labelsStartNs = System.nanoTime()
         val labelAvatarQuality = resolveAvatarQualityPolicy()
+        val labelVisibilityFilter = AvatarVisibilityFilter(
+            renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+            friendAvatarIds = friendAvatarIds,
+            maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+            isolatedLocalId = renderDebugFilter.isolatedLocalId,
+            selfLocalId = ownLocalId,
+            ownAvatarId = session.selfId,
+        )
         CoreTrace.section("Linkpoint.ProjectedLabels") {
             projectedLabels.update(
                 session = session,
@@ -650,6 +668,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
                 isolatedLocalId = renderDebugFilter.isolatedLocalId,
+                avatarVisibilityFilter = labelVisibilityFilter,
             )
             gizmoController.updateFrame(
                 pose = pose,
@@ -1070,7 +1089,12 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
                 userMaxNonImpostorAvatars = maxNonImpostorAvatars,
             ),
             maxDrawnObjects = effectiveMaxDrawnObjects(),
-            occlusionConfig = buildOcclusionConfig(filter),
+            occlusionConfig = buildOcclusionConfig(
+                filter = filter,
+                thermalTier = appliedThermalTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                budgetTier = currentBudget.tier,
+            ),
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion.get(),
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
