@@ -578,7 +578,7 @@ class FilamentRendererSafetyTest {
         val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
         val normalized = worldSrc.replace(Regex("\\s+"), " ")
         val liveCallPattern = Regex(
-            """instanceForWithLabel\(\s*o,\s*f,\s*liveTex,\s*pbr,\s*liveNormalTex,\s*liveMrTex,\s*liveEmissiveTex""",
+            """instanceForWithLabel\(\s*o,\s*f,\s*liveTex,\s*pbr,\s*liveNormalTex,\s*liveOrmSel\.mrTexture,\s*liveEmissiveTex""",
         )
         assertTrue(
             "refreshTextures must re-resolve resident textures via peekResident without falling back to evicted handles",

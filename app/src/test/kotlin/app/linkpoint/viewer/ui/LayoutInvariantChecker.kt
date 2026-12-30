@@ -1711,6 +1711,10 @@ object LayoutInvariantChecker {
         "shell_cyberpunk_rail",
         "shell_cyberpunk_rail_telemetry",
         "shell_cyberpunk_bar",
+        // Shared bottom audio and soft-key bars
+        "document_audio_mini_player_bar",
+        "soft_key_bar",
+        "modal_soft_key_bar",
     )
 
     private fun resolveFallbackBookHingeRangeDp(
