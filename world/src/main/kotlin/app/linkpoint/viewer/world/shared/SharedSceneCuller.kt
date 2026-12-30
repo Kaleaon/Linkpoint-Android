@@ -49,8 +49,6 @@ object SharedSceneCuller {
         attachRoot.isAnimesh ||
         scene.animeshRoot(o) != null
 
-    internal fun isSizeCullExemptWorldAnimesh(o: SimObject, scene: SceneStore): Boolean = o.isAnimesh || scene.animeshRoot(o) != null
-
     internal fun isSizeCullExemptFunctional(o: SimObject): Boolean = o.isLight ||
         o.isReflectionProbe ||
         o.particles != null ||

@@ -23,13 +23,16 @@ internal fun usesFullBleedFrostedBarDivider(
     useFrostedCapsuleChrome: Boolean,
 ): Boolean = useFrostedGlass && !useFrostedCapsuleChrome
 
+/** Renders pack-specific viewport edge divider rules shared by [DesktopMenuBar] and [DesktopTaskbar]. */
 @Composable
 internal fun DesktopBarViewportDividers(
+    state: ShellChromeState,
     tagPrefix: String,
     lcarsSweepColors: LcarsDesktopSweepColors?,
     lcarsEndCapShape: Shape,
     stargateDividerColor: Color?,
     isArtDeco: Boolean,
+    isCyberpunk: Boolean,
     showFullBleedFrostedDivider: Boolean,
     chromeRuleWidth: Dp,
     barContainerColor: Color,
@@ -61,6 +64,9 @@ internal fun DesktopBarViewportDividers(
             showSteppedTicks = true,
             surfaceBackground = barContainerColor,
         )
+    }
+    if (isCyberpunk) {
+        DesktopCyberpunkBarRule(state, barContainerColor, "${tagPrefix}_cyberpunk_divider")
     }
     if (showFullBleedFrostedDivider) {
         ThemedHorizontalDivider(

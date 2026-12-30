@@ -28,6 +28,7 @@ import app.linkpoint.viewer.world.gles.GlesPlanarReflectionCullingState
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesTransparentSortScratch
 import app.linkpoint.viewer.world.gles.GlesUniformBuffers
 import app.linkpoint.viewer.world.gles.GlesWaterPlanarReflectionPass
 import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.world.gles.filterTransparentDrawItemsForReflectionPa
 import app.linkpoint.viewer.world.gles.handleGlesWaterPlanarReflectionDisabled
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.shouldUseGlesWaterRefraction
+import app.linkpoint.viewer.world.gles.sortTransparentDrawItemsBackToFront
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
@@ -47,6 +49,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -2005,5 +2008,189 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             out = reflTransOut,
         )
         assertEquals(listOf(transparentHeadSilhouette), reflTrans)
+    }
+
+    @Test
+    fun waterReflectionTransparentFilterSortsByReflectedCameraWithoutMutatingSourceOrDistSq() {
+        val waterHeight = 20f
+        val mainCamPos = floatArrayOf(128f, 128f, 30f)
+        val reflCamPos = FloatArray(3)
+        GlesWaterPlanarReflectionPass.buildMirroredCameraPos(mainCamPos, waterHeight, reflCamPos)
+        assertArrayEquals(floatArrayOf(128f, 128f, 10f), reflCamPos, 1e-5f)
+
+        fun itemAt(
+            localId: Long,
+            x: Float,
+            y: Float,
+            z: Float,
+            mainDistSq: Float,
+            localSortCenterZ: Float = 0f,
+            dynamicLocalSortCenter: FloatArray? = null,
+        ): GlesDrawItem<Int> = GlesDrawItem(
+            localId = localId,
+            mesh = localId.toInt(),
+            modelMatrix = floatArrayOf(
+                1f, 0f, 0f, 0f,
+                0f, 1f, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                x, y, z, 1f,
+            ),
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 0.5f,
+            distSq = mainDistSq,
+            worldBoundingRadius = 2f,
+            localSortCenterZ = localSortCenterZ,
+            dynamicLocalSortCenter = dynamicLocalSortCenter,
+        )
+
+        // Relative to main camera (128, 128, 30):
+        // - lowFoliage (z=21): main distSq = 181 (farther), refl distSq = 221 (closer)
+        // - midGlass via localSortCenterZ=+5 from z=20 (world z=25): main distSq = 125, refl distSq = 325
+        // - dynamicRigged via dynamicLocalSortCenter=[0,0,+8] from z=20 (world z=28): main distSq = 104, refl distSq = 424
+        // - highGlass (z=29): main distSq = 101 (closest), refl distSq = 461 (farthest)
+        val dynamicCenter = floatArrayOf(0f, 0f, 8f)
+        val lowFoliage = itemAt(1L, 128f, 138f, 21f, mainDistSq = 181f)
+        val midGlass = itemAt(2L, 128f, 138f, 20f, mainDistSq = 125f, localSortCenterZ = 5f)
+        val dynamicRigged = itemAt(3L, 128f, 138f, 20f, mainDistSq = 104f, localSortCenterZ = -2f, dynamicLocalSortCenter = dynamicCenter)
+        val highGlass = itemAt(4L, 128f, 138f, 29f, mainDistSq = 101f)
+        val sourceBuckets = mutableListOf(lowFoliage, midGlass, dynamicRigged, highGlass)
+
+        // Null culler + empty reflectionOnlyLocalIds must copy into out and sort without mutating sourceBuckets.
+        val out = ArrayList<GlesDrawItem<Int>>()
+        val sortScratch = GlesTransparentSortScratch(initialCapacity = 16)
+        val initialDistBuf = sortScratch.distSq
+        val initialIdxBuf = sortScratch.indices
+        val initialAuxBuf = sortScratch.auxIndices
+
+        val sorted = filterTransparentDrawItemsForReflectionPass(
+            transparentItems = sourceBuckets,
+            reflectionCuller = null,
+            reflectionOnlyLocalIds = emptySet(),
+            out = out,
+            allReflectionOnlyLocalIds = emptySet(),
+            cameraPos = reflCamPos,
+            sortScratch = sortScratch,
+        )
+
+        assertSame("Null-culler sort must write into caller scratch list", out, sorted)
+        assertEquals(
+            "Reflected camera at z=10 must reverse vertical transparent depth order",
+            listOf(4L, 3L, 2L, 1L),
+            sorted.map { it.localId },
+        )
+        assertEquals(
+            "Source buckets.transparent must remain in original main-camera order",
+            listOf(1L, 2L, 3L, 4L),
+            sourceBuckets.map { it.localId },
+        )
+        assertEquals(181f, lowFoliage.distSq, 0f)
+        assertEquals(125f, midGlass.distSq, 0f)
+        assertEquals(104f, dynamicRigged.distSq, 0f)
+        assertEquals(101f, highGlass.distSq, 0f)
+        assertSame("Sort scratch distSq array must be reused", initialDistBuf, sortScratch.distSq)
+        assertSame("Sort scratch indices array must be reused", initialIdxBuf, sortScratch.indices)
+        assertSame("Sort scratch auxIndices array must be reused", initialAuxBuf, sortScratch.auxIndices)
+
+        // Mutating dynamicLocalSortCenter updates reflected sort order on the next frame without reallocating scratch.
+        dynamicCenter[2] = 0.5f // world z = 20.5 -> closer to reflCamPos than lowFoliage (z = 21)
+        val resorted = filterTransparentDrawItemsForReflectionPass(
+            transparentItems = sourceBuckets,
+            reflectionCuller = null,
+            reflectionOnlyLocalIds = emptySet(),
+            out = out,
+            allReflectionOnlyLocalIds = emptySet(),
+            cameraPos = reflCamPos,
+            sortScratch = sortScratch,
+        )
+        assertEquals(listOf(4L, 2L, 1L, 3L), resorted.map { it.localId })
+        assertSame(initialDistBuf, sortScratch.distSq)
+
+        // Invalid / short / non-finite cameraPos skips sorting and preserves incoming order.
+        val invalidCamOut = ArrayList<GlesDrawItem<Int>>()
+        val shortCamResult = filterTransparentDrawItemsForReflectionPass(
+            transparentItems = sourceBuckets,
+            reflectionCuller = null,
+            reflectionOnlyLocalIds = emptySet(),
+            out = invalidCamOut,
+            allReflectionOnlyLocalIds = emptySet(),
+            cameraPos = floatArrayOf(128f, 128f),
+            sortScratch = sortScratch,
+        )
+        assertSame("Short cameraPos should skip sorting and return source list directly", sourceBuckets, shortCamResult)
+        val nanCamResult = filterTransparentDrawItemsForReflectionPass(
+            transparentItems = sourceBuckets,
+            reflectionCuller = null,
+            reflectionOnlyLocalIds = emptySet(),
+            out = invalidCamOut,
+            allReflectionOnlyLocalIds = emptySet(),
+            cameraPos = floatArrayOf(Float.NaN, 128f, 10f),
+            sortScratch = sortScratch,
+        )
+        assertSame("Non-finite cameraPos should skip sorting and return source list directly", sourceBuckets, nanCamResult)
+
+        // Single-item list skips sorting safely.
+        val singleSource = listOf(lowFoliage)
+        val singleResult = filterTransparentDrawItemsForReflectionPass(
+            transparentItems = singleSource,
+            reflectionCuller = null,
+            reflectionOnlyLocalIds = emptySet(),
+            out = invalidCamOut,
+            allReflectionOnlyLocalIds = emptySet(),
+            cameraPos = reflCamPos,
+            sortScratch = sortScratch,
+        )
+        assertSame(singleSource, singleResult)
+    }
+
+    @Test
+    fun sortTransparentDrawItemsBackToFrontIsStableAcrossMergeRunsAndGrowsScratch() {
+        // 40 items (> 16 insertion-sort run threshold) with grouped equal distances to verify merge stability & buffer growth.
+        val camPos = floatArrayOf(0f, 0f, 0f)
+        val items = ArrayList<GlesDrawItem<Int>>(40)
+        // Assign 4 distance tiers (z = 2, 4, 6, 8) repeated 10 times so equidistant items span merge runs.
+        for (i in 0 until 40) {
+            val tier = (i % 4) + 1
+            val z = tier * 2f
+            items += GlesDrawItem(
+                localId = i.toLong(),
+                mesh = i,
+                modelMatrix = floatArrayOf(
+                    1f, 0f, 0f, 0f,
+                    0f, 1f, 0f, 0f,
+                    0f, 0f, 1f, 0f,
+                    0f, 0f, z, 1f,
+                ),
+                textureGlId = 1,
+                colorR = 1f,
+                colorG = 1f,
+                colorB = 1f,
+                colorA = 0.5f,
+                distSq = 999f,
+            )
+        }
+        val scratch = GlesTransparentSortScratch(initialCapacity = 16)
+        sortTransparentDrawItemsBackToFront(items, camPos, scratch)
+
+        assertTrue("Scratch buffer must grow to fit 40 items", scratch.distSq.size >= 40)
+        val grownDistBuf = scratch.distSq
+
+        // Expected order: tier 4 (i = 3, 7, 11, ...), tier 3 (2, 6, 10, ...), tier 2 (1, 5, 9, ...), tier 1 (0, 4, 8, ...).
+        val expectedIds = buildList {
+            for (tierRem in 3 downTo 0) {
+                for (i in 0 until 40) {
+                    if (i % 4 == tierRem) add(i.toLong())
+                }
+            }
+        }
+        assertEquals(expectedIds, items.map { it.localId })
+        assertTrue("GlesDrawItem.distSq must never be mutated", items.all { it.distSq == 999f })
+
+        // Re-running on already-sorted list reuses grown scratch buffers without reallocating or changing order.
+        sortTransparentDrawItemsBackToFront(items, camPos, scratch)
+        assertEquals(expectedIds, items.map { it.localId })
+        assertSame("Grown scratch distSq array must be reused on subsequent calls", grownDistBuf, scratch.distSq)
     }
 }

@@ -534,9 +534,9 @@ inline fun runAggressiveOffscreenPassTeardown(
  * overridden with `depth_only.mat` during [SceneDepthPass].
  *
  * Alpha-masked shaders (`prim_mask`, `prim_lit_mask`, `prim_lit_ext_mask`, `avatar_skin_sss_mask`,
- * and their `*_low` / `*_instanced` / `*_probe_mask` / `*_proj_mask` variants) return `false` so
- * foliage and cutout silhouettes keep accurate alpha-tested depth. Blended, refractive, hidden,
- * and uninitialized paths also return `false`.
+ * and their `*_low` / `*_instanced` / `*_probe_mask` / `*_proj_mask` / `*_fl2_mask` variants)
+ * return `false` so foliage and cutout silhouettes keep accurate alpha-tested depth. Blended,
+ * refractive, hidden, and uninitialized paths also return `false`.
  */
 internal fun isDepthOnlySwappableShaderPath(materialName: String?): Boolean {
     if (materialName.isNullOrEmpty()) return false
@@ -550,6 +550,7 @@ internal fun isDepthOnlySwappableShaderPath(materialName: String?): Boolean {
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
         RenderTierPolicy.MATERIAL_PRIM_MIRROR,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
         Materials.MATERIAL_TERRAIN,

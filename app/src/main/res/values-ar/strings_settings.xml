@@ -1875,6 +1875,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">مسافة رسم الأفاتار</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">مطابقة العالم</string>
     <string name="settings_graphics_avatar_draw_distance_summary">يحدّ المسافة للأفاتارات البعيدة ومرفقاتها دون تقليل مسافة رسم العالم. يظل أفاتارك مرئياً دائماً.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">تقوم مسافة رسم العالم أو منظّم الإطارات أو RLVa حاليًا بتقييد مسافة عرض الأفاتار البعيد النشطة.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 م</string>
     <string name="settings_graphics_avatar_lod_label">تفاصيل شبكة الأفاتار (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">مطابقة العالم</string>
@@ -1914,6 +1915,7 @@
     <string name="settings_graphics_badge_governor_balanced">المنظّم: متوازن</string>
     <string name="settings_graphics_badge_governor_conserve">المنظّم: توفير</string>
     <string name="settings_graphics_badge_hardware_limit">حد العتاد</string>
+    <string name="settings_graphics_badge_high_end_tier">فئة عالية الأداء</string>
     <string name="settings_graphics_badge_thermal_limit">حدّ الحرارة</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · توفير البطارية (30 إطاراً/ث)"</string>

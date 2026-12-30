@@ -12,7 +12,6 @@
 # (or run `python3 tools/ci/check_ime_branch_swaps.py --write-allowlist`).
 #
 # Format: <repo-relative-path> <max_branch_swaps>
-app/src/main/kotlin/app/linkpoint/viewer/ui/ChatEmojiPickerSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/EstateTopObjectsSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryPanel.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt 1

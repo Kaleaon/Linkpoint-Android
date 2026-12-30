@@ -311,6 +311,7 @@ fun resolveSurfaceAndBorderTokens(
     val chromeProfile = resolveChromeProfile(layout)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
+    val isAquaPorcelain = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val glossCardSurface = if (isGloss) {
         ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight)
@@ -332,6 +333,39 @@ fun resolveSurfaceAndBorderTokens(
     } else {
         emptyList()
     }
+    val aquaPorcelainCardIsLight = ColorContrast.isLightSurface(cardContrastSurface)
+    val aquaPorcelainCardHighlight = ColorContrast.aquaPorcelainHighlightFor(
+        colorScheme = colorScheme,
+        isLightBackdrop = aquaPorcelainCardIsLight,
+        specularHighlight = extra.specularHighlight,
+    )
+    val aquaPorcelainBorderEnvelope = if (isAquaPorcelain) {
+        val cardBases = buildList {
+            add(cardContrastSurface.copy(alpha = 1f))
+            add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+            if (panelSurface.alpha < 1f) {
+                add(ColorContrast.compositeOver(panelSurface, ColorContrast.BLACK))
+                add(ColorContrast.compositeOver(panelSurface, ColorContrast.WHITE))
+            } else {
+                add(panelSurface.copy(alpha = 1f))
+            }
+        }.distinct()
+        cardBases.flatMap { base ->
+            val isLightBackdrop = ColorContrast.isLightSurface(base)
+            ColorContrast.aquaPorcelainCompositeEnvelope(
+                base = base,
+                highlight = ColorContrast.aquaPorcelainHighlightFor(
+                    colorScheme = colorScheme,
+                    isLightBackdrop = isLightBackdrop,
+                    specularHighlight = extra.specularHighlight,
+                ),
+                shadow = colorScheme.scrim,
+                isLightBackdrop = isLightBackdrop,
+            )
+        }.distinct()
+    } else {
+        emptyList()
+    }
     val cardContentColor = when {
         isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
@@ -344,6 +378,16 @@ fun resolveSurfaceAndBorderTokens(
             highlight = glossHighlight,
             preferred = colorScheme.onSurface,
             alternate = colorScheme.onBackground,
+            minRatio = textFloor,
+        )
+
+        isAquaPorcelain -> ColorContrast.bestOnAquaPorcelainColor(
+            base = cardContrastSurface,
+            highlight = aquaPorcelainCardHighlight,
+            shadow = colorScheme.scrim,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            isLightBackdrop = aquaPorcelainCardIsLight,
             minRatio = textFloor,
         )
 
@@ -378,6 +422,12 @@ fun resolveSurfaceAndBorderTokens(
             rawBorderColor,
             cardContrastSurface,
             glossCardSurface,
+            chromeFloor,
+        )
+
+        isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+            rawBorderColor,
+            aquaPorcelainBorderEnvelope,
             chromeFloor,
         )
 

@@ -10233,6 +10233,74 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun cyberpunkDesktopBars_renderTelemetryRuleDividersOnlyForCyberpunkPack() {
+        var currentPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var currentTelemetry by mutableStateOf<ShellTelemetrySummary?>(
+            ShellTelemetrySummary(
+                fps = 48,
+                simStatus = "SIM OK",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("cyber_ice"),
+                layout = currentPack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ).copy(telemetry = currentTelemetry),
+                    ) {
+                        Text("Cyberpunk Desktop Body")
+                    }
+                }
+            }
+        }
+
+        // Connected FPS telemetry mode
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar_cyberpunk_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cyberpunk_divider").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertDoesNotExist()
+
+        // Offline destination-index fallback mode
+        composeRule.runOnUiThread { currentTelemetry = null }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar_cyberpunk_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cyberpunk_divider").assertIsDisplayed()
+
+        // Sibling packs must not render Cyberpunk desktop bar dividers
+        val nonCyberpunkPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LCARS,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.SWISS,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.PRESS,
+            LayoutPacks.TERMINAL,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        for (pack in nonCyberpunkPacks) {
+            composeRule.runOnUiThread { currentPack = pack }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_bar_cyberpunk_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_cyberpunk_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun stargateDesktopBars_suppressBarBorderWhileRenderingStargateDividers() {
         val stargatePalettes = listOf(
             Palettes.byKey("stargate_atlantis"),

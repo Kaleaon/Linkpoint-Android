@@ -3,33 +3,62 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.net.InetSocketAddress
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying that [EepEditorDialog] pins its mode tabs and
- * action footer outside the inner scrollable slider body, resets scroll on tab switches, and
- * exposes inventory Load and Save actions from Sky, Water, and Day Cycle tabs.
+ * action footer outside the inner scrollable slider body, resets scroll on tab switches,
+ * exposes inventory Load and Save actions from Sky, Water, and Day Cycle tabs, sanitizes
+ * user-facing errors, propagates [CancellationException], formats saved asset status copy with
+ * the resolved asset name, and guards [EepSaveToInventoryDialog] dismissal while work is active.
  */
 @RunWith(RobolectricTestRunner::class)
 class EepEditorDialogRobolectricTest {
@@ -55,6 +84,71 @@ class EepEditorDialogRobolectricTest {
                     )
                 }
             }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun configureConnectedSession(
+        session: ViewerSession,
+        caps: Map<String, String>,
+        fakeHttp: Http? = null,
+    ): () -> Unit {
+        val stateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        val capsField = ViewerSession::class.java.getDeclaredField("_capabilities").apply { isAccessible = true }
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking").apply { isAccessible = true }
+        val sessionIdField = ViewerSession::class.java.getDeclaredField("sessionIdBacking").apply { isAccessible = true }
+        val circuitField = ViewerSession::class.java.getDeclaredField("circuit").apply { isAccessible = true }
+        val httpField = ViewerSession::class.java.getDeclaredField("http").apply { isAccessible = true }
+
+        val stateFlow = stateField.get(session) as MutableStateFlow<ConnectionState>
+        val capsFlow = capsField.get(session) as MutableStateFlow<Map<String, String>>
+        val invFlow = invField.get(session) as MutableStateFlow<InventoryState>
+
+        val prevState = stateFlow.value
+        val prevCaps = capsFlow.value
+        val prevInv = invFlow.value
+        val prevAgent = agentField.get(session)
+        val prevSessionId = sessionIdField.get(session)
+        val prevCircuit = circuitField.get(session)
+        val prevHttp = httpField.get(session)
+
+        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val settingsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000056")
+        agentField.set(session, UUID.fromString("11111111-1111-4111-8111-111111111111"))
+        sessionIdField.set(session, UUID.randomUUID())
+        circuitField.set(
+            session,
+            Circuit(
+                scope = circuitScope,
+                remote = InetSocketAddress("127.0.0.1", 9),
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            ),
+        )
+        invFlow.value = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                settingsFolderId to InventoryFolder(settingsFolderId, rootId, "Settings", 56, 1),
+            ),
+            loaded = setOf(rootId, settingsFolderId),
+        )
+        stateFlow.value = ConnectionState.CONNECTED
+        capsFlow.value = caps
+        if (fakeHttp != null) {
+            httpField.set(session, fakeHttp)
+        }
+
+        return {
+            httpField.set(session, prevHttp)
+            capsFlow.value = prevCaps
+            stateFlow.value = prevState
+            invFlow.value = prevInv
+            agentField.set(session, prevAgent)
+            sessionIdField.set(session, prevSessionId)
+            circuitField.set(session, prevCircuit)
+            circuitScope.cancel()
         }
     }
 
@@ -137,5 +231,197 @@ class EepEditorDialogRobolectricTest {
         val _ = composeRule.onNodeWithTag("eep_save_target_day_cycle").assertIsSelected()
         val _ = composeRule.onNodeWithTag("eep_save_target_sky").assertIsNotSelected()
         val _ = composeRule.onNodeWithTag("eep_save_cancel").performClick()
+    }
+
+    @Test
+    fun gridApplyErrorsAreSanitizedAndNeverLeakCapabilityNamesOrHttpStatus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val restoreMissingCap = configureConnectedSession(
+            session = app.host.session,
+            caps = emptyMap(),
+        )
+        try {
+            mountConstrainedEepEditor(heightDp = 560)
+
+            // Missing ExtEnvironment capability -> localized capability unavailable copy.
+            val _ = composeRule.onNodeWithTag("eep_apply_region").performClick()
+            val _ = composeRule.onNodeWithTag("eep_confirm_apply").performClick()
+            composeRule.waitForIdle()
+
+            val expectedCapUnavailable = app.getString(R.string.core_error_capability_unavailable)
+            val _ = composeRule.onNodeWithTag("eep_editor_error")
+                .assertIsDisplayed()
+                .assertTextEquals(expectedCapUnavailable)
+            assertFalse(expectedCapUnavailable.contains("ExtEnvironment"))
+        } finally {
+            restoreMissingCap()
+        }
+
+        val http503 = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(503, ByteArray(0))
+        }
+        val restoreHttpFailure = configureConnectedSession(
+            session = app.host.session,
+            caps = mapOf("ExtEnvironment" to "https://sim.example/cap/ExtEnvironment"),
+            fakeHttp = http503,
+        )
+        try {
+            val _ = composeRule.onNodeWithTag("eep_apply_region").performClick()
+            val _ = composeRule.onNodeWithTag("eep_confirm_apply").performClick()
+            composeRule.waitForIdle()
+
+            val expectedServerError = app.getString(R.string.core_error_server_request_failed)
+            val _ = composeRule.onNodeWithTag("eep_editor_error")
+                .assertIsDisplayed()
+                .assertTextEquals(expectedServerError)
+            assertFalse(expectedServerError.contains("ExtEnvironment"))
+            assertFalse(expectedServerError.contains("503"))
+        } finally {
+            restoreHttpFailure()
+        }
+    }
+
+    @Test
+    fun gridApplyCancellationPropagatesWithoutShowingErrorAndResetsWorking() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val cancellingHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = throw CancellationException("simulated grid apply cancellation")
+        }
+        val restore = configureConnectedSession(
+            session = app.host.session,
+            caps = mapOf("ExtEnvironment" to "https://sim.example/cap/ExtEnvironment"),
+            fakeHttp = cancellingHttp,
+        )
+        try {
+            mountConstrainedEepEditor(heightDp = 560)
+
+            val _ = composeRule.onNodeWithTag("eep_apply_region").performClick()
+            val _ = composeRule.onNodeWithTag("eep_confirm_apply").performClick()
+            composeRule.waitForIdle()
+
+            // CancellationException must not be swallowed into errorText, and finally must clear working.
+            composeRule.onNodeWithTag("eep_editor_error").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("eep_apply_region").assertIsEnabled()
+        } finally {
+            restore()
+        }
+    }
+
+    @Test
+    fun saveToInventoryShowsResolvedAssetNameAndFallsBackWhenBlank() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val capUrl = "https://sim.example/cap/new-file-agent-inventory"
+        val uploaderUrl = "https://sim.example/cap/upload-settings"
+        val createdAssetId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val createdItemId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+        val uploadHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
+                capUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "state" to "upload",
+                            "uploader" to uploaderUrl,
+                            "upload_price" to 0,
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                uploaderUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "state" to "complete",
+                            "new_asset" to createdAssetId,
+                            "new_inventory_item" to createdItemId,
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+        }
+        val restore = configureConnectedSession(
+            session = app.host.session,
+            caps = mapOf("NewFileAgentInventory" to capUrl),
+            fakeHttp = uploadHttp,
+        )
+        try {
+            mountConstrainedEepEditor(heightDp = 560)
+
+            // Custom asset name -> status banner shows asset name, never the raw UUID.
+            val _ = composeRule.onNodeWithTag("eep_open_save_dialog_button").performClick()
+            composeRule.onNodeWithTag("eep_asset_name_input").performTextClearance()
+            composeRule.onNodeWithTag("eep_asset_name_input").performTextInput("Golden Hour")
+            val _ = composeRule.onNodeWithTag("eep_save_inventory_button").performClick()
+            composeRule.waitForIdle()
+
+            val expectedCustomStatus = app.getString(R.string.world_eep_status_saved, "Golden Hour")
+            val _ = composeRule.onNodeWithTag("eep_editor_status")
+                .assertIsDisplayed()
+                .assertTextEquals(expectedCustomStatus)
+            assertFalse(expectedCustomStatus.contains(createdAssetId.toString()))
+
+            // Whitespace-only name -> falls back to default asset name (no empty parentheses).
+            val _ = composeRule.onNodeWithTag("eep_open_save_dialog_button").performClick()
+            composeRule.onNodeWithTag("eep_asset_name_input").performTextClearance()
+            composeRule.onNodeWithTag("eep_asset_name_input").performTextInput("   ")
+            val _ = composeRule.onNodeWithTag("eep_save_inventory_button").performClick()
+            composeRule.waitForIdle()
+
+            val defaultName = app.getString(R.string.world_eep_editor_default_asset_name)
+            val expectedFallbackStatus = app.getString(R.string.world_eep_status_saved, defaultName)
+            val _ = composeRule.onNodeWithTag("eep_editor_status")
+                .assertIsDisplayed()
+                .assertTextEquals(expectedFallbackStatus)
+        } finally {
+            restore()
+        }
+    }
+
+    @Test
+    fun saveToInventoryDialogBlocksCancelAndDismissWhileWorking() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var workingState by mutableStateOf(true)
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EepSaveToInventoryDialog(
+                    host = app.host,
+                    assetName = "Sunset",
+                    onAssetNameChange = {},
+                    saveTargetIndex = 1,
+                    onSelectSaveTarget = {},
+                    working = workingState,
+                    onDismiss = { dismissCount++ },
+                    onConfirmSave = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("eep_save_cancel").assertIsDisplayed().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("eep_save_inventory_button").assertIsDisplayed().assertIsNotEnabled()
+        assertEquals(0, dismissCount)
+
+        composeRule.runOnUiThread { workingState = false }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("eep_save_cancel").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
     }
 }

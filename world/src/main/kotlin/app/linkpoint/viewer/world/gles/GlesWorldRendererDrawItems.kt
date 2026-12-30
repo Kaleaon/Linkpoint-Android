@@ -27,6 +27,7 @@ import app.linkpoint.viewer.world.AvatarSilhouetteBindingLogic
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.isClassicAvatarSkinFace
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
+import app.linkpoint.viewer.world.isPbrDiffuseTransmissionSubsurfaceFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
 import app.linkpoint.viewer.world.resolveRlvaClassicAvatarTextureId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveMediaId
@@ -38,8 +39,10 @@ import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
+import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import app.linkpoint.viewer.world.shouldSuppressRlvaSecondaryMaps
 import java.util.UUID
 import kotlin.math.cos
@@ -598,12 +601,16 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             touchIfUnbound(tex, d.appliedOcclusionIds[i], null)
             touchIfUnbound(tex, d.appliedSpecularIds[i], null)
             touchIfUnbound(tex, d.appliedSpecularColorIds[i], null)
+            touchIfUnbound(tex, d.appliedTransmissionIds[i], null)
+            touchIfUnbound(tex, d.appliedThicknessIds[i], null)
             d.appliedNormalIds[i] = null
             d.appliedMrIds[i] = null
             d.appliedEmissiveIds[i] = null
             d.appliedOcclusionIds[i] = null
             d.appliedSpecularIds[i] = null
             d.appliedSpecularColorIds[i] = null
+            d.appliedTransmissionIds[i] = null
+            d.appliedThicknessIds[i] = null
             continue
         }
         if (hidden && highlightTransparent) {
@@ -615,12 +622,16 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             touchIfUnbound(tex, d.appliedOcclusionIds[i], null)
             touchIfUnbound(tex, d.appliedSpecularIds[i], null)
             touchIfUnbound(tex, d.appliedSpecularColorIds[i], null)
+            touchIfUnbound(tex, d.appliedTransmissionIds[i], null)
+            touchIfUnbound(tex, d.appliedThicknessIds[i], null)
             d.appliedNormalIds[i] = null
             d.appliedMrIds[i] = null
             d.appliedEmissiveIds[i] = null
             d.appliedOcclusionIds[i] = null
             d.appliedSpecularIds[i] = null
             d.appliedSpecularColorIds[i] = null
+            d.appliedTransmissionIds[i] = null
+            d.appliedThicknessIds[i] = null
             val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
             val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
             val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
@@ -688,12 +699,16 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         var occlusionTex: GlesTexture? = null
         var specularTex: GlesTexture? = null
         var specularColorTex: GlesTexture? = null
+        var transmissionTex: GlesTexture? = null
+        var thicknessTex: GlesTexture? = null
         var normalId: UUID? = null
         var mrId: UUID? = null
         var emissiveId: UUID? = null
         var occlusionId: UUID? = null
         var specularId: UUID? = null
         var specularColorId: UUID? = null
+        var transmissionId: UUID? = null
+        var thicknessId: UUID? = null
         var specularMode = SpecularChannelMode.NONE
         var splitSpecKey: SplitSpecularKey? = null
         var splitSpecEntry: GlesSplitSpecularCache.Entry? = null
@@ -703,7 +718,9 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 d.appliedEmissiveIds[i] != null ||
                 d.appliedOcclusionIds[i] != null ||
                 d.appliedSpecularIds[i] != null ||
-                d.appliedSpecularColorIds[i] != null
+                d.appliedSpecularColorIds[i] != null ||
+                d.appliedTransmissionIds[i] != null ||
+                d.appliedThicknessIds[i] != null
         val secondaryPolicy =
             SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
                 tierPolicy = tierPolicy,
@@ -796,6 +813,24 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                         avatarObjectTextures = ownerAv?.textures,
                         localBomOverride = ownerBomOverride,
                     )
+                if (!pbr.unlit) {
+                    transmissionId =
+                        AvatarAppearanceResolver.resolveSecondaryTexture(
+                            id = pbr.transmissionTextureId,
+                            hasOwnerAvatar = ownerAv != null,
+                            state = ownerAppState,
+                            avatarObjectTextures = ownerAv?.textures,
+                            localBomOverride = ownerBomOverride,
+                        )
+                    thicknessId =
+                        AvatarAppearanceResolver.resolveSecondaryTexture(
+                            id = pbr.thicknessTextureId,
+                            hasOwnerAvatar = ownerAv != null,
+                            state = ownerAppState,
+                            avatarObjectTextures = ownerAv?.textures,
+                            localBomOverride = ownerBomOverride,
+                        )
+                }
             }
             touchIfUnbound(tex, d.appliedNormalIds[i], normalId)
             touchIfUnbound(tex, d.appliedMrIds[i], mrId)
@@ -803,12 +838,16 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             touchIfUnbound(tex, d.appliedOcclusionIds[i], occlusionId)
             touchIfUnbound(tex, d.appliedSpecularIds[i], specularId)
             touchIfUnbound(tex, d.appliedSpecularColorIds[i], specularColorId)
+            touchIfUnbound(tex, d.appliedTransmissionIds[i], transmissionId)
+            touchIfUnbound(tex, d.appliedThicknessIds[i], thicknessId)
             d.appliedNormalIds[i] = normalId
             d.appliedMrIds[i] = mrId
             d.appliedEmissiveIds[i] = emissiveId
             d.appliedOcclusionIds[i] = occlusionId
             d.appliedSpecularIds[i] = specularId
             d.appliedSpecularColorIds[i] = specularColorId
+            d.appliedTransmissionIds[i] = transmissionId
+            d.appliedThicknessIds[i] = thicknessId
             val secTargetDim = secondaryPolicy.targetMaxDimension
             normalTex =
                 loadSlotTexture(
@@ -854,6 +893,24 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                         slotMediaId = mediaId,
                     )
                 }
+            transmissionTex =
+                loadSlotTexture(
+                    transmissionId,
+                    allowCompactRgb565 = false,
+                    slotTargetDim = secTargetDim,
+                    colorSpace = TextureColorSpace.LINEAR,
+                )
+            thicknessTex =
+                if (thicknessId != null && thicknessId == transmissionId) {
+                    transmissionTex
+                } else {
+                    loadSlotTexture(
+                        thicknessId,
+                        allowCompactRgb565 = false,
+                        slotTargetDim = secTargetDim,
+                        colorSpace = TextureColorSpace.LINEAR,
+                    )
+                }
             if (specularMode == SpecularChannelMode.SPLIT && specularId != null && specularColorId != null && pbr != null) {
                 val key = SplitSpecularKey(
                     specularTextureId = specularId,
@@ -882,18 +939,24 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             touchIfUnbound(tex, d.appliedOcclusionIds[i], null)
             touchIfUnbound(tex, d.appliedSpecularIds[i], null)
             touchIfUnbound(tex, d.appliedSpecularColorIds[i], null)
+            touchIfUnbound(tex, d.appliedTransmissionIds[i], null)
+            touchIfUnbound(tex, d.appliedThicknessIds[i], null)
             d.appliedNormalIds[i] = null
             d.appliedMrIds[i] = null
             d.appliedEmissiveIds[i] = null
             d.appliedOcclusionIds[i] = null
             d.appliedSpecularIds[i] = null
             d.appliedSpecularColorIds[i] = null
+            d.appliedTransmissionIds[i] = null
+            d.appliedThicknessIds[i] = null
             normalTex = null
             mrTex = null
             emissiveTex = null
             occlusionTex = null
             specularTex = null
             specularColorTex = null
+            transmissionTex = null
+            thicknessTex = null
         }
         if (textureDestroyEpoch != destroyEpochBeforeFace) {
             val hadDiffuse = glesTex != null
@@ -903,6 +966,8 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             val hadOcclusion = occlusionTex != null
             val hadSpecular = specularTex != null
             val hadSpecularColor = specularColorTex != null
+            val hadTransmission = transmissionTex != null
+            val hadThickness = thicknessTex != null
             glesTex = if (isInvisibleTex) null else effectiveTexId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.SRGB) }
             normalTex = normalId?.let {
                 tex.peekResident(
@@ -924,13 +989,24 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     specularColorId == specularId -> specularTex
                     else -> tex.peekResident(specularColorId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
                 }
+            transmissionTex = transmissionId?.let {
+                tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            }
+            thicknessTex =
+                when {
+                    thicknessId == null -> null
+                    thicknessId == transmissionId -> transmissionTex
+                    else -> tex.peekResident(thicknessId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                }
             if ((hadDiffuse && glesTex == null) ||
                 (hadNormal && normalTex == null) ||
                 (hadMr && mrTex == null) ||
                 (hadOcclusion && occlusionTex == null) ||
                 (hadEmissive && emissiveTex == null) ||
                 (hadSpecular && specularTex == null) ||
-                (hadSpecularColor && specularColorTex == null)
+                (hadSpecularColor && specularColorTex == null) ||
+                (hadTransmission && transmissionTex == null) ||
+                (hadThickness && thicknessTex == null)
             ) {
                 anyPendingTextures = true
                 retainedDrawCache.invalidate()
@@ -1029,6 +1105,8 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             occlusionTex = occlusionId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false) }
             emissiveTex = emissiveId?.let { tex.peekResident(it, colorSpace = TextureColorSpace.SRGB) }
             val hadSpecularColor = specularColorTex != null
+            val hadTransmission = transmissionTex != null
+            val hadThickness = thicknessTex != null
             specularTex = specularId?.let {
                 tex.peekResident(it, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
             }
@@ -1038,13 +1116,24 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     specularColorId == specularId -> specularTex
                     else -> tex.peekResident(specularColorId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
                 }
+            transmissionTex = transmissionId?.let {
+                tex.peekResident(it, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            }
+            thicknessTex =
+                when {
+                    thicknessId == null -> null
+                    thicknessId == transmissionId -> transmissionTex
+                    else -> tex.peekResident(thicknessId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                }
             if ((hadDiffuse && glesTex == null) ||
                 (hadNormal && normalTex == null) ||
                 (hadMr && mrTex == null) ||
                 (hadOcclusion && occlusionTex == null) ||
                 (hadEmissive && emissiveTex == null) ||
                 (hadSpecular && specularTex == null) ||
-                (hadSpecularColor && specularColorTex == null)
+                (hadSpecularColor && specularColorTex == null) ||
+                (hadTransmission && transmissionTex == null) ||
+                (hadThickness && thicknessTex == null)
             ) {
                 anyPendingTextures = true
                 retainedDrawCache.invalidate()
@@ -1059,6 +1148,16 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             specularColorTransform = pbr?.specularColorTextureTransform ?: TextureTransform(),
             packedTexture = liveSplitSpecEntry?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
             packedTransform = liveSplitSpecEntry?.outputTransform,
+        )
+        val effectiveTransSel = resolveProgressiveTransmissionThickness(
+            transmissionTextureId = transmissionId,
+            transmissionTransform = pbr?.transmissionTextureTransform ?: TextureTransform(),
+            thicknessTextureId = thicknessId,
+            thicknessTransform = pbr?.thicknessTextureTransform ?: TextureTransform(),
+            transmissionTexture = transmissionTex,
+            thicknessTexture = thicknessTex,
+            packedTexture = null,
+            packedTransform = null,
         )
         val effectiveNormalGlId = normalTex?.glId ?: fallbackBumpEntry?.glId ?: 0
         val effectiveHasNormalMap = normalTex != null || fallbackBumpEntry != null
@@ -1151,6 +1250,28 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
 
                 else -> resolvedFaceMat.specularKhr
             }
+        val pendingTransmissionThicknessTextureId = transmissionId ?: thicknessId
+        val pendingTransmissionThicknessChannelMask =
+            when {
+                transmissionId != null && thicknessId != null && transmissionId == thicknessId ->
+                    TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
+
+                transmissionId != null -> TransmissionThicknessChannelMask.TRANSMISSION
+
+                thicknessId != null -> TransmissionThicknessChannelMask.THICKNESS
+
+                else -> TransmissionThicknessChannelMask.NONE
+            }
+        val pbrDiffuseTransmissionSubsurface =
+            !isJelly &&
+                !isTransparent &&
+                resolvedFaceMat.diffuseTransmissionSubsurface &&
+                isPbrDiffuseTransmissionSubsurfaceFace(
+                    pbr = pbr,
+                    hud = false,
+                    fullbright = fullbright,
+                    allowExtendedPbrPasses = !isAvatarAttachment || avatarQuality.avatarPbrExtendedPassesAllowed,
+                )
         val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
         val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
         val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
@@ -1246,6 +1367,11 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     sheenColorG = resolvedFaceMat.sheenColorG,
                     sheenColorB = resolvedFaceMat.sheenColorB,
                     sheenRoughnessFactor = resolvedFaceMat.sheenRoughnessFactor,
+                    transmissionFactor = resolvedFaceMat.transmissionFactor,
+                    thicknessFactor = resolvedFaceMat.thicknessFactor,
+                    absorptionR = resolvedFaceMat.absorptionR,
+                    absorptionG = resolvedFaceMat.absorptionG,
+                    absorptionB = resolvedFaceMat.absorptionB,
                     avatarSkinSubsurface =
                     !isJelly &&
                         !isTransparent &&
@@ -1256,34 +1382,47 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                             hud = false,
                             fullbright = fullbright,
                         ),
+                    pbrDiffuseTransmissionSubsurface = pbrDiffuseTransmissionSubsurface,
+                    subsurfaceThickness = if (pbrDiffuseTransmissionSubsurface) resolvedFaceMat.subsurfaceThickness else 0f,
+                    subsurfacePower = if (pbrDiffuseTransmissionSubsurface) resolvedFaceMat.subsurfacePower else 0f,
+                    subsurfaceColorR = if (pbrDiffuseTransmissionSubsurface) resolvedFaceMat.subsurfaceColorR else 0f,
+                    subsurfaceColorG = if (pbrDiffuseTransmissionSubsurface) resolvedFaceMat.subsurfaceColorG else 0f,
+                    subsurfaceColorB = if (pbrDiffuseTransmissionSubsurface) resolvedFaceMat.subsurfaceColorB else 0f,
                     doubleSided = resolvedFaceMat.doubleSided,
                     normalTexGlId = effectiveNormalGlId,
                     mrTexGlId = mrTex?.glId ?: 0,
                     emissiveTexGlId = emissiveTex?.glId ?: 0,
                     occlusionTexGlId = occlusionTex?.glId ?: 0,
                     specularTexGlId = effectiveSpecSel.texture?.glId ?: 0,
+                    transmissionThicknessTexGlId = effectiveTransSel.texture?.glId ?: 0,
                     hasNormalMap = effectiveHasNormalMap,
                     hasMrMap = mrTex != null,
                     hasEmissiveMap = emissiveTex != null,
                     hasOcclusionMap = occlusionTex != null,
                     hasSpecularMap = effectiveSpecSel.texture != null,
+                    hasTransmissionThicknessMap = effectiveTransSel.texture != null,
                     textureFlipY = glesTex?.isTopDown == true,
                     normalTexFlipY = effectiveNormalFlipY,
                     mrTexFlipY = mrTex?.isTopDown == true,
                     emissiveTexFlipY = emissiveTex?.isTopDown == true,
                     occlusionTexFlipY = occlusionTex?.isTopDown == true,
                     specularTexFlipY = effectiveSpecSel.texture?.isTopDown == true,
+                    transmissionThicknessTexFlipY = effectiveTransSel.texture?.isTopDown == true,
                     textureIsSrgb = glesTex?.isSrgb == true,
                     emissiveTexIsSrgb = emissiveTex?.isSrgb == true,
                     specularTexIsSrgb = effectiveSpecSel.texture?.isSrgb == true,
                     specularChannelMask = effectiveSpecSel.channelMask,
                     pendingSpecularChannelMask = pendingSpecularChannelMask,
+                    transmissionThicknessChannelMask = effectiveTransSel.channelMask,
+                    pendingTransmissionThicknessChannelMask = pendingTransmissionThicknessChannelMask,
                     baseKhr = resolvedFaceMat.baseKhr,
                     normalKhr = resolvedFaceMat.normalKhr,
                     mrKhr = resolvedFaceMat.mrKhr,
                     emissiveKhr = resolvedFaceMat.emissiveKhr,
                     occlusionKhr = resolvedFaceMat.occlusionKhr,
                     specularKhr = pendingSpecularKhr,
+                    transmissionKhr = if (effectiveTransSel.texture != null) effectiveTransSel.transmissionTransform else resolvedFaceMat.transmissionKhr,
+                    thicknessKhr = if (effectiveTransSel.texture != null) effectiveTransSel.thicknessTransform else resolvedFaceMat.thicknessKhr,
                     legacySpecularMode = resolvedFaceMat.legacySpecularMode,
                     legacyNormalUv = resolvedFaceMat.legacyNormalUv,
                     emissiveMask = resolvedFaceMat.emissiveMask,
@@ -1303,6 +1442,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     emissiveTextureId = emissiveId,
                     occlusionTextureId = occlusionId,
                     specularTextureId = pendingSpecularTextureId,
+                    transmissionThicknessTextureId = pendingTransmissionThicknessTextureId,
                     diffuseAlphaPolicy = diffuseAlphaPolicy,
                     isMirror = o.reflectionProbe?.isMirror == true,
                     localSortCenterX = localSortCenterX,
@@ -1333,7 +1473,10 @@ internal fun GlesWorldRenderer.resolveResidentTextureBinding(
                 allowCompactRgb565 = false,
             )
 
-            GlesTextureSlot.METALLIC_ROUGHNESS, GlesTextureSlot.OCCLUSION -> tex.peekResident(
+            GlesTextureSlot.METALLIC_ROUGHNESS,
+            GlesTextureSlot.OCCLUSION,
+            GlesTextureSlot.TRANSMISSION_THICKNESS,
+            -> tex.peekResident(
                 id,
                 colorSpace = TextureColorSpace.LINEAR,
                 allowCompactRgb565 = false,
