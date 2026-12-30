@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +51,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BuildCoordinateFrame
@@ -373,6 +375,25 @@ fun OfflineBuildStudioScreen(
             host.buildTransformClipboard.value = next
         } else {
             copiedTransform = next
+        }
+    }
+    var fallbackDefaultCreationPermissions by remember(state) { mutableStateOf(state.defaultCreationPermissions) }
+    val activeDefaultCreationPermissions = if (host != null) {
+        host.defaultCreationPermissions.collectAsStateWithLifecycle().value
+    } else {
+        fallbackDefaultCreationPermissions
+    }
+    SideEffect {
+        state.updateDefaultCreationPermissions(activeDefaultCreationPermissions)
+    }
+    val updateDefaultCreationPermissions: ((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit = { transform ->
+        if (host != null) {
+            host.updateDefaultCreationPermissions(transform)
+            state.updateDefaultCreationPermissions(host.defaultCreationPermissions.value)
+        } else {
+            val next = transform(fallbackDefaultCreationPermissions).sanitized()
+            fallbackDefaultCreationPermissions = next
+            state.updateDefaultCreationPermissions(next)
         }
     }
     var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
@@ -1134,7 +1155,7 @@ fun OfflineBuildStudioScreen(
 
     val inspectorPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, ownVerticalScroll ->
         OfflineBuildStudioInspectorPane(
-            paneModifier = paneModifier,
+            modifier = paneModifier,
             ownVerticalScroll = ownVerticalScroll,
             inspectorScrollState = inspectorScrollState,
             state = state,
@@ -1181,6 +1202,8 @@ fun OfflineBuildStudioScreen(
             onCopiedShapeChange = { copiedShape = it },
             activeTransformClipboard = activeTransformClipboard,
             onTransformClipboardChange = updateTransformClipboard,
+            defaultCreationPermissions = activeDefaultCreationPermissions,
+            onUpdateDefaultCreationPermissions = updateDefaultCreationPermissions,
             onFocusCamera = { center, radius ->
                 cameraState = cameraState.focusOn(center, radius)
             },

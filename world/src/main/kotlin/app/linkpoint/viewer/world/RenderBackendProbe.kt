@@ -631,7 +631,6 @@ object RenderBackendProbe {
         "vkwaitforfences",
         "filamentvulkan",
         "createvksurfacekhr",
-        "vkcreateandroidsurfacekhr",
         "vk_error_native_window_in_use_khr",
     )
 

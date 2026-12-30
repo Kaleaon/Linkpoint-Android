@@ -63,4 +63,24 @@ class ScreenSubViewRegistryTest {
 
         job.cancel()
     }
+
+    @Test
+    fun widthPolicySubViewModesTrackParcelBoundsAndOutfitsGridAndReset() {
+        val registry = ScreenSubViewRegistry()
+
+        assertEquals(false, registry.parcelTerraformBoundsActive.value)
+        assertEquals(emptyMap<String, Boolean>(), registry.outfitsGridModes.value)
+
+        registry.setParcelTerraformBoundsActive(true)
+        registry.setOutfitsGridMode("saved", false)
+        registry.setOutfitsGridMode("starters", true)
+
+        assertEquals(true, registry.parcelTerraformBoundsActive.value)
+        assertEquals(mapOf("saved" to false, "starters" to true), registry.outfitsGridModes.value)
+
+        registry.reset()
+
+        assertEquals(false, registry.parcelTerraformBoundsActive.value)
+        assertEquals(emptyMap<String, Boolean>(), registry.outfitsGridModes.value)
+    }
 }
