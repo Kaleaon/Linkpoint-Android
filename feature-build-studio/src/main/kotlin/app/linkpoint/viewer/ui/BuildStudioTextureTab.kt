@@ -810,7 +810,10 @@ fun BuildStudioTextureTab(
         if (unpinnedCount > 0) {
             ConfirmDestructiveDialog(
                 title = viewerStringResource("world_build_studio_swatch_clear_confirm_title", "Clear Unpinned Swatches?"),
-                message = viewerPluralStringResource("world_build_studio_swatch_clear_confirm_message", "Remove %1\$d unpinned swatch from the tray? Pinned swatches will remain saved.", "Remove %1\$d unpinned swatches from the tray? Pinned swatches will remain saved.",
+                message = viewerPluralStringResource(
+                    "world_build_studio_swatch_clear_confirm_message",
+                    "Remove %1\$d unpinned swatch from the tray? Pinned swatches will remain saved.",
+                    "Remove %1\$d unpinned swatches from the tray? Pinned swatches will remain saved.",
                     unpinnedCount,
                     unpinnedCount,
                 ),

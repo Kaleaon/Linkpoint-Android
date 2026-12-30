@@ -309,6 +309,7 @@ class CatalogFormFactorVisualSnapshotTest {
 
         var activeEntry by mutableStateOf(entries.first())
         var hostView: View? = null
+        CatalogScreenRegistry.resetTransientSessionFixtures(app)
         entries.first().setup(app)
 
         composeRule.setContent {
@@ -340,6 +341,7 @@ class CatalogFormFactorVisualSnapshotTest {
             for ((index, entry) in entries.withIndex()) {
                 if (index > 0) {
                     composeRule.runOnUiThread {
+                        CatalogScreenRegistry.resetTransientSessionFixtures(app)
                         entry.setup(app)
                         activeEntry = entry
                     }
@@ -360,7 +362,7 @@ class CatalogFormFactorVisualSnapshotTest {
                         composeRule.runOnUiThread {
                             val _ = ViewCompat.dispatchApplyWindowInsets(view, dispatchedInsets)
                         }
-                        advanceDeterministicFrames(frameCount = 2)
+                        advanceDeterministicFrames()
                     }
                 }
                 if (entry.id == "cache") {

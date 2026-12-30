@@ -4,12 +4,12 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.Prefs
-import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -361,7 +361,7 @@ class ChatLogStoreViewerHostWiringTest {
             )
             assertEquals(
                 "ViewerHost persistenceIoDispatcher must default to Dispatchers.IO",
-                Dispatchers.IO,
+                liveIoTestDispatcher(),
                 standardHost.persistenceIoDispatcher,
             )
 
