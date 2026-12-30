@@ -957,7 +957,15 @@ class SpokenReadoutCoordinator(
         }
         if (isDoNotDisturbFor(item.accountScope) && item.respectDoNotDisturb) return false
         if (item.senderId != null && item.senderId in mutedIdsFor(item.accountScope)) return false
-        if (policyGate?.allowsSpokenReadout(bypassDnd = !item.respectDoNotDisturb) == false) return false
+        val gate = policyGate
+        val deferColdPolicyForBriefing = item.isExplicitBriefing &&
+            gate != null &&
+            !gate.policyState.value.isCacheWarm
+        if (!deferColdPolicyForBriefing &&
+            gate?.allowsSpokenReadout(bypassDnd = !item.respectDoNotDisturb) == false
+        ) {
+            return false
+        }
         if (isVoiceOrRingingActive() || audioFocusCoordinator.isVoiceFocusActive || audioFocusCoordinator.isRingtoneFocusActive) {
             return false
         }
@@ -1093,6 +1101,10 @@ class SpokenReadoutCoordinator(
         }
 
         notifyInterrupted(dropped)
+        if (deferColdPolicyForBriefing) {
+            gate.startObserving()
+            gate.warmUpAsync()
+        }
         if (shouldInit) {
             ensureEngineInitialized()
         } else if (shouldDrain) {
@@ -1165,12 +1177,32 @@ class SpokenReadoutCoordinator(
     fun onSystemAudioPolicyChanged() {
         if (released.get()) return
         val gate = policyGate ?: return
-        val activeBypassDnd = synchronized(lock) {
-            val active = activeUtterance
-            active != null && !active.respectDoNotDisturb
-        }
         val cacheWarm = gate.policyState.value.isCacheWarm
-        if (cacheWarm && gate.allowsSpokenReadout(bypassDnd = activeBypassDnd, refreshIfCold = false)) return
+        val hasActive: Boolean
+        val activeBypassDnd: Boolean
+        val hasQueuedBriefing: Boolean
+        synchronized(lock) {
+            val active = activeUtterance
+            hasActive = active != null
+            activeBypassDnd = active != null && !active.respectDoNotDisturb
+            hasQueuedBriefing = queue.any { it.isExplicitBriefing }
+        }
+        if (cacheWarm && hasActive && gate.allowsSpokenReadout(bypassDnd = activeBypassDnd, refreshIfCold = false)) {
+            return
+        }
+        if (cacheWarm && !hasActive) {
+            if (hasQueuedBriefing) {
+                if (gate.allowsSpokenReadout(bypassDnd = true, refreshIfCold = false)) {
+                    drainNext()
+                } else {
+                    stopBriefingUtterances()
+                }
+                return
+            }
+            if (gate.allowsSpokenReadout(bypassDnd = false, refreshIfCold = false)) {
+                return
+            }
+        }
         val shouldStop: Boolean
         val shouldAbandonFocus: Boolean
         val interrupted: QueuedUtterance?
@@ -1191,8 +1223,12 @@ class SpokenReadoutCoordinator(
         interrupted?.onInterrupted?.invoke()
         // A cold notification can be the last observer stopping. Do not query (and thereby
         // restart) the policy cache from its own invalidation callback.
-        if (cacheWarm && gate.allowsSpokenReadout(bypassDnd = true, refreshIfCold = false)) {
-            drainNext()
+        if (cacheWarm) {
+            if (gate.allowsSpokenReadout(bypassDnd = true, refreshIfCold = false)) {
+                drainNext()
+            } else if (hasQueuedBriefing) {
+                stopBriefingUtterances()
+            }
         }
     }
 
@@ -1200,13 +1236,17 @@ class SpokenReadoutCoordinator(
      * Immediately stops active spoken readout, clears pending utterances, and abandons audio focus
      * when headset output disconnects (`ACTION_AUDIO_BECOMING_NOISY` or removed headset device).
      *
-     * No-op when `spokenReadoutHeadsetOnly` is `false` so intentional speaker playback is not
-     * suppressed by noisy-output events.
+     * Explicit commute briefings are always paused/stopped on noisy disconnect even when
+     * `spokenReadoutHeadsetOnly` is `false` so private summaries do not leak to the speaker,
+     * while intentional speaker playback of automatic spoken readout remains unaffected.
      */
     fun onAudioBecomingNoisy() {
         if (released.get()) return
-        if (!settingsProvider().spokenReadoutHeadsetOnly) return
-        stopAndClearInternal(abandonFocus = true)
+        if (settingsProvider().spokenReadoutHeadsetOnly) {
+            stopAndClearInternal(abandonFocus = true)
+        } else {
+            stopBriefingUtterances()
+        }
     }
 
     /** Skips the currently spoken utterance and advances to the next queued item, if any. */
@@ -1450,9 +1490,13 @@ class SpokenReadoutCoordinator(
         if (released.get()) return
         val settings = settingsProvider()
         val nextIsExplicitBriefing = synchronized(lock) { queue.firstOrNull()?.isExplicitBriefing == true }
+        val gate = policyGate
+        val waitingForColdPolicy = nextIsExplicitBriefing &&
+            gate != null &&
+            !gate.policyState.value.isCacheWarm
         val blocked = (!nextIsExplicitBriefing && !settings.spokenReadoutEnabled) ||
             (!nextIsExplicitBriefing && settings.spokenReadoutHeadsetOnly && !isHeadsetConnected()) ||
-            policyGate?.allowsSpokenReadout(bypassDnd = true) == false ||
+            (!waitingForColdPolicy && gate?.allowsSpokenReadout(bypassDnd = true) == false) ||
             isVoiceOrRingingActive() ||
             audioFocusCoordinator.isVoiceFocusActive ||
             audioFocusCoordinator.isRingtoneFocusActive
@@ -1473,6 +1517,9 @@ class SpokenReadoutCoordinator(
                 audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
             }
             notifyInterrupted(interrupted)
+            return
+        }
+        if (waitingForColdPolicy) {
             return
         }
 
