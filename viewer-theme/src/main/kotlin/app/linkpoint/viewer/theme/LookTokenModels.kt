@@ -1258,6 +1258,22 @@ data class ResolvedLook(
     }
 
     /**
+     * Resolves the corner-tick stroke width for a chamfered surface by clamping [baseWidth]
+     * to at least [controlBorderWidth] (and at least `2.dp` when [highContrast] is `true`).
+     */
+    fun cornerTickStrokeWidth(
+        baseWidth: Dp = controlBorderWidth,
+        highContrast: Boolean = this.highContrast,
+    ): Dp {
+        val minWidth = if (highContrast) {
+            controlBorderWidth.coerceAtLeast(2.dp)
+        } else {
+            controlBorderWidth
+        }
+        return baseWidth.coerceAtLeast(minWidth)
+    }
+
+    /**
      * Constructs a semantic [BorderStroke] using [controlBorderWidth] (or [width]) and [color], clamping non-[Color.Transparent]
      * widths to >=[controlBorderWidth] when [enforceMinWidth] is `true` and active colors to >=3.0:1 (4.5:1 in [highContrast]) unless [enforceContrast] is `false`.
      */

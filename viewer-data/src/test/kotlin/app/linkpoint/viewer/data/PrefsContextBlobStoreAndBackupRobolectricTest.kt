@@ -3,6 +3,7 @@ package app.linkpoint.viewer.data
 import android.app.backup.FullBackupDataOutput
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.MuteListCodec
@@ -17,6 +18,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,6 +46,8 @@ private class TestableLinkpointBackupAgent(
 
 @RunWith(RobolectricTestRunner::class)
 class PrefsContextBlobStoreAndBackupRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private lateinit var context: Context
 

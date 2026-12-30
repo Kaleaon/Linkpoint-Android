@@ -766,6 +766,13 @@ class ParcelAudioPlayer(
         }
     }
 
+    /** Synchronizes in-memory [bookmarks] after Tier 4 disk reclamation trims persisted bookmarks. */
+    fun syncBookmarksAfterReclaim(remaining: List<StreamBookmark>) {
+        synchronized(libraryLock) {
+            _bookmarks.value = remaining
+        }
+    }
+
     /**
      * Records a non-empty [StreamMeta.nowPlaying] title into the bounded per-account track journal,
      * deduplicating consecutive identical titles on the same stream URL and omitting parcel/region
