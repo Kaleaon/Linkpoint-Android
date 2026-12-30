@@ -606,9 +606,8 @@ internal fun ContactsScreen(
                                                         }
                                                     }
                                                 },
-                                                trailingContent = {
+                                                bottomContent = {
                                                     ThemedFlowActionRow(
-                                                        fillMaxWidth = false,
                                                         horizontalSpacing = 0.dp,
                                                         verticalSpacing = 2.dp,
                                                         itemVerticalAlignment = Alignment.CenterVertically,

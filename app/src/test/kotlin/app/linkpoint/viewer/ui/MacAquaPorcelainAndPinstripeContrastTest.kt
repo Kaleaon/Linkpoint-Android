@@ -369,6 +369,51 @@ class MacAquaPorcelainAndPinstripeContrastTest {
                         }
                     }
 
+                    // 4b. ClassicMacAquaShell inactive rail & dock tabs over surfaceContainerHigh porcelain envelope
+                    val shellTabBase = cs.surfaceContainerHigh.copy(alpha = 1f)
+                    val shellTabIsLight = ColorContrast.isLightSurface(shellTabBase)
+                    val shellTabEnvelope = ColorContrast.aquaPorcelainCompositeEnvelope(
+                        base = shellTabBase,
+                        highlight = ColorContrast.aquaPorcelainHighlightFor(
+                            cs,
+                            shellTabIsLight,
+                            extra.specularHighlight,
+                        ),
+                        shadow = cs.scrim,
+                        isLightBackdrop = shellTabIsLight,
+                    )
+                    val shellInactiveTabColor = resolveMacAquaInactiveTabContentColor(
+                        colorScheme = cs,
+                        specularHighlight = extra.specularHighlight,
+                        policy = aquaPolicy,
+                    )
+                    // High-Contrast disables runtime porcelain sheen (ThemedMacAquaPorcelainSurfaceNode),
+                    // so assert the actual opaque surface for all 64 palettes and the full 3-stop
+                    // porcelain envelope whenever 7.0:1 is achievable in sRGB (63/64 HC, 64/64 standard).
+                    val shellActiveEnvelope = if (aquaPolicy.allowPorcelainHighlights) {
+                        shellTabEnvelope
+                    } else {
+                        val envelopeAchievable = shellTabEnvelope.all { bg ->
+                            maxOf(
+                                ColorContrast.contrastRatio(Color.White, bg),
+                                ColorContrast.contrastRatio(Color.Black, bg),
+                            ) >= textFloor - contrastTolerance
+                        }
+                        if (envelopeAchievable) shellTabEnvelope else listOf(shellTabBase)
+                    }
+                    for (bg in shellActiveEnvelope) {
+                        val ratio = ColorContrast.contrastRatio(shellInactiveTabColor, bg)
+                        if (ratio < textFloor - contrastTolerance) {
+                            failures += "$tag/MacAquaShell.inactiveTab: ${"%.2f".format(ratio)}:1 < $textFloor"
+                        }
+                    }
+                    val opaqueOnSurfaceVariant = cs.onSurfaceVariant.copy(alpha = 1f)
+                    if (shellTabEnvelope.all { ColorContrast.contrastRatio(opaqueOnSurfaceVariant, it) >= textFloor } &&
+                        shellInactiveTabColor != opaqueOnSurfaceVariant
+                    ) {
+                        failures += "$tag/MacAquaShell.inactiveTab altered already-passing onSurfaceVariant"
+                    }
+
                     // 5. Pinstripe header titles & subtitles (ResolvedLook, MacAquaShell, MoreHubTile, MoreProfileCard, Floater)
                     val expectedShellTitleColor = ColorContrast.bestOnMacAquaPinstripeColor(
                         base = cs.surfaceContainerHigh,
@@ -380,7 +425,6 @@ class MacAquaPorcelainAndPinstripeContrastTest {
                     if (look.macAquaPinstripeForeground != expectedShellTitleColor) {
                         failures += "$tag/ResolvedLook.macAquaPinstripeForeground mismatch"
                     }
-                    val opaqueOnSurfaceVariant = cs.onSurfaceVariant.copy(alpha = 1f)
                     if (pinstripeEnvelope.all { ColorContrast.contrastRatio(opaqueOnSurfaceVariant, it) >= textFloor } &&
                         look.macAquaPinstripeSecondaryForeground != opaqueOnSurfaceVariant
                     ) {
@@ -591,6 +635,77 @@ class MacAquaPorcelainAndPinstripeContrastTest {
 
         assertTrue(
             "Mac Aqua porcelain/pinstripe contrast failures (${failures.size}):\n" +
+                failures.take(30).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun macAquaShellInactiveTabPorcelainContrastMeetsFloorsAcrossAllPalettesAndModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val packs = aquaPacks()
+        val failures = mutableListOf<String>()
+        var calibratedCount = 0
+        var preservedCount = 0
+
+        for (pack in packs) {
+            for (palette in Palettes.ALL) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
+                    val textFloor = ColorContrast.textFloor(highContrast)
+                    val tag = "${pack.key}/${palette.key}(hc=$highContrast)"
+
+                    val base = cs.surfaceContainerHigh.copy(alpha = 1f)
+                    val isLight = ColorContrast.isLightSurface(base)
+                    val envelope = ColorContrast.aquaPorcelainCompositeEnvelope(
+                        base = base,
+                        highlight = ColorContrast.aquaPorcelainHighlightFor(cs, isLight, extra.specularHighlight),
+                        shadow = cs.scrim,
+                        isLightBackdrop = isLight,
+                    )
+                    val resolved = resolveMacAquaInactiveTabContentColor(
+                        colorScheme = cs,
+                        specularHighlight = extra.specularHighlight,
+                        policy = policy,
+                    )
+                    val activeEnvelope = if (policy.allowPorcelainHighlights) {
+                        envelope
+                    } else {
+                        val envelopeAchievable = envelope.all { bg ->
+                            maxOf(
+                                ColorContrast.contrastRatio(Color.White, bg),
+                                ColorContrast.contrastRatio(Color.Black, bg),
+                            ) >= textFloor - contrastTolerance
+                        }
+                        if (envelopeAchievable) envelope else listOf(base)
+                    }
+                    for (bg in activeEnvelope) {
+                        val ratio = ColorContrast.contrastRatio(resolved, bg)
+                        if (ratio < textFloor - contrastTolerance) {
+                            failures += "$tag/MacAquaShell.inactiveTab: ${"%.2f".format(ratio)}:1 < $textFloor"
+                        }
+                    }
+                    val opaqueOnSurfaceVariant = cs.onSurfaceVariant.copy(alpha = 1f)
+                    val rawPasses = envelope.all { ColorContrast.contrastRatio(opaqueOnSurfaceVariant, it) >= textFloor }
+                    if (rawPasses) {
+                        preservedCount++
+                        if (resolved != opaqueOnSurfaceVariant) {
+                            failures += "$tag/MacAquaShell.inactiveTab altered already-passing onSurfaceVariant"
+                        }
+                    } else {
+                        calibratedCount++
+                    }
+                }
+            }
+        }
+
+        assertTrue("Expected at least one calibrated palette across standard/HC modes", calibratedCount > 0)
+        assertTrue("Expected already-passing palettes to preserve cs.onSurfaceVariant", preservedCount > 0)
+        assertTrue(
+            "MacAquaShell inactive tab porcelain contrast failures (${failures.size}):\n" +
                 failures.take(30).joinToString("\n"),
             failures.isEmpty(),
         )

@@ -111,6 +111,7 @@ internal object AppViewerUiNamedResources {
         "offline_build_history_redo_applied" -> R.plurals.offline_build_history_redo_applied
         "offline_build_history_undo_applied" -> R.plurals.offline_build_history_undo_applied
         "offline_build_studio_prim_count" -> R.plurals.offline_build_studio_prim_count
+        "offline_outbox_queue_full" -> R.plurals.offline_outbox_queue_full
         "quick_reply_new_messages" -> R.plurals.quick_reply_new_messages
         "settings_advanced_subtitle_rlva_active" -> R.plurals.settings_advanced_subtitle_rlva_active
         "settings_auto_replace_entry_count" -> R.plurals.settings_auto_replace_entry_count

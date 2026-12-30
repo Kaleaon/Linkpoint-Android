@@ -656,7 +656,10 @@ fun GridConsoleScreen(
                                 )
                             }
 
-                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> viewerStringResource("dest_grid_console_empty_all_severities_off", "All severity filters are off. Enable a level or clear filters to view buffered logs.")
+                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> viewerStringResource(
+                                "dest_grid_console_empty_all_severities_off",
+                                "All severity filters are off. Enable a level or clear filters to view buffered logs.",
+                            )
 
                             GridConsoleEmptyState.QUERY_NO_MATCH -> viewerStringResource(
                                 "dest_grid_console_empty_query_no_match",
@@ -664,7 +667,10 @@ fun GridConsoleScreen(
                                 filterQuery.trim(),
                             )
 
-                            GridConsoleEmptyState.FILTER_NO_MATCH -> viewerStringResource("dest_grid_console_empty_filter_no_match", "No buffered logs match the active severity and search filters.")
+                            GridConsoleEmptyState.FILTER_NO_MATCH -> viewerStringResource(
+                                "dest_grid_console_empty_filter_no_match",
+                                "No buffered logs match the active severity and search filters.",
+                            )
                         }
                         val isNoLogs = emptyState == GridConsoleEmptyState.NO_LOGS
                         LinkpointStateBlock(

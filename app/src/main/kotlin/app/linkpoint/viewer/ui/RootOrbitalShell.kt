@@ -344,18 +344,23 @@ internal fun resolveOrbitalWideCanopyMaxWidth(
     isSplitCockpitOpen: Boolean = true,
     bookLeadingPaneWidthDp: Dp? = null,
 ): Dp {
+    val safeStartInset = if (startInset.value.isFinite()) startInset.coerceAtLeast(0.dp) else 0.dp
+    val safeHorizontalPadding = if (horizontalPadding.value.isFinite()) horizontalPadding.coerceAtLeast(0.dp) else 0.dp
     if (bookLeadingPaneWidthDp != null) {
-        val availableWidth = (bookLeadingPaneWidthDp - startInset - horizontalPadding).coerceAtLeast(0.dp)
+        val safeBookWidth = if (bookLeadingPaneWidthDp.value.isFinite()) bookLeadingPaneWidthDp.coerceAtLeast(0.dp) else 0.dp
+        val availableWidth = (safeBookWidth - safeStartInset - safeHorizontalPadding).coerceAtLeast(0.dp)
         return minOf(ORBITAL_WIDE_CANOPY_MAX_WIDTH, availableWidth)
     }
-    if (!isSplitCockpitOpen || viewportWidthDp == null) {
+    if (!isSplitCockpitOpen || viewportWidthDp == null || !viewportWidthDp.value.isFinite() || viewportWidthDp <= 0.dp) {
         return ORBITAL_WIDE_CANOPY_MAX_WIDTH
     }
     val primaryPaneWidth = when (splitMode) {
         SplitCockpitMode.BOOK -> viewportWidthDp * 0.5f
 
-        SplitCockpitMode.WIDE_HORIZONTAL ->
-            startInset + (viewportWidthDp - startInset).coerceAtLeast(0.dp) * SPLIT_COCKPIT_WORLD_WEIGHT
+        SplitCockpitMode.WIDE_HORIZONTAL -> resolveWideHorizontalPostRailLeadingPaneWidthDp(
+            containerWidthDp = viewportWidthDp.value,
+            floatingStartInsetDp = safeStartInset.value,
+        ).dp
 
         SplitCockpitMode.NONE,
         SplitCockpitMode.TABLETOP,
@@ -363,7 +368,7 @@ internal fun resolveOrbitalWideCanopyMaxWidth(
         SplitCockpitMode.DESKTOP_FLOATERS,
         -> return ORBITAL_WIDE_CANOPY_MAX_WIDTH
     }
-    val availableWidth = (primaryPaneWidth - startInset - horizontalPadding).coerceAtLeast(0.dp)
+    val availableWidth = (primaryPaneWidth - safeStartInset - safeHorizontalPadding).coerceAtLeast(0.dp)
     return minOf(ORBITAL_WIDE_CANOPY_MAX_WIDTH, availableWidth)
 }
 

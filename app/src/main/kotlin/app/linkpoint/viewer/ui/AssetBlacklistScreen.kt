@@ -345,12 +345,11 @@ internal fun AssetBlacklistScreen(
                         supportingContent = {
                             Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         },
-                        trailingContent = {
+                        bottomContent = {
                             ThemedFlowActionRow(
                                 horizontalSpacing = density.listSpacing,
                                 verticalSpacing = density.listSpacing,
                                 itemVerticalAlignment = Alignment.CenterVertically,
-                                fillMaxWidth = false,
                             ) {
                                 if (entry.type == AssetBlacklistType.SOUND) {
                                     val isPreviewing = previewingSoundId == entry.id

@@ -265,6 +265,7 @@ class ProjectorShadowPass(
         // Exclude translucent water and non-shadow-casting effects/blend prims from the shadow pass.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, false)
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, false)
+        view.setLayerEnabled(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER, false)
         view.isPostProcessingEnabled = false
         view.isShadowingEnabled = false
         view.isScreenSpaceRefractionEnabled = false

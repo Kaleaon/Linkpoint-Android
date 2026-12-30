@@ -391,18 +391,15 @@ internal data class LitMaterialKey(
                 anisotropyNative = anisotropyNative,
                 khrAnisotropy = khrAnisotropy,
                 transmissionFactor = if (refractive) resolved.transmissionFactor else 0f,
-                thicknessFactor = if (refractive || subsurface) resolved.thicknessFactor else 0f,
+                thicknessFactor = if (refractive) resolved.thicknessFactor else 0f,
                 dispersion = if (refractive) resolveDispersion(resolved) else 0f,
                 iridescenceFactor = resolveIridescenceFactor(resolved),
                 iridescenceIor = resolveIridescenceIor(resolved),
                 iridescenceThickness = resolveIridescenceThickness(resolved),
-                diffuseTransmissionFactor = if (subsurface) resolved.diffuseTransmissionFactor else 0f,
-                diffuseTransmissionColorR =
-                if (subsurface) resolved.diffuseTransmissionColorFactor.getOrElse(0) { 1f } else 1f,
-                diffuseTransmissionColorG =
-                if (subsurface) resolved.diffuseTransmissionColorFactor.getOrElse(1) { 1f } else 1f,
-                diffuseTransmissionColorB =
-                if (subsurface) resolved.diffuseTransmissionColorFactor.getOrElse(2) { 1f } else 1f,
+                diffuseTransmissionFactor = resolveDiffuseTransmissionFactor(resolved),
+                diffuseTransmissionColorR = resolveDiffuseTransmissionColorChannel(resolved, 0),
+                diffuseTransmissionColorG = resolveDiffuseTransmissionColorChannel(resolved, 1),
+                diffuseTransmissionColorB = resolveDiffuseTransmissionColorChannel(resolved, 2),
                 absorptionR = absorption?.getOrElse(0) { 0f } ?: 0f,
                 absorptionG = absorption?.getOrElse(1) { 0f } ?: 0f,
                 absorptionB = absorption?.getOrElse(2) { 0f } ?: 0f,

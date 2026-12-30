@@ -783,11 +783,9 @@ internal fun ConferenceParticipantPickerSheet(
         }
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
     ThemedBottomSheet(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
-        sheetState = sheetState,
         title = title,
         subtitle = subtitle,
         onClose = { if (!isSubmitting) onDismiss() },

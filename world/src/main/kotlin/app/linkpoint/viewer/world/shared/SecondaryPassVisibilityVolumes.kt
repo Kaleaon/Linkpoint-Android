@@ -52,6 +52,12 @@ class SecondaryPassVisibilityVolumes {
             waterReflectionFrustum != null ||
             hasLocalProbe
 
+    /** True when a planar mirror, water reflection, or local cubemap probe pass is active. */
+    val hasAnyReflectionOrProbeVolume: Boolean
+        get() = planarMirrorFrustum != null ||
+            waterReflectionFrustum != null ||
+            hasLocalProbe
+
     /** Reset all secondary pass volumes to inactive without allocating. */
     fun clear() {
         projectorFrustums = emptyList()

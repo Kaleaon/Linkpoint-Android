@@ -724,7 +724,10 @@ class OfflineBuildStudioRenderer(
             assetResolutionJob?.cancel()
             assetResolutionJob = null
         },
-        onClearSceneGeometry = ::clearPrimScene,
+        onClearSceneGeometry = {
+            clearPrimScene()
+            scene?.let { arrayGhostOverlayRenderer.clearGpuResources(engine, it) }
+        },
         onReclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
         onClearSessionCaches = {
             session.clearCaches()
@@ -753,9 +756,6 @@ class OfflineBuildStudioRenderer(
             trimDispatcher = trimDispatcher,
             fromStoppedHandler = fromStoppedHandler,
         )
-        if (arrayGhostPreview == null) {
-            scene?.let { arrayGhostOverlayRenderer.clearGpuResources(engine, it) }
-        }
     }
 
     private fun drainPendingGpuCacheFlush(fromStoppedHandler: Boolean = false) {

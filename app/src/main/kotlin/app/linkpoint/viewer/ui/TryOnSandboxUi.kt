@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -63,7 +66,6 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -190,6 +192,7 @@ internal fun TryOnSandboxBannerHost(
 
     when (val handoff = tryOnHandoff) {
         is TryOnPostSessionHandoff.KeepAndFile -> {
+            val context = LocalContext.current
             val locales = LocalConfiguration.current.locales
             val activeLocaleTags = locales.toLanguageTags()
             val activeLocale = locales.get(0) ?: Locale.getDefault()
@@ -221,7 +224,7 @@ internal fun TryOnSandboxBannerHost(
                                 destinationFolderId = dest.id,
                                 executor = activeUndoExecutor,
                                 undoCoordinator = host.inventoryUndoCoordinator,
-                                context = host.app,
+                                context = context,
                             )
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.movedFolderCount > 0) {
@@ -245,7 +248,7 @@ internal fun TryOnSandboxBannerHost(
                         } catch (err: CancellationException) {
                             throw err
                         } catch (err: Exception) {
-                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(host.app))
+                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(context))
                         } finally {
                             handoffBusy = false
                         }
@@ -256,6 +259,7 @@ internal fun TryOnSandboxBannerHost(
         }
 
         is TryOnPostSessionHandoff.RevertTrashPrompt -> {
+            val context = LocalContext.current
             TryOnHandoffPromptBar(
                 title = stringResource(R.string.try_on_revert_trash_prompt_title, handoff.demoName),
                 subtitle = pluralStringResource(
@@ -279,7 +283,7 @@ internal fun TryOnSandboxBannerHost(
                                 folderIds = handoff.folderIds,
                                 executor = activeUndoExecutor,
                                 undoCoordinator = host.inventoryUndoCoordinator,
-                                context = host.app,
+                                context = context,
                             )
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.trashedCount > 0) {
@@ -302,7 +306,7 @@ internal fun TryOnSandboxBannerHost(
                         } catch (err: CancellationException) {
                             throw err
                         } catch (err: Exception) {
-                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(host.app))
+                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(context))
                         } finally {
                             handoffBusy = false
                         }
@@ -391,64 +395,60 @@ internal fun TryOnFloatingBar(
             .testTag("try_on_floating_bar"),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+            AdaptiveContentActionRow(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp)
                     .audioClickable(role = Role.Button, onClick = onExpandDiff)
-                    .semantics { contentDescription = expandCd }
-                    .padding(
-                        horizontal = LocalLinkpointDensity.current.screenPadding,
-                        vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = look.buttonShape,
-                    containerColor = cs.surfaceContainerHigh,
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = LinkpointIcons.Avatar.Outfit,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(18.dp),
+                    .semantics { contentDescription = expandCd },
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
+                horizontalSpacing = densityTokens.listSpacing,
+                verticalSpacing = densityTokens.listSpacing,
+                content = {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.buttonShape,
+                        containerColor = cs.surfaceContainerHigh,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = LinkpointIcons.Avatar.Outfit,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(densityTokens.listSpacing))
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        // guardrail-allow-literal-spacing: tight title/subtitle stack inside floating HUD bar
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.try_on_bar_title, state.activeDemoName),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("try_on_bar_title"),
+                        )
+                        Text(
+                            text = subtitleText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("try_on_bar_subtitle"),
                         )
                     }
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    // guardrail-allow-literal-spacing: tight title/subtitle stack inside floating HUD bar
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.try_on_bar_title, state.activeDemoName),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("try_on_bar_title"),
-                    )
-                    Text(
-                        text = subtitleText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("try_on_bar_subtitle"),
-                    )
-                }
-
-                ThemedFlowActionRow(
-                    horizontalSpacing = densityTokens.listSpacing,
-                    verticalSpacing = densityTokens.listSpacing,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                    fillMaxWidth = false,
-                ) {
+                },
+                actions = {
                     ThemedButton(
                         onClick = onRevert,
                         enabled = !state.isReverting,
@@ -501,8 +501,8 @@ internal fun TryOnFloatingBar(
                             )
                         }
                     }
-                }
-            }
+                },
+            )
 
             if (!noticeText.isNullOrBlank()) {
                 val errorNoticeColors = if (state.lastNoticeIsError) {

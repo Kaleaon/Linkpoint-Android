@@ -107,7 +107,10 @@ fun settingsPanelSearchText(
         SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY to
             viewerStringResource("hud_layout_panel_subtitle", "Scale %1\$d%% · Padding H %2\$d%% · T %3\$d%% · B %4\$d%%", 0, 0, 0, 0),
         SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY to
-            viewerPluralStringResource("settings_nav_layout_panel_subtitle", "%1\$d of %2\$d visible · %3\$s", "%1\$d of %2\$d visible · %3\$s",
+            viewerPluralStringResource(
+                "settings_nav_layout_panel_subtitle",
+                "%1\$d of %2\$d visible · %3\$s",
+                "%1\$d of %2\$d visible · %3\$s",
                 12,
                 12,
                 12,

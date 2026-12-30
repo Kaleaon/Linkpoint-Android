@@ -708,6 +708,7 @@ fun LocalMeshManagerSheet(
         accentColor = cs.primary,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 260.dp,
         playTransitionSound = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("local_mesh_manager_sheet"),
