@@ -2304,7 +2304,7 @@ class DesktopFloatersHostTest {
         return WorldHudLayoutMetrics(
             maxWidth = viewportWidth,
             maxHeight = viewportHeight,
-            isCompactPhone = false,
+            isCompactPane = false,
             isCompactHeight = false,
             isTabletViewport = true,
             isNarrowActionStack = false,
@@ -2347,7 +2347,7 @@ class DesktopFloatersHostTest {
     private fun createDesktopTestWorldHudLayoutMetrics(): WorldHudLayoutMetrics = WorldHudLayoutMetrics(
         maxWidth = 1440.dp,
         maxHeight = 900.dp,
-        isCompactPhone = false,
+        isCompactPane = false,
         isCompactHeight = false,
         isTabletViewport = true,
         isNarrowActionStack = false,

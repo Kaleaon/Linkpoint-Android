@@ -849,7 +849,7 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
     ): WorldHudLayoutMetrics = WorldHudLayoutMetrics(
         maxWidth = widthDp,
         maxHeight = heightDp,
-        isCompactPhone = widthDp < HUD_COMPACT_PHONE_MAX_WIDTH,
+        isCompactPane = widthDp < HUD_COMPACT_PHONE_MAX_WIDTH,
         isCompactHeight = heightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT,
         isTabletViewport = false,
         isNarrowActionStack = widthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH,
