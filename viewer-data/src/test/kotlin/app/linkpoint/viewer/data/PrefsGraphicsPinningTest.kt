@@ -2,17 +2,21 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PrefsGraphicsPinningTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun applyGraphicsSnapshotPersistsBasePresetLevelAndPromotedControls() {

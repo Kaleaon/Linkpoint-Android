@@ -1709,11 +1709,14 @@
     <string name="settings_graphics_badge_filament_only">Filament 전용</string>
     <string name="settings_graphics_badge_governor_balanced">거버너: 균형</string>
     <string name="settings_graphics_badge_governor_conserve">거버너: 절전</string>
+    <string name="settings_graphics_badge_hardware_limit">하드웨어 제한</string>
     <string name="settings_graphics_badge_thermal_limit">발열 제한</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 배터리 절약 (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">켜짐 — 3D 해상도를 낮추고 (50%–72%) 30 FPS로 제한하여 모바일 배터리를 절약합니다</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Android 게임 모드(배터리)에서 관리됨</string>
     <string name="settings_graphics_battery_saver_summary_off">꺼짐 — 3D 렌더링 해상도를 줄이고 30 FPS로 제한해 전력 효율을 높입니다</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">시스템 절전 모드에서 관리됨</string>
     <string name="settings_graphics_bloom_strength_label">블룸 발광 강도</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">배터리 절약 모드가 켜져 있는 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">제한 기기에서 블룸이 차단되어 비활성화됨</string>
@@ -1736,6 +1739,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">발열 보호에서 관리됨 — 기기 온도를 안전하게 유지하기 위해 3D 렌더 스케일이 축소되었습니다</string>
     <string name="settings_graphics_fog_density_label">대기 안개 밀도</string>
     <string name="settings_graphics_fog_density_summary">고도별 대기 연무와 방향성 태양 산란을 조절합니다</string>
+    <string name="settings_graphics_fps_value">%1$d 프레임</string>
     <string name="settings_graphics_game_mode_badge">게임 모드: %1$s</string>
     <string name="settings_graphics_game_mode_battery">배터리</string>
     <string name="settings_graphics_game_mode_custom">사용자 지정</string>
@@ -1796,6 +1800,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">무제한</string>
     <string name="settings_graphics_max_objects_label">최대 렌더링 오브젝트 수</string>
     <string name="settings_graphics_max_objects_summary">카메라에 가까운 동시 표시 오브젝트 수를 제한해 CPU/GPU 끊김을 방지합니다</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">제약 기기에서는 텍스처 메모리 보호를 위해 %1$dpx로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">GPU 하드웨어 제한으로 인해 %1$dpx로 제한됩니다. 저장된 설정은 유지됩니다.</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / 스테레오 양안 모드</string>
     <string name="settings_graphics_openxr_stereo_summary_active">런타임: %1$s · 활성 (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">양안 렌더링의 GPU 부하를 줄이기 위해 배터리 절약 모드 중 일시 중지됨</string>
@@ -1927,6 +1933,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">발열</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">발열</string>
+    <string name="settings_graphics_vsync_live_target_compact">실시간 목표: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR 런타임</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / 스테레오 IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR 런타임</string>

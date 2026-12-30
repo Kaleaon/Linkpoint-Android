@@ -29,11 +29,15 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 class ObjectMediaTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val updateId = UUID.fromString("11111111-2222-3333-4444-555555555555")
     private val version1 = "x-mv:0000000001/$updateId"
     private val version2 = "x-mv:0000000002/$updateId"
