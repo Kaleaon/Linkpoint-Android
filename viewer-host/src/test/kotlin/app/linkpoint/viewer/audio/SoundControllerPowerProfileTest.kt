@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import android.content.SharedPreferences
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundAssets
@@ -24,6 +25,9 @@ import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.AoSlotConfig
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.muteWhenMinimized
+import app.linkpoint.viewer.persistAudioSettingsToPrefs
 import app.linkpoint.viewer.runAoSlotCycleScheduler
 import app.linkpoint.viewer.runAoStandCycleScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +36,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -547,5 +552,137 @@ class SoundControllerPowerProfileTest {
         )
 
         job.cancel()
+    }
+
+    @Test
+    fun muteWhenMinimizedPreferenceDefaultsTrueAndRoundTripsThroughAudioSettingsAndPrefs() {
+        val backing = InMemorySharedPreferences()
+        val prefs = Prefs(backing)
+
+        assertTrue("Prefs.muteWhenMinimized must default to true", prefs.muteWhenMinimized)
+        val initial = AudioSettings.load(prefs)
+        assertTrue("AudioSettings.load must default muteWhenMinimized to true", initial.muteWhenMinimized)
+
+        persistAudioSettingsToPrefs(prefs, initial.copy(muteWhenMinimized = false))
+        assertFalse(prefs.muteWhenMinimized)
+        assertFalse(AudioSettings.load(Prefs(backing)).muteWhenMinimized)
+
+        persistAudioSettingsToPrefs(prefs, initial.copy(muteWhenMinimized = true))
+        assertTrue(prefs.muteWhenMinimized)
+        assertTrue(AudioSettings.load(Prefs(backing)).muteWhenMinimized)
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun muteWhenMinimizedSuspendsWorldAudioWithoutInterruptingActiveSpatialVoiceCall(): Unit = runTest {
+        val fgProfile = BackgroundPowerProfile.FOREGROUND
+        val bgProfile = BackgroundPowerProfile.BACKGROUND_PAUSED.copy(backgroundVoiceSpatialTickMs = 30L)
+        val powerProfile = MutableStateFlow(fgProfile)
+        val voiceState = MutableStateFlow(VoiceSessionState.CONNECTED)
+        val isSpatialChannel = MutableStateFlow(true)
+        val cfg = AudioSettings(muteWhenMinimized = true)
+        assertTrue(cfg.isMutedForForegroundState(appInForeground = false))
+        assertFalse(cfg.isMutedForForegroundState(appInForeground = true))
+
+        val suspended = AtomicInteger(0)
+        val resumed = AtomicInteger(0)
+        val voiceSpatialTicks = AtomicInteger(0)
+
+        val tickJob = backgroundScope.launch {
+            SoundController.runTickLoop(
+                powerProfile = powerProfile,
+                voiceState = voiceState,
+                isSpatialChannel = isSpatialChannel,
+                foregroundTickMs = 25L,
+                onSuspend = { val _ = suspended.incrementAndGet() },
+                onResume = { val _ = resumed.incrementAndGet() },
+                onFullTick = {},
+                onVoiceSpatialTick = {
+                    val _ = voiceSpatialTicks.incrementAndGet()
+                },
+            )
+        }
+        runCurrent()
+
+        // Minimize while on an active spatial voice call: 3D world audio suspends, spatial voice ticks continue.
+        powerProfile.value = bgProfile
+        runCurrent()
+        assertEquals(1, suspended.get())
+
+        advanceTimeBy(120L)
+        runCurrent()
+        assertTrue(
+            "Active spatial voice ticks must continue when minimized with muteWhenMinimized enabled",
+            voiceSpatialTicks.get() >= 2,
+        )
+
+        // Return to foreground: 3D world audio resumes cleanly.
+        powerProfile.value = fgProfile
+        runCurrent()
+        assertEquals(1, resumed.get())
+
+        tickJob.cancel()
+    }
+
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val data = LinkedHashMap<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+        override fun getString(key: String?, defValue: String?): String? = data[key] as? String ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? {
+            @Suppress("UNCHECKED_CAST")
+            return (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+        }
+        override fun getInt(key: String?, defValue: Int): Int = data[key] as? Int ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = data[key] as? Long ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = data[key] as? Float ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = data[key] as? Boolean ?: defValue
+        override fun contains(key: String?): Boolean = data.containsKey(key)
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val pending = LinkedHashMap<String, Any?>()
+            private var clearAll = false
+
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+            override fun putStringSet(key: String?, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = values?.toSet()
+            }
+            override fun putInt(key: String?, value: Int): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+            override fun putLong(key: String?, value: Long): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+            override fun putFloat(key: String?, value: Float): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+            override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+            override fun remove(key: String?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = null
+            }
+            override fun clear(): SharedPreferences.Editor = apply {
+                clearAll = true
+            }
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+            override fun apply() {
+                if (clearAll) data.clear()
+                for ((k, v) in pending) {
+                    if (v == null) {
+                        val _ = data.remove(k)
+                    } else {
+                        data[k] = v
+                    }
+                }
+            }
+        }
     }
 }

@@ -58,33 +58,36 @@ class GlesWaterRippleAndShadowTest {
             WaterRippleTierConfig.STANDARD,
             resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.STANDARD,
-                presetLevel = 2,
+                presetLevel = 0,
                 batterySaverEnabled = false,
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.MEDIUM,
             ),
         )
         assertEquals(
             WaterRippleTierConfig.HIGH,
             resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,
-                presetLevel = 4,
+                presetLevel = 0,
                 batterySaverEnabled = false,
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.ULTRA,
             ),
         )
         assertEquals(
             WaterRippleTierConfig.STANDARD,
             resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,
-                presetLevel = 3,
+                presetLevel = 6,
                 batterySaverEnabled = false,
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.MEDIUM,
             ),
         )
 
@@ -96,22 +99,16 @@ class GlesWaterRippleAndShadowTest {
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.ULTRA,
             ),
-            "Low preset" to resolveGlesWaterRippleConfig(
+            "Low effects budget on high preset" to resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,
-                presetLevel = 0,
+                presetLevel = 6,
                 batterySaverEnabled = false,
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
-            ),
-            "Low-Mid preset" to resolveGlesWaterRippleConfig(
-                deviceTier = DeviceTier.HIGH_END,
-                presetLevel = 1,
-                batterySaverEnabled = false,
-                thermalThrottling = false,
-                appliedThermalTier = ThermalHeadroomTier.NORMAL,
-                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.LOW,
             ),
             "Battery Saver" to resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,
@@ -120,6 +117,7 @@ class GlesWaterRippleAndShadowTest {
                 thermalThrottling = false,
                 appliedThermalTier = ThermalHeadroomTier.NORMAL,
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                effectsBudgetTier = EffectsBudgetTier.ULTRA,
             ),
             "Power monitor thermal throttling" to resolveGlesWaterRippleConfig(
                 deviceTier = DeviceTier.HIGH_END,

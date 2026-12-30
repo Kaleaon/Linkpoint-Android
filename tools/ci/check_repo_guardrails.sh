@@ -3444,6 +3444,7 @@ required_common_verification_tasks = %w[
   :viewer-theme:compileDebugUnitTestKotlin
   :viewer-theme:compileReleaseKotlin
   :viewer-ui-state:compileDebugUnitTestKotlin
+  :viewer-ui-state:compileDebugTestFixturesKotlin
   :viewer-ui-components:compileDebugUnitTestKotlin
   :feature-build-studio:compileDebugUnitTestKotlin
   :feature-settings:compileDebugUnitTestKotlin
@@ -6526,11 +6527,19 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 )
             else:
                 compose_stripped = strip_gradle_comments(compose_plugin_file.read_text(encoding="utf-8"))
-                if "\"linkpoint.android-library-robolectric\"" not in compose_stripped:
+                if "\"linkpoint.android-library\"" not in compose_stripped:
                     errors.append(
-                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library-robolectric plugin."
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library plugin."
                     )
-        if (uses_robolectric_library_convention or uses_compose_library_convention) and not robolectric_convention_plugin_checked:
+                if "\"linkpoint.android-library-robolectric\"" in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: Compose library convention plugin must not apply linkpoint.android-library-robolectric unconditionally."
+                    )
+                if "\"linkpoint.robolectric-test-limiter\"" in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: Compose library convention plugin must not apply linkpoint.robolectric-test-limiter unconditionally."
+                    )
+        if uses_robolectric_library_convention and not robolectric_convention_plugin_checked:
             robolectric_convention_plugin_checked = True
             robo_plugin_file = repo_root / robolectric_convention_plugin_rel
             if not robo_plugin_file.is_file():
@@ -6593,14 +6602,14 @@ for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
     has_base_convention = bool(android_library_base_convention_re.search(stripped_module))
     has_robolectric_convention = bool(android_library_robolectric_convention_re.search(stripped_module))
     has_compose_convention = bool(android_compose_library_convention_re.search(stripped_module))
-    if has_base_convention and not has_robolectric_convention and not has_compose_convention:
+    if (has_base_convention or has_compose_convention) and not has_robolectric_convention:
         if has_direct_limiter:
             errors.append(
                 f"check_repo_guardrails error: {rel_build}: pure-JVM Android library should not apply id(\"linkpoint.robolectric-test-limiter\") directly; opt into id(\"linkpoint.android-library-robolectric\") if Robolectric is required."
             )
         verified_pure_jvm_modules.append(f":{module_dir.name}")
         continue
-    if has_robolectric_convention or has_compose_convention:
+    if has_robolectric_convention:
         robo_plugin_file = repo_root / robolectric_convention_plugin_rel
         if not robo_plugin_file.is_file():
             errors.append(
