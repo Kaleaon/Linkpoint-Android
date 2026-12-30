@@ -245,6 +245,30 @@ object PrimforgeProjectCodec {
         }.getOrNull()
     }
 
+    /** Serializes [PfsWorkspaceSettings] to JSON for companion journal entries. */
+    fun encodeWorkspaceSettingsJson(settings: PfsWorkspaceSettings): String = json.encodeToString(workspaceSettingsToDto(settings))
+
+    /** Deserializes a [PfsWorkspaceSettings] JSON payload written by [encodeWorkspaceSettingsJson], or returns `null`. */
+    fun decodeWorkspaceSettingsJson(rawJson: String): PfsWorkspaceSettings? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            dtoToWorkspaceSettings(json.decodeFromString<PfsWorkspaceSettingsDto>(trimmed))
+        }.getOrNull()
+    }
+
+    /** Serializes a staged task text asset payload (LSL script or notecard) to a JSON string literal. */
+    fun encodeTaskTextJson(text: String): String = json.encodeToString(text)
+
+    /** Deserializes a staged task text asset JSON string literal written by [encodeTaskTextJson], or returns `null`. */
+    fun decodeTaskTextJson(rawJson: String): String? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            json.decodeFromString<String>(trimmed)
+        }.getOrNull()
+    }
+
     private val DRIVE_PREFIX_REGEX = Regex("^[A-Za-z]:")
     private val SAFE_EXT_REGEX = Regex("[^A-Za-z0-9_-]")
 
