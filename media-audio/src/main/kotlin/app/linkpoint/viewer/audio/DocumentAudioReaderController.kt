@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.audio
 
 import android.media.AudioManager
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.viewer.chat.MessageTranslationState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -240,6 +241,10 @@ class DocumentAudioReaderController(
 
     private val _state = MutableStateFlow(DocumentAudioReaderState())
     val state: StateFlow<DocumentAudioReaderState> = _state.asStateFlow()
+
+    init {
+        engine.setOnUnboundListener { onEngineUnbound() }
+    }
 
     /**
      * Loads [document], splits it into paragraphs and sentence sub-chunks off the main thread, and
@@ -641,9 +646,92 @@ class DocumentAudioReaderController(
         pauseInternal(externalLoss = false, transientExternalLoss = false)
     }
 
+    /**
+     * Reclaims inactive document buffers and releases the idle TTS service binding under memory
+     * pressure without ever interrupting active playback.
+     *
+     * - [MemoryTrimTier.MODERATE]: no-op.
+     * - [MemoryTrimTier.NORMAL]: evicts `activeDocument` and `preparedParagraphs` when `COMPLETED`,
+     *   `IDLE`, or `ERROR` (preserving `PAUSED` position) and requests a soft TTS unbind when idle.
+     * - [MemoryTrimTier.AGGRESSIVE]: also evicts `PAUSED` document buffers, resets status to `IDLE`,
+     *   and requests a soft TTS unbind when idle.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        if (released.get() || tier == MemoryTrimTier.MODERATE) return
+        val shouldAbandonFocus: Boolean
+        synchronized(lock) {
+            val loadingInFlight = status == DocumentAudioPlaybackStatus.IDLE &&
+                activeDocument != null &&
+                preparedParagraphs.isEmpty()
+            if (status == DocumentAudioPlaybackStatus.PLAYING ||
+                activeUtteranceId != null ||
+                pendingPlayAfterInit ||
+                loadingInFlight
+            ) {
+                return
+            }
+            val shouldEvictBuffers = when (status) {
+                DocumentAudioPlaybackStatus.COMPLETED,
+                DocumentAudioPlaybackStatus.IDLE,
+                DocumentAudioPlaybackStatus.ERROR,
+                -> true
+
+                DocumentAudioPlaybackStatus.PAUSED -> tier.isAggressive
+
+                DocumentAudioPlaybackStatus.PLAYING -> false
+            }
+            if (shouldEvictBuffers) {
+                val _ = sessionSeq.incrementAndGet()
+                val hadStateToClear = activeDocument != null ||
+                    preparedParagraphs.isNotEmpty() ||
+                    status != DocumentAudioPlaybackStatus.IDLE ||
+                    currentParagraphIndex != 0 ||
+                    currentChunkIndex != 0 ||
+                    activeLocaleTag != null ||
+                    missingLocaleTag != null
+                activeDocument = null
+                preparedParagraphs = emptyList()
+                currentParagraphIndex = 0
+                currentChunkIndex = 0
+                status = DocumentAudioPlaybackStatus.IDLE
+                activeLocaleTag = null
+                missingLocaleTag = null
+                pendingPlayAfterInit = false
+                shouldAbandonFocus = focusHeld
+                focusHeld = false
+                if (hadStateToClear || shouldAbandonFocus) {
+                    publishStateLocked()
+                }
+            } else {
+                shouldAbandonFocus = false
+            }
+        }
+        if (shouldAbandonFocus) {
+            audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
+        }
+        if (engine.unbind()) {
+            onEngineUnbound()
+        }
+    }
+
+    private fun onEngineUnbound() {
+        if (released.get()) return
+        synchronized(lock) {
+            if (status != DocumentAudioPlaybackStatus.PLAYING &&
+                activeUtteranceId == null &&
+                !pendingPlayAfterInit &&
+                engineStatus != SpokenReadoutEngineStatus.UNINITIALIZED
+            ) {
+                engineStatus = SpokenReadoutEngineStatus.UNINITIALIZED
+                publishStateLocked()
+            }
+        }
+    }
+
     /** Releases TTS resources and abandons audio focus cleanly. Idempotent. */
     fun release() {
         if (!released.compareAndSet(false, true)) return
+        engine.setOnUnboundListener(null)
         val _ = sessionSeq.incrementAndGet()
         val shouldAbandon: Boolean
         synchronized(lock) {

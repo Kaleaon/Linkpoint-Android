@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -24,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -41,6 +43,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  * [ViewerHost] reconnect service retention.
  */
 class ViewerServiceLifecycleTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeIntent(
         private val fakeAction: String? = null,
@@ -2236,31 +2240,89 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
-    fun `ViewerService and ViewerHost sources uphold START_NOT_STICKY, reconnect continuity, and guarded starts`() {
-        val serviceSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = "ViewerService")
-        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
-
-        assertFalse("ViewerService must never return START_STICKY", serviceSrc.contains("return START_STICKY"))
-        assertFalse("ViewerService must not reference FOREGROUND_SERVICE_TYPE_DATA_SYNC", serviceSrc.contains("FOREGROUND_SERVICE_TYPE_DATA_SYNC"))
-        assertTrue("ViewerService must use FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING", serviceSrc.contains("FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING"))
-        assertTrue("ViewerService must return START_NOT_STICKY", serviceSrc.contains("return START_NOT_STICKY"))
-
-        // ViewerHost keeps ViewerService alive when willAutoReconnect is true and updates in place.
-        assertTrue(hostSrc.contains("val willAutoReconnect ="))
-        assertTrue(hostSrc.contains("if (!willAutoReconnect)"))
-        assertTrue(hostSrc.contains("ViewerService.updateNotification("))
-        assertTrue(hostSrc.contains("ViewerService.syncMediaAndVoice("))
-        assertTrue(hostSrc.contains("fun syncForegroundService("))
-        // Ensure scheduleAutoReconnect does not call startForegroundService directly.
-        val reconnectSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = "scheduleAutoReconnect")
-        val reconnectFn = reconnectSrc.substringAfter("internal fun ViewerHost.scheduleAutoReconnect()")
-        assertFalse(
-            "scheduleAutoReconnect must not call startForegroundService directly",
-            reconnectFn.contains("startForegroundService("),
+    fun `ViewerService delegates uphold START_NOT_STICKY, remoteMessaging on API 34+, no dataSync, and guarded reconnect continuity`() {
+        // Base foreground service type is REMOTE_MESSAGING on API 34+ and 0 on API 33 and below, never DATA_SYNC.
+        assertEquals(0, ViewerService.computeBaseForegroundServiceType(Build.VERSION_CODES.TIRAMISU))
+        assertEquals(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+            ViewerService.computeBaseForegroundServiceType(Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
         )
+        assertEquals(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+            ViewerService.computeBaseForegroundServiceType(Build.VERSION_CODES.VANILLA_ICE_CREAM),
+        )
+
+        val sdkLevels = listOf(
+            Build.VERSION_CODES.TIRAMISU,
+            Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            Build.VERSION_CODES.VANILLA_ICE_CREAM,
+        )
+        for (sdk in sdkLevels) {
+            for (voice in listOf(false, true)) {
+                for (micPerm in listOf(false, true)) {
+                    for (media in listOf(false, true)) {
+                        for (eligible in listOf(false, true)) {
+                            val fgsType = ViewerService.computeForegroundServiceType(
+                                sdkInt = sdk,
+                                voiceActive = voice,
+                                hasMicPerm = micPerm,
+                                mediaActive = media,
+                                foregroundEligible = eligible,
+                            )
+                            assertEquals(
+                                "FOREGROUND_SERVICE_TYPE_DATA_SYNC must never be set (sdk=$sdk, voice=$voice, mic=$micPerm, media=$media, eligible=$eligible)",
+                                0,
+                                fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                            )
+                            if (sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                assertNotEquals(
+                                    "FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING must always be set on API 34+",
+                                    0,
+                                    fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // FakeViewerService returns START_NOT_STICKY across active start, null intent, and disconnect,
+        // starts foreground with REMOTE_MESSAGING on API 34+ without DATA_SYNC, and updates in place during reconnect.
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        val activeStartResult = service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            61,
+        )
+        assertEquals(Service.START_NOT_STICKY, activeStartResult)
+        assertEquals(1, service.startedForegroundTypes.size)
+        val startedType = service.startedForegroundTypes.single()
+        assertNotEquals(0, startedType and ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
+        assertEquals(0, startedType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+
+        // Reconnect status updates stay in-place without triggering a fresh startForeground promotion.
         assertTrue(
-            "scheduleAutoReconnect must stop ViewerService after exhausting attempts",
-            reconnectFn.contains("stopSessionForegroundService("),
+            ViewerService.updateNotification(
+                context = service,
+                statusText = "Reconnecting…",
+            ),
+        )
+        assertEquals(1, service.startedForegroundTypes.size)
+        assertEquals("Reconnecting…", service.lastStatusText)
+        assertTrue(service.inPlaceNotifications.any { it.contains("Reconnecting…") })
+
+        // Null restart intent and explicit ACTION_DISCONNECT also return START_NOT_STICKY.
+        assertEquals(Service.START_NOT_STICKY, service.onStartCommand(null, 0, 62))
+        assertEquals(
+            Service.START_NOT_STICKY,
+            service.onStartCommand(FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT), 0, 63),
         )
     }
 
@@ -3090,6 +3152,8 @@ class ViewerServiceLifecycleTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "+fr")
 class ViewerServiceDisconnectingNotificationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `createSessionNotification renders localized disconnecting status instead of English sentinel`() {
@@ -3159,6 +3223,8 @@ class ViewerServiceDisconnectingNotificationRobolectricTest {
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerServiceColdStartHostResolutionRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private lateinit var app: TestLinkpointApp
 

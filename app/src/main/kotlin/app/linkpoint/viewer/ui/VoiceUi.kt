@@ -479,6 +479,33 @@ fun VoiceCockpitPill(
 }
 
 /**
+ * Pure display-time redaction for [IncomingVoiceCallBanner] caller metadata under `@shownames=n`
+ * or Privacy Shield. Preserves group call channel titles while redacting individual caller names
+ * and 1:1 / conference labels to [anonymousResidentLabel] or [conferenceFallback].
+ */
+internal fun resolveIncomingVoiceCallDisplay(
+    call: IncomingVoiceCall,
+    hideNames: Boolean,
+    anonymousResidentLabel: String,
+    conferenceFallback: String = app.linkpoint.viewer.PrivacyShieldPolicy.DEFAULT_REDACTED_CONFERENCE_TITLE,
+): Pair<String, String?> {
+    val displayLabel = if (!hideNames) {
+        call.label
+    } else if (call.isGroupCall) {
+        call.label
+    } else {
+        anonymousResidentLabel
+    }
+    val displayFromName = when {
+        call.fromName.isBlank() -> null
+        hideNames -> if (call.isGroupCall) anonymousResidentLabel else null
+        call.fromName == displayLabel -> null
+        else -> call.fromName
+    }
+    return displayLabel to displayFromName
+}
+
+/**
  * Accessible incoming multiagent voice call banner shown in ChatScreen and VoiceControlsSheet.
  */
 @Composable
@@ -490,6 +517,7 @@ fun IncomingVoiceCallBanner(
     isRinging: Boolean = false,
     onSilence: (() -> Unit)? = null,
     busy: Boolean = false,
+    hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
 ) {
     val cs = MaterialTheme.colorScheme
     val title = if (call.isGroupCall) {
@@ -497,10 +525,18 @@ fun IncomingVoiceCallBanner(
     } else {
         stringResource(R.string.social_voice_incoming_call_title)
     }
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+    val conferenceFallback = stringResource(R.string.system_dialog_conference_fallback)
+    val (displayLabel, displayFromName) = resolveIncomingVoiceCallDisplay(
+        call = call,
+        hideNames = hideNames,
+        anonymousResidentLabel = anonymousResidentLabel,
+        conferenceFallback = conferenceFallback,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         borderColor = cs.primary,
         modifier = modifier
             .fillMaxWidth()
@@ -538,15 +574,15 @@ fun IncomingVoiceCallBanner(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = call.label,
+                        text = displayLabel,
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (call.fromName.isNotBlank() && call.fromName != call.label) {
+                    if (!displayFromName.isNullOrBlank()) {
                         Text(
-                            text = stringResource(R.string.social_voice_incoming_call_from, call.fromName),
+                            text = stringResource(R.string.social_voice_incoming_call_from, displayFromName),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
@@ -782,7 +818,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         borderColor = cs.tertiary,
         modifier = modifier
             .fillMaxWidth()

@@ -96,6 +96,9 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -837,7 +840,9 @@ internal fun MaterialEditorContent(
                             }
                         }
                     } else {
-                        val leadingStudioContent: @Composable () -> Unit = {
+                        val leadingStudioFocusController = rememberMovableFocusController(useTwoColumnBody)
+                        val inspectorCardsFocusController = rememberMovableFocusController(useTwoColumnBody)
+                        val leadingStudioContent = rememberMovableSlot {
                             if (readOnlyReason != null) {
                                 MaterialReadOnlyBanner(reason = readOnlyReason)
                             }
@@ -868,13 +873,14 @@ internal fun MaterialEditorContent(
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .movableFocusPreserving(leadingStudioFocusController)
                                         .then(textInputModifier)
                                         .testTag("material_editor_name_input"),
                                 )
                             }
                         }
 
-                        val inspectorCardsContent: @Composable () -> Unit = {
+                        val inspectorCardsContent = rememberMovableSlot {
                             // 1. Surface Properties Card
                             MaterialSurfacePropertiesCard(
                                 draft = draft,
@@ -909,7 +915,7 @@ internal fun MaterialEditorContent(
                                 onSelectSlot = { selectedUvSlot = it },
                                 enabled = isEditable && !saving,
                                 activeLocale = activeLocale,
-                                textInputModifier = textInputModifier,
+                                textInputModifier = textInputModifier.movableFocusPreserving(inspectorCardsFocusController),
                                 onDraftChange = onDraftChange,
                             )
 
@@ -958,7 +964,7 @@ internal fun MaterialEditorContent(
                 }
             }
 
-            val editorSurface: @Composable (Modifier) -> Unit = { surfaceModifier ->
+            val editorSurface = rememberMovableSlot(transitionKey = bounds.isBoundedTabletModal) { surfaceModifier ->
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
                     shape = if (bounds.isBoundedTabletModal) modalShape else RectangleShape,
@@ -1147,7 +1153,6 @@ private fun MaterialStudioPreviewCard(
             role = ThemedSurfaceRole.CARD,
             shape = look.cardShape,
             containerColor = cs.surfaceContainerLowest,
-            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("material_editor_preview_card"),
@@ -1233,7 +1238,6 @@ private fun MaterialStudioPreviewCard(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = cs.hudOverlaySurface(look),
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(density.cardPadding)
@@ -1306,7 +1310,6 @@ private fun MaterialSurfacePropertiesCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("material_editor_surface_card"),
@@ -1395,7 +1398,6 @@ private fun MaterialColorSwatchButton(
         role = ThemedSurfaceRole.TILE,
         shape = look.tileShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         enabled = enabled,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -1411,10 +1413,6 @@ private fun MaterialColorSwatchButton(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.swatchShape,
                 containerColor = color,
-                border = look.borderStroke(
-                    color = cs.outlineVariant,
-                    containerColor = color,
-                ),
                 applySurfaceTreatment = false,
                 modifier = Modifier.size(24.dp),
             ) {}
@@ -1451,7 +1449,6 @@ private fun MaterialAlphaRenderingCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("material_editor_alpha_card"),
@@ -1527,7 +1524,6 @@ private fun MaterialTexturesCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("material_editor_textures_card"),
@@ -1564,7 +1560,6 @@ private fun MaterialTexturesCard(
                             role = ThemedSurfaceRole.TILE,
                             shape = look.tileShape,
                             containerColor = if (assetId != null) cs.primaryContainer else cs.surfaceContainerLowest,
-                            borderColor = cs.outlineVariant,
                             modifier = Modifier.size(44.dp),
                         ) {
                             Box(
@@ -1664,7 +1659,6 @@ private fun MaterialUvTransformsCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("material_editor_uv_card"),
@@ -1924,10 +1918,6 @@ private fun MaterialColorPickerDialog(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.swatchShape,
                     containerColor = previewColor,
-                    border = look.borderStroke(
-                        color = cs.outlineVariant,
-                        containerColor = previewColor,
-                    ),
                     applySurfaceTreatment = false,
                     modifier = Modifier
                         .size(40.dp)

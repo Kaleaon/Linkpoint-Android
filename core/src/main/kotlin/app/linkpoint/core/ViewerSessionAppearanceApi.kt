@@ -196,8 +196,10 @@ interface ViewerSessionAppearanceApi {
 
     /**
      * Read-only RLVa check for whether attaching (or replacing when [add] is `false`) inventory
-     * [item] at [attachmentPt] is blocked, returning the typed [SessionNoticeReason] or `null`
-     * if permitted. Performs no network round-trips.
+     * [item] at logical [attachmentPt] (`0` = default point, `1..127` = explicit point; any
+     * wire-level `0x80` bit is ignored) is blocked, returning the typed [SessionNoticeReason] or
+     * `null` if permitted. When [add] is `true` and [attachmentPt] masks to `0`, evaluates
+     * non-displacing default-point stacking. Performs no network round-trips.
      */
     fun queryRlvaAttachInventoryItemBlockReason(
         item: InventoryItem,

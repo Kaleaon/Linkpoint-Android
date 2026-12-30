@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -53,7 +55,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffectiveSource
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
@@ -81,6 +86,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,8 +95,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
 const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
@@ -118,6 +123,36 @@ fun resolveKeywordAlertStyle(
 fun resolveKeywordHighlightColor(style: KeywordHighlightStyle): Color = resolveKeywordAlertStyle(style).chipAccent
 
 @Composable
+internal fun uiSoundSuppressionSummary(
+    effectiveState: UiSoundRowEffectiveState,
+): String? = when (effectiveState.source) {
+    UiSoundEffectiveSource.PARENT_MUTED ->
+        viewerStringResource("sound_ui_source_parent_muted", "Muted by category")
+
+    UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE ->
+        viewerStringResource("sound_ui_source_silent_notification_tone", "Silent notification tone")
+
+    else -> null
+}
+
+@Composable
+internal fun friendPresenceSoundSuppressionSummary(
+    onlineState: UiSoundRowEffectiveState,
+    offlineState: UiSoundRowEffectiveState,
+): String? = when {
+    !onlineState.parentEnabled && !offlineState.parentEnabled ->
+        viewerStringResource("sound_ui_source_parent_muted", "Muted by category")
+
+    (onlineState.perEventEnabled || offlineState.perEventEnabled) &&
+        !onlineState.canPlayForeground &&
+        !offlineState.canPlayForeground &&
+        (onlineState.isSuppressedBySilentChannelTone || offlineState.isSuppressedBySilentChannelTone) ->
+        viewerStringResource("sound_ui_source_silent_notification_tone", "Silent notification tone")
+
+    else -> null
+}
+
+@Composable
 fun FriendPresenceAlertsSubsection(
     toastEnabled: Boolean,
     localChatEnabled: Boolean,
@@ -127,6 +162,7 @@ fun FriendPresenceAlertsSubsection(
     onSoundChange: (Boolean) -> Unit,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
+    soundSummary: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
@@ -161,7 +197,7 @@ fun FriendPresenceAlertsSubsection(
         )
         ThemedSwitchRow(
             title = viewerStringResource("friend_presence_sound_title", "Foreground chime"),
-            summary = viewerStringResource("friend_presence_sound_desc", "Play a chime when a friend comes online"),
+            summary = soundSummary ?: viewerStringResource("friend_presence_sound_desc", "Play a chime when a friend comes online"),
             checked = soundEnabled,
             onCheckedChange = onSoundChange,
             modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
@@ -169,7 +205,6 @@ fun FriendPresenceAlertsSubsection(
         ThemedSurface(
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
-            shape = MaterialTheme.shapes.medium,
             useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
@@ -268,7 +303,9 @@ fun ConnectionSettingsPanel(
             BatteryComplianceState.RESTRICTED -> ViewerResourceBridge.stringResByName("settings_connection_subtitle_battery_restricted", "Battery Restricted")
         },
     )
-    val baseSubtitle = viewerStringResource("settings_connection_panel_subtitle", "%1\$s · %2\$s",
+    val baseSubtitle = viewerStringResource(
+        "settings_connection_panel_subtitle",
+        "%1\$s · %2\$s",
         reconnectSubtitle,
         batterySubtitle,
     )
@@ -280,7 +317,9 @@ fun ConnectionSettingsPanel(
                 ViewerResourceBridge.stringResByName("settings_connection_subtitle_exact_alarm_restricted", "Alarms restricted")
             },
         )
-        viewerStringResource("settings_connection_panel_subtitle", "%1\$s · %2\$s",
+        viewerStringResource(
+            "settings_connection_panel_subtitle",
+            "%1\$s · %2\$s",
             baseSubtitle,
             exactAlarmSubtitle,
         )
@@ -379,12 +418,22 @@ fun ConnectionSettingsPanel(
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val proxySummary = proxyRoutingStatusSummary(proxyConfig)
+        val proxyInteractionSource = remember { MutableInteractionSource() }
+        val rowShape = LocalLinkpointLook.current.tileShape
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .clip(MaterialTheme.shapes.small)
-                .audioClickable(role = Role.Button) {
+                .clip(rowShape)
+                .themedInteractiveState(
+                    interactionSource = proxyInteractionSource,
+                    shape = rowShape,
+                )
+                .audioClickable(
+                    interactionSource = proxyInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                ) {
                     showProxySettingsSheet = true
                 }
                 .padding(vertical = 6.dp)
@@ -411,7 +460,7 @@ fun ConnectionSettingsPanel(
             }
             ThemedSurface(
                 containerColor = proxyBadgeBg,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.testTag("settings_proxy_status_badge"),
             ) {
                 Text(
@@ -457,12 +506,21 @@ fun ConnectionSettingsPanel(
             onCheckedChange = { host.setKeepWifiOn(it) },
             modifier = Modifier.testTag("settings_keep_wifi_on_toggle"),
         )
+        val batteryInteractionSource = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .clip(MaterialTheme.shapes.small)
-                .audioClickable(role = Role.Button) {
+                .clip(rowShape)
+                .themedInteractiveState(
+                    interactionSource = batteryInteractionSource,
+                    shape = rowShape,
+                )
+                .audioClickable(
+                    interactionSource = batteryInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                ) {
                     val outcome = openBatteryOptimizationSettings(ctx)
                     batterySettingsUnavailable = outcome == BatterySettingsLaunchOutcome.UNAVAILABLE
                 }
@@ -496,7 +554,7 @@ fun ConnectionSettingsPanel(
             }
             ThemedSurface(
                 containerColor = badgeContainerColor,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.testTag("settings_battery_optimization_badge"),
             ) {
                 Text(
@@ -522,12 +580,21 @@ fun ConnectionSettingsPanel(
             )
         }
         if (showExactAlarmSetting) {
+            val exactAlarmInteractionSource = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                    .clip(MaterialTheme.shapes.small)
-                    .audioClickable(role = Role.Button) {
+                    .clip(rowShape)
+                    .themedInteractiveState(
+                        interactionSource = exactAlarmInteractionSource,
+                        shape = rowShape,
+                    )
+                    .audioClickable(
+                        interactionSource = exactAlarmInteractionSource,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                    ) {
                         val outcome = openExactAlarmPermissionSettings(ctx, sdkInt)
                         exactAlarmSettingsUnavailable = outcome == ExactAlarmSettingsLaunchOutcome.UNAVAILABLE
                     }
@@ -561,7 +628,7 @@ fun ConnectionSettingsPanel(
                 }
                 ThemedSurface(
                     containerColor = alarmBadgeContainerColor,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_exact_alarm_badge"),
                 ) {
                     Text(
@@ -645,7 +712,7 @@ fun ConnectionSettingsPanel(
                 )
                 ThemedSurface(
                     containerColor = if (dataSaverActive) cs.primaryContainer else cs.surfaceVariant,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
                 ) {
                     Text(
@@ -763,7 +830,9 @@ fun ConnectionSettingsPanel(
             }
             if (budgetWarningActive && dataBudgetMb > 0) {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("settings_cellular_data_saver_budget_warning", "Session cellular usage (%1\$s MB) has reached your %2\$d MB warning limit.",
+                    message = viewerStringResource(
+                        "settings_cellular_data_saver_budget_warning",
+                        "Session cellular usage (%1\$s MB) has reached your %2\$d MB warning limit.",
                         sessionMbText,
                         dataBudgetMb,
                     ),

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -77,6 +79,8 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class CardStyleRuleHairlineComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1982,5 +1986,177 @@ class CardStyleRuleHairlineComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("palette_${Palettes.MATERIAL_YOU_KEY}").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("palette_${palette.key}").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("layout_pack_${LayoutPacks.SWISS.key}").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun all64PalettesRuleBordersAndInlineStatusBannersCalibrateAgainstHostBackdrops() {
+        assertEquals(64, Palettes.ALL.size)
+        val packs = listOf(LayoutPacks.RULE_RAIL, LayoutPacks.SWISS, LayoutPacks.PRESS)
+        val failures = mutableListOf<String>()
+        for (pack in packs) {
+            for (palette in Palettes.ALL) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, palette.effects, highContrast = highContrast)
+                    val hosts = listOf(
+                        "surfaceContainer" to cs.surfaceContainer,
+                        "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                        "surfaceContainerHighest" to cs.surfaceContainerHighest,
+                        "errorContainer" to cs.errorContainer,
+                    )
+                    for ((hostName, hostBackdrop) in hosts) {
+                        val defaultSurfaceRule = resolveThemedSurfaceRuleStyle(
+                            look = look,
+                            role = ThemedSurfaceRole.CARD,
+                            useDefaultBorder = true,
+                            border = null,
+                            borderColor = null,
+                            containerColor = Color.Transparent,
+                            colorScheme = cs,
+                            hostBackdropColor = hostBackdrop,
+                        )
+                        val defaultSurfaceRatio = ColorContrast.contrastRatio(defaultSurfaceRule.ruleColor, hostBackdrop)
+                        if (defaultSurfaceRatio < look.chromeFloor - 0.01) {
+                            failures += "${pack.key}/${palette.key}/hc=$highContrast/$hostName defaultSurfaceRule=${"%.2f".format(defaultSurfaceRatio)} < ${look.chromeFloor}"
+                        }
+
+                        val defaultCardRule = resolveThemedCardRuleStyle(
+                            look = look,
+                            accentBarColor = null,
+                            containerColor = Color.Transparent,
+                            colorScheme = cs,
+                            useDefaultBorder = true,
+                            border = null,
+                            borderColor = null,
+                            hostBackdropColor = hostBackdrop,
+                        )
+                        val defaultCardRatio = ColorContrast.contrastRatio(defaultCardRule.ruleColor, hostBackdrop)
+                        if (defaultCardRatio < look.chromeFloor - 0.01) {
+                            failures += "${pack.key}/${palette.key}/hc=$highContrast/$hostName defaultCardRule=${"%.2f".format(defaultCardRatio)} < ${look.chromeFloor}"
+                        }
+
+                        for (tone in StatusBadgeTone.entries) {
+                            val bannerStyle = resolveThemedInlineStatusBannerStyle(
+                                tone = tone,
+                                look = look,
+                                colorScheme = cs,
+                                linkpointColors = extra,
+                                hostBackdropColor = hostBackdrop,
+                            )
+                            val normalizedContainer = resolveThemedSurfaceContainerColor(
+                                look = look,
+                                colorScheme = cs,
+                                role = bannerStyle.role,
+                                containerColor = bannerStyle.containerColor,
+                            )
+                            val effectiveBannerBg = resolveEffectiveHostBackdropColor(
+                                containerColor = normalizedContainer,
+                                parentBackdropColor = hostBackdrop,
+                                fallbackSurface = cs.surface,
+                            )
+                            val textRatio = ColorContrast.contrastRatio(bannerStyle.contentColor, effectiveBannerBg)
+                            val iconRatio = ColorContrast.contrastRatio(bannerStyle.iconTint, effectiveBannerBg)
+                            if (textRatio < look.textFloor - 0.01) {
+                                failures += "${pack.key}/${palette.key}/hc=$highContrast/$hostName/$tone text=${"%.2f".format(textRatio)} < ${look.textFloor}"
+                            }
+                            if (iconRatio < look.chromeFloor - 0.01) {
+                                failures += "${pack.key}/${palette.key}/hc=$highContrast/$hostName/$tone icon=${"%.2f".format(iconRatio)} < ${look.chromeFloor}"
+                            }
+                            val bannerRule = resolveThemedSurfaceRuleStyle(
+                                look = look,
+                                role = bannerStyle.role,
+                                useDefaultBorder = true,
+                                border = null,
+                                borderColor = bannerStyle.borderColor,
+                                containerColor = normalizedContainer,
+                                colorScheme = cs,
+                                hostBackdropColor = hostBackdrop,
+                            )
+                            val ruleRatio = ColorContrast.contrastRatio(bannerRule.ruleColor, effectiveBannerBg)
+                            if (ruleRatio < look.chromeFloor - 0.01) {
+                                failures += "${pack.key}/${palette.key}/hc=$highContrast/$hostName/$tone rule=${"%.2f".format(ruleRatio)} < ${look.chromeFloor}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Host-backdrop rule/banner contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun errorInlineStatusBannerInsideErrorContainerThemedSurfaceMeetsWcagContrastInCompose() {
+        val observedTextColors = mutableMapOf<Boolean, Color>()
+        val observedBannerBackdrops = mutableMapOf<Boolean, Color>()
+        val observedContrastFloors = mutableMapOf<Boolean, Double>()
+        val observedOuterContrastLocals = mutableMapOf<Boolean, Color?>()
+        val expectedOuterContrastLocals = mutableMapOf<Boolean, Color>()
+
+        composeRule.setContent {
+            Column(modifier = Modifier.width(320.dp)) {
+                for (highContrast in listOf(false, true)) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("deco"),
+                        layout = LayoutPacks.RULE_RAIL,
+                        highContrastOverride = highContrast,
+                    ) {
+                        val cs = MaterialTheme.colorScheme
+                        val look = LocalLinkpointLook.current
+                        expectedOuterContrastLocals[highContrast] = cs.onErrorContainer
+                        observedContrastFloors[highContrast] = look.textFloor
+
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.errorContainer,
+                            modifier = Modifier.testTag("error_container_host_hc_$highContrast"),
+                        ) {
+                            observedOuterContrastLocals[highContrast] = LocalThemedContainerContrastColor.current
+                            val bannerSurface = resolveThemedInlineStatusBannerSurfaceStyle(
+                                tone = StatusBadgeTone.ERROR,
+                                look = look,
+                                colorScheme = cs,
+                                linkpointColors = app.linkpoint.viewer.theme.LocalLinkpoint.current,
+                            )
+                            observedBannerBackdrops[highContrast] = resolveEffectiveHostBackdropColor(
+                                containerColor = bannerSurface.containerColor,
+                                parentBackdropColor = LocalThemedSurfaceBackdropColor.current,
+                                fallbackSurface = cs.surface,
+                            )
+                            ThemedInlineStatusBanner(
+                                message = "Teleport failed ($highContrast)",
+                                tone = StatusBadgeTone.ERROR,
+                                modifier = Modifier.testTag("error_banner_in_error_container_hc_$highContrast"),
+                                trailingAction = {
+                                    observedTextColors[highContrast] = LocalContentColor.current
+                                    Text("Retry")
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (highContrast in listOf(false, true)) {
+            val _ = composeRule.onNodeWithTag("error_banner_in_error_container_hc_$highContrast").assertIsDisplayed()
+            assertEquals(
+                "Outer errorContainer surface must preserve LocalThemedContainerContrastColor (hc=$highContrast)",
+                expectedOuterContrastLocals[highContrast],
+                observedOuterContrastLocals[highContrast],
+            )
+            val textColor = requireNotNull(observedTextColors[highContrast])
+            val effectiveBg = requireNotNull(observedBannerBackdrops[highContrast])
+            val floor = requireNotNull(observedContrastFloors[highContrast])
+            val ratio = ColorContrast.contrastRatio(textColor, effectiveBg)
+            assertTrue(
+                "deco hc=$highContrast ERROR banner inside errorContainer text contrast $ratio must be >= $floor",
+                ratio >= floor - 0.01,
+            )
+        }
     }
 }

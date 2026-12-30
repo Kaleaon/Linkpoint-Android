@@ -45,7 +45,6 @@ internal fun PlacesLandmarkRow(
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_landmark_row_${item.id}"),

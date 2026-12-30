@@ -11,6 +11,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.ExternalStorageReclaimPolicy
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
@@ -76,6 +77,15 @@ object ViewerHostBridge {
     private var processDueScheduledGroupNoticesImpl: (Context) -> Unit = { _ -> }
 
     @Volatile
+    private var registerScheduledGroupNoticeHostImpl: (ViewerHost) -> Unit = { _ -> }
+
+    @Volatile
+    private var unregisterScheduledGroupNoticeHostImpl: (ViewerHost) -> Unit = { _ -> }
+
+    @Volatile
+    private var clearScheduledGroupNoticeSessionImpl: () -> Unit = {}
+
+    @Volatile
     private var resolvePaletteKeyImpl: (String) -> String = { it }
 
     @Volatile
@@ -116,6 +126,7 @@ object ViewerHostBridge {
             id = AssetCacheManager.CONTRIBUTOR_OFFLINE_STUDIO_PROJECT,
             purgePriority = 14,
             bytesUsedProvider = { 0L },
+            reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("Offline build studio bridge is not installed"),
         )
     }
 
@@ -162,6 +173,9 @@ object ViewerHostBridge {
         updateRuntimeDeviceTier: (Context, DeviceHardwareProfile, DeviceTier) -> Unit = { _, _, _ -> },
         pushPresenceWidgetUpdate: (Context) -> Unit = { _ -> },
         processDueScheduledGroupNotices: (Context) -> Unit = { _ -> },
+        registerScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
+        unregisterScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
+        clearScheduledGroupNoticeSession: () -> Unit = {},
         resolvePaletteKey: (String) -> String = { it },
         isKnownPaletteKey: (String) -> Boolean = { true },
         resolveLayoutPackKey: (String) -> String = { it },
@@ -207,6 +221,9 @@ object ViewerHostBridge {
         updateRuntimeDeviceTierImpl = updateRuntimeDeviceTier
         pushPresenceWidgetUpdateImpl = pushPresenceWidgetUpdate
         processDueScheduledGroupNoticesImpl = processDueScheduledGroupNotices
+        registerScheduledGroupNoticeHostImpl = registerScheduledGroupNoticeHost
+        unregisterScheduledGroupNoticeHostImpl = unregisterScheduledGroupNoticeHost
+        clearScheduledGroupNoticeSessionImpl = clearScheduledGroupNoticeSession
         resolvePaletteKeyImpl = resolvePaletteKey
         resolveLayoutPackKeyImpl = resolveLayoutPackKey
         resolveLayoutPackMotionProfileImpl = resolveLayoutPackMotionProfile
@@ -360,6 +377,21 @@ object ViewerHostBridge {
     fun processDueScheduledGroupNotices(context: Context) {
         ensureDiscovered()
         val _ = runCatching { processDueScheduledGroupNoticesImpl(context) }
+    }
+
+    fun registerScheduledGroupNoticeHost(host: ViewerHost) {
+        ensureDiscovered()
+        val _ = runCatching { registerScheduledGroupNoticeHostImpl(host) }
+    }
+
+    fun unregisterScheduledGroupNoticeHost(host: ViewerHost) {
+        ensureDiscovered()
+        val _ = runCatching { unregisterScheduledGroupNoticeHostImpl(host) }
+    }
+
+    fun clearScheduledGroupNoticeSession() {
+        ensureDiscovered()
+        val _ = runCatching { clearScheduledGroupNoticeSessionImpl() }
     }
 
     fun resolvePaletteKey(key: String): String {

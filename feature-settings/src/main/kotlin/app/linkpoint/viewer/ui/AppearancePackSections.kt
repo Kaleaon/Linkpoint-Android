@@ -34,10 +34,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -60,7 +62,6 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
@@ -186,9 +187,9 @@ fun FeaturedDesignCombosStrip(
                                 Box(
                                     modifier = Modifier
                                         .size(10.dp)
-                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .clip(LocalLinkpointLook.current.badgeShape)
                                         .background(swatch)
-                                        .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = MaterialTheme.shapes.extraSmall),
+                                        .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = LocalLinkpointLook.current.badgeShape),
                                 )
                             }
                         }
@@ -461,15 +462,17 @@ fun AppearanceColourPackSection(
                         Box(
                             modifier = Modifier
                                 .size(14.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
+                                .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
-                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
+                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
                         )
                     }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = viewerStringResource("settings_appearance_picker_active", "Active: %1\$s",
+                        text = viewerStringResource(
+                            "settings_appearance_picker_active",
+                            "Active: %1\$s",
                             SettingsThemeStyle.formatTitle(
                                 activePalette.localizedName(),
                                 layout,
@@ -571,12 +574,20 @@ fun AppearanceColourPackSection(
                         } else {
                             viewerStringResource("settings_panel_state_minimized", "Minimized")
                         }
+                        val groupInteractionSource = remember { MutableInteractionSource() }
+                        val groupHeaderShape = if (isExpanded) RectangleShape else groupLook.cardShape
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minHeight = 56.dp)
+                                .themedInteractiveState(
+                                    interactionSource = groupInteractionSource,
+                                    shape = groupHeaderShape,
+                                )
                                 .audioClickable(
+                                    interactionSource = groupInteractionSource,
+                                    indication = LocalIndication.current,
                                     role = Role.Button,
                                     onClickLabel = groupClickLabel,
                                     sound = if (!isExpanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,

@@ -8,28 +8,26 @@
 # once migrated.
 #
 # Format: <repo-relative-path> <max_scraping_checks>
-app/src/test/kotlin/app/linkpoint/viewer/BackgroundNotificationManagerTest.kt 64
+app/src/test/kotlin/app/linkpoint/viewer/BackgroundNotificationManagerTest.kt 48
 app/src/test/kotlin/app/linkpoint/viewer/BuildManifestIntegrityTest.kt 88
 app/src/test/kotlin/app/linkpoint/viewer/ChatHistoryHydrationAndDividerTest.kt 18
-app/src/test/kotlin/app/linkpoint/viewer/ForegroundLifecycleWiringTest.kt 8
 app/src/test/kotlin/app/linkpoint/viewer/GridCacheDisplayLabelTest.kt 18
 app/src/test/kotlin/app/linkpoint/viewer/Lazy3dInitAndIdlePauseTest.kt 23
 app/src/test/kotlin/app/linkpoint/viewer/LinkpointAppStartupTest.kt 17
 app/src/test/kotlin/app/linkpoint/viewer/LocalizedContextAndStringsTest.kt 26
 app/src/test/kotlin/app/linkpoint/viewer/LovenseIntegrationTest.kt 22
-app/src/test/kotlin/app/linkpoint/viewer/MemoryBudgetProfileTest.kt 6
 app/src/test/kotlin/app/linkpoint/viewer/MemoryTrimPipelineTest.kt 5
 app/src/test/kotlin/app/linkpoint/viewer/MobileNetworkHandoverAndDisconnectUiTest.kt 38
 app/src/test/kotlin/app/linkpoint/viewer/NotificationPermissionAndMissedVoiceCallTest.kt 22
-app/src/test/kotlin/app/linkpoint/viewer/OutboundChatQueueIntegrationTest.kt 34
+app/src/test/kotlin/app/linkpoint/viewer/OutboundChatQueueIntegrationTest.kt 33
 app/src/test/kotlin/app/linkpoint/viewer/PictureInPictureModeTest.kt 19
 app/src/test/kotlin/app/linkpoint/viewer/ReconnectBackoffAndBatteryControlsTest.kt 14
-app/src/test/kotlin/app/linkpoint/viewer/SessionTeardownAndWorldLifecycleTest.kt 68
+app/src/test/kotlin/app/linkpoint/viewer/SessionTeardownAndWorldLifecycleTest.kt 52
 app/src/test/kotlin/app/linkpoint/viewer/SlurlManifestAndFlowTest.kt 17
-app/src/test/kotlin/app/linkpoint/viewer/ViewerServiceLifecycleTest.kt 49
+app/src/test/kotlin/app/linkpoint/viewer/ViewerServiceLifecycleTest.kt 35
 app/src/test/kotlin/app/linkpoint/viewer/audio/AudioBusDecouplingTest.kt 32
 app/src/test/kotlin/app/linkpoint/viewer/audio/HeadTrackedSpatialAudioTest.kt 7
-app/src/test/kotlin/app/linkpoint/viewer/audio/UiAudioPolicyCoordinatorTest.kt 28
+app/src/test/kotlin/app/linkpoint/viewer/audio/UiAudioPolicyCoordinatorTest.kt 27
 app/src/test/kotlin/app/linkpoint/viewer/data/GridWebViewStorageRobolectricTest.kt 27
 app/src/test/kotlin/app/linkpoint/viewer/data/PrefsPhototoolsPersistenceTest.kt 8
 app/src/test/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporterTest.kt 11
@@ -175,13 +173,12 @@ media-audio/src/test/kotlin/app/linkpoint/viewer/audio/UiSoundPolicyTest.kt 3
 media-audio/src/test/kotlin/app/linkpoint/viewer/voice/VoiceAudioFocusControllerTest.kt 7
 viewer-data/src/test/kotlin/app/linkpoint/viewer/data/PrefsPerGridCacheTest.kt 38
 viewer-data/src/test/kotlin/app/linkpoint/viewer/data/SettingsBackupAndResetTest.kt 11
-viewer-host/src/test/kotlin/app/linkpoint/viewer/ChatLogStoreSegmentedTest.kt 14
 viewer-host/src/test/kotlin/app/linkpoint/viewer/DisconnectAndAutoReconnectReliabilityTest.kt 54
 viewer-host/src/test/kotlin/app/linkpoint/viewer/FlightStateUiAndMcpTest.kt 8
 viewer-host/src/test/kotlin/app/linkpoint/viewer/LocalGridServiceLifecycleTest.kt 2
 viewer-host/src/test/kotlin/app/linkpoint/viewer/McpBridgeServiceTimeoutAndLifecycleTest.kt 2
 viewer-host/src/test/kotlin/app/linkpoint/viewer/ViewerUriRouterTest.kt 9
-viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt 10
+viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt 8
 world/src/test/kotlin/app/linkpoint/viewer/world/AdaptiveOptimizationPipelineTest.kt 81
 world/src/test/kotlin/app/linkpoint/viewer/world/AsyncMaterialPreloadAndStagedInitTest.kt 25
 world/src/test/kotlin/app/linkpoint/viewer/world/BounceIblWiringTest.kt 18

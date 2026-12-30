@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.BubbleChatActivity
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
@@ -56,6 +57,8 @@ import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 class MaterialYouThemeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

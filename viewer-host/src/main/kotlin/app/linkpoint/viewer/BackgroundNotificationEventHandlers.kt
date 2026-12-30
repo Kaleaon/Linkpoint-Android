@@ -313,17 +313,16 @@ internal fun BackgroundNotificationManager.onIncomingGroupNoticeImpl(notice: Gro
     flushPendingGroupDigests(nowMs)
     if (appInForeground.value || session.doNotDisturb.value) return
     if (isGroupMuted(notice.groupId)) return
-    val classification = AlertEventClassifier.classifyGroupNotice(notice)
-    val senderId = classification.senderId
-    if (senderId != null && senderId in mutedIdsProvider()) return
+    if (notice.groupId in mutedIdsProvider()) return
     val rule = groupNotificationRuleProvider(notice.groupId)
+    val keywordMatcher = keywordMatcherProvider()
     val policyDecision = GroupNotificationPolicyEvaluator.evaluate(
         text = "${notice.subject} ${notice.body}".trim(),
         rule = rule,
         isUntilRelogSnoozed = isGroupUntilRelogSnoozed(notice.groupId),
         nowMs = nowMs,
         localTime = localTimeProvider(nowMs),
-        globalKeywordMatcher = keywordMatcherProvider(),
+        globalKeywordMatcher = keywordMatcher,
         avatarName = selfNameProvider(),
     )
     if (!policyDecision.shouldAlertImmediately && !policyDecision.shouldQueueDigest) return
@@ -374,15 +373,16 @@ internal fun BackgroundNotificationManager.onIncomingGroupNoticeImpl(notice: Gro
         )
         return
     }
-    val deliveryChannel = if (policyDecision.isCritical) {
-        BackgroundNotificationChannel.KEYWORD_ALERTS
-    } else {
-        classification.backgroundChannel.toNotificationChannel()
-    }
+    val classification = AlertEventClassifier.classifyGroupNotice(
+        notice = notice,
+        keywordMatcher = keywordMatcher,
+        policyDecision = policyDecision,
+    ) ?: return
+    val isCritical = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
     val snapshot = store.appendMessage(
         conversationKey = convoKey,
         baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
-        deliveryChannel = deliveryChannel,
+        deliveryChannel = classification.backgroundChannel.toNotificationChannel(),
         title = cleanGroup,
         lineText = lineText,
         timestampMs = timestampMs,
@@ -396,7 +396,7 @@ internal fun BackgroundNotificationManager.onIncomingGroupNoticeImpl(notice: Gro
     )
     postIncomingConversation(
         snapshot = postSnapshot,
-        bypassCooldown = policyDecision.isCritical,
+        bypassCooldown = isCritical,
         suppressForOpenBubble = isOpenInBubble,
     )
     syncSummary()
@@ -554,7 +554,7 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
     if (appInForeground.value || !notifyGroupChat.value) return
     if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, clock())) return
     if (notice.groupId in companionFilterPolicy.mutedIds(accountScope)) return
-    val classification = AlertEventClassifier.classifyGroupNotice(notice)
+    val classification = AlertEventClassifier.classifyGroupNotice(notice) ?: return
     if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
     val senderId = classification.senderId
     if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
@@ -622,7 +622,12 @@ internal fun BackgroundNotificationManager.onCompanionInventoryOfferImpl(
     val line = if (privacyShieldActive) {
         strings.redactedNotificationBody
     } else {
-        formatOfferLine(offer, strings = strings, canShowNames = canShowNames())
+        formatOfferLine(
+            offer = offer,
+            strings = strings,
+            canShowNames = canShowNames(),
+            canShowLocation = canShowLocation(),
+        )
     }
     val snapshot = store.appendMessage(
         conversationKey = companionInventoryOfferKey(accountScope),

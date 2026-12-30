@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.liveIoTestDispatcher
@@ -18,6 +19,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.UUID
@@ -30,6 +32,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 class TextureDimensionCapAndDecodeGateTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun solidJ2k(
         size: Int,

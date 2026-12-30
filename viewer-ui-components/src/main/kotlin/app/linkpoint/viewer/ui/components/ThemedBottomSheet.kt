@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +53,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
@@ -80,6 +82,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -98,6 +101,8 @@ import app.linkpoint.viewer.ui.safeBottomBarPadding
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import kotlin.math.roundToInt
+const val THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG = "themed_sheet_art_deco_drag_handle"
+
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
  * pill with a pack-native drag indicator.
@@ -108,6 +113,7 @@ enum class SheetDragHandleStyle {
     CHAMFERED_BAR,
     LCARS_DUAL_CAPSULE,
     TERMINAL_RULE,
+    ART_DECO_STEPPED_RULE,
 }
 
 /**
@@ -492,10 +498,10 @@ fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when (pack
         else -> SheetDragHandleStyle.ROUNDED_PILL
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
-        SheetDragHandleStyle.SHARP_BAR
-    } else {
-        SheetDragHandleStyle.ROUNDED_PILL
+    CardStyle.RULE, CardStyle.QUIET -> when {
+        pack.navChrome == NavChrome.LEFT_RAIL -> SheetDragHandleStyle.ART_DECO_STEPPED_RULE
+        pack.isSharpCorners -> SheetDragHandleStyle.SHARP_BAR
+        else -> SheetDragHandleStyle.ROUNDED_PILL
     }
 
     CardStyle.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
@@ -527,6 +533,7 @@ fun sheetDragHandleShapeFor(
     SheetDragHandleStyle.SHARP_BAR,
     SheetDragHandleStyle.LCARS_DUAL_CAPSULE,
     SheetDragHandleStyle.TERMINAL_RULE,
+    SheetDragHandleStyle.ART_DECO_STEPPED_RULE,
     -> null
 }
 
@@ -539,6 +546,7 @@ fun ThemedSheetDragHandle(
     color: Color,
     modifier: Modifier = Modifier,
     secondaryColor: Color = MaterialTheme.colorScheme.secondary,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     val resolvedLook = LocalLinkpointLook.current
     Box(
@@ -587,6 +595,90 @@ fun ThemedSheetDragHandle(
                 Box(Modifier.width(28.dp).height(3.dp).background(color))
                 Box(Modifier.width(6.dp).height(3.dp).background(color))
             }
+
+            SheetDragHandleStyle.ART_DECO_STEPPED_RULE -> ArtDecoSteppedDragHandle(
+                fallbackAccent = color,
+                surfaceBackground = surfaceBackground,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArtDecoSteppedDragHandle(
+    fallbackAccent: Color,
+    surfaceBackground: Color,
+) {
+    val metallic = LocalLinkpoint.current.metallic
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled() || LocalLinkpointLook.current.highContrast
+    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, surfaceBackground) {
+        resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = fallbackAccent,
+            reducedMotion = reducedMotion,
+            highContrast = highContrast,
+            isFocused = true,
+            surfaceBackground = surfaceBackground,
+        )
+    }
+    Canvas(
+        modifier = Modifier
+            .width(56.dp)
+            .height(8.dp)
+            .testTag(THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG),
+    ) {
+        val w = size.width
+        val h = size.height
+        if (w <= 4f || h <= 2f) return@Canvas
+        val cx = w / 2f
+        val cy = h / 2f
+        val brush = style.horizontalBrush(w)
+        val diamondHalf = 3.dp.toPx().coerceAtMost(h / 2f)
+        val diamondGap = 3.dp.toPx()
+        val innerBarHeight = 3.dp.toPx().coerceAtMost(h)
+        val outerBarHeight = 1.5.dp.toPx().coerceAtLeast(1f)
+        val innerStart = (diamondHalf + diamondGap).coerceAtMost(cx)
+        val outerLength = 12.dp.toPx().coerceAtMost((cx - innerStart).coerceAtLeast(0f))
+        val innerEnd = (cx - outerLength).coerceAtLeast(innerStart)
+
+        // Centered geometric diamond accent
+        val diamondPath = Path().apply {
+            moveTo(cx, cy - diamondHalf)
+            lineTo(cx + diamondHalf, cy)
+            lineTo(cx, cy + diamondHalf)
+            lineTo(cx - diamondHalf, cy)
+            close()
+        }
+        drawPath(path = diamondPath, brush = brush)
+
+        // Inner stepped horizontal bars flanking the center diamond
+        val innerWidth = (innerEnd - innerStart).coerceAtLeast(0f)
+        if (innerWidth > 0f) {
+            drawRect(
+                brush = brush,
+                topLeft = Offset(cx - innerEnd, cy - innerBarHeight / 2f),
+                size = Size(innerWidth, innerBarHeight),
+            )
+            drawRect(
+                brush = brush,
+                topLeft = Offset(cx + innerStart, cy - innerBarHeight / 2f),
+                size = Size(innerWidth, innerBarHeight),
+            )
+        }
+
+        // Outer stepped hairline wings
+        if (outerLength > 0f) {
+            drawRect(
+                brush = brush,
+                topLeft = Offset(0f, cy - outerBarHeight / 2f),
+                size = Size(outerLength, outerBarHeight),
+            )
+            drawRect(
+                brush = brush,
+                topLeft = Offset(w - outerLength, cy - outerBarHeight / 2f),
+                size = Size(outerLength, outerBarHeight),
+            )
         }
     }
 }
@@ -751,6 +843,7 @@ fun ThemedDockedSheetSurface(
                     style = dragHandleStyle,
                     color = tokens.dragHandleColor,
                     secondaryColor = cs.secondary,
+                    surfaceBackground = tokens.opaqueSurfaceRef,
                     modifier = Modifier.padding(
                         top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
                     ),
@@ -1101,9 +1194,9 @@ private fun ThemedBottomSheetImpl(
                 val sheetView = LocalView.current
                 val imeVisible = rememberImeVisible()
                 ThemedDockedSheetSurface(
-                    // ui-audio-primitive: modal sheet primitive dispatches transition close audio via currentHandleDismissRequest
                     modifier = params.surfaceModifier
                         .onFocusChanged { panelHasFocus = it.hasFocus }
+                        // ui-audio-primitive: modal sheet primitive dispatches transition close audio via currentHandleDismissRequest
                         .onPreviewKeyEvent { keyEvent ->
                             if (
                                 currentSoftKeyRegistry?.dispatchComposeKeyEvent(

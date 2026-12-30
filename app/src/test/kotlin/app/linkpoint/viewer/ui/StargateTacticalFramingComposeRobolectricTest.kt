@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.LagSeverity
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -89,10 +90,15 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.StargateTacticalColors
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.chromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
@@ -104,8 +110,10 @@ import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.components.shouldUseStargateViewportOverlayTacticalFrame
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
@@ -135,6 +143,8 @@ import kotlin.math.roundToInt
  */
 @RunWith(RobolectricTestRunner::class)
 class StargateTacticalFramingComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1228,6 +1238,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.runOnIdle { palette = targetPalette }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent").assertIsDisplayed()
             val tactical = requireNotNull(expectedTactical)
             val bitmap = captureRootBitmap(requireNotNull(rootView))
             assertStargateTacticalFramePixels(
@@ -1239,6 +1250,75 @@ class StargateTacticalFramingComposeRobolectricTest {
                 chamferSize = LayoutPacks.STARGATE.cornerMedium.coerceAtLeast(6.dp),
                 label = "appearance_live_preview_card (${targetPalette.key})",
             )
+        }
+    }
+
+    @Test
+    fun appearanceLivePreviewCardShowsStargateChevronTelemetryOnlyForStargatePack() {
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var palette by mutableStateOf(stargatePalettes.first())
+        var highContrast by mutableStateOf(false)
+        var fontScale by mutableFloatStateOf(1f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                LocalHighContrastEnabled provides highContrast,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = layout,
+                    highContrastOverride = highContrast,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        LiveDesignPreviewCard(
+                            activeLayout = layout,
+                            activePalette = palette,
+                            crtEffectsEnabled = false,
+                            glassEffectsEnabled = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in stargatePalettes) {
+            composeRule.runOnIdle {
+                layout = LayoutPacks.STARGATE
+                palette = targetPalette
+                highContrast = false
+                fontScale = 1f
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(6.dp)
+                .assertWidthIsAtLeast(1.dp)
+        }
+
+        // Verify Stargate chevron telemetry remains displayed in high contrast and at 2.0x font scale.
+        composeRule.runOnIdle {
+            layout = LayoutPacks.STARGATE
+            palette = stargatePalettes.first()
+            highContrast = true
+            fontScale = 2.0f
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(6.dp)
+
+        // Non-Stargate layout packs must not render the Stargate chevron telemetry accent.
+        for (nonStargatePack in listOf(LayoutPacks.DEFAULT, LayoutPacks.CYBERPUNK, LayoutPacks.WINAMP)) {
+            composeRule.runOnIdle {
+                layout = nonStargatePack
+                palette = Palettes.ALL.first()
+                highContrast = false
+                fontScale = 1f
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent").assertDoesNotExist()
         }
     }
 
@@ -2760,5 +2840,442 @@ class StargateTacticalFramingComposeRobolectricTest {
             "ThemedDialog chevron must meet WCAG AA (>= 3.0:1) against composited header",
             ColorContrast.contrastRatio(sampledChevron, headerBg) >= ColorContrast.WCAG_AA_CHROME,
         )
+    }
+
+    @Test
+    fun viewportOverlayPolicySuppressesFlatBorderUnderStargateAndHonorsOptOutAndNonStargatePacks() {
+        val sampleBorder = BorderStroke(1.dp, Color.White)
+        val testPalettes = listOf(
+            Palettes.byKey("stargate_atlantis"),
+            Palettes.ALL.first { it.light },
+        )
+
+        for (palette in testPalettes) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, scheme = cs, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.STARGATE, cs, lp, highContrast = highContrast)
+                val translucentOverlay = cs.surfaceContainerLow.copy(alpha = 0.86f)
+
+                assertTrue(
+                    "Expected Stargate VIEWPORT_OVERLAY to activate tactical frame (${palette.key}, hc=$highContrast)",
+                    shouldUseStargateViewportOverlayTacticalFrame(
+                        look = look,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        allowTacticalFrame = true,
+                        containerColor = translucentOverlay,
+                    ),
+                )
+                assertFalse(
+                    "Expected allowTacticalFrame=false to disable tactical frame (${palette.key}, hc=$highContrast)",
+                    shouldUseStargateViewportOverlayTacticalFrame(
+                        look = look,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        allowTacticalFrame = false,
+                        containerColor = translucentOverlay,
+                    ),
+                )
+                for (nonOverlayRole in listOf(
+                    ThemedSurfaceRole.CARD,
+                    ThemedSurfaceRole.TILE,
+                    ThemedSurfaceRole.BADGE,
+                    ThemedSurfaceRole.PANEL,
+                )) {
+                    assertFalse(
+                        "Expected $nonOverlayRole to not use viewport overlay tactical framing",
+                        shouldUseStargateViewportOverlayTacticalFrame(
+                            look = look,
+                            role = nonOverlayRole,
+                            allowTacticalFrame = true,
+                            containerColor = translucentOverlay,
+                        ),
+                    )
+                }
+
+                val (_, defaultPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = translucentOverlay,
+                )
+                assertNull(
+                    "Stargate VIEWPORT_OVERLAY must suppress default outer Surface border (${palette.key}, hc=$highContrast)",
+                    defaultPolicy.surfaceBorder,
+                )
+
+                val (_, callerBorderPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = translucentOverlay,
+                    border = sampleBorder,
+                )
+                assertNull(
+                    "Stargate VIEWPORT_OVERLAY must suppress caller outer Surface border (${palette.key}, hc=$highContrast)",
+                    callerBorderPolicy.surfaceBorder,
+                )
+
+                val (_, optOutPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = translucentOverlay,
+                    allowTacticalFrame = false,
+                )
+                assertEquals(
+                    "allowTacticalFrame=false must restore standard viewportOverlayBorder (${palette.key}, hc=$highContrast)",
+                    look.viewportOverlayBorder,
+                    optOutPolicy.surfaceBorder,
+                )
+
+                val frameColors = resolveStargateTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = translucentOverlay,
+                    colorScheme = cs,
+                    highContrast = highContrast,
+                )
+                val expectedFloor = ColorContrast.chromeFloor(highContrast)
+                val opaqueBg = translucentOverlay.copy(alpha = 1f)
+                val compositedBg = ColorContrast.compositeOver(translucentOverlay, cs.surface)
+                assertTrue(
+                    "Stargate tactical bracket must meet chrome floor against opaque overlay (${palette.key}, hc=$highContrast)",
+                    ColorContrast.contrastRatio(frameColors.bottomBorderColor, opaqueBg) >= expectedFloor,
+                )
+                assertTrue(
+                    "Stargate tactical bracket must meet chrome floor against composited overlay (${palette.key}, hc=$highContrast)",
+                    ColorContrast.contrastRatio(frameColors.bottomBorderColor, compositedBg) >= expectedFloor,
+                )
+            }
+        }
+
+        val nonStargatePalette = Palettes.byKey("stargate_atlantis")
+        for (pack in LayoutPacks.ALL.filter { it != LayoutPacks.STARGATE }) {
+            val cs = buildLinkpointColorScheme(nonStargatePalette, pack)
+            val lp = buildLinkpointExtraColors(nonStargatePalette, pack)
+            val look = LookResolver.resolve(pack, cs, lp)
+
+            assertFalse(
+                "Non-Stargate pack ${pack.key} must never activate Stargate viewport overlay framing",
+                shouldUseStargateViewportOverlayTacticalFrame(
+                    look = look,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    allowTacticalFrame = true,
+                ),
+            )
+            val withFrame = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                allowTacticalFrame = true,
+            )
+            val withoutFrame = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                allowTacticalFrame = false,
+            )
+            assertEquals(
+                "Non-Stargate pack ${pack.key} must produce identical policy regardless of allowTacticalFrame",
+                withoutFrame,
+                withFrame,
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun themedViewportOverlayAndClickableSurfaceRenderStargateBracketsAndHonorOptOut() {
+        val palette = Palettes.byKey("stargate_atlantis")
+        var hostView: View? = null
+        var density: Density? = null
+        var expectedBracketColor: Color? = null
+        var overlayContainerColor: Color? = null
+        var clickCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                hostView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val container = cs.surfaceContainerLow
+                overlayContainerColor = container
+                expectedBracketColor = resolveStargateTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = container,
+                    colorScheme = cs,
+                    highContrast = false,
+                ).topBorderColor
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(cs.background)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    ThemedViewportOverlay(
+                        containerColor = container,
+                        tonalElevation = 0.dp,
+                        modifier = Modifier
+                            .size(width = 200.dp, height = 56.dp)
+                            .testTag("stargate_viewport_overlay_default"),
+                    ) {
+                        Text("Status Alert")
+                    }
+                    ThemedViewportOverlay(
+                        containerColor = container,
+                        tonalElevation = 0.dp,
+                        allowTacticalFrame = false,
+                        modifier = Modifier
+                            .size(width = 200.dp, height = 56.dp)
+                            .testTag("stargate_viewport_overlay_opt_out"),
+                    ) {
+                        Text("Plain Border")
+                    }
+                    ThemedClickableSurface(
+                        onClick = { clickCount++ },
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        color = container,
+                        tonalElevation = 0.dp,
+                        modifier = Modifier
+                            .size(width = 200.dp, height = 48.dp)
+                            .testTag("stargate_clickable_viewport_overlay"),
+                    ) {
+                        Text("Action Overlay")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val currentDensity = requireNotNull(density)
+        val expectedBracket = requireNotNull(expectedBracketColor)
+        val expectedContainer = requireNotNull(overlayContainerColor)
+
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        composeRule.onNodeWithTag("stargate_clickable_viewport_overlay")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals("Clickable VIEWPORT_OVERLAY must invoke onClick", 1, clickCount)
+
+        val swPx = with(currentDensity) { 1.5.dp.toPx() }.coerceAtLeast(1f)
+        val halfPx = swPx / 2f
+        val chamferPx = with(currentDensity) { LayoutPacks.STARGATE.cornerLarge.toPx() }
+
+        for (tag in listOf("stargate_viewport_overlay_default", "stargate_clickable_viewport_overlay")) {
+            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val armPx = (chamferPx * 1.4f).coerceAtMost(minOf(bounds.width, bounds.height) * 0.35f)
+            val bracketX = (bounds.left + halfPx + chamferPx + armPx * 0.5f).roundToInt()
+            val topEdgeY = (bounds.top + halfPx).toInt()
+            val centerX = ((bounds.left + bounds.right) * 0.5f).roundToInt()
+
+            val sampledBracket = Color(bitmap.getPixel(bracketX, topEdgeY))
+            val sampledTopCenter = Color(bitmap.getPixel(centerX, topEdgeY))
+
+            assertEquals(
+                "$tag must draw contrast-clamped Stargate top bracket",
+                expectedBracket.toArgb(),
+                sampledBracket.toArgb(),
+            )
+            assertEquals(
+                "$tag must suppress flat outer border and omit chevron notches by default",
+                expectedContainer.toArgb(),
+                sampledTopCenter.toArgb(),
+            )
+            assertTrue(
+                "$tag tactical bracket must meet WCAG AA contrast (>= 3.0:1)",
+                ColorContrast.contrastRatio(sampledBracket, expectedContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        val optOutBounds = composeRule.onNodeWithTag("stargate_viewport_overlay_opt_out").fetchSemanticsNode().boundsInRoot
+        val optOutCenterX = ((optOutBounds.left + optOutBounds.right) * 0.5f).roundToInt()
+        val optOutTopY = optOutBounds.top.toInt()
+        val sampledOptOutTopCenter = Color(bitmap.getPixel(optOutCenterX, optOutTopY))
+        assertNotEquals(
+            "allowTacticalFrame=false must restore flat outer Surface border along top edge",
+            expectedContainer.toArgb(),
+            sampledOptOutTopCenter.toArgb(),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun themedSegmentedSelectorRendersStargateTacticalFrameAndChevronLockBars() {
+        var palette by mutableStateOf(stargatePalettes.first())
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var selected by mutableStateOf("alpha")
+        var compact by mutableStateOf(false)
+        var showSubtitles by mutableStateOf(false)
+        var fontScale by mutableFloatStateOf(1f)
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedBorderColor: Color? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale),
+            ) {
+                LinkpointTheme(palette = palette, layout = layout) {
+                    rootView = LocalView.current
+                    density = LocalDensity.current
+                    val cs = MaterialTheme.colorScheme
+                    val look = LocalLinkpointLook.current
+                    expectedBorderColor = resolveStargateTacticalFrameColors(
+                        accentColor = cs.primary,
+                        containerColor = look.segInactiveContainer.copy(alpha = 1f),
+                        colorScheme = cs,
+                    ).bottomBorderColor
+                    Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        ThemedSegmentedSelector(
+                            options = listOf(
+                                ThemedSegmentedOption(
+                                    value = "alpha",
+                                    label = "Alpha",
+                                    subtitle = if (showSubtitles) "Gate 1" else null,
+                                    testTag = "seg_alpha",
+                                ),
+                                ThemedSegmentedOption(
+                                    value = "beta",
+                                    label = "Beta",
+                                    subtitle = if (showSubtitles) "Gate 2" else null,
+                                    testTag = "seg_beta",
+                                ),
+                                ThemedSegmentedOption(
+                                    value = "gamma",
+                                    label = "Gamma",
+                                    enabled = false,
+                                    testTag = "seg_gamma",
+                                ),
+                            ),
+                            selectedValue = selected,
+                            onSelect = { selected = it },
+                            compact = compact,
+                            containerTestTag = "stargate_seg_container",
+                        )
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in stargatePalettes) {
+            composeRule.runOnIdle {
+                palette = targetPalette
+                layout = LayoutPacks.STARGATE
+                selected = "alpha"
+                compact = false
+                showSubtitles = false
+                fontScale = 1f
+            }
+            composeRule.waitForIdle()
+
+            // Active lock bar is 18dp x 2.5dp; inactive and disabled lock bars are 8dp x 2.5dp
+            val alphaLockBounds = composeRule.onNodeWithTag("seg_alpha_stargate_chevron_lock", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val betaLockBounds = composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val gammaLockBounds = composeRule.onNodeWithTag("seg_gamma_stargate_chevron_lock", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "Active Stargate lock bar width must be 18dp (${targetPalette.key})",
+                18f,
+                alphaLockBounds.width.value,
+                1f,
+            )
+            assertEquals(
+                "Inactive Stargate lock bar width must be 8dp (${targetPalette.key})",
+                8f,
+                betaLockBounds.width.value,
+                1f,
+            )
+            assertEquals(
+                "Disabled inactive Stargate lock bar width must be 8dp (${targetPalette.key})",
+                8f,
+                gammaLockBounds.width.value,
+                1f,
+            )
+            assertEquals(
+                "Stargate lock bar height must be 2.5dp (${targetPalette.key})",
+                2.5f,
+                alphaLockBounds.height.value,
+                0.75f,
+            )
+
+            // 48dp minimum touch targets preserved
+            val _ = composeRule.onNodeWithTag("seg_alpha").assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("seg_beta").assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("seg_gamma").assertHeightIsAtLeast(48.dp)
+
+            // Tactical frame corner brackets rendered on container perimeter
+            val bitmap = captureRootBitmap(requireNotNull(rootView))
+            assertStargateTacticalFramePixels(
+                bitmap = bitmap,
+                nodeTag = "stargate_seg_container",
+                density = requireNotNull(density),
+                expectedBorderColor = requireNotNull(expectedBorderColor),
+                expectedChevronColor = null,
+                chamferSize = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp),
+                label = "stargate_seg_container (${targetPalette.key})",
+            )
+
+            // Switching selection swaps 18dp active bar to beta and 8dp inactive bar to alpha
+            val _ = composeRule.onNodeWithTag("seg_beta").performClick()
+            composeRule.waitForIdle()
+            assertEquals("beta", selected)
+            val alphaAfterBounds = composeRule.onNodeWithTag("seg_alpha_stargate_chevron_lock", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            val betaAfterBounds = composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertEquals(8f, alphaAfterBounds.width.value, 1f)
+            assertEquals(18f, betaAfterBounds.width.value, 1f)
+
+            // Disabled segment ignores clicks and keeps selection unchanged
+            val _ = composeRule.onNodeWithTag("seg_gamma").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Disabled segment must not change selection", "beta", selected)
+        }
+
+        // Compact + subtitle + 2.0x font scale preserve 48dp minimum touch targets and visible lock bars
+        composeRule.runOnIdle {
+            palette = stargatePalettes.first()
+            layout = LayoutPacks.STARGATE
+            compact = true
+            showSubtitles = true
+            fontScale = 2.0f
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("seg_alpha").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("seg_beta").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true).assertIsDisplayed()
+
+        // Pack isolation: non-Stargate layout pack omits StargateChevronLockBar
+        composeRule.runOnIdle {
+            layout = LayoutPacks.DEFAULT
+            compact = false
+            showSubtitles = false
+            fontScale = 1f
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("seg_alpha_stargate_chevron_lock", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("seg_alpha").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 }

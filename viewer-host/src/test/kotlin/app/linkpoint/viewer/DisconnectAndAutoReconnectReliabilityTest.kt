@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
@@ -10,6 +11,7 @@ import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.viewer.audio.SleepTimerState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -26,6 +28,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,6 +43,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Single connect-time FGS sync path in `ViewerHost`.
  */
 class DisconnectAndAutoReconnectReliabilityTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun readHostSources(): String = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
@@ -527,10 +532,16 @@ class DisconnectAndAutoReconnectReliabilityTest {
             "session.clearVoiceContinuity()" in onExhaustedBlock,
         )
 
+        // setAutoReconnect now lives in ViewerHostAccountGridDomain while
+        // setKeepWifiOn moved to ViewerHostGraphicsCameraDomain; bounding by
+        // setKeepWifiOn spanned every alphabetically intervening domain file
+        // in the concatenated package source, so the disconnected-branch
+        // split landed on a later file's else/cancel. Bound by the next
+        // override in the same domain file instead.
         val setAutoReconnectFn = hostSrc
             .split("fun setAutoReconnect(on: Boolean) {")
             .last()
-            .split("fun setKeepWifiOn(")
+            .split("override fun resetMeteredSessionTraffic()")
             .first()
         val abortReconnectBranch = setAutoReconnectFn
             .split("if (wasAutoReconnectActive && session.state.value != ConnectionState.CONNECTED) {")
@@ -1649,5 +1660,79 @@ class DisconnectAndAutoReconnectReliabilityTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun sleepTimerNotificationTextQuantizesToWholeMinutesWithAtMostOneUpdatePerMinute() {
+        assertEquals(null, formatSleepTimerNotificationText(SleepTimerState(isActive = false, remainingMs = 60_000L)))
+        assertEquals(null, formatSleepTimerNotificationText(SleepTimerState(isActive = true, remainingMs = 0L)))
+        assertEquals("<1m", formatSleepTimerNotificationText(SleepTimerState(isActive = true, remainingMs = 1L)))
+        assertEquals("<1m", formatSleepTimerNotificationText(SleepTimerState(isActive = true, remainingMs = 59_000L)))
+        assertEquals("<1m", formatSleepTimerNotificationText(SleepTimerState(isActive = true, remainingMs = 60_000L)))
+        assertEquals("2m", formatSleepTimerNotificationText(SleepTimerState(isActive = true, remainingMs = 60_001L)))
+        assertEquals("28m", formatSleepTimerNotificationText(SleepTimerState(isActive = true, remainingMs = 28 * 60_000L)))
+        assertEquals("29m", formatSleepTimerNotificationText(SleepTimerState(isActive = true, remainingMs = (28 * 60 + 14) * 1_000L)))
+
+        // Stepping every second across a 30-minute countdown must emit at most 1 distinct label per minute.
+        val distinctLabels = mutableListOf<String?>()
+        var previous: String? = null
+        for (remainingSec in 30 * 60 downTo 1) {
+            val label = formatSleepTimerNotificationText(
+                SleepTimerState(isActive = true, remainingMs = remainingSec * 1_000L),
+            )
+            if (label != previous) {
+                distinctLabels += label
+                previous = label
+            }
+        }
+        assertEquals("Expected exactly 30 minute-bucket transitions across 30 minutes", 30, distinctLabels.size)
+        assertEquals("30m", distinctLabels.first())
+        assertEquals("<1m", distinctLabels.last())
+    }
+
+    @Test
+    fun sleepTimerPauseAndDisconnectDecisionIncludesDisconnectedAutoReconnectAndUserIntent() {
+        assertTrue(
+            shouldDisconnectOnSleepTimerExpired(
+                state = ConnectionState.CONNECTED,
+                autoReconnectActive = false,
+                userWantsConnected = true,
+            ),
+        )
+        assertTrue(
+            shouldDisconnectOnSleepTimerExpired(
+                state = ConnectionState.DISCONNECTED,
+                autoReconnectActive = true,
+                userWantsConnected = true,
+            ),
+        )
+        assertTrue(
+            shouldDisconnectOnSleepTimerExpired(
+                state = ConnectionState.DISCONNECTED,
+                autoReconnectActive = true,
+                userWantsConnected = false,
+            ),
+        )
+        assertTrue(
+            shouldDisconnectOnSleepTimerExpired(
+                state = ConnectionState.DISCONNECTED,
+                autoReconnectActive = false,
+                userWantsConnected = true,
+            ),
+        )
+        assertFalse(
+            shouldDisconnectOnSleepTimerExpired(
+                state = ConnectionState.DISCONNECTED,
+                autoReconnectActive = false,
+                userWantsConnected = false,
+            ),
+        )
+        assertFalse(
+            shouldDisconnectOnSleepTimerExpired(
+                state = ConnectionState.LOGGING_OUT,
+                autoReconnectActive = true,
+                userWantsConnected = true,
+            ),
+        )
     }
 }

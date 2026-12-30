@@ -298,9 +298,8 @@ internal fun RadarPlotPanel(
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("radar_ring_legend"),
-                                    shape = MaterialTheme.shapes.small,
+                                    shape = LocalLinkpointLook.current.tileShape,
                                     containerColor = cs.hudOverlaySurface(look),
-                                    borderColor = cs.outlineVariant,
                                 ) {
                                     FlowRow(
                                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
@@ -331,9 +330,8 @@ internal fun RadarPlotPanel(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("radar_ring_legend"),
-                                shape = MaterialTheme.shapes.small,
+                                shape = LocalLinkpointLook.current.tileShape,
                                 containerColor = cs.hudOverlaySurface(look),
-                                borderColor = cs.outlineVariant,
                             ) {
                                 FlowRow(
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
@@ -360,9 +358,8 @@ internal fun RadarPlotPanel(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.hudOverlaySurface(look),
-                            borderColor = cs.outlineVariant,
                         ) {
                             Text(
                                 text = nearestReadoutText,
@@ -482,9 +479,8 @@ internal fun RadarPlotPanel(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.hudOverlaySurface(look),
-                            borderColor = cs.outlineVariant,
                         ) {
                             Text(
                                 text = nearestReadoutText,
@@ -500,9 +496,8 @@ internal fun RadarPlotPanel(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("radar_ring_legend"),
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.hudOverlaySurface(look),
-                            borderColor = cs.outlineVariant,
                         ) {
                             FlowRow(
                                 modifier = Modifier
@@ -800,9 +795,8 @@ internal fun RadarScope(
                         .align(Alignment.TopEnd)
                         .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_ring_legend"),
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = cs.hudOverlaySurface(look),
-                    borderColor = cs.outlineVariant,
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -833,9 +827,8 @@ internal fun RadarScope(
                         .align(Alignment.BottomStart)
                         .padding(if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_nearest_readout"),
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = cs.hudOverlaySurface(look),
-                    borderColor = cs.outlineVariant,
                 ) {
                     Text(
                         text = nearestReadoutText,

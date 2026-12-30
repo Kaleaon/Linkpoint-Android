@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -28,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -35,6 +37,8 @@ import java.net.InetSocketAddress
 import java.util.UUID
 
 class McpInventoryResolverTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-0000-0000-000000000001")
     private val myOutfitsId = UUID.fromString("00000000-0000-0000-0000-000000000002")
@@ -1027,5 +1031,100 @@ class McpInventoryResolverTest {
         assertTrue(explicitUuidRes.isError)
         assertEquals("\"Readme\" cannot be attached.", explicitUuidRes.text)
         assertEquals(listOf(notecard), attachedItems)
+    }
+
+    @Test
+    fun `executeWearOrDetachInventory blocks wear_item, detach_item, and wear_outfit when canOpenInventory is false`() = runBlocking {
+        val sampleItemId = UUID.fromString("00000000-0000-0000-0000-000000001301")
+        val sampleFolderId = UUID.fromString("00000000-0000-0000-0000-000000001302")
+        val cases = listOf(
+            buildJsonObject {
+                put("action", "wear_item")
+                put("query", "Jacket")
+            },
+            buildJsonObject {
+                put("action", "wear_item")
+                put("itemUuid", sampleItemId.toString())
+            },
+            buildJsonObject {
+                put("action", "detach_item")
+                put("query", "Jacket")
+            },
+            buildJsonObject {
+                put("action", "detach_item")
+                put("itemUuid", sampleItemId.toString())
+            },
+            buildJsonObject {
+                put("action", "wear_outfit")
+                put("folderUuid", sampleFolderId.toString())
+            },
+            buildJsonObject {
+                put("action", "wear_outfit")
+                put("query", "Casual")
+            },
+        )
+
+        var inventoryCalls = 0
+        var myOutfitsCalls = 0
+        var wornIdsCalls = 0
+        var fetchFolderCalls = 0
+        var wearOutfitCalls = 0
+        var attachCalls = 0
+        var takeOffCalls = 0
+        var resolvePointCalls = 0
+        var detachByIdCalls = 0
+
+        for (args in cases) {
+            val res = McpSessionBridgeImpl.executeWearOrDetachInventory(
+                arguments = args,
+                isConnected = { true },
+                canOpenInventory = { false },
+                inventory = {
+                    inventoryCalls++
+                    InventoryState(rootId = rootId, folders = baseFolders(), items = emptyMap())
+                },
+                myOutfitsFolderId = {
+                    myOutfitsCalls++
+                    myOutfitsId
+                },
+                wornItemIds = {
+                    wornIdsCalls++
+                    emptySet()
+                },
+                fetchFolder = { fetchFolderCalls++ },
+                wearOutfitFolder = { _, _ ->
+                    wearOutfitCalls++
+                    OutfitActionResult.Success()
+                },
+                attachItem = {
+                    attachCalls++
+                    OutfitActionResult.Success()
+                },
+                takeOffOrDetachItem = {
+                    takeOffCalls++
+                    OutfitActionResult.Success()
+                },
+                resolveAttachmentPointName = {
+                    resolvePointCalls++
+                    "Chest"
+                },
+                detachItemById = { _, _ ->
+                    detachByIdCalls++
+                    OutfitActionResult.Success()
+                },
+            )
+            assertTrue("Expected error for args=$args", res.isError)
+            assertEquals("Inventory access is blocked by active RLVa @showinv restriction.", res.text)
+        }
+
+        assertEquals(0, inventoryCalls)
+        assertEquals(0, myOutfitsCalls)
+        assertEquals(0, wornIdsCalls)
+        assertEquals(0, fetchFolderCalls)
+        assertEquals(0, wearOutfitCalls)
+        assertEquals(0, attachCalls)
+        assertEquals(0, takeOffCalls)
+        assertEquals(0, resolvePointCalls)
+        assertEquals(0, detachByIdCalls)
     }
 }

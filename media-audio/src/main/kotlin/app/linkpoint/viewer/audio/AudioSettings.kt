@@ -8,6 +8,7 @@ import app.linkpoint.viewer.data.audioUnderwaterRolloffFactor
 import app.linkpoint.viewer.data.damageAlertSoundOn
 import app.linkpoint.viewer.data.earsAtCamera
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
+import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.headTrackedSpatialAudio
 import app.linkpoint.viewer.data.healthReductionThreshold
 import app.linkpoint.viewer.data.masterMuted
@@ -18,6 +19,7 @@ import app.linkpoint.viewer.data.mediaVolume
 import app.linkpoint.viewer.data.migrateLegacyImUiSoundSettingsOnce
 import app.linkpoint.viewer.data.musicOn
 import app.linkpoint.viewer.data.musicVolume
+import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
 import app.linkpoint.viewer.data.sleepTimerFadeSeconds
 import app.linkpoint.viewer.data.sleepTimerPostFadeAction
@@ -228,6 +230,13 @@ data class AudioSettings(
     val damageAlertSoundOn: Boolean
         get() = UiSoundEffect.HEALTH_REDUCTION !in mutedUiSoundEffects
 
+    val friendPresenceSoundOn: Boolean
+        get() = UiSoundEffect.FRIEND_ONLINE !in mutedUiSoundEffects ||
+            UiSoundEffect.FRIEND_OFFLINE !in mutedUiSoundEffects
+
+    val radarAlertSoundOn: Boolean
+        get() = UiSoundEffect.RADAR_ALERT !in mutedUiSoundEffects
+
     val effectiveHealthReductionThreshold: Float
         get() = healthReductionThreshold.coerceIn(MIN_HEALTH_REDUCTION_THRESHOLD, MAX_HEALTH_REDUCTION_THRESHOLD)
 
@@ -275,6 +284,13 @@ data class AudioSettings(
             }
             if (!p.damageAlertSoundOn) {
                 val _ = mutedUiSoundEffects.add(UiSoundEffect.HEALTH_REDUCTION)
+            }
+            if (!p.radarAlertSound) {
+                val _ = mutedUiSoundEffects.add(UiSoundEffect.RADAR_ALERT)
+            }
+            if (!p.friendPresenceSound) {
+                val _ = mutedUiSoundEffects.add(UiSoundEffect.FRIEND_ONLINE)
+                val _ = mutedUiSoundEffects.add(UiSoundEffect.FRIEND_OFFLINE)
             }
             return AudioSettings(
                 masterMuted = p.masterMuted,

@@ -596,6 +596,8 @@ class SharedAvatarPoseCoordinator(
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
+        maxAvatarDistanceMeters: Float? = null,
+        isolatedLocalId: Long? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -629,6 +631,8 @@ class SharedAvatarPoseCoordinator(
             ownAvatarId = ownAvatarId,
             cameraPos = cameraPos,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
         )
         resolveMorphCapDemotedAvatars(
             avatars = avatarObjects,
@@ -641,6 +645,8 @@ class SharedAvatarPoseCoordinator(
             maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
             avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
             gpuMorphTargetsSupported = gpuMorphTargetsSupported,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
         )
         for (o in avatarObjects) {
             val _ = seen.add(o.localId)
@@ -676,6 +682,8 @@ class SharedAvatarPoseCoordinator(
                 gpuMorphTargetsSupported = gpuMorphTargetsSupported,
                 deviceTier = deviceTier,
                 secondaryVisibility = secondaryVisibility,
+                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                isolatedLocalId = isolatedLocalId,
             )
         }
 
@@ -701,6 +709,9 @@ class SharedAvatarPoseCoordinator(
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
                 animeshCullRadiusLookup = animeshCullRadiusLookup,
                 secondaryVisibility = secondaryVisibility,
+                ownAvatarId = ownAvatarId,
+                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                isolatedLocalId = isolatedLocalId,
             )
         }
 
@@ -743,6 +754,8 @@ class SharedAvatarPoseCoordinator(
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
+        maxAvatarDistanceMeters: Float? = null,
+        isolatedLocalId: Long? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -757,6 +770,8 @@ class SharedAvatarPoseCoordinator(
             ownAvatarId = ownAvatarId,
             cameraPos = cameraPos,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
         )
         resolveMorphCapDemotedAvatars(
             avatars = avatarObjects,
@@ -769,6 +784,8 @@ class SharedAvatarPoseCoordinator(
             maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
             avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
             gpuMorphTargetsSupported = gpuMorphTargetsSupported,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
         )
         for (av in avatarObjects) {
             val _ = seen.add(av.localId)
@@ -804,6 +821,8 @@ class SharedAvatarPoseCoordinator(
                 gpuMorphTargetsSupported = gpuMorphTargetsSupported,
                 deviceTier = deviceTier,
                 secondaryVisibility = secondaryVisibility,
+                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                isolatedLocalId = isolatedLocalId,
             )
         }
 
@@ -835,6 +854,9 @@ class SharedAvatarPoseCoordinator(
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
                 animeshCullRadiusLookup = animeshCullRadiusLookup,
                 secondaryVisibility = secondaryVisibility,
+                ownAvatarId = ownAvatarId,
+                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                isolatedLocalId = isolatedLocalId,
             )
         }
 

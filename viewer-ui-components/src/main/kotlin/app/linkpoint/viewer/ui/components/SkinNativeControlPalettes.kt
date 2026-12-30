@@ -14,6 +14,7 @@ import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SliderThumbStyle
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import kotlin.math.roundToInt
 
@@ -158,25 +159,26 @@ fun resolveStargateSwitchColors(
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
     checked: Boolean,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateSwitchColors {
     val trackFill = (if (checked) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh).copy(alpha = 1f)
     val border = ColorContrast.ensureMinContrast(
         fg = if (checked) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
         bg = trackFill,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val thumb = if (checked) {
         ColorContrast.ensureMinContrast(
             fg = colorScheme.primary,
             bg = trackFill,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     } else {
         ColorContrast.bestOnColor(
             container = trackFill,
             preferred = colorScheme.onSurfaceVariant,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
     return StargateSwitchColors(
@@ -190,13 +192,15 @@ fun resolveStargateCheckboxColors(
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
     checked: Boolean,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateCheckboxColors {
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     val boxFill = if (checked) {
         ColorContrast.ensureMinContrast(
             fg = colorScheme.primary,
             bg = surfaceOpaque,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     } else {
         colorScheme.surfaceContainerLow.copy(alpha = 1f)
@@ -207,14 +211,14 @@ fun resolveStargateCheckboxColors(
         ColorContrast.ensureMinContrast(
             fg = stateTokens.switchUncheckedOutlineColor,
             bg = boxFill,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
     val checkTint = ColorContrast.bestOnColor(
         container = boxFill,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     return StargateCheckboxColors(
         boxFill = boxFill,
@@ -227,17 +231,18 @@ fun resolveStargateRadioColors(
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
     selected: Boolean,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateRadioColors {
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     val ringBorder = ColorContrast.ensureMinContrast(
         fg = if (selected) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
         bg = surfaceOpaque,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val dotFill = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = surfaceOpaque,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return StargateRadioColors(
         ringBorder = ringBorder,
@@ -247,17 +252,18 @@ fun resolveStargateRadioColors(
 
 fun resolveStargateSliderThumbColors(
     colorScheme: ColorScheme,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateSliderThumbColors {
     val fill = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = colorScheme.surface.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val border = ColorContrast.bestOnColor(
         container = fill,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return StargateSliderThumbColors(
         fill = fill,
@@ -290,6 +296,8 @@ fun resolveXmbSliderOrbColors(resolved: ResolvedLook): XmbSliderOrbColors = XmbS
 fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp = if (thumbStyle == SliderThumbStyle.XMB_ORB) 5.dp else 8.dp
 
 fun resolveRoundedSliderTrackStrokeWidth(resolved: ResolvedLook): Dp = if (resolved.highContrast) resolved.controlBorderWidth else 1.dp
+
+fun resolveXmbControlBorderWidth(resolved: ResolvedLook): Dp = if (resolved.highContrast) resolved.controlBorderWidth else 1.5.dp
 
 data class LcarsCheckboxColors(val boxFill: Color, val checkTint: Color, val border: Color = boxFill)
 
@@ -324,7 +332,13 @@ fun resolveLcarsCheckboxColors(
         return enabledColors
     }
     val parentEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
-    val mutedFill = resolveLcarsDisabledFill(enabledColors.boxFill, parentEnvelope.first(), stateTokens.disabledAlpha)
+    val mutedFill = resolveLcarsDisabledFill(
+        enabledFill = enabledColors.boxFill,
+        cardSurfaceOpaque = parentEnvelope.first(),
+        disabledAlpha = stateTokens.disabledAlpha,
+        parentSurfaceEnvelope = parentEnvelope,
+        highContrast = look.highContrast,
+    )
     return LcarsCheckboxColors(
         boxFill = mutedFill,
         checkTint = resolveLcarsDisabledForeground(
@@ -377,9 +391,42 @@ private fun resolveLcarsDisabledFill(
     enabledFill: Color,
     cardSurfaceOpaque: Color,
     disabledAlpha: Float,
+    parentSurfaceEnvelope: List<Color> = emptyList(),
+    highContrast: Boolean = false,
 ): Color {
     val enabledFillOpaque = lcarsOpaqueOverSurface(enabledFill, cardSurfaceOpaque)
-    return ColorContrast.blend(cardSurfaceOpaque, enabledFillOpaque, disabledAlpha)
+    val baseMutedFill = ColorContrast.blend(cardSurfaceOpaque, enabledFillOpaque, disabledAlpha)
+    if (!highContrast || parentSurfaceEnvelope.isEmpty()) {
+        return baseMutedFill
+    }
+    val minRatio = ColorContrast.chromeFloor(highContrast)
+    fun borderFeasible(candidateFill: Color): Boolean {
+        val backgrounds = listOf(candidateFill) + parentSurfaceEnvelope
+        return backgrounds.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= minRatio } ||
+            backgrounds.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= minRatio }
+    }
+    if (borderFeasible(baseMutedFill)) {
+        return baseMutedFill
+    }
+    val whiteClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= minRatio }
+    val blackClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= minRatio }
+    val fallbackAnchor = when {
+        whiteClearsParents -> ColorContrast.BLACK
+        blackClearsParents -> ColorContrast.WHITE
+        else -> ColorContrast.BLACK
+    }
+    val clampTarget = if (borderFeasible(cardSurfaceOpaque)) cardSurfaceOpaque else fallbackAnchor
+    if (!borderFeasible(clampTarget)) {
+        return baseMutedFill
+    }
+    var lo = 0f
+    var hi = 1f
+    repeat(16) {
+        val mid = (lo + hi) * 0.5f
+        val candidate = ColorContrast.blend(baseMutedFill, clampTarget, mid)
+        if (borderFeasible(candidate)) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(baseMutedFill, clampTarget, hi)
 }
 
 private fun resolveLcarsDisabledForeground(
@@ -432,7 +479,13 @@ fun resolveLcarsSwitchColors(
         )
     }
     val parentEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
-    val mutedFill = resolveLcarsDisabledFill(enabledFill, parentEnvelope.first(), stateTokens.disabledAlpha)
+    val mutedFill = resolveLcarsDisabledFill(
+        enabledFill = enabledFill,
+        cardSurfaceOpaque = parentEnvelope.first(),
+        disabledAlpha = stateTokens.disabledAlpha,
+        parentSurfaceEnvelope = parentEnvelope,
+        highContrast = look.highContrast,
+    )
     return LcarsSwitchColors(
         trackFill = mutedFill,
         border = resolveLcarsDisabledBorder(
@@ -473,7 +526,13 @@ fun resolveLcarsRadioColors(
         )
     }
     val parentEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
-    val mutedFill = resolveLcarsDisabledFill(enabledFill, parentEnvelope.first(), stateTokens.disabledAlpha)
+    val mutedFill = resolveLcarsDisabledFill(
+        enabledFill = enabledFill,
+        cardSurfaceOpaque = parentEnvelope.first(),
+        disabledAlpha = stateTokens.disabledAlpha,
+        parentSurfaceEnvelope = parentEnvelope,
+        highContrast = look.highContrast,
+    )
     return LcarsRadioColors(
         ringFill = mutedFill,
         border = resolveLcarsDisabledBorder(
@@ -523,19 +582,26 @@ fun resolveLcarsSliderColors(
     enabled: Boolean = true,
     highContrast: Boolean = look.highContrast,
 ): LcarsSliderColors {
+    val surfaceEnvelope = lcarsSliderSurfaceEnvelope(look, colorScheme)
+    val cardSurfaceOpaque = surfaceEnvelope.first()
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val enabledUnfilledFillOpaque = lcarsOpaqueOverSurface(trackFill, cardSurfaceOpaque)
+    val enabledOutlineOpaque = lcarsOpaqueOverSurface(trackOutline, cardSurfaceOpaque)
+    val enabledUnfilledOutline = ColorContrast.ensureMinContrastAgainstAll(
+        fg = enabledOutlineOpaque,
+        backgrounds = listOf(enabledUnfilledFillOpaque) + surfaceEnvelope,
+        minRatio = chromeFloor,
+    )
     val enabledColors = LcarsSliderColors(
         thumbFill = colorScheme.primary,
         thumbBorder = colorScheme.background,
         filledSegmentFill = colorScheme.primary,
         unfilledSegmentFill = trackFill,
-        unfilledSegmentOutline = trackOutline,
+        unfilledSegmentOutline = enabledUnfilledOutline,
     )
     if (enabled) {
         return enabledColors
     }
-    val surfaceEnvelope = lcarsSliderSurfaceEnvelope(look, colorScheme)
-    val cardSurfaceOpaque = surfaceEnvelope.first()
-    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val disabledAlpha = stateTokens.disabledAlpha
 
     val mutedUnfilledFill = resolveLcarsDisabledFill(
@@ -543,7 +609,6 @@ fun resolveLcarsSliderColors(
         cardSurfaceOpaque = cardSurfaceOpaque,
         disabledAlpha = disabledAlpha,
     )
-    val enabledOutlineOpaque = lcarsOpaqueOverSurface(trackOutline, cardSurfaceOpaque)
     val mutedOutlineSeed = ColorContrast.blend(cardSurfaceOpaque, enabledOutlineOpaque, disabledAlpha)
     val disabledUnfilledOutline = ColorContrast.ensureMinContrastAgainstAll(
         fg = mutedOutlineSeed,
@@ -701,7 +766,7 @@ private fun resolveFrostedNativeSurface(
     val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
     val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
 
-    if (!glassEnabled) {
+    if (!glassEnabled || look.highContrast || look.surfaceTreatment != SurfaceTreatment.FROSTED) {
         return FrostedNativeSurfaceResolution(
             useLiquidGlassSurface = false,
             surfaceTint = opaqueBase,
@@ -906,7 +971,7 @@ fun resolveFrostedNativeSwitchColors(
         baseSurface = baseTrackColor,
         requestedAlpha = if (checked) FROSTED_NATIVE_SWITCH_CHECKED_ALPHA else FROSTED_NATIVE_SWITCH_UNCHECKED_ALPHA,
         activeFill = checked,
-        minContrast = ColorContrast.WCAG_AA_TEXT,
+        minContrast = look.textFloor,
         look = look,
         colorScheme = colorScheme,
         highlight = highlight,
@@ -917,18 +982,18 @@ fun resolveFrostedNativeSwitchColors(
     val trackBorderColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = if (checked) colorScheme.primary else look.controlBorder,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val rawThumbColor = if (checked) look.controlThumbOn else look.controlThumbOff
     val thumbFillColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = rawThumbColor,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val thumbBorderColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = if (checked) colorScheme.primary else look.controlBorder,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return FrostedNativeSwitchColors(
         useLiquidGlassSurface = surface.useLiquidGlassSurface,
@@ -970,7 +1035,7 @@ fun resolveFrostedNativeCheckboxColors(
         baseSurface = baseFill,
         requestedAlpha = if (checked) FROSTED_NATIVE_CHECKBOX_CHECKED_ALPHA else FROSTED_NATIVE_CHECKBOX_UNCHECKED_ALPHA,
         activeFill = checked,
-        minContrast = ColorContrast.WCAG_AA_TEXT,
+        minContrast = look.textFloor,
         look = look,
         colorScheme = colorScheme,
         highlight = highlight,
@@ -981,12 +1046,12 @@ fun resolveFrostedNativeCheckboxColors(
     val borderColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = if (checked) colorScheme.primary else look.controlBorder,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val checkTint = ColorContrast.ensureMinContrastAgainstAll(
         fg = look.controlThumbOn,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     return FrostedNativeCheckboxColors(
         useLiquidGlassSurface = surface.useLiquidGlassSurface,
@@ -1027,7 +1092,7 @@ fun resolveFrostedNativeRadioColors(
         baseSurface = baseFill,
         requestedAlpha = if (selected) FROSTED_NATIVE_RADIO_SELECTED_ALPHA else FROSTED_NATIVE_RADIO_UNSELECTED_ALPHA,
         activeFill = selected,
-        minContrast = ColorContrast.WCAG_AA_TEXT,
+        minContrast = look.textFloor,
         look = look,
         colorScheme = colorScheme,
         highlight = highlight,
@@ -1038,12 +1103,12 @@ fun resolveFrostedNativeRadioColors(
     val ringBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = if (selected) colorScheme.primary else look.controlBorder,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val dotColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = look.controlThumbOn,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return FrostedNativeRadioColors(
         useLiquidGlassSurface = surface.useLiquidGlassSurface,
@@ -1081,7 +1146,7 @@ fun resolveFrostedNativeSliderThumbColors(
         baseSurface = look.controlThumbOn,
         requestedAlpha = FROSTED_NATIVE_SLIDER_THUMB_ALPHA,
         activeFill = true,
-        minContrast = ColorContrast.WCAG_AA_TEXT,
+        minContrast = look.textFloor,
         look = look,
         colorScheme = colorScheme,
         highlight = highlight,
@@ -1092,7 +1157,7 @@ fun resolveFrostedNativeSliderThumbColors(
     val thumbBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return FrostedNativeSliderThumbColors(
         useLiquidGlassSurface = surface.useLiquidGlassSurface,

@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaDomainEvaluation
@@ -383,6 +384,11 @@ internal class ViewerHostAudioVoiceDomainImpl(
         TrackJournalStore.defaultRootDir(app),
     ).also { trackJournalStoreRef = it }
 
+    /** Bounded disk store for resident stream bookmarks shared with [ParcelAudioPlayer] and cache governance. */
+    private val streamLibraryStore = StreamLibraryStore(
+        StreamLibraryStore.defaultFile(app),
+    ).also { runtime.streamLibraryStoreRef = it }
+
     /** Reactive media domain filter snapshot observed by SoundScreen, SharedMediaSheet, and Root. */
     override val mediaDomainFilter: StateFlow<MediaFilterSnapshot> = mediaDomainFilterStore.state
 
@@ -394,6 +400,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 handleSleepTimerExpired(action)
             }
         },
+        clockMs = SystemClock::elapsedRealtime,
     )
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -408,6 +415,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
         hideLocation = parcelAudioHideLocation,
+        streamLibraryStore = streamLibraryStore,
         trackJournalStore = trackJournalStore,
         autoReconnectActive = parcelAudioAutoReconnectActive,
         musicBeatProcessor = danceDeckController.parcelAudioBeatProcessor,
@@ -482,8 +490,14 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 }
 
                 SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT -> {
-                    val state = session.state.value
-                    if (state != ConnectionState.DISCONNECTED && state != ConnectionState.LOGGING_OUT) {
+                    if (shouldDisconnectOnSleepTimerExpired(
+                            state = session.state.value,
+                            autoReconnectActive = isAutoReconnectActive() || autoReconnectController.isActive,
+                            userWantsConnected = userWantsConnected,
+                        )
+                    ) {
+                        userWantsConnected = false
+                        autoReconnectController.cancel()
                         logout()
                     }
                 }
@@ -646,9 +660,9 @@ internal class ViewerHostAudioVoiceDomainImpl(
     /** Filament GPU-timed dynamic resolution scaling toggle. */
     override val dynamicResolutionEnabled = MutableStateFlow(prefs.dynamicResolutionEnabled)
 
-    override val radarAlertSound = MutableStateFlow(prefs.radarAlertSound)
+    override val radarAlertSound = MutableStateFlow(audioSettings.value.radarAlertSoundOn)
 
-    override val friendPresenceSound = MutableStateFlow(prefs.friendPresenceSound)
+    override val friendPresenceSound = MutableStateFlow(audioSettings.value.friendPresenceSoundOn)
 
     override val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
 
@@ -1024,6 +1038,12 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
             }
             audioSettings.value = n
+            if (radarAlertSound.value != n.radarAlertSoundOn) {
+                radarAlertSound.value = n.radarAlertSoundOn
+            }
+            if (friendPresenceSound.value != n.friendPresenceSoundOn) {
+                friendPresenceSound.value = n.friendPresenceSoundOn
+            }
             if (lindenSalesMinThreshold.value != n.moneyChangeSoundThreshold) {
                 lindenSalesMinThreshold.value = n.moneyChangeSoundThreshold
             }
@@ -1162,15 +1182,16 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     override fun setRadarAlertSound(on: Boolean) {
         with(host) {
-            prefs.radarAlertSound = on
-            radarAlertSound.value = on
+            setAudio { it.withEffectMuted(UiSoundEffect.RADAR_ALERT, !on) }
         }
     }
 
     override fun setFriendPresenceSound(on: Boolean) {
         with(host) {
-            prefs.friendPresenceSound = on
-            friendPresenceSound.value = on
+            setAudio {
+                it.withEffectMuted(UiSoundEffect.FRIEND_ONLINE, !on)
+                    .withEffectMuted(UiSoundEffect.FRIEND_OFFLINE, !on)
+            }
         }
     }
 
@@ -1273,3 +1294,10 @@ internal class ViewerHostAudioVoiceDomainImpl(
         performanceDeckController.onPanelClosed()
     }
 }
+
+internal fun shouldDisconnectOnSleepTimerExpired(
+    state: ConnectionState,
+    autoReconnectActive: Boolean,
+    userWantsConnected: Boolean,
+): Boolean = state != ConnectionState.LOGGING_OUT &&
+    (state != ConnectionState.DISCONNECTED || autoReconnectActive || userWantsConnected)

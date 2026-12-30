@@ -215,16 +215,27 @@ internal fun WorldRenderer.syncBeacon(now: Long) {
     )
 }
 
-internal fun WorldRenderer.clearParcelOverlayRenderables() = avatarEffectsDelegate.clearParcelOverlayRenderables()
+internal fun WorldRenderer.clearParcelOverlayRenderables(resetSyncState: Boolean = false) = avatarEffectsDelegate.clearParcelOverlayRenderables(resetSyncState)
 
 internal fun WorldRenderer.destroyCategoryBeaconResources() = avatarEffectsDelegate.destroyCategoryBeaconResources()
+
+internal fun WorldRenderer.destroyObjectUpdateBlipResources() = avatarEffectsDelegate.destroyObjectUpdateBlipResources()
 
 internal fun WorldRenderer.syncLights(
     dt: Float,
     shouldSyncNow: Boolean,
     regionHandle: Long = session.region.value?.handle ?: 0L,
     nowNanos: Long = session.scene.currentTimeNanos(),
-) = avatarEffectsDelegate.syncLights(dt, shouldSyncNow, regionHandle, nowNanos)
+    effectsBudget: ResolvedEffectsBudget = resolveEffectsBudget(),
+    maxWorldLocalLights: Int = effectsBudget.maxFilamentLocalLights,
+) = avatarEffectsDelegate.syncLights(
+    dt = dt,
+    shouldSyncNow = shouldSyncNow,
+    regionHandle = regionHandle,
+    nowNanos = nowNanos,
+    effectsBudget = effectsBudget,
+    maxWorldLocalLights = maxWorldLocalLights,
+)
 
 internal fun WorldRenderer.clearLightSyncScratch() = avatarEffectsDelegate.clearLightSyncScratch()
 
@@ -294,6 +305,8 @@ internal fun WorldRenderer.instanceForWithLabel(
     isBom: Boolean = false,
     legacyMaterial: LegacyMaterial? = null,
     occlusionTex: GpuTexture? = null,
+    mrKhrOverride: TextureTransform? = null,
+    occlusionKhrOverride: TextureTransform? = null,
     specularTex: GpuTexture? = null,
     specularTextureOverride: Texture? = null,
     specularRequiresSrgbOverride: Boolean? = null,
@@ -310,6 +323,7 @@ internal fun WorldRenderer.instanceForWithLabel(
     allowSecondaryMaps: Boolean = true,
     resolvedBase: ResolvedAvatarTexture? = null,
     canonicalUntinted: Boolean = false,
+    allowExtendedPbrPasses: Boolean = resolveExtendedPbrPassesAllowed(o, hud),
 ): Pair<MaterialInstance, String> = sceneSyncDelegate.instanceForWithLabel(
     o,
     f,
@@ -322,6 +336,8 @@ internal fun WorldRenderer.instanceForWithLabel(
     isBom,
     legacyMaterial,
     occlusionTex,
+    mrKhrOverride,
+    occlusionKhrOverride,
     specularTex,
     specularTextureOverride,
     specularRequiresSrgbOverride,
@@ -338,6 +354,7 @@ internal fun WorldRenderer.instanceForWithLabel(
     allowSecondaryMaps,
     resolvedBase,
     canonicalUntinted,
+    allowExtendedPbrPasses,
 )
 
 internal fun WorldRenderer.resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? = sceneSyncDelegate.resolveLegacyMaterial(o, faceIndex, app)
@@ -521,7 +538,17 @@ internal fun WorldRenderer.syncArCorePassthroughFrame(
 
 internal fun WorldRenderer.teardownArCorePassthroughResources() = environmentDelegate.teardownArCorePassthroughResources()
 
-internal fun WorldRenderer.syncStudioLight(state: StudioLightState, pose: CameraPose) = environmentDelegate.syncStudioLight(state, pose)
+internal fun WorldRenderer.syncStudioLight(
+    state: StudioLightState,
+    pose: CameraPose,
+    maxFilamentLocalLights: Int,
+    powerPolicy: FilamentPowerLoadPolicy,
+): Int = environmentDelegate.syncStudioLight(
+    state = state,
+    pose = pose,
+    maxFilamentLocalLights = maxFilamentLocalLights,
+    powerPolicy = powerPolicy,
+)
 
 internal fun WorldRenderer.syncCameraExposure() = environmentDelegate.syncCameraExposure()
 

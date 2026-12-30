@@ -96,6 +96,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -151,9 +152,8 @@ internal fun RoleplayChatStrip(
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
-            shape = MaterialTheme.shapes.medium,
+            shape = LocalLinkpointLook.current.cardShape,
             containerColor = cs.surfaceContainer,
-            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             LinkpointHorizontalScrollStrip(
@@ -201,9 +201,7 @@ internal fun RoleplayChatStrip(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
                     containerColor = cs.surfaceContainerHigh,
-                    border = look.borderStroke(
-                        if (activePersona != null) cs.primary else cs.outlineVariant,
-                    ),
+                    borderColor = if (activePersona != null) cs.primary else null,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.chipShape)
@@ -300,15 +298,14 @@ internal fun RoleplayChatStrip(
         AnimatedVisibility(visible = diceTrayExpanded) {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
-                shape = MaterialTheme.shapes.medium,
+                shape = LocalLinkpointLook.current.cardShape,
                 containerColor = cs.surfaceContainerHigh,
-                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("roleplay_dice_tray"),
             ) {
                 val isUltraCompact = rememberIsUltraCompactWidth()
-                val customDiceInputField: @Composable (Modifier) -> Unit = { fieldModifier ->
+                val customDiceInputField = rememberMovableSlot(transitionKey = isUltraCompact) { fieldModifier ->
                     ThemedTextField(
                         value = customDiceInput,
                         onValueChange = {
@@ -484,12 +481,17 @@ internal fun PersonaStudioSheet(
     val personaScope = host.roleplayPersonaAccountScope.collectAsStateWithLifecycle().value
     val aoProfile by host.aoProfile.collectAsStateWithLifecycle()
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val rlvaInventoryLocked = rememberRlvaInventoryLocked(host)
 
-    val outfitFolders = remember(inventory) {
-        val myOutfitsId = host.session.myOutfitsFolderId()
-        inventory.collectPersonalOutfitsTree(myOutfitsId)
-            .wearableOutfitFolders
-            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
+    val outfitFolders = remember(rlvaInventoryLocked, inventory) {
+        if (rlvaInventoryLocked) {
+            emptyList()
+        } else {
+            val myOutfitsId = host.session.myOutfitsFolderId()
+            inventory.collectPersonalOutfitsTree(myOutfitsId)
+                .wearableOutfitFolders
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
+        }
     }
 
     var editingPersona by remember(personaScope) { mutableStateOf<RoleplayPersona?>(null) }
@@ -604,6 +606,7 @@ internal fun PersonaStudioSheet(
                             host = host,
                             initial = editorTarget,
                             outfitFolders = outfitFolders.map { it.id to it.name },
+                            inventoryLockedByRlva = rlvaInventoryLocked,
                             aoSets = aoProfile.sets.map { it.id to it.name },
                             onCancel = {
                                 isCreatingNew = false
@@ -887,7 +890,7 @@ internal fun PersonaMetadataChip(
         shape = look.badgeShape,
         containerColor = if (highlighted) highlightedColors.container else cs.surfaceContainerLowest,
         contentColor = if (highlighted) highlightedColors.content else cs.onSurfaceVariant,
-        border = look.borderStroke(if (highlighted) cs.primary else cs.outlineVariant),
+        borderColor = if (highlighted) cs.primary else null,
     ) {
         Text(
             text = text,
@@ -908,6 +911,7 @@ private fun PersonaEditorForm(
     onCancel: () -> Unit,
     onSave: (RoleplayPersona) -> Unit,
     modifier: Modifier = Modifier,
+    inventoryLockedByRlva: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -970,19 +974,26 @@ private fun PersonaEditorForm(
                 .testTag("persona_editor_name"),
         )
 
-        if (outfitFolders.isNotEmpty() || selectedOutfitId != null) {
-            val outfitSectionLabel = stringResource(R.string.roleplay_persona_outfit_section)
-            PersonaPickerSelectorRow(
-                sectionLabel = outfitSectionLabel,
-                selectedLabel = selectedOutfitLabel,
-                onOpenPicker = { showOutfitPicker = true },
-                onClearSelection = {
-                    selectedOutfitId = null
-                    selectedOutfitName = null
-                },
-                selectorTestTag = "persona_editor_outfit_selector",
-                clearTestTag = "persona_editor_outfit_clear",
-            )
+        RlvaInventoryGate(
+            host = host,
+            title = stringResource(R.string.roleplay_persona_outfit_section),
+            lockedTestTag = "persona_editor_outfit_rlva_locked",
+            inlineBanner = true,
+        ) {
+            if (outfitFolders.isNotEmpty() || selectedOutfitId != null) {
+                val outfitSectionLabel = stringResource(R.string.roleplay_persona_outfit_section)
+                PersonaPickerSelectorRow(
+                    sectionLabel = outfitSectionLabel,
+                    selectedLabel = selectedOutfitLabel,
+                    onOpenPicker = { showOutfitPicker = true },
+                    onClearSelection = {
+                        selectedOutfitId = null
+                        selectedOutfitName = null
+                    },
+                    selectorTestTag = "persona_editor_outfit_selector",
+                    clearTestTag = "persona_editor_outfit_clear",
+                )
+            }
         }
 
         if (aoSets.isNotEmpty() || selectedAoId != null) {
@@ -1000,7 +1011,7 @@ private fun PersonaEditorForm(
             )
         }
 
-        val titlerChannelField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        val titlerChannelField = rememberMovableSlot(transitionKey = isUltraCompact) { fieldModifier ->
             ThemedTextField(
                 value = titlerChannelText,
                 onValueChange = {
@@ -1019,7 +1030,7 @@ private fun PersonaEditorForm(
                     .testTag("persona_editor_titler_channel"),
             )
         }
-        val titlerCommandField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        val titlerCommandField = rememberMovableSlot(transitionKey = isUltraCompact) { fieldModifier ->
             ThemedTextField(
                 value = titlerCommand,
                 onValueChange = {
@@ -1178,24 +1189,33 @@ private fun PersonaEditorForm(
     }
 
     if (showOutfitPicker) {
-        PersonaOptionPickerDialog(
-            title = stringResource(R.string.roleplay_persona_outfit_picker_title),
-            options = outfitFolders,
-            selectedId = selectedOutfitId,
-            worldInput = host.worldInput,
-            onSelect = { id, name ->
-                selectedOutfitId = id
-                selectedOutfitName = name
-                showOutfitPicker = false
-            },
-            onDismiss = { showOutfitPicker = false },
-            dialogTestTag = "persona_outfit_picker_dialog",
-            searchTestTag = "persona_outfit_picker_search",
-            listTestTag = "persona_outfit_picker_list",
-            noneOptionTestTag = "persona_outfit_picker_none",
-            optionTestTagPrefix = "persona_outfit_picker_option_",
-            emptySearchTestTag = "persona_outfit_picker_empty",
-        )
+        if (inventoryLockedByRlva) {
+            RlvaInventoryLockedModalDialog(
+                host = host,
+                title = stringResource(R.string.roleplay_persona_outfit_picker_title),
+                testTag = "persona_outfit_picker_rlva_locked",
+                onDismiss = { showOutfitPicker = false },
+            )
+        } else {
+            PersonaOptionPickerDialog(
+                title = stringResource(R.string.roleplay_persona_outfit_picker_title),
+                options = outfitFolders,
+                selectedId = selectedOutfitId,
+                worldInput = host.worldInput,
+                onSelect = { id, name ->
+                    selectedOutfitId = id
+                    selectedOutfitName = name
+                    showOutfitPicker = false
+                },
+                onDismiss = { showOutfitPicker = false },
+                dialogTestTag = "persona_outfit_picker_dialog",
+                searchTestTag = "persona_outfit_picker_search",
+                listTestTag = "persona_outfit_picker_list",
+                noneOptionTestTag = "persona_outfit_picker_none",
+                optionTestTagPrefix = "persona_outfit_picker_option_",
+                emptySearchTestTag = "persona_outfit_picker_empty",
+            )
+        }
     }
 
     if (showAoPicker) {
@@ -1252,7 +1272,6 @@ private fun PersonaPickerSelectorRow(
                 onClick = onOpenPicker,
                 shape = look.tileShape,
                 color = cs.surfaceContainerLow,
-                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -1446,7 +1465,7 @@ private fun PersonaPickerOptionRow(
         onClick = onClick,
         shape = look.tileShape,
         color = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-        border = look.borderStroke(if (isSelected) cs.primary else cs.outlineVariant),
+        borderColor = if (isSelected) cs.primary else null,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)

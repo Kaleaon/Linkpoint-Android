@@ -164,8 +164,8 @@ jobs:
             return "$slice_rc"
           }
 
-          OVERALL_RC=0
           {
+            OVERALL_RC=0
             if ! run_gmd_setup; then
               wipe_and_reinstall_gmd
               run_gmd_setup
@@ -196,9 +196,9 @@ jobs:
                 cp -a "${slice_root}/additional/." "${ADDL_DIR}/${slice}/" 2>/dev/null || true
               fi
             done
-          } 2>&1 | tee build/reports/pss-soak-gradle.log
 
-          exit "$OVERALL_RC"
+            exit "$OVERALL_RC"
+          } 2>&1 | tee build/reports/pss-soak-gradle.log
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
