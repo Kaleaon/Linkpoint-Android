@@ -14,8 +14,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.voice.setVoiceLiveCaptionsEnabled
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.voice.setVoiceLiveCaptionsEnabled
 
 @Composable
 fun SettingsHudOverlayLayoutPanel(

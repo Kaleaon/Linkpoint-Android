@@ -12,9 +12,7 @@ import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.uiSoundMutedEventNames
 import app.linkpoint.viewer.persistAudioSettingsToPrefs
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,14 +70,14 @@ class SettingsBackupUiSoundPreloadRobolectricTest {
             restoredSoundId,
             host.audioSettings.value.customSoundUuidFor(UiSoundEffect.MONEY_INCREASE),
         )
-        // Wait for the SoundFetcher coroutine launched by preloadConfiguredSounds()
-        // to read the seeded disk-cache entry and record either a ready Sound or a parse failure.
+        // preloadConfiguredSounds() synchronously created the SoundFetcher entry during
+        // reloadPreferencesFromStore(); remove the seeded disk-cache entry so the fetch()
+        // below can only join that preload entry (a fetch-created entry would find no
+        // capability and no cache, settle nothing, and fail the assertion), then join the
+        // in-flight preload until it records a ready Sound or a parse failure.
+        val _ = host.caches.sounds.remove("sound_$restoredSoundId")
         runBlocking {
-            withTimeout(5_000L) {
-                while (!host.sounds.isReady(restoredSoundId) && host.sounds.failure(restoredSoundId) == null) {
-                    delay(10L)
-                }
-            }
+            val _ = host.sounds.fetch(restoredSoundId)
         }
         assertTrue(
             "Expected reloadPreferencesFromStore() to trigger SoundFetcher preload for restored custom UUID",
