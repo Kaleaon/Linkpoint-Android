@@ -101,16 +101,16 @@ import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
-import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
-import app.linkpoint.viewer.ui.components.shouldUseStargateViewportOverlayTacticalFrame
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.components.shouldUseStargateViewportOverlayTacticalFrame
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
@@ -2877,14 +2877,7 @@ class StargateTacticalFramingComposeRobolectricTest {
         }
 
         val nonStargatePalette = Palettes.byKey("stargate_atlantis")
-        for (pack in listOf(
-            LayoutPacks.DEFAULT,
-            LayoutPacks.METRO,
-            LayoutPacks.BRUTALIST,
-            LayoutPacks.LIQUID_GLASS,
-            LayoutPacks.PIP_BOY,
-            LayoutPacks.ART_DECO,
-        )) {
+        for (pack in LayoutPacks.ALL.filter { it != LayoutPacks.STARGATE }) {
             val cs = buildLinkpointColorScheme(nonStargatePalette, pack)
             val lp = buildLinkpointExtraColors(nonStargatePalette, pack)
             val look = LookResolver.resolve(pack, cs, lp)
@@ -2920,6 +2913,7 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun themedViewportOverlayAndClickableSurfaceRenderStargateBracketsAndHonorOptOut() {
         val palette = Palettes.byKey("stargate_atlantis")
         var hostView: View? = null
@@ -2931,7 +2925,7 @@ class StargateTacticalFramingComposeRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(
                 palette = palette,
-                layoutPack = LayoutPacks.STARGATE,
+                layout = LayoutPacks.STARGATE,
             ) {
                 hostView = LocalView.current
                 density = LocalDensity.current
@@ -2954,6 +2948,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                 ) {
                     ThemedViewportOverlay(
                         containerColor = container,
+                        tonalElevation = 0.dp,
                         modifier = Modifier
                             .size(width = 200.dp, height = 56.dp)
                             .testTag("stargate_viewport_overlay_default"),
@@ -2962,6 +2957,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     }
                     ThemedViewportOverlay(
                         containerColor = container,
+                        tonalElevation = 0.dp,
                         allowTacticalFrame = false,
                         modifier = Modifier
                             .size(width = 200.dp, height = 56.dp)
@@ -2973,6 +2969,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                         onClick = { clickCount++ },
                         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         color = container,
+                        tonalElevation = 0.dp,
                         modifier = Modifier
                             .size(width = 200.dp, height = 48.dp)
                             .testTag("stargate_clickable_viewport_overlay"),
@@ -2989,15 +2986,15 @@ class StargateTacticalFramingComposeRobolectricTest {
         val expectedBracket = requireNotNull(expectedBracketColor)
         val expectedContainer = requireNotNull(overlayContainerColor)
 
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
         composeRule.onNodeWithTag("stargate_clickable_viewport_overlay")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertEquals("Clickable VIEWPORT_OVERLAY must invoke onClick", 1, clickCount)
-
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        view.draw(Canvas(bitmap))
 
         val swPx = with(currentDensity) { 1.5.dp.toPx() }.coerceAtLeast(1f)
         val halfPx = swPx / 2f

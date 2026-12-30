@@ -75,6 +75,7 @@ fun stargateTacticalColors(
 ): StargateTacticalColors {
     val contrastBackgrounds = when {
         surfaceBackground == Color.Transparent -> listOf(colorScheme.surface.copy(alpha = 1f))
+
         surfaceBackground.alpha < 1f -> listOf(
             surfaceBackground.copy(alpha = 1f),
             ColorContrast.compositeOver(
@@ -82,6 +83,7 @@ fun stargateTacticalColors(
                 background = colorScheme.surface,
             ),
         )
+
         else -> listOf(surfaceBackground.copy(alpha = 1f))
     }
     val bg = contrastBackgrounds.last()
