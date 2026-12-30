@@ -572,24 +572,27 @@ fun LiveDesignPreviewCard(
                                                     )
                                                 }
                                                 when {
-                                                    isPipBoy -> SettingsAccentBadge(
-                                                        text = stringResource(
-                                                            when {
-                                                                crtPausedByPowerPolicy ->
-                                                                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
+                                                    isPipBoy -> {
+                                                        val crtPaused = crtPausedByPowerPolicy || (crtEffectsEnabled && (highContrast || reducedMotion))
+                                                        SettingsAccentBadge(
+                                                            text = stringResource(
+                                                                when {
+                                                                    crtPaused ->
+                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
 
-                                                                effectiveCrtEnabled ->
-                                                                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
+                                                                    effectiveCrtEnabled ->
+                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
 
-                                                                else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+                                                                    else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+                                                                },
+                                                            ),
+                                                            accent = when {
+                                                                crtPaused -> lp.warn
+                                                                effectiveCrtEnabled -> lp.ok
+                                                                else -> contentCs.onSurfaceVariant
                                                             },
-                                                        ),
-                                                        accent = when {
-                                                            crtPausedByPowerPolicy -> lp.warn
-                                                            effectiveCrtEnabled -> lp.ok
-                                                            else -> contentCs.onSurfaceVariant
-                                                        },
-                                                    )
+                                                        )
+                                                    }
 
                                                     supportsGlass -> {
                                                         val glassPaused = glassPausedByPowerPolicy || (glassEffectsEnabled && highContrast)

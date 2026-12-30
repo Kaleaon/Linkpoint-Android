@@ -1025,6 +1025,7 @@ fun AppearanceStudioLauncherCard(
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val highContrast = LocalHighContrastEnabled.current
     val reducedMotion = rememberReducedMotionEnabled()
+    val crtPaused = crtPausedByPowerPolicy || (crtEffectsEnabled && (highContrast || reducedMotion))
     val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
@@ -1037,7 +1038,7 @@ fun AppearanceStudioLauncherCard(
     val crtLabel = if (isPipBoy) {
         stringResource(
             when {
-                crtPausedByPowerPolicy -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
+                crtPaused -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
                 effectiveCrtEnabled -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
                 else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
             },
@@ -1093,7 +1094,7 @@ fun AppearanceStudioLauncherCard(
                         SettingsAccentBadge(
                             text = crtLabel,
                             accent = when {
-                                crtPausedByPowerPolicy -> lp.warn
+                                crtPaused -> lp.warn
                                 effectiveCrtEnabled -> lp.ok
                                 else -> cs.onSurfaceVariant
                             },
