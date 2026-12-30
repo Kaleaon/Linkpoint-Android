@@ -64,6 +64,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.InventoryItem
@@ -90,6 +91,7 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.PresetColorSwatch
@@ -194,6 +196,23 @@ class BrutalistLayoutContractRobolectricTest {
     private val brutalistPack: LayoutPack = LayoutPacks.BRUTALIST
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    // Roleplay personas are account-scoped: save/activate only take effect
+    // inside a connected scope for the current avatar on the active grid.
+    // Establish that scope the way production does (selfId + CONNECTED,
+    // then explicit load) before mutating personas; without it the save
+    // is a no-op and no persona card ever renders.
+    @Suppress("UNCHECKED_CAST")
+    private fun establishRoleplayScope(host: ViewerHost, avatarId: UUID) {
+        val selfIdField = host.session.javaClass.getDeclaredField("agentIdBacking")
+        selfIdField.isAccessible = true
+        selfIdField.set(host.session, avatarId)
+        val stateField = host.session.javaClass.getDeclaredField("_state")
+        stateField.isAccessible = true
+        val stateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        stateFlow.value = ConnectionState.CONNECTED
+        host.loadRoleplayPersonasForAvatar(avatarId)
+    }
 
     @Composable
     private fun makeState(
@@ -1901,12 +1920,15 @@ class BrutalistLayoutContractRobolectricTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun roleplayActivePersonaCard_locksTo1dpInBrutalistAndPreserves15dpInLiquidGlass() {
         val host = testHost()
+        establishRoleplayScope(host, UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-444444444444"))
         val persona = RoleplayPersona(
             id = "brutalist-test-persona",
             displayName = "Grid Runner",
         )
         host.saveRoleplayPersona(persona)
         host.activateRoleplayPersona(persona)
+        assertTrue(persona in host.roleplayPersonas.value)
+        assertEquals(persona.id, host.activeRoleplayPersonaId.value)
         var activePack by mutableStateOf(brutalistPack)
 
         composeRule.setContent {

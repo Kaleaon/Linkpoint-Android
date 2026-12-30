@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,8 +68,9 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -479,40 +478,30 @@ fun BuyLandModal(
         ) {
             // 1. Segmented ownership toggle: Buy for Myself / Buy for Group
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                ThemedSurface(
-                    containerColor = cs.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp)
-                            .selectableGroup(),
-                    ) {
-                        OwnershipTogglePill(
-                            label = stringResource(R.string.commerce_buy_land_for_myself),
-                            selected = !buyForGroup,
-                            onClick = {
-                                buyForGroup = false
-                                submissionError = null
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("buy_land_mode_myself"),
-                        )
-                        OwnershipTogglePill(
-                            label = stringResource(R.string.commerce_buy_land_for_group),
-                            selected = buyForGroup,
-                            onClick = {
-                                buyForGroup = true
-                                submissionError = null
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("buy_land_mode_group"),
-                        )
-                    }
-                }
+                val myselfLabel = stringResource(R.string.commerce_buy_land_for_myself)
+                val groupLabel = stringResource(R.string.commerce_buy_land_for_group)
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = false,
+                            label = myselfLabel,
+                            testTag = "buy_land_mode_myself",
+                        ),
+                        ThemedSegmentedOption(
+                            value = true,
+                            label = groupLabel,
+                            testTag = "buy_land_mode_group",
+                        ),
+                    ),
+                    selectedValue = buyForGroup,
+                    onSelect = { selected ->
+                        buyForGroup = selected
+                        submissionError = null
+                    },
+                    role = Role.RadioButton,
+                    fillMaxWidth = true,
+                    scrollable = false,
+                )
 
                 if (buyForGroup) {
                     if (eligibleGroups.isEmpty()) {
@@ -783,36 +772,5 @@ fun BuyLandModal(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun OwnershipTogglePill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    Box(
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(LocalLinkpointLook.current.cardShape)
-            .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
-            .audioSelectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

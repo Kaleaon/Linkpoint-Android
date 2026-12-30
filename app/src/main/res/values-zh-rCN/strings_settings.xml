@@ -1854,6 +1854,11 @@
     <string name="settings_graphics_preset_ultra">极致</string>
     <string name="settings_graphics_progressive_avatar_summary">优先于世界场景流式加载您的化身、附近居民及穿戴附件</string>
     <string name="settings_graphics_progressive_avatar_title">渐进式化身加载</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">步进间隔</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">每次绘制距离翻倍之间的时间间隔（5秒–30秒）</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d秒</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">登录或传送时从 32 米开始，逐步翻倍至目标绘制距离</string>
+    <string name="settings_graphics_progressive_draw_distance_title">渐进式绘制距离</string>
     <string name="settings_graphics_section_aurora_shaders">极光大气与着色器</string>
     <string name="settings_graphics_section_custom">自定义画质设置</string>
     <string name="settings_graphics_section_quality_speed">画质与速度（低至超高）</string>

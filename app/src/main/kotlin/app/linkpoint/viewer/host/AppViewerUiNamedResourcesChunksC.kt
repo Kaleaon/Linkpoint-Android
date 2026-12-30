@@ -13,6 +13,11 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_graphics_preset_ultra" -> R.string.settings_graphics_preset_ultra
     "settings_graphics_progressive_avatar_summary" -> R.string.settings_graphics_progressive_avatar_summary
     "settings_graphics_progressive_avatar_title" -> R.string.settings_graphics_progressive_avatar_title
+    "settings_graphics_progressive_draw_distance_interval_label" -> R.string.settings_graphics_progressive_draw_distance_interval_label
+    "settings_graphics_progressive_draw_distance_interval_summary" -> R.string.settings_graphics_progressive_draw_distance_interval_summary
+    "settings_graphics_progressive_draw_distance_interval_value" -> R.string.settings_graphics_progressive_draw_distance_interval_value
+    "settings_graphics_progressive_draw_distance_summary" -> R.string.settings_graphics_progressive_draw_distance_summary
+    "settings_graphics_progressive_draw_distance_title" -> R.string.settings_graphics_progressive_draw_distance_title
     "settings_graphics_section_aurora_shaders" -> R.string.settings_graphics_section_aurora_shaders
     "settings_graphics_section_custom" -> R.string.settings_graphics_section_custom
     "settings_graphics_section_quality_speed" -> R.string.settings_graphics_section_quality_speed

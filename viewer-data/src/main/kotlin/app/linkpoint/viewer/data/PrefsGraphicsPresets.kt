@@ -155,6 +155,26 @@ var Prefs.drawDistanceMeters: Float
         )
     }
 
+/** Opt-in progressive draw distance stepping starting at 32 m on login/teleport (default off). */
+var Prefs.progressiveDrawDistanceEnabled: Boolean
+    get() = sp.getBoolean("progressive_draw_distance_enabled", false)
+    set(v) = editPrefs { putBoolean("progressive_draw_distance_enabled", v) }
+
+/** Interval in seconds between progressive draw distance doubling steps (5..30 s, default 20 s). */
+var Prefs.progressiveDrawDistanceIntervalSeconds: Int
+    get() = app.linkpoint.viewer.world.RenderSettingBounds.clampProgressiveDrawDistanceIntervalSeconds(
+        sp.getInt(
+            "progressive_draw_distance_interval_seconds",
+            app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS,
+        ),
+    )
+    set(v) = editPrefs {
+        putInt(
+            "progressive_draw_distance_interval_seconds",
+            app.linkpoint.viewer.world.RenderSettingBounds.clampProgressiveDrawDistanceIntervalSeconds(v),
+        )
+    }
+
 /** Maximum rendered objects in the 3D scene (300..2000, default 1200). */
 var Prefs.maxDrawnObjects: Int
     get() = sp.getInt(
