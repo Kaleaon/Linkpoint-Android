@@ -1222,6 +1222,10 @@
         <item quantity="many">%1$,d رسالة</item>
         <item quantity="other">%1$,d رسالة</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">تعذر مسح السجل: %1$s</string>
+    <string name="settings_clear_history_error_load">تعذر تحميل أعداد السجل: %1$s</string>
+    <string name="settings_clear_history_error_partial">تعذر مسح %1$s؛ يرجى المحاولة مرة أخرى.</string>
+    <string name="settings_clear_history_retry">إعادة المحاولة</string>
     <string name="settings_clear_history_scope_active">الشبكة النشطة (%1$s)</string>
     <string name="settings_clear_history_scope_all">جميع الشبكات</string>
     <string name="settings_clear_history_sheet_subtitle">تبقى ذاكرة التخزين المؤقت للأنسجة والمجسمات ثلاثية الأبعاد سليمة.</string>
