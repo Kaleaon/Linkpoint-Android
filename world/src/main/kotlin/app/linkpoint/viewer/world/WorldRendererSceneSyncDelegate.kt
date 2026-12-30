@@ -119,6 +119,13 @@ internal class WorldRendererSceneSyncDelegate(
 
     fun syncDrawnSplitRenderables(d: Drawn, o: SimObject, hud: Boolean) = syncDrawnSplitRenderablesImpl(d, o, hud)
 
+    fun syncDrawnMouselookLayers(
+        d: Drawn,
+        o: SimObject,
+        mouselookSelfHidden: Boolean,
+        classicHeadMouselookHidden: Boolean,
+    ) = syncDrawnMouselookLayersImpl(d, o, mouselookSelfHidden, classicHeadMouselookHidden)
+
     fun hiddenFaceMaterial(pbr: ResolvedPbr? = null): MaterialInstance = hiddenFaceMaterialImpl(pbr)
 
     internal fun fetchExtendedPbrTextures(
@@ -236,6 +243,8 @@ internal class WorldRendererSceneSyncDelegate(
         pendingSceneAdditions: EntityBatchBuffer? = null,
         morphTargetBuffer: MorphTargetBuffer? = null,
         isJellyDolled: Boolean = false,
+        mouselookSelfHidden: Boolean = false,
+        classicHeadMouselookHidden: Boolean = false,
     ): Drawn? = buildDrawnImpl(
         o,
         sig,
@@ -267,6 +276,8 @@ internal class WorldRendererSceneSyncDelegate(
         pendingSceneAdditions,
         morphTargetBuffer,
         isJellyDolled,
+        mouselookSelfHidden,
+        classicHeadMouselookHidden,
     )
 
     internal fun resolveObjectLocalProbeId(o: SimObject, hud: Boolean): Long = resolveObjectLocalProbeIdImpl(o, hud)

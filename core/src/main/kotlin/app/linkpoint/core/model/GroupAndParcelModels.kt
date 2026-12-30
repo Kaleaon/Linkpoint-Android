@@ -2,6 +2,7 @@ package app.linkpoint.core.model
 
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /** Official Second Life group power bitmasks (`roles_constants.h`). */
 object GroupPowers {
@@ -472,7 +473,38 @@ data class ParcelInfo(
     val dwell: Float? = null,
     /** Exact parcel cells from the simulator; absent when membership cannot be established. */
     val budgetFootprint: ParcelBudgetFootprint? = null,
-)
+    /** Sim-wide shared maximum prim capacity for the parcel owner (`ParcelData.SimWideMaxPrims`). */
+    val simWideMaxPrims: Int? = null,
+    /** Sim-wide shared prim count currently used by the parcel owner (`ParcelData.SimWideTotalPrims`). */
+    val simWideTotalPrims: Int? = null,
+    /** Region parcel prim bonus multiplier (`ParcelData.ParcelPrimBonus`, e.g., `1.0f` or `2.0f`). */
+    val parcelPrimBonus: Float? = null,
+) {
+    /**
+     * Effective remaining prim capacity for this parcel:
+     * 1. Sim-wide shared pool (`simWideMaxPrims - simWideTotalPrims`) when reported by the simulator.
+     * 2. Bonus-adjusted per-parcel capacity (`round(maxPrims * parcelPrimBonus) - totalPrims`) when a positive finite bonus is present.
+     * 3. Raw per-parcel capacity (`maxPrims - totalPrims`) as fallback for legacy/OpenSim simulators.
+     */
+    fun effectiveRemainingPrims(): Int? {
+        val simMax = simWideMaxPrims
+        val simTotal = simWideTotalPrims
+        if (simMax != null && simTotal != null && (simMax > 0 || (simMax >= 0 && (maxPrims ?: 0) <= 0))) {
+            return (simMax - simTotal).coerceAtLeast(0)
+        }
+        val baseMax = maxPrims ?: return null
+        val used = totalPrims ?: return null
+        val bonus = parcelPrimBonus
+        val effectiveMax = if (bonus != null && bonus.isFinite() && bonus > 0f) {
+            (baseMax.toDouble() * bonus.toDouble())
+                .coerceIn(0.0, Int.MAX_VALUE.toDouble())
+                .roundToInt()
+        } else {
+            baseMax
+        }
+        return (effectiveMax - used).coerceAtLeast(0)
+    }
+}
 
 /** Official Second Life parcel search directory categories (`LLParcel::ECategory`). */
 enum class ParcelCategory(

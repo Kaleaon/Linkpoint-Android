@@ -186,7 +186,6 @@ internal fun NotecardReaderBottomSheet(
     translationController: ChatTranslationController? = null,
     documentAudioReader: DocumentAudioReaderController? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -330,6 +329,7 @@ internal fun NotecardReaderBottomSheet(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val isSideSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
             !LocalCompactChromeUnifiedScroll.current
         val rawBody = body.orEmpty()
@@ -423,7 +423,7 @@ internal fun NotecardReaderBottomSheet(
                         ) {
                             Text(
                                 text = error,
-                                color = cs.error,
+                                color = contentCs.error,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -519,7 +519,7 @@ internal fun NotecardReaderBottomSheet(
                                     rawText = displayBody,
                                     controller = translationController,
                                     textStyle = MaterialTheme.typography.bodyMedium,
-                                    textColor = cs.onSurface,
+                                    textColor = contentCs.onSurface,
                                     textModifier = Modifier.testTag("notecard_reader_body_text"),
                                     selectable = true,
                                 )
@@ -528,7 +528,7 @@ internal fun NotecardReaderBottomSheet(
                                     Text(
                                         text = displayBody.ifEmpty { stringResource(R.string.notecard_empty_body) },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (displayBody.isEmpty()) cs.onSurfaceVariant else cs.onSurface,
+                                        color = if (displayBody.isEmpty()) contentCs.onSurfaceVariant else contentCs.onSurface,
                                         modifier = Modifier.testTag("notecard_reader_body_text"),
                                     )
                                 }
@@ -636,14 +636,14 @@ internal fun NotecardReaderBottomSheet(
                                                 ) {
                                                     ThemedSurface(
                                                         shape = look.cardShape,
-                                                        containerColor = cs.surfaceContainerHigh,
+                                                        containerColor = contentCs.surfaceContainerHigh,
                                                         modifier = Modifier.size(40.dp),
                                                     ) {
                                                         Box(contentAlignment = Alignment.Center) {
                                                             Icon(
                                                                 imageVector = NotecardReaderLogic.iconForAssetType(item.assetType),
                                                                 contentDescription = null,
-                                                                tint = cs.onSurfaceVariant,
+                                                                tint = contentCs.onSurfaceVariant,
                                                             )
                                                         }
                                                     }
@@ -655,14 +655,14 @@ internal fun NotecardReaderBottomSheet(
                                                             text = item.name,
                                                             style = MaterialTheme.typography.bodyMedium,
                                                             fontWeight = FontWeight.Medium,
-                                                            color = cs.onSurface,
+                                                            color = contentCs.onSurface,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
                                                         Text(
                                                             text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(item.assetType)),
                                                             style = MaterialTheme.typography.bodySmall,
-                                                            color = cs.onSurfaceVariant,
+                                                            color = contentCs.onSurfaceVariant,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
@@ -694,8 +694,8 @@ internal fun NotecardReaderBottomSheet(
                                                                 onClick = { copySingle(item) },
                                                                 enabled = !copyingAll,
                                                                 colors = ButtonDefaults.buttonColors(
-                                                                    containerColor = cs.primaryContainer,
-                                                                    contentColor = cs.onPrimaryContainer,
+                                                                    containerColor = contentCs.primaryContainer,
+                                                                    contentColor = contentCs.onPrimaryContainer,
                                                                 ),
                                                                 modifier = Modifier
                                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -729,10 +729,10 @@ internal fun NotecardReaderBottomSheet(
                                                                 onClick = {},
                                                                 enabled = false,
                                                                 colors = ButtonDefaults.buttonColors(
-                                                                    containerColor = cs.secondaryContainer,
-                                                                    contentColor = cs.onSecondaryContainer,
-                                                                    disabledContainerColor = cs.secondaryContainer,
-                                                                    disabledContentColor = cs.onSecondaryContainer,
+                                                                    containerColor = contentCs.secondaryContainer,
+                                                                    contentColor = contentCs.onSecondaryContainer,
+                                                                    disabledContainerColor = contentCs.secondaryContainer,
+                                                                    disabledContentColor = contentCs.onSecondaryContainer,
                                                                 ),
                                                                 modifier = Modifier
                                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -753,8 +753,8 @@ internal fun NotecardReaderBottomSheet(
                                                                 onClick = { copySingle(item) },
                                                                 enabled = !copyingAll,
                                                                 colors = ButtonDefaults.buttonColors(
-                                                                    containerColor = cs.errorContainer,
-                                                                    contentColor = cs.onErrorContainer,
+                                                                    containerColor = contentCs.errorContainer,
+                                                                    contentColor = contentCs.onErrorContainer,
                                                                 ),
                                                                 modifier = Modifier
                                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

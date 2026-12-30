@@ -108,10 +108,11 @@ fun FriendPresenceAlertsSubsection(
                 .themedEnabledState(localChatEnabled)
                 .testTag("${testTagPrefix}_local_chat_preview"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Text(
                 text = viewerStringResource("friend_presence_local_chat_preview", "System: Aria Linden is now online"),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             )
         }

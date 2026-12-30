@@ -62,6 +62,7 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
                 onDismissRequest = host::dismissParcelInspector,
                 modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text =
                     info.description.ifBlank {
@@ -70,7 +71,7 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
                         )
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
                 FlowRow(

@@ -177,7 +177,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             viewportWidthDp = maxWidth,
             viewportHeightDp = maxHeight,
             isTabletViewport = isTabletViewport,
-            isCompactPhone = isCompactPhone,
+            isCompactPhone = isCompactPane,
             topEssentialsScale = maxOf(
                 hudOverlayLayout.topEssentialsScale,
                 topEssentialsChipMinHeight.value / HUD_MIN_TOUCH_TARGET.value,
@@ -610,7 +610,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     else -> stringResource(R.string.world_beacon_chip_clear_cd, beaconDisplay.label)
                 }
                 val beaconChipMaxWidth = (
-                    if (isCompactPhone) {
+                    if (isCompactPane) {
                         ACTIVE_BEACON_CHIP_MAX_WIDTH_COMPACT
                     } else {
                         ACTIVE_BEACON_CHIP_MAX_WIDTH_STANDARD

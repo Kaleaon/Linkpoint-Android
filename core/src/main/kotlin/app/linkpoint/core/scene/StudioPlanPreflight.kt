@@ -194,12 +194,13 @@ data class StudioPlanPreflightResult(
     val compatibility: StudioPlanCompatibilitySummary = StudioPlanCompatibilitySummary(),
     val advisoryLandImpact: AdvisoryLandImpactEstimate = AdvisoryLandImpactEstimate.EMPTY,
     val offlineBudgetEvaluation: ParcelBudgetEvaluation? = null,
+    val deltaAdvisoryLandImpact: Int = advisoryLandImpact.landImpact,
 ) {
     val canRez: Boolean get() = blockers.isEmpty()
 
-    /** True when connected remaining parcel capacity is known and advisory estimated Land Impact exceeds it. */
+    /** True when connected remaining parcel capacity is known and net required advisory Land Impact exceeds it. */
     val exceedsConnectedRemainingCapacity: Boolean
-        get() = remainingPrims != null && advisoryLandImpact.landImpact > remainingPrims
+        get() = remainingPrims != null && deltaAdvisoryLandImpact > remainingPrims
 
     /** True when either connected remaining capacity or the optional offline target budget is exceeded. */
     val hasAdvisoryLandImpactWarning: Boolean
@@ -235,6 +236,8 @@ fun evaluateStudioProjectPreflight(
     hasObjectMediaCapability: Boolean = true,
     rlvaAllowsEdit: Boolean,
     promotedTextureIds: Set<UUID> = emptySet(),
+    existingLiveLandImpact: Int? = null,
+    localMeshRegistry: LocalMeshRegistry? = null,
 ): StudioPlanPreflightResult {
     val blockers = ArrayList<StudioPlanPreflightBlocker>()
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -246,7 +249,16 @@ fun evaluateStudioProjectPreflight(
         promotedTextureIds = promotedTextureIds,
     )
     val requiredPrims = requiredNewPrims.coerceAtLeast(0)
-    val advisoryLandImpact = OfflineLandImpactEstimator.estimatePrimforgeProject(project)
+    val advisoryLandImpact = OfflineLandImpactEstimator.estimatePrimforgeProject(
+        project = project,
+        localMeshRegistry = localMeshRegistry,
+    )
+    val deltaAdvisoryLandImpact = computeDeltaAdvisoryLandImpact(
+        totalAdvisoryLandImpact = advisoryLandImpact.landImpact,
+        totalProjectPrims = project.prims.size,
+        requiredNewPrims = requiredPrims,
+        existingLiveLandImpact = existingLiveLandImpact,
+    )
     val offlineBudgetEvaluation = OfflineLandImpactEstimator.evaluateBudget(
         estimate = advisoryLandImpact,
         targetBudget = targetParcelBudget,
@@ -298,6 +310,7 @@ fun evaluateStudioProjectPreflight(
             compatibility = compatibility,
             advisoryLandImpact = advisoryLandImpact,
             offlineBudgetEvaluation = offlineBudgetEvaluation,
+            deltaAdvisoryLandImpact = deltaAdvisoryLandImpact,
         )
     }
 
@@ -312,11 +325,7 @@ fun evaluateStudioProjectPreflight(
         blockers += StudioPlanPreflightBlocker.ParcelCreateDenied
     }
 
-    val remainingPrims = if (parcel.maxPrims != null && parcel.totalPrims != null) {
-        (parcel.maxPrims - parcel.totalPrims).coerceAtLeast(0)
-    } else {
-        null
-    }
+    val remainingPrims = parcel.effectiveRemainingPrims()
     if (remainingPrims != null && requiredPrims > remainingPrims) {
         blockers += StudioPlanPreflightBlocker.InsufficientPrimCapacity(
             required = requiredPrims,
@@ -333,7 +342,25 @@ fun evaluateStudioProjectPreflight(
         compatibility = compatibility,
         advisoryLandImpact = advisoryLandImpact,
         offlineBudgetEvaluation = offlineBudgetEvaluation,
+        deltaAdvisoryLandImpact = deltaAdvisoryLandImpact,
     )
+}
+
+private fun computeDeltaAdvisoryLandImpact(
+    totalAdvisoryLandImpact: Int,
+    totalProjectPrims: Int,
+    requiredNewPrims: Int,
+    existingLiveLandImpact: Int?,
+): Int {
+    if (totalAdvisoryLandImpact <= 0 || totalProjectPrims <= 0) return 0
+    if (existingLiveLandImpact != null) {
+        return (totalAdvisoryLandImpact - existingLiveLandImpact.coerceAtLeast(0)).coerceAtLeast(0)
+    }
+    if (requiredNewPrims <= 0) return 0
+    if (requiredNewPrims >= totalProjectPrims) return totalAdvisoryLandImpact
+    return ((totalAdvisoryLandImpact.toLong() * requiredNewPrims.toLong() + totalProjectPrims - 1L) / totalProjectPrims.toLong())
+        .toInt()
+        .coerceIn(0, totalAdvisoryLandImpact)
 }
 
 /** Legacy [StudioPlan] overload delegating to [evaluateStudioProjectPreflight]. */

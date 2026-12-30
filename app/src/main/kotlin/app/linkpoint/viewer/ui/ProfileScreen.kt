@@ -1531,7 +1531,6 @@ private fun ProfileSecondLifeCard(
     translationController: ChatTranslationController,
     onOpenExternalUri: (Uri) -> Boolean,
 ) {
-    val cs = MaterialTheme.colorScheme
     val noBioLabel = stringResource(R.string.social_profile_no_biography)
     val rawUrl = profile.profileUrl.trim()
     val safeWebUri = remember(rawUrl) { parseSafeHttpUri(rawUrl) }
@@ -1541,6 +1540,7 @@ private fun ProfileSecondLifeCard(
             .fillMaxWidth()
             .testTag("profile_card_2nd_life"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
@@ -1552,14 +1552,14 @@ private fun ProfileSecondLifeCard(
                     rawText = profile.about,
                     controller = translationController,
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    textColor = cs.onSurface,
+                    textColor = contentCs.onSurface,
                     textModifier = Modifier.testTag("profile_bio_text"),
                 )
             } else {
                 Text(
                     text = noBioLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.testTag("profile_bio_text"),
                 )
             }
@@ -1585,7 +1585,7 @@ private fun ProfileSecondLifeCard(
                     Text(
                         text = stringResource(R.string.social_profile_extras_web, rawUrl),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("profile_web_unsafe_text"),
                     )
                 }
@@ -1598,7 +1598,6 @@ private fun ProfileSecondLifeCard(
 private fun ProfileGroupsCard(
     groups: List<ProfileGroupDisplayItem>,
 ) {
-    val cs = MaterialTheme.colorScheme
     val sharedBadgeLabel = stringResource(R.string.social_profile_group_shared_badge)
 
     ThemedCard(
@@ -1606,6 +1605,7 @@ private fun ProfileGroupsCard(
             .fillMaxWidth()
             .testTag("profile_card_groups"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val look = LocalLinkpointLook.current
         val density = look.densityTokens
         Column(
@@ -1617,7 +1617,7 @@ private fun ProfileGroupsCard(
                 Text(
                     text = stringResource(R.string.social_profile_groups_empty),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 FlowRow(
@@ -1629,7 +1629,7 @@ private fun ProfileGroupsCard(
                         if (look.chipsEnabled) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                containerColor = if (group.isShared) cs.secondaryContainer else cs.surfaceContainerHigh,
+                                containerColor = if (group.isShared) contentCs.secondaryContainer else contentCs.surfaceContainerHigh,
                                 modifier = Modifier.testTag("profile_group_badge_$index"),
                             ) {
                                 Row(
@@ -1640,7 +1640,7 @@ private fun ProfileGroupsCard(
                                     Text(
                                         text = group.groupName,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (group.isShared) cs.onSecondaryContainer else cs.onSurface,
+                                        color = if (group.isShared) contentCs.onSecondaryContainer else contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1663,7 +1663,7 @@ private fun ProfileGroupsCard(
                                 Text(
                                     text = group.groupName,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("profile_group_label_$index"),
@@ -1695,7 +1695,6 @@ private fun ProfileRezzedCard(
     isRezDayReminderScheduled: Boolean = false,
     onToggleRezDayReminder: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val published = (profile.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
 
     ThemedCard(
@@ -1703,6 +1702,7 @@ private fun ProfileRezzedCard(
             .fillMaxWidth()
             .testTag("profile_card_rezzed"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1717,7 +1717,7 @@ private fun ProfileRezzedCard(
                     profile.bornOn.takeIf { it.isNotBlank() } ?: "—",
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
+                color = contentCs.primary,
             )
             if (parsedRezDay != null && onToggleRezDayReminder != null) {
                 RezDayReminderControls(
@@ -1755,7 +1755,7 @@ private fun ProfileRezzedCard(
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("profile_search_status"),
             )
         }
@@ -1772,7 +1772,6 @@ private fun ProfilePickRowCard(
     onRetryDetail: () -> Unit,
     onTeleportToPick: (String, Float, Float, Float) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val untitledLabel = stringResource(R.string.social_profile_untitled_pick)
     val displayTitle = pick.name.ifBlank { untitledLabel }
@@ -1781,6 +1780,7 @@ private fun ProfilePickRowCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedExpandableRow owns its internal row padding
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             ThemedExpandableRow(
                 expanded = isSelected,
@@ -1801,7 +1801,7 @@ private fun ProfilePickRowCard(
                         text = displayTitle,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1809,7 +1809,7 @@ private fun ProfilePickRowCard(
                         Text(
                             text = stringResource(R.string.social_profile_pick_tap_to_inspect),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1818,7 +1818,7 @@ private fun ProfilePickRowCard(
                 Icon(
                     imageVector = if (isSelected) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -1905,7 +1905,7 @@ private fun ProfilePickRowCard(
                                             stringResource(R.string.social_profile_no_description)
                                         },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                     )
                                     if (detail.simName.isNotBlank()) {
                                         Text(
@@ -1916,7 +1916,7 @@ private fun ProfilePickRowCard(
                                                 detail.posGlobalZ,
                                             ),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             modifier = Modifier.testTag("profile_pick_location"),
                                         )
                                     }

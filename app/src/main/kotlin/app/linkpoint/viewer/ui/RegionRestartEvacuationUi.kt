@@ -388,6 +388,7 @@ internal fun RegionRestartLandmarkPicker(
                 containerColor = cs.surfaceContainerLowest,
                 borderColor = if (expanded) cs.primary else null,
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -403,13 +404,13 @@ internal fun RegionRestartLandmarkPicker(
                         Icon(
                             imageVector = LinkpointIcons.World.LocationPlace,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
                             text = effectiveSelected.name,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -417,7 +418,7 @@ internal fun RegionRestartLandmarkPicker(
                     Icon(
                         imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -428,6 +429,7 @@ internal fun RegionRestartLandmarkPicker(
                 onDismissRequest = { expanded = false },
                 modifier = Modifier.background(cs.surfaceContainerHigh),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 landmarks.forEach { option ->
                     val isSelected = option.assetId == effectiveSelected.assetId
                     ThemedDropdownMenuItem(
@@ -436,7 +438,7 @@ internal fun RegionRestartLandmarkPicker(
                             Text(
                                 text = option.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (isSelected) cs.primary else cs.onSurface,
+                                color = if (isSelected) frostedCs.primary else frostedCs.onSurface,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -446,7 +448,7 @@ internal fun RegionRestartLandmarkPicker(
                             Icon(
                                 imageVector = LinkpointIcons.World.LocationPlace,
                                 contentDescription = null,
-                                tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                tint = if (isSelected) frostedCs.primary else frostedCs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
                         },

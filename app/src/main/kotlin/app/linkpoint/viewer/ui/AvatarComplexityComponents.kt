@@ -310,6 +310,7 @@ internal fun SelfAvatarComplexitySummaryCard(
             .fillMaxWidth()
             .testTag(cardTestTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -320,14 +321,14 @@ internal fun SelfAvatarComplexitySummaryCard(
                 Text(
                     text = stringResource(R.string.outfits_arc_unavailable),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag(unavailableTestTag),
                 )
             } else {
                 SelfAvatarComplexityMetricsContent(
                     report = report,
                     maxAvatarComplexity = maxAvatarComplexity,
-                    containerSurface = cs.surfaceContainer,
+                    containerSurface = contentCs.surfaceContainer,
                 )
             }
         }
@@ -555,6 +556,7 @@ internal fun AvatarComplexityTriageSection(
             .fillMaxWidth()
             .testTag("world_action_arc_triage_section"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -571,7 +573,7 @@ internal fun AvatarComplexityTriageSection(
                     text = stringResource(R.string.world_action_arc_triage_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
@@ -592,7 +594,7 @@ internal fun AvatarComplexityTriageSection(
             Text(
                 text = arcSummary,
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             FlowRow(
                 modifier = Modifier

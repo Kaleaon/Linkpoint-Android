@@ -253,7 +253,6 @@ internal fun ManualColorSwatchPickerDialog(
     onColorSelected: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val swatchShape = look.swatchShape
@@ -276,6 +275,7 @@ internal fun ManualColorSwatchPickerDialog(
         },
         confirmButton = {},
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -285,7 +285,7 @@ internal fun ManualColorSwatchPickerDialog(
             Text(
                 text = stringResource(R.string.outfits_color_manual_picker_subtitle),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -321,7 +321,7 @@ internal fun ManualColorSwatchPickerDialog(
                                         Modifier
                                             .themedBorder(
                                                 width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
-                                                color = cs.primary,
+                                                color = contentCs.primary,
                                                 shape = swatchShape,
                                             )
                                             .padding(3.dp)
@@ -333,7 +333,7 @@ internal fun ManualColorSwatchPickerDialog(
                                 .background(Color(opaque))
                                 .themedBorder(
                                     width = 1.dp,
-                                    color = cs.outlineVariant,
+                                    color = contentCs.outlineVariant,
                                     shape = swatchShape,
                                 ),
                         )

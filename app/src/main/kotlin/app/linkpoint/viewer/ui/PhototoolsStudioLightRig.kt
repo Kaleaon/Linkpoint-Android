@@ -146,6 +146,7 @@ internal fun PhototoolsStudioLightRigSection(
             containerColor = cs.surfaceContainerLow,
             contentPadding = PaddingValues(density.listSpacing / 2),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -168,7 +169,7 @@ internal fun PhototoolsStudioLightRigSection(
                             .testTag("phototools_studio_slot_${slot.name.lowercase()}"),
                         role = ThemedSurfaceRole.TILE,
                         shape = look.tileShape,
-                        containerColor = if (isSelected) cs.surfaceContainerHighest else Color.Transparent,
+                        containerColor = if (isSelected) contentCs.surfaceContainerHighest else Color.Transparent,
                         useDefaultBorder = isSelected,
                     ) {
                         Box(
@@ -187,7 +188,7 @@ internal fun PhototoolsStudioLightRigSection(
                                             if (slotConfig.enabled && slotConfig.intensityCandela > 0f) {
                                                 indicatorColor
                                             } else {
-                                                cs.surfaceVariant
+                                                contentCs.surfaceVariant
                                             },
                                         ),
                                 )
@@ -196,7 +197,7 @@ internal fun PhototoolsStudioLightRigSection(
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                     ),
-                                    color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                                    color = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -553,6 +554,7 @@ private fun StudioLightOrbitPad(
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerLowest,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(
             modifier = Modifier.size(164.dp),
             contentAlignment = Alignment.Center,
@@ -560,8 +562,8 @@ private fun StudioLightOrbitPad(
             Canvas(modifier = Modifier.matchParentSize()) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val maxR = (minOf(size.width, size.height) / 2f - 14.dp.toPx()).coerceAtLeast(1f)
-                val ringColor = cs.surfaceVariant
-                val crosshairColor = cs.surfaceContainerHigh
+                val ringColor = contentCs.surfaceVariant
+                val crosshairColor = contentCs.surfaceContainerHigh
 
                 // Concentric elevation rings
                 drawCircle(color = ringColor, radius = maxR * 0.33f, center = center, style = Stroke(width = 1.dp.toPx()))
@@ -605,7 +607,7 @@ private fun StudioLightOrbitPad(
                     )
                     drawCircle(color = nodeColor, radius = radius, center = pos)
                     drawCircle(
-                        color = if (isSelected) cs.onSurface else cs.surfaceDim,
+                        color = if (isSelected) contentCs.onSurface else contentCs.surfaceDim,
                         radius = radius,
                         center = pos,
                         style = Stroke(width = if (isSelected) 2.dp.toPx() else 1.dp.toPx()),
@@ -618,7 +620,7 @@ private fun StudioLightOrbitPad(
                 modifier = Modifier.size(28.dp),
                 role = ThemedSurfaceRole.TILE,
                 shape = look.badgeShape,
-                containerColor = cs.surfaceContainerHigh,
+                containerColor = contentCs.surfaceContainerHigh,
             ) {
                 Box(
                     modifier = Modifier.size(28.dp),
@@ -627,7 +629,7 @@ private fun StudioLightOrbitPad(
                     Icon(
                         imageVector = LinkpointIcons.Avatar.Face,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                 }

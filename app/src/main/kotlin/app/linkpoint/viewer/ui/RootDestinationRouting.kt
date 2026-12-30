@@ -348,6 +348,7 @@ internal fun ShellBodyWithOverlayInsets(
                     containerWidthDp = maxWidth.takeIf { it.isFinite },
                     bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                     dividerWidthDp = splitDividerThicknessDp,
+                    floatingStartInsetDp = worldOverlayStart,
                 )
                 val audioBarHorizontalMargin = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
                     LpLayoutModel.geometryFor(layout.key).panelGapDp.dp

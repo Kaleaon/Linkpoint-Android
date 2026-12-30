@@ -229,7 +229,6 @@ internal fun InboundShareDestinationSheetContent(
     onSaveAsNotecard: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -244,6 +243,7 @@ internal fun InboundShareDestinationSheetContent(
         modifier = Modifier.testTag("inbound_share_destination_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -253,7 +253,7 @@ internal fun InboundShareDestinationSheetContent(
             // Elevated quoted shared text preview card
             ThemedSurface(
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer,
+                containerColor = contentCs.surfaceContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("inbound_share_preview_card"),
@@ -267,7 +267,7 @@ internal fun InboundShareDestinationSheetContent(
                     Text(
                         text = stringResource(R.string.inbound_share_preview_quoted, share.text),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -278,7 +278,7 @@ internal fun InboundShareDestinationSheetContent(
                         Text(
                             text = subtitleText,
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -294,13 +294,13 @@ internal fun InboundShareDestinationSheetContent(
                 ShareDestinationRow(
                     title = stringResource(R.string.inbound_share_dest_local_chat),
                     subtitle = stringResource(R.string.inbound_share_dest_local_chat_subtitle),
-                    badgeBackground = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
-                    badgeBorder = cs.primary,
+                    badgeBackground = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY),
+                    badgeBorder = contentCs.primary,
                     badgeContent = {
                         Icon(
                             imageVector = LinkpointIcons.Comms.ChatOutline,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(20.dp),
                         )
                     },
@@ -312,7 +312,7 @@ internal fun InboundShareDestinationSheetContent(
                     Text(
                         text = stringResource(R.string.inbound_share_recent_conversations),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = 2.dp),
                     )
 
@@ -320,16 +320,16 @@ internal fun InboundShareDestinationSheetContent(
                         val isGroup = dest is ShareConversationDestination.GroupChat
                         val initials = ConversationBubblePolicy.initialsFor(dest.displayName)
                         val badgeBg = if (isGroup) {
-                            cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                            contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                         } else {
-                            cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
+                            contentCs.themedSubtleContainerTint(ContainerTone.SECONDARY)
                         }
                         val badgeBorder = if (isGroup) {
-                            cs.primary
+                            contentCs.primary
                         } else {
-                            cs.secondary
+                            contentCs.secondary
                         }
-                        val badgeTextColor = if (isGroup) cs.primary else cs.secondary
+                        val badgeTextColor = if (isGroup) contentCs.primary else contentCs.secondary
                         val subtitle = if (isGroup) {
                             stringResource(R.string.inbound_share_dest_group_chat)
                         } else {
@@ -375,7 +375,7 @@ internal fun InboundShareDestinationSheetContent(
                 Icon(
                     imageVector = LinkpointIcons.Inventory.Notecard,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))

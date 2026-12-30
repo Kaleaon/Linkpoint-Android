@@ -30,15 +30,24 @@ UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
 DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
     "app/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+    "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
+    "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
 )
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
-THEME_KOTLIN_REL_PATHS = (THEME_KOTLIN_REL_PATH, VIEWER_THEME_KOTLIN_REL_PATH)
+VIEWER_UI_COMPONENTS_THEME_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme")
+THEME_KOTLIN_REL_PATHS = (
+    THEME_KOTLIN_REL_PATH,
+    VIEWER_THEME_KOTLIN_REL_PATH,
+    VIEWER_UI_COMPONENTS_THEME_KOTLIN_REL_PATH,
+)
 WIDGETS_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/widgets")
 CORE_MAIN_KOTLIN_REL_PATH = Path("core/src/main/kotlin")
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
@@ -105,6 +114,7 @@ class UiTokenExemptionManifest:
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
     ui_kotlin_source_roots: tuple[str, ...] = DEFAULT_UI_KOTLIN_SOURCE_ROOTS
     circle_shape_exempt_files: frozenset[str] = frozenset()
+    motion_guardrail_exempt_files: frozenset[str] = frozenset()
     non_spacing_inline_exemption_allowlists: Mapping[str, frozenset[str]] = None  # type: ignore[assignment]
     win95_chrome_bevel_guarded_files: frozenset[str] = frozenset()
     non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
@@ -142,6 +152,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "verified_container_alpha_exemption_files",
     "window_container_size_breakpoint_exempt_files",
     "circle_shape_exempt_files",
+    "motion_guardrail_exempt_files",
     "non_ui_module_lcars_contract_files",
 )
 
@@ -241,7 +252,11 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             {"app.linkpoint.viewer.world.DevicePowerState"}
         ),
         desktop_chrome_adaptive_height_files=(
+            "DesktopCameraHud.kt",
             "DesktopChrome.kt",
+            "DesktopOverflowStrip.kt",
+            "LcarsSplitFrameSections.kt",
+            "RootLcarsShell.kt",
             "ShellBookBottomDockChrome.kt",
             "ShellChromePrimitives.kt",
             "ShellCyberpunkTelemetry.kt",
@@ -263,6 +278,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "DesignPackShells.kt",
                 "PeopleScreens.kt",
                 "PipBoyConsoleShell.kt",
+                "components/ThemedHudChrome.kt",
                 "components/ThemedSegmentedSubViewBar.kt",
             }
         ),
@@ -310,19 +326,20 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "WorldRadialPieMenu.kt",
                 "WorldViewportLabelsAndReticle.kt",
                 "components/LiquidGlassShaders.kt",
+                "components/RetroBevelAndSurfaceModifiers.kt",
                 "components/SkinRadioControl.kt",
                 "components/SkinSliderControl.kt",
                 "components/SkinSwitchControl.kt",
-                "components/ThemedSurfacesAndCards.kt",
             }
         ),
+        motion_guardrail_exempt_files=frozenset(),
         non_spacing_inline_exemption_allowlists={
             "guardrail-allow-hardcoded-color": frozenset(
                 {
                     "CameraTextureCaptureDialog.kt",
                     "EepCameraLightingCaptureDialog.kt",
                     "LocalTextureSketchpadDialog.kt",
-                    "QuickPrefsDrawer.kt",
+                    "SharedFeaturePrimitives.kt",
                     "components/AccessibleControlDefaults.kt",
                     "qr/QrPairingSheet.kt",
                 }
@@ -505,6 +522,7 @@ def load_ui_token_exemption_manifest(
         ui_kotlin_source_roots=tuple(parsed_lists["ui_kotlin_source_roots"])
         or DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
         circle_shape_exempt_files=frozenset(parsed_lists["circle_shape_exempt_files"]),
+        motion_guardrail_exempt_files=frozenset(parsed_lists["motion_guardrail_exempt_files"]),
         non_spacing_inline_exemption_allowlists=non_spacing_allowlists,
         win95_chrome_bevel_guarded_files=frozenset(parsed_lists["win95_chrome_bevel_guarded_files"]),
         non_ui_module_lcars_contract_files=frozenset(
@@ -935,7 +953,9 @@ _NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
 
 _RAW_COLOR_BLACK_RE = re.compile(r"\bColor\.Black\b")
 _LCARS_CONTEXT_HEADER_RE = re.compile(
-    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsCheckboxColors|resolveLcarsCheckboxColors|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b|\blook\.lcars\b"
+    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsFloaterElbowRail|LcarsCheckboxColors|resolveLcarsCheckboxColors|LcarsSwitchColors|LcarsRadioColors|LcarsSliderColors|showLcarsSweep|lcarsSweepColors|resolveLcarsDesktopSweepColors|lcarsLeadingCapWidth|FloaterElbowBadgeLayout|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b"
+    r"|\b(?:chrome\.(?:elbowBadge|showElbowBar)|(?:hudChrome|menuBarChrome|taskbarChrome)\.showElbowBar)\b"
+    r"|\b(?:look|resolved|resolvedLook|LocalLinkpointLook\.current)\.lcars\b"
 )
 _LCARS_SHAPE_CONTEXT_HEADER_RE = _LCARS_CONTEXT_HEADER_RE
 _LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE = re.compile(r"\bchrome\.(?:elbowBadge|showElbowBar)\b")
@@ -4175,6 +4195,7 @@ def check_ui_semantic_token_invariants(
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
     matched_circle_shape: set[str] = set()
+    matched_motion_guardrail: set[str] = set()
     active_container_alpha_exemptions: set[str] = set()
     observed_non_spacing_waivers: dict[str, set[str]] = {}
     non_spacing_allowlists_by_marker: dict[str, frozenset[str]] = {
@@ -4595,6 +4616,15 @@ def check_ui_semantic_token_invariants(
             find_raw_clickable_themed_surface_or_card_violations(source, display)
         )
 
+        # Multi-module motion token guardrail: AnimatedVisibility, animate*AsState,
+        # rememberInfiniteTransition, and SkinSwitchControl toggleSlideSpec compliance.
+        motion_hits = find_motion_token_bypass_violations(source, display, rel_ui=rel_ui)
+        if rel_ui in manifest.motion_guardrail_exempt_files:
+            if motion_hits:
+                matched_motion_guardrail.add(rel_ui)
+        else:
+            violations.extend(motion_hits)
+
     # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
     widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
     if widgets_dir.is_dir():
@@ -4857,6 +4887,22 @@ def check_ui_semantic_token_invariants(
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale circle_shape_exempt_files entry (0 remaining CircleShape references; remove exemption)"
             )
+        for rel in sorted(manifest.motion_guardrail_exempt_files):
+            if rel not in ui_sources:
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: stale motion_guardrail_exempt_files entry (file not found)"
+                )
+            elif rel not in matched_motion_guardrail:
+                stale_display = _resolve_ui_display_path(
+                    repo_root,
+                    rel,
+                    ui_display_paths,
+                    ui_roots=manifest.ui_kotlin_source_roots,
+                )
+                violations.append(
+                    f"{stale_display}:1: stale motion_guardrail_exempt_files entry "
+                    f"(0 remaining motion guardrail violations; remove exemption)"
+                )
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
             stale_display = _resolve_ui_display_path(
                 repo_root,
@@ -5309,3 +5355,113 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
             )
             break
     return violations
+
+
+_MOTION_ANIMATED_VISIBILITY_CALL_RE = re.compile(r"\bAnimatedVisibility\s*\(")
+_MOTION_ANIMATE_AS_STATE_CALL_RE = re.compile(
+    r"\banimate(?:Float|Dp|Color|Int|IntOffset|Offset|Size|Value|Rect|IntSize)AsState\s*\("
+)
+_MOTION_INFINITE_TRANSITION_CALL_RE = re.compile(r"\brememberInfiniteTransition\s*\(")
+_MOTION_RAW_SPEC_CALL_RE = re.compile(r"\b(?:tween|spring|keyframes)\s*\(")
+_MOTION_BARE_TRANSITION_CALL_RE = re.compile(
+    r"\b(?:fadeIn|fadeOut|expandVertically|shrinkVertically|slideInVertically|slideOutVertically|scaleIn|scaleOut)\s*\(\s*\)"
+)
+_MOTION_TOKEN_SOURCE_REF_RE = re.compile(
+    r"\b(?:LocalLinkpointMotion|rememberEffectiveLinkpointMotion|ResolvedMotionTokens)\b"
+)
+
+
+def find_motion_token_bypass_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str = "",
+) -> list[str]:
+    """Flag Compose animations and infinite transitions bypassing LocalLinkpointMotion tokens.
+
+    Enforces across all `ui_kotlin_source_roots`:
+    1. `AnimatedVisibility(...)` must pass explicit `enter =` and `exit =` transitions backed by
+       `LocalLinkpointMotion` / `rememberEffectiveLinkpointMotion`, with no raw `tween`/`spring`/
+       `keyframes` or bare `fadeIn()`/`fadeOut()`/`expandVertically()`/`shrinkVertically()` calls.
+    2. `animate*AsState(...)` must pass an explicit `animationSpec =` backed by
+       `LocalLinkpointMotion` / `rememberEffectiveLinkpointMotion`, with no raw `tween`/`spring`/
+       `keyframes` literals.
+    3. `rememberInfiniteTransition(...)` must be gated by `isMotionCollapsed` via
+       `LocalLinkpointMotion` / `rememberEffectiveLinkpointMotion`.
+    4. `components/SkinSwitchControl.kt` must resolve `toggleSlideSpec` from motion tokens and
+       contain zero raw `tween(` calls.
+    """
+    has_av = "AnimatedVisibility" in source
+    has_aas = "AsState" in source
+    has_inf = "rememberInfiniteTransition" in source
+    is_skin_switch = rel_ui == "components/SkinSwitchControl.kt"
+    if not (has_av or has_aas or has_inf or is_skin_switch):
+        return []
+
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    masked_lines = masked.splitlines()
+    has_motion_ref = _MOTION_TOKEN_SOURCE_REF_RE.search(masked) is not None
+    violations: list[str] = []
+
+    if has_av:
+        for match in _MOTION_ANIMATED_VISIBILITY_CALL_RE.finditer(masked):
+            close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+            if close_idx == -1:
+                continue
+            args = _extract_top_level_call_args_from_masked(masked, match.end() - 1)
+            full_args = masked[match.end() : close_idx]
+            line_no = masked.count("\n", 0, match.start()) + 1
+            missing_enter_exit = (
+                re.search(r"\benter\s*=", args) is None or re.search(r"\bexit\s*=", args) is None
+            )
+            has_raw_spec = _MOTION_RAW_SPEC_CALL_RE.search(full_args) is not None
+            has_bare_transition = _MOTION_BARE_TRANSITION_CALL_RE.search(full_args) is not None
+            if missing_enter_exit or has_raw_spec or has_bare_transition or not has_motion_ref:
+                violations.append(
+                    f"{display_path}:{line_no}: AnimatedVisibility bypasses LocalLinkpointMotion "
+                    f"(use rememberEffectiveLinkpointMotion() with expandEnterTransition()/shrinkExitTransition() "
+                    f"or bannerEnterTransition()/bannerExitTransition())"
+                )
+
+    if has_aas:
+        for match in _MOTION_ANIMATE_AS_STATE_CALL_RE.finditer(masked):
+            close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+            if close_idx == -1:
+                continue
+            args = _extract_top_level_call_args_from_masked(masked, match.end() - 1)
+            full_args = masked[match.end() : close_idx]
+            line_no = masked.count("\n", 0, match.start()) + 1
+            missing_spec = re.search(r"\banimationSpec\s*=", args) is None
+            has_raw_spec = _MOTION_RAW_SPEC_CALL_RE.search(full_args) is not None
+            if missing_spec or has_raw_spec or not has_motion_ref:
+                violations.append(
+                    f"{display_path}:{line_no}: animate*AsState bypasses LocalLinkpointMotion "
+                    f"(pass animationSpec from rememberEffectiveLinkpointMotion(), e.g. toggleSlideSpec()/pressSpec()/settleSpec()/reflowSpec())"
+                )
+
+    if has_inf:
+        for match in _MOTION_INFINITE_TRANSITION_CALL_RE.finditer(masked):
+            line_no = masked.count("\n", 0, match.start()) + 1
+            ctx_start = max(0, line_no - 25)
+            context = "\n".join(masked_lines[ctx_start:line_no])
+            if not has_motion_ref or "isMotionCollapsed" not in context:
+                violations.append(
+                    f"{display_path}:{line_no}: rememberInfiniteTransition is not gated on "
+                    f"LocalLinkpointMotion isMotionCollapsed (use rememberEffectiveLinkpointMotion().isMotionCollapsed)"
+                )
+
+    if is_skin_switch:
+        if not has_motion_ref or "toggleSlideSpec" not in masked:
+            violations.append(
+                f"{display_path}:1: SkinSwitchControl.kt must resolve toggleSlideSpec() from "
+                f"LocalLinkpointMotion / rememberEffectiveLinkpointMotion()"
+            )
+        for match in _MOTION_RAW_SPEC_CALL_RE.finditer(masked):
+            line_no = masked.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{display_path}:{line_no}: SkinSwitchControl.kt must not use hardcoded tween/spring/keyframes "
+                f"(use motion.toggleSlideSpec())"
+            )
+
+    return violations
+

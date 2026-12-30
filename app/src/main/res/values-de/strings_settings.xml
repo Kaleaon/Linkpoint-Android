@@ -3,6 +3,8 @@
     <string name="app_functions_error_cancelled">Die AppFunction-Ausführung wurde abgebrochen.</string>
     <string name="app_functions_error_disabled">Geräteinterne AppFunctions sind im Agenten-Kontrollzentrum von Linkpoint deaktiviert.</string>
     <string name="app_functions_error_disallowed_routine_tool">Blockiert: Die Schnellroutine ‚%1$s‘ enthält das Werkzeug ‚%2$s‘, das über AppFunctions nicht zulässig ist.</string>
+    <string name="app_functions_error_external_routine_timeout">Die Ausführung der Routine hat das Broadcast-Zeitlimit überschritten und wird im Hintergrund fortgesetzt.</string>
+    <string name="app_functions_error_external_routine_unexpected">Unerwarteter Fehler beim Verarbeiten des externen Routine-Broadcasts.</string>
     <string name="app_functions_error_kill_switch_engaged">Blockiert: Der Linkpoint-Notfall-Kill-Switch ist aktiviert.</string>
     <string name="app_functions_error_missing_routine_selector">Bitte \'routineId\' oder \'routineName\' angeben. Verfügbare Routinen: %1$s</string>
     <string name="app_functions_error_routine_already_running">Eine andere Schnellroutine (‚%1$s‘) läuft bereits.</string>
@@ -20,8 +22,8 @@
     <string name="automation_routine_copy_name">%1$s (Kopie)</string>
     <string name="avatar_render_settings_add_resident">+ Bewohner hinzufügen</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Avatar-Render-Ausnahme hinzufügen</string>
-    <string name="avatar_render_settings_always_show_friends_summary">Freunde auch über dem ARC-Limit von %1$s vollständig darstellen</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Freunde auch bei aktivem globalem ARC-Limit vollständig darstellen</string>
+    <string name="avatar_render_settings_always_show_friends_summary">Freunde über dem ARC-Limit von %1$s bevorzugt vollständig darstellen, innerhalb der aktiven Geräte-, Mengen- und Sicherheitslimits</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Freunde bei aktivem globalem ARC-Limit bevorzugt vollständig darstellen, innerhalb der aktiven Geräte-, Mengen- und Sicherheitslimits</string>
     <string name="avatar_render_settings_always_show_friends_title">Freunde immer normal anzeigen</string>
     <string name="avatar_render_settings_clear_all">Alle löschen</string>
     <string name="avatar_render_settings_clear_all_confirm">Alle löschen</string>

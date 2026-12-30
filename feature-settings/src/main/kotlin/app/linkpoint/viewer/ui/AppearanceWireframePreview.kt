@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -297,10 +298,21 @@ fun computeSwissGridWireframeGeometry(
     )
 }
 
+fun compactDockWireframeDividerColor(
+    colorScheme: ColorScheme,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): Color = ColorContrast.ensureMinContrast(
+    colorScheme.outlineVariant,
+    frameBg,
+    ColorContrast.chromeFloor(highContrast),
+)
+
 data class CompactDockWireframeRects(
     val railTopLeft: Offset,
     val railSize: Size,
     val dividerX: Float,
+    val dividerStrokeWidth: Float,
     val topBarTopLeft: Offset,
     val topBarSize: Size,
     val contentTopLeft: Offset,
@@ -309,13 +321,15 @@ data class CompactDockWireframeRects(
 
 /**
  * Computes density-scaled start-rail + compact top/content wireframe geometry for
- * [NavChrome.COMPACT_DOCK], mirrored horizontally when [isRtl] is true.
+ * [NavChrome.COMPACT_DOCK], mirrored horizontally when [isRtl] is true and thickened when
+ * [highContrast] is enabled.
  */
 fun computeCompactDockWireframeRects(
     widthPx: Float,
     heightPx: Float,
     density: Float = 1f,
     isRtl: Boolean = false,
+    highContrast: Boolean = false,
 ): CompactDockWireframeRects {
     val safeWidth = widthPx.coerceAtLeast(0f)
     val safeHeight = heightPx.coerceAtLeast(0f)
@@ -325,6 +339,7 @@ fun computeCompactDockWireframeRects(
     val gap = 1.5f * safeDensity
     val railWidth = minOf(7f * safeDensity, (safeWidth - padX * 2f).coerceAtLeast(0f))
     val railHeight = (safeHeight - padY * 2f).coerceAtLeast(0f)
+    val dividerStrokeWidth = resolveHighContrastHairlineWidth(highContrast = highContrast).value * safeDensity
     val contentWidth = (safeWidth - padX * 2f - railWidth - gap * 2f).coerceAtLeast(0f)
     val topBarHeight = minOf(3f * safeDensity, railHeight)
     val contentTop = (padY + topBarHeight + gap).coerceAtMost(safeHeight - padY)
@@ -344,6 +359,7 @@ fun computeCompactDockWireframeRects(
         railTopLeft = Offset(railLeft, padY),
         railSize = Size(railWidth, railHeight),
         dividerX = dividerX,
+        dividerStrokeWidth = dividerStrokeWidth,
         topBarTopLeft = Offset(contentLeft, padY),
         topBarSize = Size(contentWidth, topBarHeight),
         contentTopLeft = Offset(contentLeft, contentTop),
@@ -545,13 +561,19 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.COMPACT_DOCK -> {
-                // Ultra-slim start rail + hairline divider + compact top header + maximized viewport
+                // Ultra-slim start rail + contrast-checked hairline divider + compact top header + maximized viewport
                 val isRtl = layoutDirection == LayoutDirection.Rtl
                 val layout = computeCompactDockWireframeRects(
                     widthPx = w,
                     heightPx = h,
                     density = density,
                     isRtl = isRtl,
+                    highContrast = highContrast,
+                )
+                val dividerColor = compactDockWireframeDividerColor(
+                    colorScheme = cs,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
                 )
                 val innerCornerPx = 2.dp.toPx()
                 val innerCorner = CornerRadius(innerCornerPx, innerCornerPx)
@@ -563,10 +585,10 @@ fun LayoutWireframePreview(
                 )
                 if (layout.contentSize.width > 0f) {
                     drawLine(
-                        color = muted,
+                        color = dividerColor,
                         start = Offset(layout.dividerX, layout.railTopLeft.y),
                         end = Offset(layout.dividerX, layout.railTopLeft.y + layout.railSize.height),
-                        strokeWidth = 1.dp.toPx(),
+                        strokeWidth = layout.dividerStrokeWidth,
                     )
                     drawRect(
                         color = muted,
@@ -1070,6 +1092,7 @@ fun MaterialYouPaletteTile(
             colorScheme = cs,
         ),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(
                 Palettes.MATERIAL_YOU.localizedName(),
@@ -1096,7 +1119,7 @@ fun MaterialYouPaletteTile(
                                 .size(15.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
-                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
                         )
                     }
                 }
@@ -1104,7 +1127,7 @@ fun MaterialYouPaletteTile(
             titleAccessory = {
                 PalettePolarityIcon(
                     isLight = !systemDarkTheme,
-                    tint = if (selected) cs.primary else cs.onSurfaceVariant,
+                    tint = if (selected) contentCs.primary else contentCs.onSurfaceVariant,
                 )
             },
         )
@@ -1138,6 +1161,7 @@ fun PaletteRow(
             groupAccent = groupAccent,
         ),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(
                 palette.localizedName(),
@@ -1158,7 +1182,7 @@ fun PaletteRow(
                                 .size(15.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(Color(palette.c.getValue(k)))
-                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
                         )
                     }
                 }
@@ -1166,7 +1190,7 @@ fun PaletteRow(
             titleAccessory = {
                 PalettePolarityIcon(
                     isLight = palette.light,
-                    tint = if (selected) groupAccent else cs.onSurfaceVariant,
+                    tint = if (selected) groupAccent else contentCs.onSurfaceVariant,
                 )
             },
         )

@@ -79,6 +79,7 @@ internal fun ParcelObjectsSection(
         containerColor = cs.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -97,17 +98,17 @@ internal fun ParcelObjectsSection(
                     ),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Text(
                     text = stringResource(R.string.parcel_area_sqm_label, parcel.areaSqm.toString()),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             ThemedLinearTrack(
                 progress = primFraction,
-                fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
+                fillColor = if (primFraction >= 0.90f) contentCs.error else contentCs.primary,
                 contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                 modifier = Modifier.fillMaxWidth().height(8.dp),
             )

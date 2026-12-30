@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,6 +63,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -98,8 +100,8 @@ import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 import kotlin.math.roundToInt
 const val THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG = "themed_sheet_art_deco_drag_handle"
 
@@ -965,6 +967,8 @@ fun ThemedBottomSheet(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     scrollableBody: Boolean = false,
     compactHeightScrollAdaptive: Boolean = true,
+    compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+    compactBodyHeaderReserve: Dp = 0.dp,
     showDragHandle: Boolean = true,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -994,8 +998,8 @@ fun ThemedBottomSheet(
         enableReaderTypographyToggle = false,
         scrollableBody = scrollableBody,
         compactHeightScrollAdaptive = compactHeightScrollAdaptive,
-        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
-        compactBodyHeaderReserve = 0.dp,
+        compactMinBodyHeight = compactMinBodyHeight,
+        compactBodyHeaderReserve = compactBodyHeaderReserve,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -1021,6 +1025,48 @@ fun sheetHostDismissAction(
     action: () -> Unit,
 ): () -> Unit = {
     if (modalHost == ownsModalSlot()) action()
+}
+
+/**
+ * Remembers a Material 3 [SheetState] whose [confirmValueChange] vetoes swipe-down transitions to
+ * [SheetValue.Hidden] whenever [canDismiss] is `false`, invoking [onDismissBlocked] at most once
+ * per blocked gesture before any extra [confirmValueChange] predicate runs.
+ *
+ * Prefer omitting `sheetState` on [ThemedBottomSheet] when programmatic control is unnecessary;
+ * when an explicit `sheetState` is required alongside `canDismiss`, use this helper so swipe-down
+ * gestures cannot bypass the shell's dismissal guard.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberGuardedThemedBottomSheetState(
+    canDismiss: Boolean = true,
+    onDismissBlocked: (() -> Unit)? = null,
+    skipPartiallyExpanded: Boolean = true,
+    confirmValueChange: (SheetValue) -> Boolean = { true },
+): SheetState {
+    val currentCanDismiss by rememberUpdatedState(canDismiss)
+    val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
+    val currentConfirmValueChange by rememberUpdatedState(confirmValueChange)
+    val coroutineScope = rememberCoroutineScope()
+    val blockedByConfirmGuard = remember { booleanArrayOf(false) }
+    return rememberModalBottomSheetState(
+        skipPartiallyExpanded = skipPartiallyExpanded,
+        confirmValueChange = { targetValue ->
+            if (targetValue == SheetValue.Hidden && !currentCanDismiss) {
+                if (!blockedByConfirmGuard[0]) {
+                    blockedByConfirmGuard[0] = true
+                    currentOnDismissBlocked?.invoke()
+                    val _ = coroutineScope.launch {
+                        delay(300L)
+                        blockedByConfirmGuard[0] = false
+                    }
+                }
+                false
+            } else {
+                currentConfirmValueChange(targetValue)
+            }
+        },
+    )
 }
 
 private data class SheetSurfaceSlotParams(
@@ -1279,10 +1325,15 @@ private fun ThemedBottomSheetImpl(
                                 }
                                 val bodyScrollState = rememberScrollState()
                                 val activeFooter = currentFooter
+                                var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
                                 val footerChrome: (@Composable () -> Unit)? = activeFooter?.let { footerContent ->
                                     {
                                         val densityTokens = currentResolvedLook.densityTokens
-                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .onSizeChanged { measuredFooterHeightPx = it.height },
+                                        ) {
                                             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                             Box(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -1319,8 +1370,15 @@ private fun ThemedBottomSheetImpl(
                                     contentAlignment = Alignment.TopCenter,
                                 ) {
                                     val hasBoundedHeight = constraints.hasBoundedHeight
+                                    val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                                        compactMinBodyHeight = currentCompactMinBodyHeight,
+                                        compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
+                                    )
+                                    val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
+                                    val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0
                                     val useCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
-                                        hasBoundedHeight && maxHeight < COMPACT_HEIGHT_MIN_DP.dp
+                                        hasBoundedHeight &&
+                                        (constraints.maxHeight - effectiveFooterHeightPx) < minBodyHeightPx
                                     CompositionLocalProvider(
                                         LocalCompactChromeUnifiedScroll provides useCompactUnifiedScroll,
                                     ) {
@@ -1415,11 +1473,13 @@ private fun ThemedBottomSheetImpl(
             skipPartiallyExpanded = true,
             confirmValueChange = { targetValue ->
                 if (targetValue == SheetValue.Hidden && slotInModalBottomSheet && !currentCanDismiss) {
-                    blockedByConfirmGuard[0] = true
-                    currentOnDismissBlocked?.invoke()
-                    val _ = coroutineScope.launch {
-                        yield()
-                        blockedByConfirmGuard[0] = false
+                    if (!blockedByConfirmGuard[0]) {
+                        blockedByConfirmGuard[0] = true
+                        currentOnDismissBlocked?.invoke()
+                        val _ = coroutineScope.launch {
+                            delay(300L)
+                            blockedByConfirmGuard[0] = false
+                        }
                     }
                     false
                 } else {

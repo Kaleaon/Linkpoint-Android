@@ -240,6 +240,7 @@ fun ParcelBanDurationDialog(
             }
         },
         confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
             ThemedButton(
                 onClick = {
                     val expiry = when (mode) {
@@ -259,7 +260,7 @@ fun ParcelBanDurationDialog(
                 enabled = canConfirm,
                 variant = ThemedButtonVariant.PRIMARY,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
+                    containerColor = contentCs.error,
                     contentColor = destructiveContent,
                 ),
                 modifier = Modifier
@@ -455,7 +456,6 @@ internal fun ParcelSharedMediaCard(
     onOpenSharedMedia: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -467,6 +467,7 @@ internal fun ParcelSharedMediaCard(
             .fillMaxWidth()
             .testTag("parcel_shared_media_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
@@ -483,14 +484,14 @@ internal fun ParcelSharedMediaCard(
                     text = stringResource(R.string.parcel_shared_media_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 val mediaType = parcel.media?.type?.takeIf { it.isNotBlank() && it != "none/none" }
                 if (mediaType != null) {
                     Text(
                         text = mediaType,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -581,6 +582,7 @@ internal fun ParcelAudioPrivacyCard(
             .fillMaxWidth()
             .testTag("parcel_audio_privacy_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
@@ -593,7 +595,7 @@ internal fun ParcelAudioPrivacyCard(
                 Text(
                     text = stringResource(R.string.settings_parcel_admin_obscure_cap_unsupported),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("parcel_obscure_cap_unsupported_note"),
                 )
             }
@@ -733,6 +735,7 @@ internal fun ParcelOwnershipAccessCard(
             .fillMaxWidth()
             .testTag("parcel_ownership_access_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -743,7 +746,7 @@ internal fun ParcelOwnershipAccessCard(
                 text = stringResource(R.string.parcel_ownership_access_title),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -799,6 +802,7 @@ private fun ParcelSummaryFieldTile(
         containerColor = cs.surfaceContainer,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -808,7 +812,7 @@ private fun ParcelSummaryFieldTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -816,7 +820,7 @@ private fun ParcelSummaryFieldTile(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -881,6 +885,7 @@ internal fun ParcelFlagsSummaryCard(
             .fillMaxWidth()
             .testTag("parcel_flags_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -891,7 +896,7 @@ internal fun ParcelFlagsSummaryCard(
                 text = stringResource(R.string.parcel_flags_card_title),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             AdaptiveTileGrid(
                 items = items,
@@ -925,6 +930,7 @@ private fun ParcelFlagStatusTile(
             stateDescription = stateLabel
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -935,13 +941,13 @@ private fun ParcelFlagStatusTile(
             Icon(
                 imageVector = if (enabled) LinkpointIcons.Status.Confirm else LinkpointIcons.Action.Close,
                 contentDescription = null,
-                tint = if (enabled) cs.primary else cs.onSurfaceVariant,
+                tint = if (enabled) contentCs.primary else contentCs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                color = if (enabled) contentCs.onSurface else contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

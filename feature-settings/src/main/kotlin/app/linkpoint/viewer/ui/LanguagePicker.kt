@@ -70,7 +70,6 @@ fun LanguagePickerSheet(
     val selectedTag by host.appLanguageTag.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val activeLocale = remember(configuration) {
@@ -110,6 +109,7 @@ fun LanguagePickerSheet(
         compactBodyHeaderReserve = 96.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val effectiveMaxWidth = effectiveResponsiveMaxWidth(640.dp, LocalLinkpointLook.current.measure)
         val pickerEntries = remember(showSystemDefault, filteredLanguages) {
@@ -189,7 +189,7 @@ fun LanguagePickerSheet(
                     Text(
                         text = viewerStringResource("settings_language_no_results", "No languages match \"%1\$s\".", query.trim()),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.sectionSpacing)

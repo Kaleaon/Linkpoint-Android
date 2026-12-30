@@ -166,7 +166,6 @@ fun HelpAndGridStatusScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val session = host.session
@@ -416,6 +415,7 @@ fun HelpAndGridStatusScreen(
                             .fillMaxWidth()
                             .testTag("help_system_info_card"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.padding(density.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
@@ -458,7 +458,7 @@ fun HelpAndGridStatusScreen(
                             Text(
                                 text = viewerStringResource("shell_help_android_os", "Android: %1\$s (API %2\$d)", androidRelease, androidSdkInt),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                     }

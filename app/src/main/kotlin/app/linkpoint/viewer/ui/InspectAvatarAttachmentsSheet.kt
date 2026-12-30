@@ -997,6 +997,7 @@ private fun InspectedAttachmentCard(
             .fillMaxWidth()
             .testTag("inspect_attachment_card_${item.localId}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (expanded) {
             Column(
                 modifier = Modifier
@@ -1021,7 +1022,7 @@ private fun InspectedAttachmentCard(
                             text = item.displayName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -1030,13 +1031,13 @@ private fun InspectedAttachmentCard(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
-                                containerColor = cs.surfaceContainerHigh,
+                                containerColor = contentCs.surfaceContainerHigh,
                                 modifier = Modifier.testTag("inspect_attachment_mesh_badge_${item.localId}"),
                             ) {
                                 Text(
                                     text = stringResource(R.string.world_inspect_attachments_mesh_badge),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
                                 )
                             }
@@ -1045,14 +1046,14 @@ private fun InspectedAttachmentCard(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
-                                containerColor = cs.errorContainer,
-                                borderColor = cs.error,
+                                containerColor = contentCs.errorContainer,
+                                borderColor = contentCs.error,
                                 modifier = Modifier.testTag("inspect_attachment_hidden_badge_${item.localId}"),
                             ) {
                                 Text(
                                     text = stringResource(R.string.world_inspect_attachments_hidden_badge),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onErrorContainer,
+                                    color = contentCs.onErrorContainer,
                                     modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
                                 )
                             }
@@ -1061,7 +1062,7 @@ private fun InspectedAttachmentCard(
                     Text(
                         text = metricsLine,
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("inspect_attachment_metrics_${item.localId}"),
                     )
                 }
@@ -1070,7 +1071,7 @@ private fun InspectedAttachmentCard(
                     Text(
                         text = stringResource(R.string.world_inspect_attachments_creator_label, creatorDisplay),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("inspect_attachment_creator_${item.localId}"),
                     )
                     val descriptionText = when {
@@ -1082,7 +1083,7 @@ private fun InspectedAttachmentCard(
                         Text(
                             text = descriptionText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("inspect_attachment_description_${item.localId}"),
@@ -1170,7 +1171,7 @@ private fun InspectedAttachmentCard(
                         onClick = onRequestBlacklist,
                         enabled = item.fullId != null,
                         variant = ThemedButtonVariant.TEXT,
-                        colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                        colors = ButtonDefaults.textButtonColors(contentColor = contentCs.error),
                         modifier = actionButtonModifier
                             .testTag("inspect_attachment_blacklist_${item.localId}"),
                     ) {
@@ -1208,7 +1209,7 @@ private fun InspectedAttachmentCard(
                             text = item.displayName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -1217,13 +1218,13 @@ private fun InspectedAttachmentCard(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
-                                containerColor = cs.errorContainer,
-                                borderColor = cs.error,
+                                containerColor = contentCs.errorContainer,
+                                borderColor = contentCs.error,
                             ) {
                                 Text(
                                     text = stringResource(R.string.world_inspect_attachments_hidden_badge),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onErrorContainer,
+                                    color = contentCs.onErrorContainer,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                 )
                             }
@@ -1238,7 +1239,7 @@ private fun InspectedAttachmentCard(
                             creatorDisplay,
                         ),
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("inspect_attachment_compact_metrics_${item.localId}"),
@@ -1254,7 +1255,7 @@ private fun InspectedAttachmentCard(
                     Icon(
                         imageVector = LinkpointIcons.Action.VisibilityOff,
                         contentDescription = stringResource(R.string.world_inspect_attachments_derender_cd, item.displayName),
-                        tint = if (item.isDerendered) cs.primary else cs.onSurfaceVariant,
+                        tint = if (item.isDerendered) contentCs.primary else contentCs.onSurfaceVariant,
                     )
                 }
             }

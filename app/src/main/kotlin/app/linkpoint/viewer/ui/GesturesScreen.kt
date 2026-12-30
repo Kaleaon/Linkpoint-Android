@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -514,7 +515,12 @@ internal fun GesturesScreenContent(
                     }
                 }
 
-                AnimatedVisibility(visible = selectionMode) {
+                val motion = rememberEffectiveLinkpointMotion()
+                AnimatedVisibility(
+                    visible = selectionMode,
+                    enter = motion.expandEnterTransition(),
+                    exit = motion.shrinkExitTransition(),
+                ) {
                     GesturesBulkActionBar(
                         selectedCount = selectedIds.size,
                         hasVisibleItems = visibleIds.isNotEmpty(),

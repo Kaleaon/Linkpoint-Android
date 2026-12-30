@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +50,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -143,81 +143,76 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
         )
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("region_tracker_header"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
-            Box {
-                ThemedButton(
-                    onClick = { sortMenuExpanded = true },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("region_tracker_sort_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.region_tracker_sort_chip, sortLabel),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(density.compactSpacing))
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+    AdaptiveContentActionRow(
+        modifier = modifier.testTag("region_tracker_header"),
+        horizontalSpacing = density.compactSpacing,
+        verticalSpacing = density.compactSpacing,
+        content = {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                Box {
+                    ThemedButton(
+                        onClick = { sortMenuExpanded = true },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("region_tracker_sort_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.region_tracker_sort_chip, sortLabel),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(density.compactSpacing))
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.ArrowDropDown,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    ThemedDropdownMenu(
+                        expanded = sortMenuExpanded,
+                        onDismissRequest = { sortMenuExpanded = false },
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.region_tracker_sort_agents)) },
+                            onClick = {
+                                sortMenuExpanded = false
+                                onSelectSortMode(RegionTrackerSortMode.AGENTS)
+                            },
+                            modifier = Modifier.testTag("region_tracker_sort_option_agents"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.region_tracker_sort_label)) },
+                            onClick = {
+                                sortMenuExpanded = false
+                                onSelectSortMode(RegionTrackerSortMode.LABEL)
+                            },
+                            modifier = Modifier.testTag("region_tracker_sort_option_label"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.region_tracker_sort_region_name)) },
+                            onClick = {
+                                sortMenuExpanded = false
+                                onSelectSortMode(RegionTrackerSortMode.REGION_NAME)
+                            },
+                            modifier = Modifier.testTag("region_tracker_sort_option_region"),
+                        )
+                    }
                 }
-                ThemedDropdownMenu(
-                    expanded = sortMenuExpanded,
-                    onDismissRequest = { sortMenuExpanded = false },
-                ) {
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.region_tracker_sort_agents)) },
-                        onClick = {
-                            sortMenuExpanded = false
-                            onSelectSortMode(RegionTrackerSortMode.AGENTS)
-                        },
-                        modifier = Modifier.testTag("region_tracker_sort_option_agents"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.region_tracker_sort_label)) },
-                        onClick = {
-                            sortMenuExpanded = false
-                            onSelectSortMode(RegionTrackerSortMode.LABEL)
-                        },
-                        modifier = Modifier.testTag("region_tracker_sort_option_label"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.region_tracker_sort_region_name)) },
-                        onClick = {
-                            sortMenuExpanded = false
-                            onSelectSortMode(RegionTrackerSortMode.REGION_NAME)
-                        },
-                        modifier = Modifier.testTag("region_tracker_sort_option_region"),
-                    )
-                }
+                Text(
+                    text = refreshSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("region_tracker_refresh_status"),
+                )
             }
-            Text(
-                text = refreshSubtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("region_tracker_refresh_status"),
-            )
-        }
-        Spacer(Modifier.width(density.itemSpacing))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
+        },
+        actions = {
             val stateTokens = rememberThemedControlStateTokens()
             ThemedIconButton(
                 onClick = onRefreshNow,
@@ -252,8 +247,8 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-    }
+        },
+    )
 
     Spacer(Modifier.height(density.itemSpacing))
 
@@ -263,16 +258,17 @@ internal fun ColumnScope.PlacesRegionTrackerTabContent(
                 .fillMaxWidth()
                 .testTag("region_tracker_empty_state"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
                 Text(
                     text = stringResource(R.string.region_tracker_empty_title),
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Text(
                     text = stringResource(R.string.region_tracker_empty_hint),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }
@@ -383,6 +379,7 @@ private fun TrackedRegionCard(
     val regionTagSuffix = remember(item.entry.regionName) {
         RegionTrackerReducer.regionKey(item.entry.regionName).replace(Regex("[^a-z0-9]+"), "_")
     }
+    val offlineAccentWidth = 4.dp
     var menuExpanded by remember { mutableStateOf(false) }
 
     ThemedSurface(
@@ -393,24 +390,17 @@ private fun TrackedRegionCard(
             .fillMaxWidth()
             .testTag("region_tracker_card_$regionTagSuffix"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-        ) {
-            if (isOffline) {
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .fillMaxHeight()
-                        .background(cs.error)
-                        .testTag("region_tracker_offline_accent_$regionTagSuffix"),
-                )
-            }
+        val contentCs = MaterialTheme.colorScheme
+        Box(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(density.cardPadding),
+                    .fillMaxWidth()
+                    .padding(
+                        start = if (isOffline) density.cardPadding + offlineAccentWidth else density.cardPadding,
+                        top = density.cardPadding,
+                        end = density.cardPadding,
+                        bottom = density.cardPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 Row(
@@ -430,7 +420,7 @@ private fun TrackedRegionCard(
                                 text = item.entry.displayTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
@@ -446,7 +436,7 @@ private fun TrackedRegionCard(
                             Text(
                                 text = item.entry.regionName,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -454,9 +444,9 @@ private fun TrackedRegionCard(
                     }
                     Spacer(Modifier.width(density.itemSpacing))
                     val statusColor = when (item.live.status) {
-                        RegionTrackerStatus.ONLINE -> cs.secondary
-                        RegionTrackerStatus.OFFLINE -> cs.error
-                        RegionTrackerStatus.UNKNOWN -> cs.onSurfaceVariant
+                        RegionTrackerStatus.ONLINE -> contentCs.secondary
+                        RegionTrackerStatus.OFFLINE -> contentCs.error
+                        RegionTrackerStatus.UNKNOWN -> contentCs.onSurfaceVariant
                     }
                     val statusText = when (item.live.status) {
                         RegionTrackerStatus.ONLINE -> stringResource(R.string.region_tracker_status_online)
@@ -487,31 +477,28 @@ private fun TrackedRegionCard(
 
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val agents = item.live.agents
-                    val agentsText = if (agents != null) {
-                        pluralStringResource(R.plurals.region_tracker_agents_count, agents, agents)
-                    } else {
-                        stringResource(R.string.region_tracker_agents_unknown)
-                    }
-                    Text(
-                        text = agentsText,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isOffline) cs.onSurfaceVariant else cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("region_tracker_agents_$regionTagSuffix"),
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                    ) {
+                AdaptiveContentActionRow(
+                    horizontalSpacing = density.compactSpacing,
+                    verticalSpacing = density.compactSpacing,
+                    content = {
+                        val agents = item.live.agents
+                        val agentsText = if (agents != null) {
+                            pluralStringResource(R.plurals.region_tracker_agents_count, agents, agents)
+                        } else {
+                            stringResource(R.string.region_tracker_agents_unknown)
+                        }
+                        Text(
+                            text = agentsText,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isOffline) contentCs.onSurfaceVariant else contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("region_tracker_agents_$regionTagSuffix"),
+                        )
+                    },
+                    actions = {
                         ThemedIconButton(
                             onClick = onOpenOnMap,
                             modifier = Modifier
@@ -521,7 +508,7 @@ private fun TrackedRegionCard(
                             Icon(
                                 imageVector = LinkpointIcons.Nav.WorldMap,
                                 contentDescription = stringResource(R.string.region_tracker_open_on_map),
-                                tint = cs.onSurfaceVariant,
+                                tint = contentCs.onSurfaceVariant,
                             )
                         }
                         Box {
@@ -534,7 +521,7 @@ private fun TrackedRegionCard(
                                 Icon(
                                     imageVector = LinkpointIcons.Action.MoreVertical,
                                     contentDescription = stringResource(R.string.region_tracker_more_options),
-                                    tint = cs.onSurfaceVariant,
+                                    tint = contentCs.onSurfaceVariant,
                                 )
                             }
                             ThemedDropdownMenu(
@@ -584,7 +571,19 @@ private fun TrackedRegionCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    }
+                    },
+                )
+            }
+            if (isOffline) {
+                Box(modifier = Modifier.matchParentSize()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(offlineAccentWidth)
+                            .fillMaxHeight()
+                            .background(contentCs.error)
+                            .testTag("region_tracker_offline_accent_$regionTagSuffix"),
+                    )
                 }
             }
         }
@@ -610,11 +609,17 @@ private fun TrackerMaturityBadge(
         containerColor = cs.themedSubtleContainerTint(tone),
         borderColor = tint,
     ) {
+        val contentCs = MaterialTheme.colorScheme
+        val contentTint = when (rating) {
+            RegionRatingKind.GENERAL -> contentCs.secondary
+            RegionRatingKind.MODERATE -> contentCs.tertiary
+            RegionRatingKind.ADULT -> contentCs.error
+        }
         Text(
             text = code,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = tint,
+            color = contentTint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = density.compactSpacing, vertical = 2.dp),
@@ -688,7 +693,6 @@ internal fun RegionTrackerTrackDialog(
     onDismiss: () -> Unit,
     onConfirm: (customLabel: String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     var customLabel by rememberSaveable(regionName, initialLabel) { mutableStateOf(initialLabel) }
 
@@ -721,7 +725,7 @@ internal fun RegionTrackerTrackDialog(
                 text = regionName,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = cs.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

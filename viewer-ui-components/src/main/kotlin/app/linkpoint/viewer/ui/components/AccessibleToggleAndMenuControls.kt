@@ -493,7 +493,6 @@ fun ThemedOverflowActionMenu(
     triggerBadge: (@Composable () -> Unit)? = null,
 ) {
     if (actions.isEmpty()) return
-    val cs = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
@@ -525,6 +524,7 @@ fun ThemedOverflowActionMenu(
             onDismissRequest = { expanded = false },
             modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
         ) {
+            val contentCs = MaterialTheme.colorScheme
             val stateTokens = rememberThemedControlStateTokens()
             for (action in actions) {
                 val fg = when {
@@ -534,9 +534,9 @@ fun ThemedOverflowActionMenu(
                         stateTokens.dropdownDisabledContentColor
                     }
 
-                    action.destructive -> cs.error
+                    action.destructive -> contentCs.error
 
-                    else -> cs.onSurface
+                    else -> contentCs.onSurface
                 }
                 val iconFg = when {
                     !action.enabled -> if (action.destructive) {
@@ -545,9 +545,9 @@ fun ThemedOverflowActionMenu(
                         stateTokens.dropdownDisabledContentColor
                     }
 
-                    action.destructive -> cs.error
+                    action.destructive -> contentCs.error
 
-                    else -> cs.onSurfaceVariant
+                    else -> contentCs.onSurfaceVariant
                 }
                 ThemedDropdownMenuItem(
                     text = {

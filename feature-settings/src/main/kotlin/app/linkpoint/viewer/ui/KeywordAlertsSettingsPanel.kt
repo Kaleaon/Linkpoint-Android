@@ -307,6 +307,7 @@ fun KeywordAlertsSettingsPanel(
                 }
                 .testTag("settings_keyword_alerts_preview_bubble"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -320,7 +321,7 @@ fun KeywordAlertsSettingsPanel(
                         text = viewerStringResource("settings_keyword_alerts_preview_sender", "Aria Vance"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isPreviewMatch) highlightStyle.bodyText else cs.onSurface,
+                        color = if (isPreviewMatch) highlightStyle.bodyText else contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -328,7 +329,7 @@ fun KeywordAlertsSettingsPanel(
                     Text(
                         text = "· ${viewerStringResource("settings_keyword_alerts_preview_time", "7:14 PM")}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         softWrap = false,
@@ -345,7 +346,7 @@ fun KeywordAlertsSettingsPanel(
                     rawText = previewBody,
                     onLinkClick = {},
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isPreviewMatch) highlightStyle.bodyText else cs.onSurface,
+                    color = if (isPreviewMatch) highlightStyle.bodyText else contentCs.onSurface,
                     keywordMatcher = previewMatcher,
                     keywordHighlightColor = highlightStyle.spanForeground,
                     keywordAlertStyle = highlightStyle,

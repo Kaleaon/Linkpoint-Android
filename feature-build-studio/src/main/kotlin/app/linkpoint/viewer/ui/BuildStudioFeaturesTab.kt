@@ -310,7 +310,6 @@ fun BuildStudioFeaturesTab(
     assetDisplayNames: Map<UUID, String> = emptyMap(),
     colorSampler: BuildStudioColorSamplerState? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
     val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId, isOfflineLocked, rlvaAllowsEdit) {
         if (!backend.isLiveSession) {
@@ -818,6 +817,7 @@ fun BuildStudioFeaturesTab(
                 .fillMaxWidth()
                 .testTag("features_animesh_card"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -839,7 +839,7 @@ fun BuildStudioFeaturesTab(
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("features_animesh_note"),
                 )
             }
@@ -934,6 +934,7 @@ fun BuildStudioFeaturesTab(
                 .fillMaxWidth()
                 .testTag("features_projector_card"),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -949,7 +950,7 @@ fun BuildStudioFeaturesTab(
                     Text(
                         text = resolvedProjectorName,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.primary,
+                        color = frostedCs.primary,
                     )
                 }
                 ThemedTextField(
@@ -1178,6 +1179,7 @@ fun BuildStudioFeaturesTab(
                 .fillMaxWidth()
                 .testTag("features_physics_card"),
         ) {
+            val innerCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1201,21 +1203,21 @@ fun BuildStudioFeaturesTab(
                 Text(
                     text = viewerStringResource("world_build_studio_features_physics_current", "Current shape: %1\$s", currentShapeLabel),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = innerCs.onSurfaceVariant,
                     modifier = Modifier.testTag("features_physics_current_shape"),
                 )
                 if (!hasPhysicsCap) {
                     Text(
                         text = viewerStringResource("world_build_studio_features_physics_unavailable", "Physics readback unavailable on this region; changes are write-only."),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = innerCs.onSurfaceVariant,
                         modifier = Modifier.testTag("features_physics_unavailable_note"),
                     )
                 }
                 Text(
                     text = viewerStringResource("world_build_studio_features_physics_shape", "Physics Shape Type"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurface,
+                    color = innerCs.onSurface,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

@@ -536,6 +536,7 @@ private fun EstateTopObjectCard(
             .fillMaxWidth()
             .testTag(itemTagPrefix),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -552,7 +553,7 @@ private fun EstateTopObjectCard(
                     Text(
                         text = objectTitle,
                         style = MaterialTheme.typography.titleMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -563,7 +564,7 @@ private fun EstateTopObjectCard(
                             coordsLabel,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -575,7 +576,7 @@ private fun EstateTopObjectCard(
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum",
                     ),
-                    color = cs.primary,
+                    color = contentCs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -615,7 +616,7 @@ private fun EstateTopObjectCard(
                     enabled = isConnected,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = cs.error,
+                        contentColor = contentCs.error,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
