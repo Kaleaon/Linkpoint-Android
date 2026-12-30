@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -17,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -45,7 +48,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.min
 
 @RunWith(RobolectricTestRunner::class)
 class BuildStudioColorEyedropperComposeRobolectricTest {
@@ -749,6 +755,78 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
         composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("camera_color_eyedropper_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun viewportLoupeCanvasRegistersCapSafeSystemGestureExclusionAndClearsOnDismiss() {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(64, 128, 192))
+        }
+        var showDialog by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    ViewportColorLoupeDialog(
+                        snapshotBitmap = bmp,
+                        onColorSelected = { showDialog = false },
+                        onDismiss = { showDialog = false },
+                        recycleOnDispose = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        val canvasNode = composeRule.onNodeWithTag("viewport_loupe_canvas")
+        val _ = canvasNode.assertIsDisplayed()
+        val canvasBounds = canvasNode.getUnclippedBoundsInRoot()
+
+        val dialogDecorView = requireNotNull(ShadowDialog.getLatestDialog()?.window?.decorView) {
+            "Expected active ViewportColorLoupeDialog window"
+        }
+        val activeRects = collectSystemGestureExclusionRects(dialogDecorView)
+        assertEquals("Expected one systemGestureExclusion rect for viewport_loupe_canvas", 1, activeRects.size)
+        val activeRect = activeRects.single()
+        val canvasHeightPx = (canvasBounds.bottom.value - canvasBounds.top.value) * density
+        val expectedHeightPx = min(canvasHeightPx, 200f * density)
+        val expectedCenterYPx = ((canvasBounds.top.value + canvasBounds.bottom.value) * 0.5f) * density
+        val actualCenterYPx = (activeRect.top + activeRect.bottom) * 0.5f
+        assertTrue(
+            "Viewport loupe exclusion height (${activeRect.height() / density}dp) must stay within 200dp cap",
+            activeRect.height() / density <= 200.5f,
+        )
+        assertTrue(
+            "Viewport loupe exclusion height (${activeRect.height()}) should match capped height ($expectedHeightPx)",
+            abs(activeRect.height() - expectedHeightPx) <= 2f,
+        )
+        assertTrue(
+            "Viewport loupe exclusion rect must stay vertically centered (actual=$actualCenterYPx, expected=$expectedCenterYPx)",
+            abs(actualCenterYPx - expectedCenterYPx) <= 2f,
+        )
+
+        composeRule.runOnUiThread { showDialog = false }
+        composeRule.waitForIdle()
+        val rectsAfterDismiss = collectSystemGestureExclusionRects(dialogDecorView)
+        assertTrue(
+            "Dismissed viewport loupe dialog must clear systemGestureExclusion rects, found $rectsAfterDismiss",
+            rectsAfterDismiss.isEmpty(),
+        )
+    }
+
+    private fun collectSystemGestureExclusionRects(root: View): List<android.graphics.Rect> {
+        val rects = mutableListOf<android.graphics.Rect>()
+        fun visit(view: View) {
+            val _ = rects.addAll(view.systemGestureExclusionRects)
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) {
+                    visit(view.getChildAt(i))
+                }
+            }
+        }
+        visit(root)
+        return rects
     }
 
     private fun <T> assertNotNullAndReturn(value: T?): T {

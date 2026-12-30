@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,11 +8,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -77,6 +82,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.net.InetSocketAddress
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.min
 
 @RunWith(RobolectricTestRunner::class)
 class ParcelBoundsSelectorUiTest {
@@ -806,6 +813,65 @@ class ParcelBoundsSelectorUiTest {
             )
             assertParcelButtonTextNotClipped("legend:$label", node)
         }
+    }
+
+    @Test
+    fun parcelGridCanvasRegistersCapSafeSystemGestureExclusionAndClearsWhenDismissed() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
+
+        var hostView: View? = null
+        var showSelector by mutableStateOf(true)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                if (showSelector) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ParcelBoundsSelectorSection(
+                            host = app.host,
+                            parcel = parcel,
+                            onFeedback = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val density = composeRule.density.density
+        val canvasNode = composeRule.onNodeWithTag("parcel_grid_canvas")
+        val _ = canvasNode.performScrollTo().assertIsDisplayed()
+        val canvasBounds = canvasNode.getUnclippedBoundsInRoot()
+
+        val rects = view.systemGestureExclusionRects
+        assertEquals("Expected one systemGestureExclusion rect for parcel_grid_canvas", 1, rects.size)
+        val rect = rects.single()
+        val canvasHeightPx = (canvasBounds.bottom.value - canvasBounds.top.value) * density
+        val expectedHeightPx = min(canvasHeightPx, 200f * density)
+        val expectedCenterYPx = ((canvasBounds.top.value + canvasBounds.bottom.value) * 0.5f) * density
+        val actualCenterYPx = (rect.top + rect.bottom) * 0.5f
+        assertTrue(
+            "Parcel grid exclusion height (${rect.height() / density}dp) must stay within 200dp cap",
+            rect.height() / density <= 200.5f,
+        )
+        assertTrue(
+            "Parcel grid exclusion height (${rect.height()}) should match capped height ($expectedHeightPx)",
+            abs(rect.height() - expectedHeightPx) <= 2f,
+        )
+        assertTrue(
+            "Parcel grid exclusion rect must stay vertically centered (actual=$actualCenterYPx, expected=$expectedCenterYPx)",
+            abs(actualCenterYPx - expectedCenterYPx) <= 2f,
+        )
+
+        composeRule.runOnUiThread { showSelector = false }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Dismissed parcel grid must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
+            view.systemGestureExclusionRects.isEmpty(),
+        )
     }
 
     private fun assertParcelButtonTextNotClipped(

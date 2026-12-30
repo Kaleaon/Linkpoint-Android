@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -470,6 +471,7 @@ fun BuildStudioUvCanvasCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(LocalLinkpointLook.current.cardShape)
+                            .edgeDragGestureExclusion(enabled = enabled)
                             .onSizeChanged { size ->
                                 canvasWidthPx = size.width.toFloat().coerceAtLeast(1f)
                             }
