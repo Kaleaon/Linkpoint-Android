@@ -4,8 +4,10 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OrmRepackKey
 import app.linkpoint.viewer.world.shared.OrmRepackResult
@@ -549,5 +551,229 @@ class OrmRepackerAndFl2RoutingTest {
             }
         }
         assertTrue(RenderTierPolicy.isTwoPassBlendMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS))
+    }
+
+    @Test
+    fun selectLitExtShaderPathRoutesFl2VariantsAndFallsBackCleanly() {
+        // 1. Opaque FL2: anisotropy + local probe, anisotropy + projector, and projector + local probe.
+        for ((aniso, proj, probe) in listOf(
+            Triple(true, false, true),
+            Triple(true, true, false),
+            Triple(false, true, true),
+            Triple(true, true, true),
+        )) {
+            assertEquals(
+                WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+                WorldRenderOptimization.selectLitExtShaderPath(
+                    baseShaderPath = "prim_lit",
+                    hasExtendedTexture = true,
+                    extMaterialReady = true,
+                    hasAnisotropyTexture = aniso,
+                    extProbeMaterialReady = true,
+                    hasActiveProjector = proj,
+                    extProjMaterialReady = true,
+                    supportsFeatureLevel2 = true,
+                    hasLocalProbe = probe,
+                    extFl2MaterialReady = true,
+                ),
+            )
+            assertEquals(
+                WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+                WorldRenderOptimization.selectLitExtShaderPath(
+                    baseShaderPath = "prim_lit_mask",
+                    hasExtendedTexture = true,
+                    extMaterialReady = true,
+                    hasAnisotropyTexture = aniso,
+                    extProbeMaterialReady = true,
+                    hasActiveProjector = proj,
+                    extProjMaterialReady = true,
+                    supportsFeatureLevel2 = true,
+                    hasLocalProbe = probe,
+                    extFl2MaterialReady = true,
+                ),
+            )
+            assertEquals(
+                WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+                WorldRenderOptimization.selectLitExtShaderPath(
+                    baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
+                    hasExtendedTexture = true,
+                    extMaterialReady = true,
+                    hasAnisotropyTexture = aniso,
+                    extProbeMaterialReady = true,
+                    hasActiveProjector = proj,
+                    extProjMaterialReady = true,
+                    supportsFeatureLevel2 = true,
+                    hasLocalProbe = probe,
+                    extFl2MaterialReady = true,
+                ),
+            )
+            assertEquals(
+                WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+                WorldRenderOptimization.selectLitExtShaderPath(
+                    baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                    hasExtendedTexture = true,
+                    extMaterialReady = true,
+                    hasAnisotropyTexture = aniso,
+                    extProbeMaterialReady = true,
+                    hasActiveProjector = proj,
+                    extProjMaterialReady = true,
+                    supportsFeatureLevel2 = true,
+                    hasLocalProbe = probe,
+                    extFl2MaterialReady = true,
+                    extFl2TwoPassMaterialReady = true,
+                ),
+            )
+        }
+
+        // 2. Two-pass FL2 unavailable falls back to single-pass FL2 before FL1 variants.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                extTwoPassMaterialReady = true,
+                extProbeTwoPassMaterialReady = true,
+                extProjTwoPassMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = false,
+            ),
+        )
+
+        // 3. When FL2 is unsupported or FL2 materials are not ready, fall back cleanly to FL1.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = false,
+                hasLocalProbe = true,
+                extFl2MaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                extProjTwoPassMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = false,
+                extFl2TwoPassMaterialReady = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = false,
+            ),
+        )
+
+        // 4. Single-feature FL2 device stays on FL1 variants when needsFl2 is false.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = false,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = false,
+                extFl2MaterialReady = true,
+            ),
+        )
+    }
+
+    @Test
+    fun fl2ShaderPathsRegisteredInBlendCameraAlphaRefractAndCoreLitPolicies() {
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK))
+
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK))
+        assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND))
+        assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS))
+
+        val eye = Vec3(10f, 10f, 10f)
+        val center = Vec3(10f, 10f, 10f)
+        val half = Vec3(2f, 2f, 2f)
+        assertTrue(
+            CameraInsideAlphaPolicy.shouldHide(
+                arrayOf(
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+                ),
+                isAvatarOrAttachment = false,
+                eye = eye,
+                center = center,
+                halfExtents = half,
+                worldRot = Quat.IDENTITY,
+            ),
+        )
+        assertFalse(
+            CameraInsideAlphaPolicy.shouldHide(
+                arrayOf(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2),
+                isAvatarOrAttachment = false,
+                eye = eye,
+                center = center,
+                halfExtents = half,
+                worldRot = Quat.IDENTITY,
+            ),
+        )
+
+        // Masked FL2 faces are exempt from refractive tier upgrades, whereas opaque/blend FL2 faces rebind.
+        assertFalse(
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+                allowLitRefraction = true,
+            ),
+        )
+        assertTrue(
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+                allowLitRefraction = true,
+            ),
+        )
     }
 }
