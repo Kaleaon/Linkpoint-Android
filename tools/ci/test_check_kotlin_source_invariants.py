@@ -28,6 +28,7 @@ from check_kotlin_source_invariants import (
     VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
     VIEWER_THEME_MAIN_KOTLIN_REL_PATH,
     WORLD_HUD_DRAWER_ALLOWED_FILES,
+    WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
@@ -54,6 +55,7 @@ from check_kotlin_source_invariants import (
     find_unguarded_compose_focus_requester_violations,
     find_width_in_before_fractional_fill_max_width,
     find_world_hud_drawer_scope_violations,
+    find_world_hud_pane_window_class_violations,
     is_package_level_wildcard,
     load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
@@ -6007,6 +6009,66 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             find_unguarded_compose_focus_requester_violations(
                 wrapper_source,
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleFocusAndTextField.kt",
+            ),
+            [],
+        )
+
+    def test_world_hud_pane_window_class_guardrail_flags_direct_classification_and_respects_allowlist(
+        self,
+    ) -> None:
+        self.assertEqual(WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST, frozenset())
+
+        bad_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import androidx.compose.foundation.layout.BoxWithConstraints",
+                "@Composable",
+                "fun WorldStandardHudOverlayHost() {",
+                "    BoxWithConstraints {",
+                "        val hudWindowClass = classifyLinkpointWindowClass(",
+                "            widthDp = maxWidth.value,",
+                "            heightDp = maxHeight.value,",
+                "        )",
+                "    }",
+                "}",
+            ]
+        )
+        target_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportOverlaySections.kt"
+        violations = find_world_hud_pane_window_class_violations(bad_source, target_path)
+        self.assertEqual(len(violations), 1)
+        self.assertIn(f"{target_path}:6:", violations[0])
+        self.assertIn("currentLinkpointWindowClass()", violations[0])
+
+        # Explicit file-level allowlist exempts listed files.
+        self.assertEqual(
+            find_world_hud_pane_window_class_violations(
+                bad_source,
+                target_path,
+                allowlist=frozenset({target_path}),
+            ),
+            [],
+        )
+
+        # Window-level currentLinkpointWindowClass(), comments, strings, and non-World UI files are allowed.
+        good_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "// Never call classifyLinkpointWindowClass(maxWidth.value, maxHeight.value) here.",
+                "@Composable",
+                "fun WorldStandardHudOverlayHost() {",
+                "    val windowClass = currentLinkpointWindowClass()",
+                '    val note = "classifyLinkpointWindowClass(maxWidth.value, maxHeight.value)"',
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_world_hud_pane_window_class_violations(good_source, target_path),
+            [],
+        )
+        self.assertEqual(
+            find_world_hud_pane_window_class_violations(
+                bad_source,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt",
             ),
             [],
         )
