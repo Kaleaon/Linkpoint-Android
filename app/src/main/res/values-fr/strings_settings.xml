@@ -3398,7 +3398,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Paramètres du canal</string>
     <string name="sound_notif_dnd_rotation_guard_title">Ignorer Ne pas déranger sera réinitialisé</string>
     <string name="sound_notif_os_settings">Paramètres OS</string>
-    <string name="sound_notif_panel_subtitle">5 canaux Android unifiés</string>
+    <string name="sound_notif_panel_subtitle">15 canaux Android unifiés</string>
     <string name="sound_notif_panel_title">Alertes et sonneries de notification</string>
     <string name="sound_notif_picker_title">Choisir un son pour %1$s</string>
     <string name="sound_notif_preview">Écouter</string>

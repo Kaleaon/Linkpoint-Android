@@ -580,21 +580,23 @@ class SharedProjectedWorldLabelCoordinator {
                 return
             }
         }
-        val effectiveVisibilityFilter = AvatarVisibilityFilter.resolve(
-            filter = avatarVisibilityFilter,
+        val effectiveVisibilityFilter = avatarVisibilityFilter ?: AvatarVisibilityFilter(
+            renderFriendsOnly = false,
+            friendAvatarIds = emptySet(),
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             isolatedLocalId = isolatedLocalId,
             selfLocalId = selfLocalId,
             ownAvatarId = selfAvatarId,
         )
         val normalizedMaxAvatarDistanceMeters = effectiveVisibilityFilter.normalizedMaxAvatarDistanceMeters
+        val effectiveIsolatedLocalId = effectiveVisibilityFilter.isolatedLocalId
         if (normalizedMaxAvatarDistanceMeters != lastMaxAvatarDistanceMeters ||
-            effectiveVisibilityFilter.isolatedLocalId != lastIsolatedLocalId ||
+            effectiveIsolatedLocalId != lastIsolatedLocalId ||
             effectiveVisibilityFilter.renderFriendsOnly != lastRenderFriendsOnly ||
             effectiveVisibilityFilter.friendAvatarIds != lastFriendAvatarIds
         ) {
             lastMaxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters
-            lastIsolatedLocalId = effectiveVisibilityFilter.isolatedLocalId
+            lastIsolatedLocalId = effectiveIsolatedLocalId
             lastRenderFriendsOnly = effectiveVisibilityFilter.renderFriendsOnly
             lastFriendAvatarIds = effectiveVisibilityFilter.friendAvatarIds
             lastProjectedLabelsNanos = 0L
@@ -677,7 +679,7 @@ class SharedProjectedWorldLabelCoordinator {
                 renderMetadataMask = activeRenderMetadataMask,
                 renderMetadataRangeMeters = activeRenderMetadataRange,
                 maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
-                isolatedLocalId = effectiveVisibilityFilter.isolatedLocalId,
+                isolatedLocalId = effectiveIsolatedLocalId,
                 avatarVisibilityFilter = effectiveVisibilityFilter,
             )
             val hudLabels = if (allowHudHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
@@ -729,7 +731,7 @@ class SharedProjectedWorldLabelCoordinator {
                 isRiggedProvider = isRiggedProvider,
                 riggedHalfExtentsProvider = riggedHalfExtentsProvider,
                 maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
-                isolatedLocalId = effectiveVisibilityFilter.isolatedLocalId,
+                isolatedLocalId = effectiveIsolatedLocalId,
                 avatarVisibilityFilter = effectiveVisibilityFilter,
             )
         } else {
@@ -763,6 +765,9 @@ class SharedProjectedWorldLabelCoordinator {
                 nowNanos = nowNanos,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
+                selfLocalId = selfLocalId,
+                maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
+                isolatedLocalId = effectiveIsolatedLocalId,
                 avatarVisibilityFilter = effectiveVisibilityFilter,
             )
         } else {
@@ -786,6 +791,9 @@ class SharedProjectedWorldLabelCoordinator {
                 nowNanos = nowNanos,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
+                selfLocalId = selfLocalId,
+                maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
+                isolatedLocalId = effectiveIsolatedLocalId,
                 avatarVisibilityFilter = effectiveVisibilityFilter,
             )
         } else {

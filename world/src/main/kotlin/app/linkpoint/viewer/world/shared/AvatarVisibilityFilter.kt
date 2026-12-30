@@ -3,19 +3,20 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
 /**
- * Shared immutable avatar visibility policy enforced consistently across 3D frustum culling,
- * avatar pose/crowd/morph budgeting, and 2D projected world overlays.
+ * Shared immutable visibility policy for avatars, worn body attachments, and avatar-sourced
+ * 2D overlays across 3D culling, pose/crowd/morph budgeting, and projected world labels.
  *
- * Precedence matches `RenderDebugFilter.shouldDrawObject`:
+ * Precedence:
  * 1. [isolatedLocalId] overrides both [renderFriendsOnly] and [maxAvatarDistanceMeters].
- * 2. Self identity ([selfLocalId] or [ownAvatarId]) is always exempt from [renderFriendsOnly] and
+ * 2. Self ([selfLocalId] or [ownAvatarId]) is always exempt from [renderFriendsOnly] and
  *    [maxAvatarDistanceMeters].
- * 3. Friends ([friendAvatarIds]) are exempt from [renderFriendsOnly] (but remain subject to
- *    [maxAvatarDistanceMeters] unless isolated).
- * 4. HUD attachments and world-rezzed objects are never hidden by [renderFriendsOnly].
+ * 3. Friends (present in [friendAvatarIds]) are exempt from [renderFriendsOnly], while remaining
+ *    subject to [maxAvatarDistanceMeters].
+ * 4. HUD attachments and world-rezzed objects are never hidden by this filter.
  */
 data class AvatarVisibilityFilter(
     val renderFriendsOnly: Boolean = false,
@@ -25,54 +26,80 @@ data class AvatarVisibilityFilter(
     val selfLocalId: Long? = null,
     val ownAvatarId: UUID? = null,
 ) {
-    /** Normalized finite non-negative avatar draw-distance limit in meters, or `null` if unrestricted. */
     val normalizedMaxAvatarDistanceMeters: Float? = maxAvatarDistanceMeters
         ?.takeIf { it.isFinite() && it >= 0f }
         ?.let { if (it == 0f) 0f else it }
 
-    /** Precomputed squared avatar draw-distance limit, or [Float.POSITIVE_INFINITY] when unrestricted. */
     val maxAvatarDistanceSq: Float = normalizedMaxAvatarDistanceMeters
         ?.let { it * it }
         ?: Float.POSITIVE_INFINITY
 
-    /** Returns true when `(localId, fullId)` identifies the local user's own avatar. */
+    val hasMaxAvatarDistance: Boolean
+        get() = maxAvatarDistanceSq.isFinite()
+
     fun isSelfAvatar(localId: Long?, fullId: UUID?): Boolean = (selfLocalId != null && localId != null && localId == selfLocalId) ||
         (ownAvatarId != null && fullId != null && fullId == ownAvatarId)
 
-    /** Returns true when [avatar] is the local user's own avatar. */
     fun isSelfAvatar(avatar: SimObject): Boolean = isSelfAvatar(avatar.localId, avatar.fullId)
 
-    /** Returns true when [fullId] is in [friendAvatarIds]. */
     fun isFriendAvatar(fullId: UUID?): Boolean = fullId != null && fullId in friendAvatarIds
 
-    /** Returns true when [avatarLocalId] is explicitly isolated by [isolatedLocalId]. */
-    fun isAvatarIsolated(avatarLocalId: Long?): Boolean = isolatedLocalId != null && avatarLocalId != null && avatarLocalId == isolatedLocalId
+    fun isAvatarIsolated(localId: Long?): Boolean = isolatedLocalId != null && localId != null && localId == isolatedLocalId
 
     /**
-     * Returns true when [isolatedLocalId] matches the attachment prim, its attachment root, or
-     * its owner avatar.
+     * Returns true if [isolatedLocalId] matches [avatarLocalId] or (when [scene] is provided)
+     * an attachment worn by [avatarLocalId].
      */
+    fun isAvatarOrAttachmentIsolated(avatarLocalId: Long?, scene: SceneStore? = null): Boolean {
+        val iso = isolatedLocalId ?: return false
+        if (avatarLocalId == null) return false
+        if (avatarLocalId == iso) return true
+        if (scene == null) return false
+        val isoObj = scene.get(iso) ?: return false
+        if (isoObj.parentId == avatarLocalId) return true
+        val root = scene.attachmentRoot(isoObj) ?: return false
+        return root.parentId == avatarLocalId
+    }
+
     fun isAttachmentIsolated(
-        objectLocalId: Long,
-        attachRootLocalId: Long,
-        ownerAvatarLocalId: Long,
+        objLocalId: Long,
+        attachRootLocalId: Long?,
+        ownerLocalId: Long?,
     ): Boolean {
-        val isolated = isolatedLocalId ?: return false
-        return objectLocalId == isolated || attachRootLocalId == isolated || ownerAvatarLocalId == isolated
+        val iso = isolatedLocalId ?: return false
+        return objLocalId == iso || attachRootLocalId == iso || ownerLocalId == iso
     }
 
     /**
-     * Canonical visibility predicate for an avatar in 3D culling, pose/crowd budgeting, and
-     * avatar-anchored 2D overlays. Pass [distanceSq] (camera-to-avatar squared distance) to also
-     * enforce [maxAvatarDistanceMeters].
+     * Returns true when an avatar is hidden solely due to [renderFriendsOnly], respecting
+     * [isolatedLocalId], self, and friend precedence.
+     */
+    fun isHiddenByFriendsOnly(
+        avatarLocalId: Long?,
+        avatarFullId: UUID?,
+        scene: SceneStore? = null,
+    ): Boolean {
+        if (!renderFriendsOnly) return false
+        if (isAvatarOrAttachmentIsolated(avatarLocalId, scene)) return false
+        if (isSelfAvatar(avatarLocalId, avatarFullId)) return false
+        if (isFriendAvatar(avatarFullId)) return false
+        return true
+    }
+
+    fun isHiddenByFriendsOnly(avatar: SimObject, scene: SceneStore? = null): Boolean = isHiddenByFriendsOnly(avatar.localId, avatar.fullId, scene)
+
+    /**
+     * Canonical visibility predicate for an avatar against both [renderFriendsOnly] and
+     * [maxAvatarDistanceMeters] (when [distanceSq] is supplied).
      */
     fun isAvatarVisible(
         avatarLocalId: Long?,
         avatarFullId: UUID?,
         distanceSq: Float? = null,
+        scene: SceneStore? = null,
     ): Boolean {
+        if (isAvatarOrAttachmentIsolated(avatarLocalId, scene)) return true
         if (isSelfAvatar(avatarLocalId, avatarFullId)) return true
-        if (isAvatarIsolated(avatarLocalId)) return true
         if (renderFriendsOnly && !isFriendAvatar(avatarFullId)) return false
         if (distanceSq != null && maxAvatarDistanceSq.isFinite() && distanceSq > maxAvatarDistanceSq) {
             return false
@@ -80,33 +107,28 @@ data class AvatarVisibilityFilter(
         return true
     }
 
-    /** Overload of [isAvatarVisible] accepting a [SimObject] avatar. */
     fun isAvatarVisible(
         avatar: SimObject,
         distanceSq: Float? = null,
-    ): Boolean = isAvatarVisible(
-        avatarLocalId = avatar.localId,
-        avatarFullId = avatar.fullId,
-        distanceSq = distanceSq,
-    )
+        scene: SceneStore? = null,
+    ): Boolean = isAvatarVisible(avatar.localId, avatar.fullId, distanceSq, scene)
 
     /**
-     * Canonical visibility predicate for a worn attachment (including rigged meshes, worn animesh,
-     * attachment hover text, and attachment script error badges). HUD attachments are always
-     * allowed through this filter.
+     * Canonical visibility predicate for an object or worn attachment. World-rezzed objects
+     * (`ownerAvatar == null`) and HUD attachments are never hidden by this filter.
      */
     fun isWornAttachmentVisible(
-        objectLocalId: Long,
-        attachRootLocalId: Long,
+        objLocalId: Long,
+        attachRootLocalId: Long?,
         attachmentPoint: Int,
-        ownerAvatarLocalId: Long,
-        ownerAvatarFullId: UUID?,
+        ownerAvatar: SimObject?,
         ownerDistanceSq: Float? = null,
     ): Boolean {
+        if (ownerAvatar == null) return true
         if (AttachmentPoint.isHud(attachmentPoint)) return true
-        if (isSelfAvatar(ownerAvatarLocalId, ownerAvatarFullId)) return true
-        if (isAttachmentIsolated(objectLocalId, attachRootLocalId, ownerAvatarLocalId)) return true
-        if (renderFriendsOnly && !isFriendAvatar(ownerAvatarFullId)) return false
+        if (isAttachmentIsolated(objLocalId, attachRootLocalId, ownerAvatar.localId)) return true
+        if (isSelfAvatar(ownerAvatar)) return true
+        if (renderFriendsOnly && !isFriendAvatar(ownerAvatar.fullId)) return false
         if (ownerDistanceSq != null && maxAvatarDistanceSq.isFinite() && ownerDistanceSq > maxAvatarDistanceSq) {
             return false
         }
@@ -114,82 +136,33 @@ data class AvatarVisibilityFilter(
     }
 
     /**
-     * Canonical visibility predicate for source-avatar overlays such as LookAt crosshairs and
-     * PointAt beams. [referenceDistanceSq] should be the camera-to-source-avatar squared distance
-     * when the source avatar is present in [SceneStore], or the camera-to-target squared distance
-     * when the source avatar is absent.
+     * Canonical visibility predicate for source-avatar overlays (LookAt crosshairs and PointAt
+     * beams). Uses [sourceWorldPos] when the source avatar is present in the scene, or
+     * [targetWorldPos] when the source avatar is absent.
      */
     fun isSourceAvatarOverlayVisible(
-        sourceAvatarId: UUID,
-        sourceAvatarLocalId: Long? = null,
-        referenceDistanceSq: Float? = null,
+        sourceId: UUID,
+        sourceAvatar: SimObject?,
+        sourceWorldPos: Vec3?,
+        targetWorldPos: Vec3,
+        eye: Vec3,
     ): Boolean {
-        if (isSelfAvatar(sourceAvatarLocalId, sourceAvatarId)) return true
-        if (isAvatarIsolated(sourceAvatarLocalId)) return true
-        if (renderFriendsOnly && !isFriendAvatar(sourceAvatarId)) return false
-        if (referenceDistanceSq != null && maxAvatarDistanceSq.isFinite() && referenceDistanceSq > maxAvatarDistanceSq) {
-            return false
+        if (isAvatarIsolated(sourceAvatar?.localId)) return true
+        if (isSelfAvatar(sourceAvatar?.localId, sourceId)) return true
+        if (renderFriendsOnly && !isFriendAvatar(sourceId)) return false
+        if (maxAvatarDistanceSq.isFinite()) {
+            val refPos = sourceWorldPos ?: targetWorldPos
+            val dx = refPos.x - eye.x
+            val dy = refPos.y - eye.y
+            val dz = refPos.z - eye.z
+            if (dx * dx + dy * dy + dz * dz > maxAvatarDistanceSq) {
+                return false
+            }
         }
         return true
     }
 
-    /**
-     * Resolves the owner avatar `localId` when [isolatedLocalId] targets either an avatar directly
-     * or a worn body attachment in [scene]. Single O(1) lookup intended to run once per frame
-     * outside hot loops.
-     */
-    fun resolveIsolatedOwnerAvatarLocalId(scene: SceneStore): Long? {
-        val isolated = isolatedLocalId ?: return null
-        val obj = scene.get(isolated) ?: return null
-        if (obj.isAvatar) return obj.localId
-        val attachRoot = scene.attachmentRoot(obj) ?: return null
-        return scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }?.localId
-    }
-
     companion object {
         val UNRESTRICTED: AvatarVisibilityFilter = AvatarVisibilityFilter()
-
-        /**
-         * Resolves an effective [AvatarVisibilityFilter] by reusing [filter] when its optional
-         * fallback fields already match, or filling missing identity/distance/isolation fields
-         * without mutating the caller's snapshot.
-         */
-        fun resolve(
-            filter: AvatarVisibilityFilter?,
-            friendAvatarIds: Set<UUID> = emptySet(),
-            maxAvatarDistanceMeters: Float? = null,
-            isolatedLocalId: Long? = null,
-            selfLocalId: Long? = null,
-            ownAvatarId: UUID? = null,
-        ): AvatarVisibilityFilter {
-            if (filter == null) {
-                return AvatarVisibilityFilter(
-                    renderFriendsOnly = false,
-                    friendAvatarIds = friendAvatarIds,
-                    maxAvatarDistanceMeters = maxAvatarDistanceMeters,
-                    isolatedLocalId = isolatedLocalId,
-                    selfLocalId = selfLocalId,
-                    ownAvatarId = ownAvatarId,
-                )
-            }
-            val resolvedSelfLocalId = filter.selfLocalId ?: selfLocalId
-            val resolvedOwnAvatarId = filter.ownAvatarId ?: ownAvatarId
-            val resolvedMaxDist = filter.maxAvatarDistanceMeters ?: maxAvatarDistanceMeters
-            val resolvedIsolated = filter.isolatedLocalId ?: isolatedLocalId
-            return if (resolvedSelfLocalId == filter.selfLocalId &&
-                resolvedOwnAvatarId == filter.ownAvatarId &&
-                resolvedMaxDist == filter.maxAvatarDistanceMeters &&
-                resolvedIsolated == filter.isolatedLocalId
-            ) {
-                filter
-            } else {
-                filter.copy(
-                    maxAvatarDistanceMeters = resolvedMaxDist,
-                    isolatedLocalId = resolvedIsolated,
-                    selfLocalId = resolvedSelfLocalId,
-                    ownAvatarId = resolvedOwnAvatarId,
-                )
-            }
-        }
     }
 }
