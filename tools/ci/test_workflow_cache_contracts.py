@@ -784,16 +784,42 @@ _CCACHE_ABI_SETS = {
 }
 
 
-def _parse_ccache_profile(profile: str) -> tuple[str, set[str]] | None:
+_CCACHE_ABIS_BY_LENGTH = tuple(
+    sorted(_CCACHE_ABI_SETS, key=len, reverse=True)
+)
+
+
+def _parse_ccache_profile(profile: str) -> list[tuple[str, set[str]]] | None:
     cleaned = profile.strip()
-    if "-" not in cleaned:
+    if not cleaned:
         return None
-    build_type, abi = cleaned.split("-", 1)
-    flag_group = _CCACHE_BUILD_TYPE_GROUPS.get(build_type)
-    abi_set = _CCACHE_ABI_SETS.get(abi)
-    if flag_group is None or abi_set is None:
-        return None
-    return flag_group, abi_set
+    targets: list[tuple[str, set[str]]] = []
+    remaining = cleaned
+    while remaining:
+        if "-" not in remaining:
+            return None
+        build_type, after_build_type = remaining.split("-", 1)
+        flag_group = _CCACHE_BUILD_TYPE_GROUPS.get(build_type)
+        if flag_group is None:
+            return None
+        matched_abi: str | None = None
+        next_remaining = ""
+        for abi in _CCACHE_ABIS_BY_LENGTH:
+            if after_build_type == abi:
+                matched_abi = abi
+                next_remaining = ""
+                break
+            if after_build_type.startswith(f"{abi}-"):
+                matched_abi = abi
+                next_remaining = after_build_type[len(abi) + 1 :]
+                if not next_remaining:
+                    return None
+                break
+        if matched_abi is None:
+            return None
+        targets.append((flag_group, _CCACHE_ABI_SETS[matched_abi]))
+        remaining = next_remaining
+    return targets or None
 
 
 def find_incompatible_ccache_fallback_profiles(
@@ -823,7 +849,7 @@ def find_incompatible_ccache_fallback_profiles(
             if not fallbacks:
                 continue
             step_name = str(step.get("name") or step.get("id") or "<unnamed>")
-            primary_parsed = _parse_ccache_profile(primary)
+            primary_targets = _parse_ccache_profile(primary)
             for fb in fallbacks:
                 if fb == primary:
                     errors.append(
@@ -831,21 +857,31 @@ def find_incompatible_ccache_fallback_profiles(
                         f"redundant self fallback_profile '{fb}' for profile '{primary}'"
                     )
                     continue
-                fb_parsed = _parse_ccache_profile(fb)
-                if primary_parsed is None or fb_parsed is None:
+                fb_targets = _parse_ccache_profile(fb)
+                if primary_targets is None or fb_targets is None:
                     errors.append(
                         f"{workflow_name} (job '{job_id}', step '{step_name}'): "
                         f"unrecognized ccache profile pairing '{primary}' -> '{fb}'"
                     )
                     continue
-                primary_group, primary_abis = primary_parsed
-                fb_group, fb_abis = fb_parsed
-                if primary_group != fb_group or not (primary_abis & fb_abis):
+                compatible = all(
+                    any(
+                        primary_group == fb_group and bool(primary_abis & fb_abis)
+                        for primary_group, primary_abis in primary_targets
+                    )
+                    for fb_group, fb_abis in fb_targets
+                )
+                if not compatible:
+                    primary_summary = [
+                        (group, sorted(abis)) for group, abis in primary_targets
+                    ]
+                    fb_summary = [
+                        (group, sorted(abis)) for group, abis in fb_targets
+                    ]
                     errors.append(
                         f"{workflow_name} (job '{job_id}', step '{step_name}'): "
                         f"incompatible ccache fallback_profile '{fb}' for profile '{primary}' "
-                        f"(flag groups {primary_group!r} vs {fb_group!r}, "
-                        f"ABIs {sorted(primary_abis)} vs {sorted(fb_abis)})"
+                        f"(primary targets {primary_summary!r} vs fallback targets {fb_summary!r})"
                     )
     return errors
 
@@ -2322,15 +2358,80 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         }
                     ]
                 },
+                "valid-composite-release-fallback": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "release-arm",
+                            },
+                        }
+                    ]
+                },
+                "valid-composite-debug-fallback": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "debug-x86_64",
+                            },
+                        }
+                    ]
+                },
+                "composite-incompatible-host": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "host-x86_64",
+                            },
+                        }
+                    ]
+                },
+                "composite-incompatible-abi": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "debug-arm64",
+                            },
+                        }
+                    ]
+                },
+                "narrow-primary-composite-fallback": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm",
+                                "fallback_profiles": "release-arm-debug-x86_64",
+                            },
+                        }
+                    ]
+                },
             }
         }
         errors = find_incompatible_ccache_fallback_profiles("synthetic-ccache.yml", bad_wf)
-        self.assertEqual(len(errors), 3, errors)
+        self.assertEqual(len(errors), 6, errors)
         self.assertTrue(any("cross-build-type" in e for e in errors), errors)
         self.assertTrue(any("cross-abi" in e for e in errors), errors)
         self.assertTrue(any("host-to-ndk" in e for e in errors), errors)
+        self.assertTrue(any("composite-incompatible-host" in e for e in errors), errors)
+        self.assertTrue(any("composite-incompatible-abi" in e for e in errors), errors)
+        self.assertTrue(any("narrow-primary-composite-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-release-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-no-fallback" in e for e in errors), errors)
+        self.assertFalse(any("valid-composite-release-fallback" in e for e in errors), errors)
+        self.assertFalse(any("valid-composite-debug-fallback" in e for e in errors), errors)
 
 
 if __name__ == "__main__":

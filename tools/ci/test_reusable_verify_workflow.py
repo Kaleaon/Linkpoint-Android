@@ -4364,8 +4364,12 @@ fi
             sync_ccache[0]["with"].get("base_dir"),
             "${{ runner.temp }}/sync-verify-staging/import-build",
         )
-        self.assertEqual(sync_ccache[0]["with"].get("profile"), "release-arm")
-        self.assertIsNone(sync_ccache[0]["with"].get("fallback_profiles"))
+        self.assertEqual(
+            sync_ccache[0]["with"].get("profile"), "release-arm-debug-x86_64"
+        )
+        self.assertEqual(
+            sync_ccache[0]["with"].get("fallback_profiles"), "release-arm"
+        )
         sync_gradle_steps = [
             (idx, s)
             for idx, s in enumerate(sync_steps)
