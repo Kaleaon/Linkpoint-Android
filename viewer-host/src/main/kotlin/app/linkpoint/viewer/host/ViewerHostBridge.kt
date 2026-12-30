@@ -21,7 +21,6 @@ import app.linkpoint.viewer.McpUiInteractRequest
 import app.linkpoint.viewer.McpUiInteractResult
 import app.linkpoint.viewer.McpUiTreeResult
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.ui.UiText
 import java.io.File
@@ -78,9 +77,13 @@ object ViewerHostBridge {
     private var processDueScheduledGroupNoticesImpl: (Context) -> Unit = { _ -> }
 
     @Volatile
-    private var groupNoticeComposerStoreProviderImpl: (Context) -> GroupNoticeComposerStore = { context ->
-        GroupNoticeComposerStore(File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME))
-    }
+    private var registerScheduledGroupNoticeHostImpl: (ViewerHost) -> Unit = { _ -> }
+
+    @Volatile
+    private var unregisterScheduledGroupNoticeHostImpl: (ViewerHost) -> Unit = { _ -> }
+
+    @Volatile
+    private var clearScheduledGroupNoticeSessionImpl: () -> Unit = {}
 
     @Volatile
     private var resolvePaletteKeyImpl: (String) -> String = { it }
@@ -170,7 +173,9 @@ object ViewerHostBridge {
         updateRuntimeDeviceTier: (Context, DeviceHardwareProfile, DeviceTier) -> Unit = { _, _, _ -> },
         pushPresenceWidgetUpdate: (Context) -> Unit = { _ -> },
         processDueScheduledGroupNotices: (Context) -> Unit = { _ -> },
-        groupNoticeComposerStoreProvider: (Context) -> GroupNoticeComposerStore = groupNoticeComposerStoreProviderImpl,
+        registerScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
+        unregisterScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
+        clearScheduledGroupNoticeSession: () -> Unit = {},
         resolvePaletteKey: (String) -> String = { it },
         isKnownPaletteKey: (String) -> Boolean = { true },
         resolveLayoutPackKey: (String) -> String = { it },
@@ -216,7 +221,9 @@ object ViewerHostBridge {
         updateRuntimeDeviceTierImpl = updateRuntimeDeviceTier
         pushPresenceWidgetUpdateImpl = pushPresenceWidgetUpdate
         processDueScheduledGroupNoticesImpl = processDueScheduledGroupNotices
-        groupNoticeComposerStoreProviderImpl = groupNoticeComposerStoreProvider
+        registerScheduledGroupNoticeHostImpl = registerScheduledGroupNoticeHost
+        unregisterScheduledGroupNoticeHostImpl = unregisterScheduledGroupNoticeHost
+        clearScheduledGroupNoticeSessionImpl = clearScheduledGroupNoticeSession
         resolvePaletteKeyImpl = resolvePaletteKey
         resolveLayoutPackKeyImpl = resolveLayoutPackKey
         resolveLayoutPackMotionProfileImpl = resolveLayoutPackMotionProfile
@@ -372,6 +379,21 @@ object ViewerHostBridge {
         val _ = runCatching { processDueScheduledGroupNoticesImpl(context) }
     }
 
+    fun registerScheduledGroupNoticeHost(host: ViewerHost) {
+        ensureDiscovered()
+        val _ = runCatching { registerScheduledGroupNoticeHostImpl(host) }
+    }
+
+    fun unregisterScheduledGroupNoticeHost(host: ViewerHost) {
+        ensureDiscovered()
+        val _ = runCatching { unregisterScheduledGroupNoticeHostImpl(host) }
+    }
+
+    fun clearScheduledGroupNoticeSession() {
+        ensureDiscovered()
+        val _ = runCatching { clearScheduledGroupNoticeSessionImpl() }
+    }
+
     fun resolvePaletteKey(key: String): String {
         ensureDiscovered()
         return runCatching { resolvePaletteKeyImpl(key) }.getOrDefault(key)
@@ -449,11 +471,6 @@ object ViewerHostBridge {
     ): ExternalStorageContributor {
         ensureDiscovered()
         return offlineBuildStudioStorageContributorImpl(filesDir, tierDefaultsProvider)
-    }
-
-    fun groupNoticeComposerStore(context: Context): GroupNoticeComposerStore {
-        ensureDiscovered()
-        return groupNoticeComposerStoreProviderImpl(context)
     }
 
     fun flushOfflineBuildStudioAutosave(host: ViewerHost) {

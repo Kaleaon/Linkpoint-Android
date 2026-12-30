@@ -590,12 +590,13 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
                 purgePriority = 29,
-                bytesUsedProvider = { ViewerHostBridge.groupNoticeComposerStore(app).totalBytesOnDisk() },
+                bytesUsedProvider = { runtime.groupNoticeComposerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { runtime.groupNoticeComposerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
-                    ViewerHostBridge.groupNoticeComposerStore(app).reclaimBytes(
+                    runtime.groupNoticeComposerStoreRef?.reclaimBytes(
                         bytesToFree = bytesToFree,
                         activeAccountScope = activeAccountKey(),
-                    )
+                    ) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),

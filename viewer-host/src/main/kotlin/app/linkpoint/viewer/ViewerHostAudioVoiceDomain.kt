@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaDomainEvaluation
@@ -399,6 +400,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 handleSleepTimerExpired(action)
             }
         },
+        clockMs = SystemClock::elapsedRealtime,
     )
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -488,8 +490,14 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 }
 
                 SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT -> {
-                    val state = session.state.value
-                    if (state != ConnectionState.DISCONNECTED && state != ConnectionState.LOGGING_OUT) {
+                    if (shouldDisconnectOnSleepTimerExpired(
+                            state = session.state.value,
+                            autoReconnectActive = isAutoReconnectActive() || autoReconnectController.isActive,
+                            userWantsConnected = userWantsConnected,
+                        )
+                    ) {
+                        userWantsConnected = false
+                        autoReconnectController.cancel()
                         logout()
                     }
                 }
@@ -1279,3 +1287,10 @@ internal class ViewerHostAudioVoiceDomainImpl(
         performanceDeckController.onPanelClosed()
     }
 }
+
+internal fun shouldDisconnectOnSleepTimerExpired(
+    state: ConnectionState,
+    autoReconnectActive: Boolean,
+    userWantsConnected: Boolean,
+): Boolean = state != ConnectionState.LOGGING_OUT &&
+    (state != ConnectionState.DISCONNECTED || autoReconnectActive || userWantsConnected)

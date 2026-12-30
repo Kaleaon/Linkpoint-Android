@@ -55,6 +55,8 @@ dependencies {
     if (hasUnitTestSources) {
         testImplementation(libs.junit)
         testImplementation(gradleTestKit())
+        testImplementation("com.android.tools.build:gradle-api:${libs.versions.agp.get()}")
+        testImplementation("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
     }
 }
 
@@ -123,6 +125,10 @@ gradlePlugin {
         register("linkpointAndroidLibrary") {
             id = "linkpoint.android-library"
             implementationClass = "app.linkpoint.buildlogic.AndroidLibraryConventionPlugin"
+        }
+        register("linkpointAndroidLibraryRobolectric") {
+            id = "linkpoint.android-library-robolectric"
+            implementationClass = "app.linkpoint.buildlogic.AndroidLibraryRobolectricConventionPlugin"
         }
         register("linkpointAndroidComposeLibrary") {
             id = "linkpoint.android-compose-library"

@@ -945,6 +945,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_OFFLINE_OUTBOX: String = "offline_outbox"
         const val CONTRIBUTOR_NOTECARD_DRAFTS: String = "notecard_drafts"
         const val CONTRIBUTOR_INVENTORY_SNAPSHOTS: String = "inventory_snapshots"
+        const val CONTRIBUTOR_GROUP_NOTICE_COMPOSER: String = "group_notice_composer"
         const val CONTRIBUTOR_GROUP_NOTICE_DIGEST: String = "group_notice_digest"
         const val CONTRIBUTOR_TRACK_JOURNAL: String = "track_journal"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS: String = "snapshot_journal_thumbnails"
@@ -972,7 +973,6 @@ class AssetCacheManager(
         const val CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS: String = "inventory_smart_collections"
         const val CONTRIBUTOR_INVENTORY_ITEM_TAGS: String = "inventory_item_tags"
         const val CONTRIBUTOR_HYPERGRID_PASSPORT: String = "hypergrid_passport"
-        const val CONTRIBUTOR_GROUP_NOTICE_COMPOSER: String = "group_notice_composer"
         const val CONTRIBUTOR_STREAM_LIBRARY: String = "stream_library"
         internal const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         internal val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
