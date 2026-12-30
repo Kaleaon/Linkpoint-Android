@@ -144,6 +144,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             waterPrimSyncCache.clear()
             refractionPass.destroy()
             sceneDepthPass.destroy()
+            godRaysPass.destroy()
             refractionPassLeft?.destroy()
             refractionPassLeft = null
             refractionPassRight?.destroy()

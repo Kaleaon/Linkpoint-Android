@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.viewer.world.LitMaterial
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import java.util.UUID
 
 /**
@@ -112,7 +113,8 @@ fun <T> rebindOrClearDrawItemsTexture(
         val matchEmissive = item.emissiveTexGlId == oldGlId
         val matchOcclusion = item.occlusionTexGlId == oldGlId
         val matchSpecular = item.specularTexGlId == oldGlId
-        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive && !matchOcclusion && !matchSpecular) continue
+        val matchTransThick = item.transmissionThicknessTexGlId == oldGlId
+        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive && !matchOcclusion && !matchSpecular && !matchTransThick) continue
         updated = true
         items[i] =
             if (replacement != null) {
@@ -123,12 +125,14 @@ fun <T> rebindOrClearDrawItemsTexture(
                     emissiveTexGlId = if (matchEmissive) replacement else item.emissiveTexGlId,
                     occlusionTexGlId = if (matchOcclusion) replacement else item.occlusionTexGlId,
                     specularTexGlId = if (matchSpecular) replacement else item.specularTexGlId,
+                    transmissionThicknessTexGlId = if (matchTransThick) replacement else item.transmissionThicknessTexGlId,
                     textureFlipY = if (matchDiffuse) replacementFlipY else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) replacementFlipY else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) replacementFlipY else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) replacementFlipY else item.emissiveTexFlipY,
                     occlusionTexFlipY = if (matchOcclusion) replacementFlipY else item.occlusionTexFlipY,
                     specularTexFlipY = if (matchSpecular) replacementFlipY else item.specularTexFlipY,
+                    transmissionThicknessTexFlipY = if (matchTransThick) replacementFlipY else item.transmissionThicknessTexFlipY,
                     textureIsSrgb = if (matchDiffuse) replacementIsSrgb else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) replacementIsSrgb else item.emissiveTexIsSrgb,
                     specularTexIsSrgb = if (matchSpecular) replacementIsSrgb else item.specularTexIsSrgb,
@@ -141,21 +145,26 @@ fun <T> rebindOrClearDrawItemsTexture(
                     emissiveTexGlId = if (matchEmissive) 0 else item.emissiveTexGlId,
                     occlusionTexGlId = if (matchOcclusion) 0 else item.occlusionTexGlId,
                     specularTexGlId = if (matchSpecular) 0 else item.specularTexGlId,
+                    transmissionThicknessTexGlId = if (matchTransThick) 0 else item.transmissionThicknessTexGlId,
                     hasNormalMap = if (matchNormal) false else item.hasNormalMap,
                     hasMrMap = if (matchMr) false else item.hasMrMap,
                     hasEmissiveMap = if (matchEmissive) false else item.hasEmissiveMap,
                     hasOcclusionMap = if (matchOcclusion) false else item.hasOcclusionMap,
                     hasSpecularMap = if (matchSpecular) false else item.hasSpecularMap,
+                    hasTransmissionThicknessMap = if (matchTransThick) false else item.hasTransmissionThicknessMap,
                     textureFlipY = if (matchDiffuse) false else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) false else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) false else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) false else item.emissiveTexFlipY,
                     occlusionTexFlipY = if (matchOcclusion) false else item.occlusionTexFlipY,
                     specularTexFlipY = if (matchSpecular) false else item.specularTexFlipY,
+                    transmissionThicknessTexFlipY = if (matchTransThick) false else item.transmissionThicknessTexFlipY,
                     textureIsSrgb = if (matchDiffuse) false else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) false else item.emissiveTexIsSrgb,
                     specularTexIsSrgb = if (matchSpecular) false else item.specularTexIsSrgb,
                     specularChannelMask = if (matchSpecular) SpecularChannelMode.MASK_NONE else item.specularChannelMask,
+                    transmissionThicknessChannelMask =
+                    if (matchTransThick) TransmissionThicknessChannelMask.NONE else item.transmissionThicknessChannelMask,
                 )
             }
     }
@@ -200,6 +209,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         val emisId = item.emissiveTextureId
         val occId = item.occlusionTextureId
         val specId = item.specularTextureId
+        val transThickId = item.transmissionThicknessTextureId
 
         val checkDiffuse =
             diffId != null &&
@@ -243,8 +253,25 @@ fun <T> applyUploadedTexturesToDrawItems(
                 } else {
                     item.specularTexGlId == 0
                 }
+        val checkTransThick =
+            transThickId != null &&
+                if (uploadedIds != null) {
+                    transThickId in uploadedIds
+                } else {
+                    item.transmissionThicknessTexGlId == 0
+                }
 
-        if (!checkDiffuse && !checkNormal && !checkMr && !checkEmissive && !checkOcclusion && !checkSpecular) continue
+        if (
+            !checkDiffuse &&
+            !checkNormal &&
+            !checkMr &&
+            !checkEmissive &&
+            !checkOcclusion &&
+            !checkSpecular &&
+            !checkTransThick
+        ) {
+            continue
+        }
 
         var newTexGlId = item.textureGlId
         var newTexFlipY = item.textureFlipY
@@ -255,6 +282,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newAlphaCutoff = item.alphaCutoff
         var newIsTransparent = item.isTransparent
         var newAvatarSkinSubsurface = item.avatarSkinSubsurface
+        var newPbrDiffuseTransmissionSubsurface = item.pbrDiffuseTransmissionSubsurface
         var newUsesAvatarPlaceholder = item.usesAvatarPlaceholderTint
         var newNormalGlId = item.normalTexGlId
         var newHasNormalMap = item.hasNormalMap
@@ -274,6 +302,10 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newSpecularFlipY = item.specularTexFlipY
         var newSpecularIsSrgb = item.specularTexIsSrgb
         var newSpecularChannelMask = item.specularChannelMask
+        var newTransThickGlId = item.transmissionThicknessTexGlId
+        var newHasTransThickMap = item.hasTransmissionThicknessMap
+        var newTransThickFlipY = item.transmissionThicknessTexFlipY
+        var newTransThickChannelMask = item.transmissionThicknessChannelMask
         var itemChanged = false
 
         if (checkDiffuse) {
@@ -304,6 +336,7 @@ fun <T> applyUploadedTexturesToDrawItems(
                                 if (!newIsTransparent) {
                                     newIsTransparent = true
                                     newAvatarSkinSubsurface = false
+                                    newPbrDiffuseTransmissionSubsurface = false
                                     bucketChanged = true
                                     itemChanged = true
                                     onItemBecameTransparent?.invoke(item.localId)
@@ -416,6 +449,35 @@ fun <T> applyUploadedTexturesToDrawItems(
             }
         }
 
+        if (checkTransThick) {
+            val binding = resolveBinding(transThickId, GlesTextureSlot.TRANSMISSION_THICKNESS)
+            if (binding != null && binding.glId != 0) {
+                val resolvedMask =
+                    if (newTransThickChannelMask > 0.5f) {
+                        newTransThickChannelMask
+                    } else {
+                        item.pendingTransmissionThicknessChannelMask
+                    }
+                if (resolvedMask <= 0.5f) {
+                    requiresFullRebuild = true
+                } else {
+                    if (
+                        newTransThickGlId != binding.glId ||
+                        !newHasTransThickMap ||
+                        newTransThickFlipY != binding.isTopDown ||
+                        newTransThickChannelMask != resolvedMask
+                    ) {
+                        newTransThickGlId = binding.glId
+                        newHasTransThickMap = true
+                        newTransThickFlipY = binding.isTopDown
+                        newTransThickChannelMask = resolvedMask
+                        itemChanged = true
+                    }
+                    onGlIdBound?.invoke(binding.glId)
+                }
+            }
+        }
+
         if (itemChanged) {
             updatedCount++
             items[i] =
@@ -427,26 +489,31 @@ fun <T> applyUploadedTexturesToDrawItems(
                     alphaCutoff = newAlphaCutoff,
                     isTransparent = newIsTransparent,
                     avatarSkinSubsurface = newAvatarSkinSubsurface,
+                    pbrDiffuseTransmissionSubsurface = newPbrDiffuseTransmissionSubsurface,
                     normalTexGlId = newNormalGlId,
                     mrTexGlId = newMrGlId,
                     emissiveTexGlId = newEmissiveGlId,
                     occlusionTexGlId = newOcclusionGlId,
                     specularTexGlId = newSpecularGlId,
+                    transmissionThicknessTexGlId = newTransThickGlId,
                     hasNormalMap = newHasNormalMap,
                     hasMrMap = newHasMrMap,
                     hasEmissiveMap = newHasEmissiveMap,
                     hasOcclusionMap = newHasOcclusionMap,
                     hasSpecularMap = newHasSpecularMap,
+                    hasTransmissionThicknessMap = newHasTransThickMap,
                     textureFlipY = newTexFlipY,
                     normalTexFlipY = newNormalFlipY,
                     mrTexFlipY = newMrFlipY,
                     emissiveTexFlipY = newEmissiveFlipY,
                     occlusionTexFlipY = newOcclusionFlipY,
                     specularTexFlipY = newSpecularFlipY,
+                    transmissionThicknessTexFlipY = newTransThickFlipY,
                     textureIsSrgb = newTexIsSrgb,
                     emissiveTexIsSrgb = newEmissiveIsSrgb,
                     specularTexIsSrgb = newSpecularIsSrgb,
                     specularChannelMask = newSpecularChannelMask,
+                    transmissionThicknessChannelMask = newTransThickChannelMask,
                     usesAvatarPlaceholderTint = newUsesAvatarPlaceholder,
                 )
         }

@@ -379,12 +379,6 @@ class WorldRenderer(
     internal val splitSpecularGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitSpecularGpuCache() }
     internal val splitSpecularGpuCache: FilamentSplitSpecularCache by splitSpecularGpuCacheLazy
 
-    internal fun splitSpecularGpuBytes(): Long = if (splitSpecularGpuCacheLazy.isInitialized()) {
-        splitSpecularGpuCache.estimatedGpuBytes
-    } else {
-        0L
-    }
-
     internal val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache
         get() = sharedPool.splitTransmissionThicknessPackCache
     internal val splitTransmissionThicknessGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitTransmissionThicknessGpuCache() }
@@ -402,12 +396,6 @@ class WorldRenderer(
     internal val ormRepackGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createOrmRepackGpuCache() }
     internal val ormRepackGpuCache: FilamentOrmRepackCache
         by ormRepackGpuCacheLazy
-
-    internal fun ormRepackGpuBytes(): Long = if (ormRepackGpuCacheLazy.isInitialized()) {
-        ormRepackGpuCache.estimatedGpuBytes
-    } else {
-        0L
-    }
 
     private var _gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown? = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
@@ -510,6 +498,7 @@ class WorldRenderer(
      */
     internal val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val sceneDepthPass = SceneDepthPass(engine, scene, camera, textureDestroyer = textureDestroyer)
+    internal val godRaysPass = GodRaysPass(engine, scene, camera, materials, textureDestroyer = textureDestroyer)
     internal val visionSphereOverlay = VisionSphereOverlayRenderer(engine, scene, materials)
     internal val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
     internal val projectorGoboAtlasPass = ProjectorGoboAtlasPass(engine, { materials.ensureProjectorGoboBlitMaterial() }, textureDestroyer)
@@ -937,7 +926,9 @@ class WorldRenderer(
     internal val directCallbackExecutor: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }
     internal val firstFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
-        val _ = firstFrameGate.onBackendFrameCompleted()
+        if (firstFrameGate.onBackendFrameCompleted()) {
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
+        }
     }
     internal val swapChainFrameScheduledRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable

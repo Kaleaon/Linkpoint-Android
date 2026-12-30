@@ -47,6 +47,9 @@ private fun MaterialAuthoringError.toSpec(
         MaterialAuthoringError.TRASH_FOLDER_READ_ONLY ->
             LocalizedStringSpec(ViewerResourceBridge.stringResByName("material_editor_error_trash_folder_read_only", "Cannot create materials inside Trash."))
 
+        MaterialAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY ->
+            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_cof", "Cannot create items inside Current Outfit."))
+
         MaterialAuthoringError.CAPABILITY_UNAVAILABLE ->
             LocalizedStringSpec(ViewerResourceBridge.stringResByName("material_editor_error_capability_unavailable", "This region does not advertise UpdateMaterialAgentInventory."))
 

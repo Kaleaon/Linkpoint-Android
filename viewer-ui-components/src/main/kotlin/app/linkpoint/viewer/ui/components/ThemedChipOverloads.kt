@@ -97,7 +97,7 @@ fun resolveThemedChipAccentLook(
         container = accent.copy(alpha = 1f),
         preferred = look.chipActiveContent,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     return look.copy(
         chipActiveContainer = accent,
@@ -156,6 +156,17 @@ fun wrapThemedChipTrailingContent(
     }
 }
 
+fun resolveThemedChipDisplayLabel(
+    label: String,
+    isActive: Boolean,
+    look: ResolvedLook,
+    pack: LayoutPack,
+): String = when {
+    look.isCommandPromptChrome && isActive && label.isNotBlank() -> "> ${label.uppercase()}"
+    pack.uppercaseHeaders -> label.uppercase()
+    else -> label
+}
+
 /**
  * String-label overload of [ThemedChip] for non-HUD filter, toggle, radio, and action chips
  * inside opaque screens, sheets, drawers, and dialogs.
@@ -192,11 +203,21 @@ fun ThemedChip(
     val pack = LocalLinkpointLayout.current
     val resolvedLook = LocalLinkpointLook.current
     val isActive = checked ?: selected ?: active
-    val displayLabel = when {
-        resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
-        pack.uppercaseHeaders -> label.uppercase()
-        else -> label
-    }
+    val displayLabel = resolveThemedChipDisplayLabel(
+        label = label,
+        isActive = isActive,
+        look = resolvedLook,
+        pack = pack,
+    )
+    val effectiveContentDescription = contentDescription
+        ?: label.takeIf {
+            resolvedLook.isCommandPromptChrome &&
+                isActive &&
+                accessibilityLabel.isNullOrBlank() &&
+                it.isNotBlank()
+        }
+    val clearLabelSemantics =
+        !effectiveContentDescription.isNullOrBlank() || !accessibilityLabel.isNullOrBlank()
     ThemedChip(
         onClick = onClick,
         label = {
@@ -211,7 +232,7 @@ fun ThemedChip(
                 ),
                 maxLines = labelMaxLines,
                 overflow = TextOverflow.Ellipsis,
-                modifier = if (!accessibilityLabel.isNullOrBlank()) {
+                modifier = if (clearLabelSemantics) {
                     Modifier.clearAndSetSemantics {}
                 } else {
                     Modifier
@@ -237,7 +258,7 @@ fun ThemedChip(
         checked = checked,
         role = role,
         accent = accent,
-        contentDescription = contentDescription,
+        contentDescription = effectiveContentDescription,
         stateDescription = stateDescription,
         accessibilityLabel = accessibilityLabel,
         trailingContent = trailingContent,

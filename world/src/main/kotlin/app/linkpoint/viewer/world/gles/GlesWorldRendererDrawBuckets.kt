@@ -8,6 +8,7 @@ import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 
 internal fun GlesWorldRenderer.activateBucketProgram(
     prog: GlesProgram,
@@ -27,6 +28,7 @@ internal fun GlesWorldRenderer.activateBucketProgram(
     env: GlesEnvironmentPasses,
     aurora: AuroraAtmosphereFrame,
     suppressUnderwaterCamFog: Boolean = false,
+    refractColorTexId: Int = 0,
 ) {
     prog.use()
     drawShadowState.reset()
@@ -61,6 +63,7 @@ internal fun GlesWorldRenderer.activateBucketProgram(
                     GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
                 }
             },
+            refractColorTexId = if (offscreenReflectionPassActive) 0 else refractColorTexId,
         )
         val skyIbl = skyIblManager
         val activateUnit: (Int) -> Unit = { unit ->
@@ -166,6 +169,7 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
     isLitProg: Boolean,
     tex: GlesTextureCache,
     uploadModel: Boolean,
+    refractColorTexId: Int = 0,
 ) {
     val glTexId = if (item.textureGlId != 0) item.textureGlId else tex.whiteTextureId
     if (glTexId != bucketBoundTextures[0]) {
@@ -235,6 +239,18 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             }
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, specGlId)
             bucketBoundTextures[5] = specGlId
+        }
+        val useTransmissionThicknessMap =
+            !item.legacySpecularMode &&
+                item.hasTransmissionThicknessMap &&
+                item.transmissionThicknessTexGlId != 0
+        val transThickGlId = if (useTransmissionThicknessMap) item.transmissionThicknessTexGlId else tex.whiteTextureId
+        if (transThickGlId != bucketBoundTextures[6]) {
+            if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT)) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT)
+            }
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, transThickGlId)
+            bucketBoundTextures[6] = transThickGlId
         }
         val pbrParamsLoc = prog.uPbrParamsLoc
         val isPbrFlag = if (item.isPbr) 1f else 0f
@@ -356,19 +372,25 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
                 GLES20.glUniform4f(loc, r, g, b, roughness)
             },
         )
-        val allowAvatarSkinSubsurface = isGlesAvatarSkinSubsurfaceAllowed(
+        val allowSubsurface = isGlesAvatarSkinSubsurfaceAllowed(
             deviceTier = deviceTier,
             batterySaverEnabled = effectiveBatterySaver,
             budgetTier = currentBudget.tier,
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
         )
-        uploadGlesAvatarSkinSubsurfaceUniforms(
+        uploadGlesSubsurfaceUniforms(
             drawShadowState = drawShadowState,
             subsurfaceParamsLoc = prog.uSubsurfaceParamsLoc,
             subsurfaceColorLoc = prog.uSubsurfaceColorLoc,
             avatarSkinSubsurface = item.avatarSkinSubsurface,
+            pbrDiffuseTransmissionSubsurface = item.pbrDiffuseTransmissionSubsurface,
+            subsurfaceThickness = item.subsurfaceThickness,
+            subsurfacePower = item.subsurfacePower,
+            subsurfaceColorR = item.subsurfaceColorR,
+            subsurfaceColorG = item.subsurfaceColorG,
+            subsurfaceColorB = item.subsurfaceColorB,
             isTransparent = item.isTransparent,
-            allowAvatarSkinSubsurface = allowAvatarSkinSubsurface,
+            allowSubsurface = allowSubsurface,
             uploadSubsurfaceParams = { loc, thickness, power ->
                 GLES20.glUniform2f(loc, thickness, power)
             },
@@ -376,6 +398,56 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
                 GLES20.glUniform3f(loc, r, g, b)
             },
         )
+        val effectiveRefractAvailable = if (!offscreenReflectionPassActive && refractColorTexId != 0) 1f else 0f
+        val transParamsLoc = prog.uTransmissionParamsLoc
+        if (drawShadowState.shouldUploadTransmissionParams(
+                transParamsLoc,
+                item.transmissionFactor,
+                item.thicknessFactor,
+                effectiveRefractAvailable,
+            )
+        ) {
+            GLES20.glUniform4f(
+                transParamsLoc,
+                item.transmissionFactor,
+                item.thicknessFactor,
+                effectiveRefractAvailable,
+                0f,
+            )
+        }
+        val volumeAbsLoc = prog.uVolumeAbsorptionLoc
+        if (drawShadowState.shouldUploadVolumeAbsorption(
+                volumeAbsLoc,
+                item.absorptionR,
+                item.absorptionG,
+                item.absorptionB,
+            )
+        ) {
+            GLES20.glUniform3f(volumeAbsLoc, item.absorptionR, item.absorptionG, item.absorptionB)
+        }
+        val transMapParamsLoc = prog.uTransmissionMapParamsLoc
+        val transMapFlip = useTransmissionThicknessMap && item.transmissionThicknessTexFlipY
+        val transMapChannelMask =
+            if (useTransmissionThicknessMap) {
+                item.transmissionThicknessChannelMask
+            } else {
+                TransmissionThicknessChannelMask.NONE
+            }
+        if (drawShadowState.shouldUploadTransmissionMapParams(
+                transMapParamsLoc,
+                useTransmissionThicknessMap,
+                transMapFlip,
+                transMapChannelMask,
+            )
+        ) {
+            GLES20.glUniform4f(
+                transMapParamsLoc,
+                if (useTransmissionThicknessMap) 1f else 0f,
+                if (transMapFlip) 1f else 0f,
+                transMapChannelMask,
+                0f,
+            )
+        }
         uploadKhrUniform(
             GlesDrawShadowState.KHR_SLOT_BASE,
             prog.uKhrBaseXformLoc,
@@ -411,6 +483,18 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             prog.uKhrSpecularXformLoc,
             prog.uKhrSpecularRotLoc,
             item.specularKhr,
+        )
+        uploadKhrUniform(
+            GlesDrawShadowState.KHR_SLOT_TRANSMISSION,
+            prog.uKhrTransmissionXformLoc,
+            prog.uKhrTransmissionRotLoc,
+            item.transmissionKhr,
+        )
+        uploadKhrUniform(
+            GlesDrawShadowState.KHR_SLOT_THICKNESS,
+            prog.uKhrThicknessXformLoc,
+            prog.uKhrThicknessRotLoc,
+            item.thicknessKhr,
         )
         val legacyNormalUvLoc = prog.uLegacyNormalUvLoc
         if (drawShadowState.shouldUploadLegacyNormalUv(legacyNormalUvLoc, item.legacyNormalUv)) {
@@ -588,6 +672,7 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
     counters: GlesFrameCounters?,
     wireframe: Boolean = false,
     suppressUnderwaterCamFog: Boolean = false,
+    refractColorTexId: Int = 0,
 ): GlesProgram? {
     val progId = GlesDrawListPlanner.resolveProgramId(item)
     val prog = lib[progId] ?: return activeProg
@@ -613,6 +698,7 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
             env = env,
             aurora = aurora,
             suppressUnderwaterCamFog = suppressUnderwaterCamFog,
+            refractColorTexId = refractColorTexId,
         )
         currentProg = prog
     }
@@ -705,6 +791,7 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
         isLitProg = isLitProg,
         tex = tex,
         uploadModel = true,
+        refractColorTexId = refractColorTexId,
     )
     drawGlesItemWithCullPolicy(
         isTransparentPass = isTransparentPass,
@@ -736,6 +823,7 @@ internal fun GlesWorldRenderer.drawBucket(
     counters: GlesFrameCounters? = null,
     wireframe: Boolean = false,
     suppressUnderwaterCamFog: Boolean = false,
+    refractColorTexId: Int = 0,
 ) {
     val entryCullEnabled = true
     val entryCullFaceMode = GLES20.GL_BACK
@@ -857,6 +945,7 @@ internal fun GlesWorldRenderer.drawBucket(
                     counters = counters,
                     wireframe = wireframe,
                     suppressUnderwaterCamFog = suppressUnderwaterCamFog,
+                    refractColorTexId = refractColorTexId,
                 )
         }
     }

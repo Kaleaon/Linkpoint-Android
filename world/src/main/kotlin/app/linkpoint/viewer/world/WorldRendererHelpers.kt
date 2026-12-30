@@ -199,6 +199,31 @@ internal fun isPbrDiffuseTransmissionSubsurfaceFace(
     pbr.diffuseTransmissionFactor.isFinite() &&
     pbr.diffuseTransmissionFactor > 0f
 
+/**
+ * Returns `true` for faces eligible to route through Filament's `subsurface` shading model
+ * (`avatar_skin_sss` / `avatar_skin_sss_mask`) on opaque or masked lit paths, combining non-PBR
+ * BoM skin attachment faces and glTF `KHR_materials_diffuse_transmission` PBR faces.
+ */
+internal fun isSubsurfaceShaderFace(
+    isBom: Boolean,
+    bomSlot: Int?,
+    pbr: ResolvedPbr?,
+    hud: Boolean = false,
+    fullbright: Boolean = false,
+    allowExtendedPbrPasses: Boolean = true,
+): Boolean = isNonPbrBomSkinFace(
+    isBom = isBom,
+    bomSlot = bomSlot,
+    pbr = pbr,
+    hud = hud,
+    fullbright = fullbright,
+) || isPbrDiffuseTransmissionSubsurfaceFace(
+    pbr = pbr,
+    hud = hud,
+    fullbright = fullbright,
+    allowExtendedPbrPasses = allowExtendedPbrPasses,
+)
+
 private fun isKnownSkinBakeSlot(bomSlot: Int?): Boolean = when (bomSlot) {
     AvatarTextureSlots.HEAD_BAKED,
     AvatarTextureSlots.UPPER_BAKED,
@@ -254,6 +279,8 @@ internal fun shouldRebindForRefractTierChange(
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         -> false
 
         else -> true
@@ -261,9 +288,11 @@ internal fun shouldRebindForRefractTierChange(
 }
 
 /**
- * Returns `true` when a BoM skin attachment face must rebind between standard lit (`prim_lit` /
- * `prim_lit_mask`) and dedicated subsurface skin (`avatar_skin_sss` / `avatar_skin_sss_mask`)
- * shaders due to optional material attachment, thermal/tier changes, or eligibility changes.
+ * Returns `true` when a subsurface-eligible face (non-PBR BoM skin attachment or glTF
+ * `KHR_materials_diffuse_transmission` PBR face) must rebind between standard/extended lit
+ * (`prim_lit` / `prim_lit_ext*` and `_mask` variants) and dedicated subsurface
+ * (`avatar_skin_sss` / `avatar_skin_sss_mask`) shaders due to optional material attachment,
+ * thermal/tier changes, or eligibility changes.
  */
 internal fun shouldRebindForBomSkinSssTierChange(
     bomSkinSssEligible: Boolean,
@@ -273,10 +302,20 @@ internal fun shouldRebindForBomSkinSssTierChange(
 ): Boolean {
     val appliedBomSss = appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS ||
         appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+    val opaqueLitFallback = appliedShaderPath == "prim_lit" ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2
+    val maskedLitFallback = appliedShaderPath == "prim_lit_mask" ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK
     return (!bomSkinSssEligible && appliedBomSss) || (
         bomSkinSssEligible && (
-            (appliedShaderPath == "prim_lit" && allowOpaqueSubsurface) ||
-                (appliedShaderPath == "prim_lit_mask" && allowMaskedSubsurface) ||
+            (opaqueLitFallback && allowOpaqueSubsurface) ||
+                (maskedLitFallback && allowMaskedSubsurface) ||
                 (appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS && !allowOpaqueSubsurface) ||
                 (appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK && !allowMaskedSubsurface)
             )

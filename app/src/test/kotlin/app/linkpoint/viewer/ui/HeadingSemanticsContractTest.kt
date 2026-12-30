@@ -94,6 +94,26 @@ class HeadingSemanticsContractTest {
     }
 
     @Test
+    fun themedAccordionSectionAttachesLinkpointHeading() {
+        val uiComponents = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui.components")
+        val accordionFn = uiComponents
+            .substringAfter("fun ThemedAccordionSection(")
+            .substringBefore("\n/**")
+        assertTrue(
+            "ThemedAccordionSection must exist in viewer-ui-components",
+            uiComponents.contains("fun ThemedAccordionSection("),
+        )
+        assertTrue(
+            "ThemedAccordionSection must expose isHeading: Boolean = true parameter",
+            accordionFn.contains("isHeading: Boolean = true"),
+        )
+        assertTrue(
+            "ThemedAccordionSection must attach linkpointHeading() to its expandable header",
+            accordionFn.contains(".linkpointHeading()"),
+        )
+    }
+
+    @Test
     fun themedAlertDialogWrapsTitleWithHeadingSemanticsAndEnforcesMinTouchTarget() {
         val themedComponents = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val dialogFn = themedComponents
@@ -167,12 +187,12 @@ class HeadingSemanticsContractTest {
     fun systemSheetsAndCoreScreensExposeProgrammaticHeadings() {
         val systemDialogSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val containerFn = systemDialogSource
-            .substringAfter("private fun SystemDialogSheetContainer(")
-            .substringBefore("private fun RegionRestartSheetContent(")
+            .substringAfter("internal fun SystemDialogSheetContainer(")
+            .substringBefore("internal fun SystemDialogMetadataBox(")
         assertTrue(
-            "SystemDialogSheetContainer must attach linkpointHeading() to categoryLabel",
-            containerFn.contains("categoryLabel.uppercase(Locale.getDefault())") &&
-                containerFn.contains(".linkpointHeading()"),
+            "SystemDialogSheetContainer must delegate its categoryLabel heading to ThemedToolPanel",
+            containerFn.contains("ThemedToolPanel(") &&
+                containerFn.contains("title = categoryLabel"),
         )
         val regionRestartFn = systemDialogSource
             .substringAfter("private fun RegionRestartSheetContent(")

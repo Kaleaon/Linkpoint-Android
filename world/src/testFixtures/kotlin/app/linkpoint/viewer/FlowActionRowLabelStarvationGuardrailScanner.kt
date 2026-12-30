@@ -41,7 +41,7 @@ object FlowActionRowLabelStarvationGuardrailScanner {
     fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
         val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val violations = mutableListOf<String>()
-        for ((relName, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+        for ((relName, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)) {
             violations += scanUiSource(relName, file.readText())
         }
         return ScanReport(violations = violations)
