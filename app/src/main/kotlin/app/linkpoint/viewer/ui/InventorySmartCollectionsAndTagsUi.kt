@@ -142,7 +142,7 @@ internal fun InventorySmartCollectionsStrip(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = colors?.container ?: cs.surfaceContainerHigh,
                 contentColor = colors?.content ?: cs.onSurface,
-                borderColor = if (selected) cs.primary else cs.outlineVariant,
+                borderColor = if (selected) cs.primary else null,
                 modifier = chipModifier,
             ) {
                 Row(
@@ -185,7 +185,7 @@ internal fun InventoryItemTagBadgesRow(
     val visibleTags = entry.tags.take(maxVisibleTags)
     val overflowCount = (entry.tags.size - maxVisibleTags).coerceAtLeast(0)
     val tagContainerColor = if (invertedOnPrimary) cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f) else cs.surfaceContainerHighest
-    val tagBorderColor = if (invertedOnPrimary) cs.onPrimary else cs.outlineVariant
+    val tagBorderColor = if (invertedOnPrimary) cs.onPrimary else null
     val tagTextColor = if (invertedOnPrimary) cs.onPrimary else cs.onSurfaceVariant
     ThemedFlowActionRow(
         modifier = modifier.testTag("inventory_item_tag_badges"),

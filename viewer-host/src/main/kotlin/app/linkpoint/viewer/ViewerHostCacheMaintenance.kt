@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.groups.ScheduledGroupNoticeWorkScheduler
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -95,20 +96,36 @@ internal fun ViewerHost.applyMeshCacheLimits(profile: MemoryBudgetProfile) {
     )
 }
 
+internal fun ViewerHost.cancelScheduledGroupNoticesForAccount(accountScope: String) {
+    val noticeIds = groupNoticeComposerStore.scheduledNoticeIdsForAccount(accountScope)
+    for (noticeId in noticeIds) {
+        ScheduledGroupNoticeWorkScheduler.cancel(app, noticeId)
+    }
+}
+
+internal fun ViewerHost.cancelScheduledGroupNoticesForGrid(gridCacheKey: String) {
+    val noticeIds = groupNoticeComposerStore.scheduledNoticeIdsForGrid(gridCacheKey)
+    for (noticeId in noticeIds) {
+        ScheduledGroupNoticeWorkScheduler.cancel(app, noticeId)
+    }
+}
+
 internal fun ViewerHost.cancelGridRemindersForDeletion(
     removedCacheKeyInUse: Boolean,
     removedCacheKey: String,
     cleanKey: String,
 ) {
     if (!removedCacheKeyInUse) {
+        val scopes = setOf(removedCacheKey, cleanKey, GridCacheKey.fromIdentity(cleanKey))
         val _ = EventReminderScheduler.cancelRemindersForGrid(
             context = app,
             gridScope = removedCacheKey,
             additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
         )
-        eventReadyKitCoordinator.cancelQueuedForGridScopes(
-            setOf(removedCacheKey, cleanKey, GridCacheKey.fromIdentity(cleanKey)),
-        )
+        eventReadyKitCoordinator.cancelQueuedForGridScopes(scopes)
+        for (gridScope in scopes) {
+            cancelScheduledGroupNoticesForGrid(gridScope)
+        }
     } else {
         val aliasScopes = buildSet {
             if (cleanKey != removedCacheKey) add(cleanKey)
@@ -122,6 +139,9 @@ internal fun ViewerHost.cancelGridRemindersForDeletion(
                 additionalScopes = aliasScopes.drop(1).toSet(),
             )
             eventReadyKitCoordinator.cancelQueuedForGridScopes(aliasScopes)
+            for (gridScope in aliasScopes) {
+                cancelScheduledGroupNoticesForGrid(gridScope)
+            }
         }
     }
 }

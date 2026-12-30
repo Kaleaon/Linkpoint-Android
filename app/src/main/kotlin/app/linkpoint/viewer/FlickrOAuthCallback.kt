@@ -4,10 +4,11 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.FlickrConsumerCredentials
 import app.linkpoint.core.net.FlickrOAuthToken
 import app.linkpoint.core.net.FlickrSnapshotClient
+import app.linkpoint.core.net.Http
 import app.linkpoint.viewer.data.FlickrAccountStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedFlickrAccount
-import app.linkpoint.viewer.ui.ProductionFlickrHttpHolder
+import app.linkpoint.viewer.net.OkHttpViewerHttp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -16,8 +17,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
 import java.net.URI
 import java.net.URLDecoder
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -130,9 +135,29 @@ internal object FlickrOAuthColdStartCompleter {
     internal var buildCredentialsOverrideForTesting: (() -> FlickrConsumerCredentials)? = null
     internal var ioDispatcherOverrideForTesting: CoroutineDispatcher? = null
 
+    private val fallbackHttp: OkHttpViewerHttp by lazy {
+        val pool = ConnectionPool(1, 30L, TimeUnit.SECONDS)
+        val baseClient = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectionPool(pool)
+            .build()
+        val boundedDispatcher = Dispatcher().apply {
+            maxRequestsPerHost = 2
+            maxRequests = 2
+        }
+        OkHttpViewerHttp(
+            baseClient = baseClient,
+            endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+            connectionPool = pool,
+            dispatcher = boundedDispatcher,
+        )
+    }
+
     suspend fun complete(
         prefs: Prefs,
         callback: FlickrOAuthCallback,
+        http: Http? = null,
         buildConsumerCredentials: FlickrConsumerCredentials = buildCredentialsOverrideForTesting?.invoke()
             ?: FlickrConsumerCredentials(
                 consumerKey = BuildConfig.FLICKR_CONSUMER_KEY,
@@ -142,14 +167,29 @@ internal object FlickrOAuthColdStartCompleter {
         nowMs: Long = System.currentTimeMillis(),
         exchangeAccessToken: suspend (FlickrConsumerCredentials, String, String, String) -> FlickrOAuthToken =
             exchangeOverrideForTesting ?: { consumer, reqToken, reqSecret, verifier ->
-                FlickrSnapshotClient.exchangeAccessToken(
-                    http = ProductionFlickrHttpHolder.http,
-                    consumer = consumer,
-                    requestToken = reqToken,
-                    requestTokenSecret = reqSecret,
-                    verifier = verifier,
-                    endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
-                )
+                if (http != null) {
+                    FlickrSnapshotClient.exchangeAccessToken(
+                        http = http,
+                        consumer = consumer,
+                        requestToken = reqToken,
+                        requestTokenSecret = reqSecret,
+                        verifier = verifier,
+                        endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+                    )
+                } else {
+                    try {
+                        FlickrSnapshotClient.exchangeAccessToken(
+                            http = fallbackHttp,
+                            consumer = consumer,
+                            requestToken = reqToken,
+                            requestTokenSecret = reqSecret,
+                            verifier = verifier,
+                            endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+                        )
+                    } finally {
+                        fallbackHttp.evictIdleConnections()
+                    }
+                }
             },
     ): FlickrOAuthColdStartResult {
         // Atomically consume any bus callback and claim the persisted pending request token

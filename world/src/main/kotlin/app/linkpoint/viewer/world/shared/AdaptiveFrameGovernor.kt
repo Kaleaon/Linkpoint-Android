@@ -27,11 +27,7 @@ class AdaptiveFrameGovernor(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.DEFAULT,
 ) {
-    enum class BudgetTier(val level: Int, val label: String) {
-        FULL(0, "Full"),
-        BALANCED(1, "Balanced"),
-        CONSERVE(2, "Conserve"),
-    }
+    typealias BudgetTier = app.linkpoint.viewer.world.shared.BudgetTier
 
     data class BudgetSnapshot(
         val tier: BudgetTier,

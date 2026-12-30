@@ -1,0 +1,108 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class AvatarPbrVulkanGateComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun vulkanBelow12ShowsBadgeUpdatedSummaryDisablesPbrChipsAndPreservesSavedSelection() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    AvatarQualityBudgetControls(
+                        avatarLodFactor = 1.0f,
+                        onAvatarLodFactorChange = {},
+                        avatarPbrMaterialsMode = AvatarPbrMaterialsMode.BASE_COLOR_ONLY,
+                        onAvatarPbrMaterialsModeChange = {},
+                        avatarDrawDistanceMeters = 64f,
+                        onAvatarDrawDistanceMetersChange = {},
+                        maxAttachmentsPerAvatar = 20,
+                        onMaxAttachmentsPerAvatarChange = {},
+                        safetyCeilingActive = false,
+                        pbrAutoDisabledForVulkan = true,
+                        pbrMaterialsBadgeKey = GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2,
+                        testTagPrefix = "vk_gate",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("vk_gate_avatar_pbr_mode_vulkan_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Vulkan < 1.2", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Auto-disabled on Vulkan drivers below 1.2 — avatar attachments use legacy Blinn-Phong materials.",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("vk_gate_avatar_pbr_mode_match_world", useUnmergedTree = true)
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag("vk_gate_avatar_pbr_mode_full", useUnmergedTree = true)
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag("vk_gate_avatar_pbr_mode_base_color_only", useUnmergedTree = true)
+            .assertIsNotEnabled()
+            .assertIsSelected()
+        composeRule.onNodeWithTag("vk_gate_avatar_pbr_mode_off", useUnmergedTree = true)
+            .assertIsEnabled()
+    }
+
+    @Test
+    fun whenVulkanGateIsInactiveBadgeIsHiddenAndAllPbrModeChipsAreEnabled() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    AvatarQualityBudgetControls(
+                        avatarLodFactor = 1.0f,
+                        onAvatarLodFactorChange = {},
+                        avatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
+                        onAvatarPbrMaterialsModeChange = {},
+                        avatarDrawDistanceMeters = 64f,
+                        onAvatarDrawDistanceMetersChange = {},
+                        maxAttachmentsPerAvatar = 20,
+                        onMaxAttachmentsPerAvatarChange = {},
+                        safetyCeilingActive = false,
+                        pbrAutoDisabledForVulkan = false,
+                        pbrMaterialsBadgeKey = null,
+                        testTagPrefix = "vk_clear",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("vk_clear_avatar_pbr_mode_vulkan_badge", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("vk_clear_avatar_pbr_mode_match_world", useUnmergedTree = true)
+            .assertIsEnabled()
+        composeRule.onNodeWithTag("vk_clear_avatar_pbr_mode_full", useUnmergedTree = true)
+            .assertIsEnabled()
+            .assertIsSelected()
+        composeRule.onNodeWithTag("vk_clear_avatar_pbr_mode_base_color_only", useUnmergedTree = true)
+            .assertIsEnabled()
+        composeRule.onNodeWithTag("vk_clear_avatar_pbr_mode_off", useUnmergedTree = true)
+            .assertIsEnabled()
+    }
+}

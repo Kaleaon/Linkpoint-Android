@@ -495,18 +495,23 @@ class ForegroundAlertRouter(
                     if (seenNoticeIds.add(notice.id)) {
                         if (isGroupMuted(notice.groupId)) continue
                         val nowMs = clock()
+                        val keywordMatcher = keywordMatcherProvider()
                         val decision = GroupNotificationPolicyEvaluator.evaluate(
                             text = "${notice.subject} ${notice.body}".trim(),
                             rule = groupNotificationRuleProvider(notice.groupId),
                             isUntilRelogSnoozed = isGroupUntilRelogSnoozed(notice.groupId),
                             nowMs = nowMs,
                             localTime = localTimeProvider(nowMs),
-                            globalKeywordMatcher = keywordMatcherProvider(),
+                            globalKeywordMatcher = keywordMatcher,
                             avatarName = selfNameProvider(),
                         )
-                        if (!decision.shouldAlertImmediately) continue
+                        val classification = AlertEventClassifier.classifyGroupNotice(
+                            notice = notice,
+                            keywordMatcher = keywordMatcher,
+                            policyDecision = decision,
+                        )
                         dispatch(
-                            AlertEventClassifier.classifyGroupNotice(notice),
+                            classification,
                             bubbleConversationKey = BackgroundNotificationManager.groupChatKey(notice.groupId),
                         )
                     }
@@ -646,7 +651,7 @@ class ForegroundAlertRouter(
         notice: GroupNotice,
     ) {
         if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId)) return
-        val classification = AlertEventClassifier.classifyGroupNotice(notice)
+        val classification = AlertEventClassifier.classifyGroupNotice(notice) ?: return
         if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
         val senderId = classification.senderId
         if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return

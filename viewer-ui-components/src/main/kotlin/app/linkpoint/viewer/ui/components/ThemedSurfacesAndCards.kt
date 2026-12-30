@@ -644,6 +644,7 @@ fun ThemedSurface(
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
     enabled: Boolean = true,
+    backdropColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -654,6 +655,9 @@ fun ThemedSurface(
     val inFrostedHost = LocalFrostedBackdropHost.current
     val parentTonalTier = LocalTonalContainerTier.current
     val parentHostBackdrop = LocalThemedSurfaceBackdropColor.current
+    val effectiveParentHostBackdrop = backdropColor
+        ?.takeIf { it != Color.Unspecified && it != Color.Transparent && it.alpha > 0f }
+        ?: parentHostBackdrop
     val effectiveSurfaceTreatment = applySurfaceTreatment && allowSurfaceTreatment
     val (style, surfacePolicy) = resolveThemedSurfacePolicy(
         look = look,
@@ -700,7 +704,7 @@ fun ThemedSurface(
         containerColor = style.containerColor,
         colorScheme = cs,
         allowRuleBorderRouting = allowRuleBorderRouting,
-        hostBackdropColor = parentHostBackdrop,
+        hostBackdropColor = effectiveParentHostBackdrop,
     )
     val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
         Modifier.drawWithContent {
@@ -827,7 +831,7 @@ fun ThemedSurface(
                 val containerBackgroundColor = if (containerContrastColor != null) style.containerColor else null
                 val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
                     containerColor = resolvedTreatmentContainer,
-                    parentBackdropColor = parentHostBackdrop,
+                    parentBackdropColor = effectiveParentHostBackdrop,
                     fallbackSurface = cs.surface,
                 )
                 if (becomesFrostedHost) {

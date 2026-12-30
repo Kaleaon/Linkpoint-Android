@@ -76,11 +76,11 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -649,9 +649,10 @@ private fun BodyRegionOccupancyCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(
+                    .themedAudioClickable(
                         role = Role.Button,
                         onClickLabel = regionLabel,
+                        shape = LocalLinkpointLook.current.tileShape,
                         onClick = onToggleExpanded,
                     )
                     .linkpointExpandableState(
@@ -835,7 +836,11 @@ private fun SlotItemActionRow(
             .defaultMinSize(minHeight = 48.dp)
             .let { mod ->
                 if (onInspect != null) {
-                    mod.audioClickable(role = Role.Button, onClick = onInspect)
+                    mod.themedAudioClickable(
+                        role = Role.Button,
+                        shape = LocalLinkpointLook.current.tileShape,
+                        onClick = onInspect,
+                    )
                 } else {
                     mod
                 }

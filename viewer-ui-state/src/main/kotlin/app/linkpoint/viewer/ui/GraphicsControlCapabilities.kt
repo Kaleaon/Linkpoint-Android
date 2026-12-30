@@ -7,7 +7,7 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldStats
-import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.BudgetTier
 import kotlin.math.roundToInt
 
 /**
@@ -216,7 +216,7 @@ data class GraphicsControlCapabilities(
     } else {
         optionalPostFxBadgeKey
     },
-    val governorBudgetTier: AdaptiveFrameGovernor.BudgetTier? = null,
+    val governorBudgetTier: BudgetTier? = null,
     val governorBadgeKey: GraphicsCapabilityBadgeKey? = null,
 ) {
     /**
@@ -364,21 +364,21 @@ data class GraphicsControlCapabilities(
 }
 
 /**
- * Parse a serialized [AdaptiveFrameGovernor.BudgetTier] name from [WorldStats.thermalGovernor]
+ * Parse a serialized [BudgetTier] name from [WorldStats.thermalGovernor]
  * or [WorldStats.budgetTier], returning `null` when unmeasured or unrecognized.
  */
-fun parseGovernorBudgetTier(rawTier: String?): AdaptiveFrameGovernor.BudgetTier? {
+fun parseGovernorBudgetTier(rawTier: String?): BudgetTier? {
     val trimmed = rawTier?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return AdaptiveFrameGovernor.BudgetTier.entries.firstOrNull {
+    return BudgetTier.entries.firstOrNull {
         it.name.equals(trimmed, ignoreCase = true)
     }
 }
 
 /**
- * Resolve the live [AdaptiveFrameGovernor.BudgetTier] from [WorldStats], preferring
+ * Resolve the live [BudgetTier] from [WorldStats], preferring
  * [WorldStats.thermalGovernor] and falling back to [WorldStats.budgetTier].
  */
-fun resolveActiveGovernorBudgetTier(stats: WorldStats): AdaptiveFrameGovernor.BudgetTier? = parseGovernorBudgetTier(stats.thermalGovernor?.budgetTier ?: stats.budgetTier)
+fun resolveActiveGovernorBudgetTier(stats: WorldStats): BudgetTier? = parseGovernorBudgetTier(stats.thermalGovernor?.budgetTier ?: stats.budgetTier)
 
 /**
  * Resolve all graphics and Phototools control gates from [RenderBackendStatus], [DeviceTier],
@@ -391,7 +391,7 @@ fun resolveGraphicsControlCapabilities(
     batterySaverEnabled: Boolean = false,
     labels: RenderBackendLabels = RenderBackendLabels(),
     thermalProtectionActive: Boolean = false,
-    governorBudgetTier: AdaptiveFrameGovernor.BudgetTier? = null,
+    governorBudgetTier: BudgetTier? = null,
 ): GraphicsControlCapabilities {
     val backend = resolveRenderBackendCapabilities(status, labels)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -592,14 +592,14 @@ fun resolveGraphicsControlCapabilities(
     }
 
     val effectiveGovernorTier = when {
-        batterySaverEnabled || thermalProtectionActive -> AdaptiveFrameGovernor.BudgetTier.CONSERVE
+        batterySaverEnabled || thermalProtectionActive -> BudgetTier.CONSERVE
         else -> governorBudgetTier
     }
     val governorBadgeKey = when {
         batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
-        effectiveGovernorTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
-        effectiveGovernorTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
+        effectiveGovernorTier == BudgetTier.CONSERVE -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
+        effectiveGovernorTier == BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
         else -> null
     }
 

@@ -667,7 +667,7 @@ private fun DressingRoomViewport(
         compactHeightFraction = 0.55f,
         minHeight = 140.dp,
         previewModifier = Modifier
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .background(cs.surfaceContainerHigh)
             .testTag("offline_dressing_room_viewport"),
         contentAlignment = Alignment.Center,

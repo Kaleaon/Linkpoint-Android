@@ -123,7 +123,7 @@ object NativeVoiceApmBridge {
  * [VoiceApmConfig.fromSettings] at factory creation and mutates the live native
  * `AudioProcessing` instance when settings change mid-call.
  */
-class LinkpointAudioProcessingFactory(
+internal class LinkpointAudioProcessingFactory(
     initialSettings: VoiceProcessingSettings,
 ) : AudioProcessingFactory {
 

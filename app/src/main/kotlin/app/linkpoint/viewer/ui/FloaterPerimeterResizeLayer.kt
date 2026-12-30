@@ -651,6 +651,8 @@ private fun FloaterResizeHandle(
                         }
                         return@awaitEachGesture
                     }
+                    latestOnFocus()
+                    down.consume()
 
                     var emittedResizeUpdate = false
                     var resizeAccumX = 0f
@@ -664,9 +666,7 @@ private fun FloaterResizeHandle(
                             val event = awaitPointerEvent(PointerEventPass.Main)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) {
-                                if (dragging) {
-                                    change.consume()
-                                }
+                                change.consume()
                                 break
                             }
                             val delta = change.position - change.previousPosition
@@ -674,7 +674,6 @@ private fun FloaterResizeHandle(
                                 totalDragPx += delta.getDistance()
                                 if (totalDragPx >= slopPx) {
                                     dragging = true
-                                    latestOnFocus()
                                     latestOnResizingChange(true)
                                     resizeAccumX = 0f
                                     resizeAccumY = 0f

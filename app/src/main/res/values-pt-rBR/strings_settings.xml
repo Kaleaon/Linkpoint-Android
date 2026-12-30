@@ -902,6 +902,7 @@
     <string name="settings_cache_shared_exports_label">Exportações compartilhadas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiais de shader compilados</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Painel de gestos</string>
+    <string name="settings_cache_shared_group_notice_composer_label">Rascunhos e avisos de grupo agendados</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerários de salto</string>
     <string name="settings_cache_shared_hypergrid_passport_label">Passaporte Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">Imagens compartilhadas recebidas</string>
@@ -1016,6 +1017,9 @@
     <string name="settings_chat_behavior_subtitle_default">Digitação e balões desativados</string>
     <string name="settings_chat_behavior_subtitle_dictation">Envio automático do ditado</string>
     <string name="settings_chat_behavior_subtitle_font_size">Texto %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Espelhamento de grupo</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">Espelhamento de MI</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">Espelhamento de MI e grupo</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Horários</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Horários (segundos)</string>
     <string name="settings_chat_behavior_subtitle_typing">Indicadores de digitação</string>
@@ -1756,6 +1760,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">Materiais PBR de avatar</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controla materiais glTF 2.0 PBR em anexos de avatar independentemente de prims e terreno do mundo. Cor base ignora mapas normal, ORM e emissivo.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">A classe do dispositivo, a proteção térmica ou a economia de bateria está desativando mapas PBR secundários em avatares.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Desativado automaticamente em drivers Vulkan abaixo de 1.2 — os anexos do avatar usam materiais Blinn-Phong legados.</string>
     <string name="settings_graphics_avatar_physics_label">Física do avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulação em tempo real de elasticidade e balanço para vestíveis físicos do avatar (seios, barriga, glúteos).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Desativado (0%) — volumes de colisão estáticos.</string>
@@ -3097,8 +3102,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Mostrar segundos nos horários</string>
     <string name="settings_show_chat_timestamps_summary">Exibir horários das mensagens no chat próximo, IM, grupos e conferências</string>
     <string name="settings_show_chat_timestamps_title">Mostrar horários do chat</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Espelhar chat de grupo ativo no chat local</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Mostrar chat de grupo no chat local</string>
     <string name="settings_show_huds_in_mouselook_summary">Manter os HUDs vestidos visíveis e interativos em primeira pessoa, exceto quando bloqueados pelo RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Mostrar HUDs em primeira pessoa</string>
+    <string name="settings_show_ims_in_local_chat_summary">Espelhar MIs diretas e de conferência recebidas no chat local</string>
+    <string name="settings_show_ims_in_local_chat_title">Mostrar MIs no chat local</string>
     <string name="settings_sound_3d_ambient">Sons de objetos 3D e ambiente</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Fluxo de música</string>
@@ -3419,6 +3428,7 @@
     <string name="sound_ui_event_money_increase">Dinheiro recebido</string>
     <string name="sound_ui_event_offer_received">Oferta de inventário</string>
     <string name="sound_ui_event_preview_cd">Prévia de %1$s</string>
+    <string name="sound_ui_event_radar_alert">Alerta de radar</string>
     <string name="sound_ui_event_snapshot_shutter">Obturador de foto</string>
     <string name="sound_ui_event_teleport">Teleporte</string>
     <string name="sound_ui_event_vip_friend_im">IM de amigo VIP</string>

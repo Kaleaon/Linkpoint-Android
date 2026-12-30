@@ -116,7 +116,7 @@ internal fun LandQuotaHudChip(
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        shape = MaterialTheme.shapes.medium,
+        shape = LocalLinkpointLook.current.cardShape,
         containerColor = cs.errorContainer,
         borderColor = cs.error,
         modifier = modifier
@@ -477,9 +477,9 @@ private fun RentLeaseCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = if (isUrgent) cs.error else cs.outlineVariant,
+        borderColor = if (isUrgent) cs.error else null,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("rent_lease_card_${lease.id}"),

@@ -1155,6 +1155,12 @@ fun InventoryScreen(
                         showOutfitError = ::showOutfitError,
                         onToggleSmartCollection = ::toggleSmartCollection,
                         onManageSmartCollection = { preset -> managingSmartCollection = preset },
+                        otherPaneTarget = otherPaneTarget,
+                        isTargetForOtherPane = isTargetForOtherPane,
+                        currentFolderDisplayName = currentFolderDisplayName,
+                        onMoveSelectionToOtherPane = actionRunners::moveSelectionToOtherPane,
+                        onCopySelectionToOtherPane = actionRunners::copySelectionToOtherPane,
+                        onLinkSelectionToOtherPane = actionRunners::linkSelectionToOtherPane,
                     )
                 } else {
                     ClassicInventoryBody(

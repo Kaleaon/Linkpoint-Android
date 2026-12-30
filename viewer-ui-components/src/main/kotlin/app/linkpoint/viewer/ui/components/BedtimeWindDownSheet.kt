@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +75,7 @@ fun SleepTimerChip(
     minTouchTarget: Dp = LocalLinkpointLook.current.densityTokens.minTouchTarget,
     borderWidth: Dp = resolveShellRuleWidth(LocalLinkpointLayout.current.borderWidth),
     compactInactive: Boolean = true,
+    playInteractionSound: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -115,7 +115,7 @@ fun SleepTimerChip(
         border = resolvedBorder,
         useDefaultBorder = resolvedBorder != null,
         interactionSource = interactionSource,
-        playInteractionSound = true,
+        playInteractionSound = playInteractionSound,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Row(
@@ -214,7 +214,6 @@ fun BedtimeWindDownSheetContent(
     val ruleWidth = resolveShellRuleWidth(layout.borderWidth)
     val minTouchTarget = look.densityTokens.minTouchTarget.coerceAtLeast(48.dp)
     val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
 
     val selectedFadeSeconds = audioSettings.effectiveSleepTimerFadeSeconds
     val selectedAction = if (sleepTimerState.isActive) {
@@ -468,7 +467,6 @@ fun BedtimeWindDownSheetContent(
             )
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -481,8 +479,6 @@ fun BedtimeWindDownSheetContent(
                         isSelected = selectedAction == SleepTimerPostFadeAction.PAUSE_STREAM,
                         minTouchTarget = minTouchTarget,
                         onSelect = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onPostFadeActionChange(SleepTimerPostFadeAction.PAUSE_STREAM)
                         },
                         modifier = Modifier.testTag("bedtime_action_pause"),
@@ -493,8 +489,6 @@ fun BedtimeWindDownSheetContent(
                         isSelected = selectedAction == SleepTimerPostFadeAction.PAUSE_AND_AWAY,
                         minTouchTarget = minTouchTarget,
                         onSelect = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onPostFadeActionChange(SleepTimerPostFadeAction.PAUSE_AND_AWAY)
                         },
                         modifier = Modifier.testTag("bedtime_action_away"),
@@ -505,8 +499,6 @@ fun BedtimeWindDownSheetContent(
                         isSelected = selectedAction == SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT,
                         minTouchTarget = minTouchTarget,
                         onSelect = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onPostFadeActionChange(SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT)
                         },
                         modifier = Modifier.testTag("bedtime_action_disconnect"),
@@ -523,7 +515,6 @@ fun BedtimeWindDownSheetContent(
             )
             ThemedSurface(
                 containerColor = cs.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {}
@@ -703,17 +694,18 @@ private fun BedtimeActionRadioRow(
                 enabled = true,
                 shape = RectangleShape,
             )
-            .audioClickable(
+            .audioSelectable(
+                selected = isSelected,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 enabled = true,
                 role = Role.RadioButton,
-                sound = null,
+                sound = UiInteractionSound.SELECTION_TICK,
+                suppressWhenSelected = true,
+                hapticEffect = HapticEffect.CHIP_TAP,
                 onClick = onSelect,
             )
-            .semantics(mergeDescendants = true) {
-                selected = isSelected
-            }
+            .semantics(mergeDescendants = true) {}
             .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
