@@ -5,12 +5,12 @@ import androidx.compose.material3.SnackbarHostState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.resetHudToolbarLayoutSettings
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.updateHudToolbarLayoutSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /**
  * Snapshots custom 2D HUD cluster positions, resets them to defaults, and presents an
