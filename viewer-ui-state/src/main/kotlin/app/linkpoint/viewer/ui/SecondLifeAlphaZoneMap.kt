@@ -977,7 +977,7 @@ object AlphaMaskRasterizer {
                 textures = mergedTextures,
             )
         }
-        val cleanDesc = (description ?: "Generated with Linkpoint Alpha Body Map").trim().take(127)
+        val cleanDesc = (description.orEmpty().ifBlank { DEFAULT_ALPHA_WEARABLE_DESCRIPTION }).trim().take(127)
         return LLWearable(
             version = LLWearable.FORMAT_VERSION,
             name = cleanName,
@@ -1077,4 +1077,6 @@ object AlphaMaskRasterizer {
             }
         }
     }
+
+    private const val DEFAULT_ALPHA_WEARABLE_DESCRIPTION = "Generated with Linkpoint Alpha Body Map"
 }
