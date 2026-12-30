@@ -1105,6 +1105,8 @@ internal fun GlesWorldRenderer.downgradeRemoteMorphedAvatarBodiesOnTrim() {
                     appliedOcclusionIds[i] = current.appliedOcclusionIds[i]
                     appliedSpecularIds[i] = current.appliedSpecularIds[i]
                     appliedSpecularColorIds[i] = current.appliedSpecularColorIds[i]
+                    appliedTransmissionIds[i] = current.appliedTransmissionIds[i]
+                    appliedThicknessIds[i] = current.appliedThicknessIds[i]
                     appliedPbrAlphaMode[i] = current.appliedPbrAlphaMode[i]
                 }
             }
@@ -1395,6 +1397,8 @@ internal fun GlesWorldRenderer.collectActiveTextureIds(): Set<UUID> {
         for (id in d.appliedOcclusionIds) if (id != null) active += id
         for (id in d.appliedSpecularIds) if (id != null) active += id
         for (id in d.appliedSpecularColorIds) if (id != null) active += id
+        for (id in d.appliedTransmissionIds) if (id != null) active += id
+        for (id in d.appliedThicknessIds) if (id != null) active += id
     }
     for (d in neighborDrawn.values) {
         for (id in d.appliedTextureIds) if (id != null) active += id
@@ -1427,6 +1431,8 @@ internal fun GlesWorldRenderer.touchDrawnTextures(d: GlesDrawnObject) {
     for (id in d.appliedOcclusionIds) if (id != null) tex.touch(id)
     for (id in d.appliedSpecularIds) if (id != null) tex.touch(id)
     for (id in d.appliedSpecularColorIds) if (id != null) tex.touch(id)
+    for (id in d.appliedTransmissionIds) if (id != null) tex.touch(id)
+    for (id in d.appliedThicknessIds) if (id != null) tex.touch(id)
 }
 
 internal fun GlesWorldRenderer.sweepRetiredJellyDollSilhouetteBuffers(

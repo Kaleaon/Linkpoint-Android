@@ -565,6 +565,20 @@ internal object GlesLitShaders {
             } else {
                 "\n            uniform vec2 uSubsurfaceParams;\n            uniform vec3 uSubsurfaceColor;"
             }
+        val transmissionUniformDecls =
+            if (constrained) {
+                ""
+            } else {
+                "\n            uniform sampler2D uRefractColorTex;" +
+                    "\n            uniform sampler2D uTransmissionThicknessMap;" +
+                    "\n            uniform vec4 uTransmissionParams;" +
+                    "\n            uniform vec3 uVolumeAbsorption;" +
+                    "\n            uniform vec4 uTransmissionMapParams;" +
+                    "\n            uniform vec4 uKhrTransmissionXform;" +
+                    "\n            uniform vec2 uKhrTransmissionRot;" +
+                    "\n            uniform vec4 uKhrThicknessXform;" +
+                    "\n            uniform vec2 uKhrThicknessRot;"
+            }
         val probeAndMirrorUniformDecls =
             if (constrained) {
                 ""
@@ -830,7 +844,8 @@ internal object GlesLitShaders {
                 vec3 wrapTerm = sssColor * albedo * (wrapDelta * thickness);
                 float backScatter = pow(clamp(dot(V, -L), 0.0, 1.0), max(power, 1.0)) * (1.0 - thickness);
                 float rimScatter = pow(1.0 - max(dot(N, V), 0.0), 2.0) * wrappedNdotL * thickness * 0.25;
-                vec3 backlitTerm = sssColor * ((backScatter + rimScatter) * thickness * 0.65);
+                float backlitScale = max(thickness, 0.25);
+                vec3 backlitTerm = sssColor * ((backScatter + rimScatter) * backlitScale * 0.65);
                 return lightColor * (wrapTerm + backlitTerm);
             }
                         """,
@@ -843,7 +858,7 @@ internal object GlesLitShaders {
             } else {
                 "\n" +
                     """
-                    if (uSubsurfaceParams.x > 0.001) {
+                    if (uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001) {
                         float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
                         float sssPower = max(uSubsurfaceParams.y, 1.0);
                         vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
@@ -866,7 +881,7 @@ internal object GlesLitShaders {
             } else {
                 "\n" +
                     """
-                            if (uSubsurfaceParams.x > 0.001) {
+                            if (uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001) {
                                 direct += evalSkinSubsurface(
                                     n,
                                     viewDir,
@@ -879,6 +894,74 @@ internal object GlesLitShaders {
                                 ) * (1.0 - metallic);
                             }
                     """.trimIndent().prependIndent("                            ")
+            }
+        val pbrTransmissionBlock =
+            if (constrained) {
+                ""
+            } else {
+                "\n" +
+                    """
+                    if (uLegacySpecularMode <= 0.5 && uTransmissionParams.x > 0.001) {
+                        float transmission = clamp(uTransmissionParams.x, 0.0, 1.0);
+                        float volumeThickness = max(uTransmissionParams.y, 0.0);
+                        if (uTransmissionMapParams.x > 0.5 && uTransmissionMapParams.z > 0.5) {
+                            float ttMask = floor(uTransmissionMapParams.z + 0.5);
+                            if (mod(ttMask, 2.0) > 0.5) {
+                                vec2 trUv = khrUv(vUv, uKhrTransmissionXform, uKhrTransmissionRot);
+                                vec2 trSampleUv = vec2(trUv.x, mix(trUv.y, 1.0 - trUv.y, uTransmissionMapParams.y));
+                                transmission *= texture(uTransmissionThicknessMap, trSampleUv).r;
+                            }
+                            if (ttMask >= 1.5) {
+                                vec2 thUv = khrUv(vUv, uKhrThicknessXform, uKhrThicknessRot);
+                                vec2 thSampleUv = vec2(thUv.x, mix(thUv.y, 1.0 - thUv.y, uTransmissionMapParams.y));
+                                volumeThickness *= texture(uTransmissionThicknessMap, thSampleUv).g;
+                            }
+                        }
+                        transmission *= (1.0 - metallic);
+                        if (transmission > 0.001) {
+                            float eta = 1.0 / clampedIor;
+                            vec3 refractDir = refract(-viewDir, n, eta);
+                            if (dot(refractDir, refractDir) < 0.0001) {
+                                refractDir = -viewDir;
+                            } else {
+                                refractDir = normalize(refractDir);
+                            }
+                            float effectiveThickness = max(volumeThickness, 0.01);
+                            vec3 transmittance = exp(-max(uVolumeAbsorption, vec3(0.0)) * effectiveThickness);
+                            vec3 transmissionTint = albedoLin * transmittance;
+                            vec3 transmittedColor;
+                            if (uTransmissionParams.z > 0.5) {
+                                float rayDist = (volumeThickness > 0.001)
+                                    ? min(volumeThickness, 2.0)
+                                    : (0.12 * clamp(clampedIor - 1.0, 0.0, 1.5));
+                                highp vec4 refractClip = uViewProj * vec4(vWorldPos + refractDir * rayDist, 1.0);
+                                highp vec2 refractUv = clamp(
+                                    refractClip.xy / max(refractClip.w, 1e-4) * 0.5 + 0.5,
+                                    vec2(0.002),
+                                    vec2(0.998)
+                                );
+                                vec3 refractedScene = texture(uRefractColorTex, refractUv).rgb;
+                                if (roughness > 0.08) {
+                                    float blurStep = roughness * roughness * 0.012;
+                                    vec3 blurAccum = refractedScene * 0.4;
+                                    blurAccum += texture(uRefractColorTex, clamp(refractUv + vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb * 0.15;
+                                    blurAccum += texture(uRefractColorTex, clamp(refractUv - vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb * 0.15;
+                                    blurAccum += texture(uRefractColorTex, clamp(refractUv + vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb * 0.15;
+                                    blurAccum += texture(uRefractColorTex, clamp(refractUv - vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb * 0.15;
+                                    refractedScene = blurAccum;
+                                }
+                                transmittedColor = refractedScene * transmissionTint;
+                            } else {
+                                vec3 iblRefract = (uIblParams.x > 0.5)
+                                    ? (textureLod(uIblEnvMap, refractDir, roughness * uIblMaxMip).rgb * iblScale * ao)
+                                    : ambEnv;
+                                transmittedColor = iblRefract * transmissionTint;
+                                base.a = clamp(base.a * (1.0 - transmission * 0.85), 0.12, 1.0);
+                            }
+                            envCombined = (envCombined - envDiff * transmission) + transmittedColor * transmission * (vec3(1.0) - Fenv);
+                        }
+                    }
+                    """.trimIndent().prependIndent("                    ")
             }
         val nonPbrSunSubsurfaceBlock =
             if (constrained) {
@@ -941,7 +1024,7 @@ internal object GlesLitShaders {
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
             uniform float uIor;
-            uniform vec4 uGltfSpecular;$clearcoatSheenUniformDecls$subsurfaceUniformDecls
+            uniform vec4 uGltfSpecular;$clearcoatSheenUniformDecls$subsurfaceUniformDecls$transmissionUniformDecls
             uniform vec3 uEmissiveFactor;
             uniform float uEmissiveMask;
             uniform float uLegacyNormalUv;
@@ -1165,7 +1248,7 @@ internal object GlesLitShaders {
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                     ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                    ")}
-                    $probeMirrorAndLayeredEnvBlock
+                    $probeMirrorAndLayeredEnvBlock$pbrTransmissionBlock
                     vec3 pbrLin = envCombined + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {

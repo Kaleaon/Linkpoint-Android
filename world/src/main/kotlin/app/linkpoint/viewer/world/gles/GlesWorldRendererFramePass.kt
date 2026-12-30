@@ -1475,10 +1475,12 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     var waterDepthCapturedInPass = false
     if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
         val refractCaptured =
-            if (post?.isWaterRefractionReady == true) {
-                post.capturePreWaterSnapshot(vx, vy, vw, vh)
-            } else {
-                false
+            ensureGlesRefractionSnapshot(
+                alreadyCapturedThisFrame = refractionCapturedThisFrame,
+                refractionReady = post?.isWaterRefractionReady == true,
+                offscreenReflectionPassActive = offscreenReflectionPassActive,
+            ) {
+                post?.capturePreWaterSnapshot(vx, vy, vw, vh) == true
             }
         if (refractCaptured) {
             refractionCapturedThisFrame = true
@@ -1537,6 +1539,54 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             GLES20.glDisable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         }
+    }
+
+    // 4b. Opaque transmissive glTF PBR faces (KHR_materials_transmission / KHR_materials_volume)
+    val mainTransmissiveItems = reflectionCulling.filterMainTransparent(buckets.transmissive)
+    if (mainTransmissiveItems.isNotEmpty()) {
+        val transmissiveRefractReady =
+            ensureGlesRefractionSnapshot(
+                alreadyCapturedThisFrame = refractionCapturedThisFrame,
+                refractionReady = post?.isWaterRefractionReady == true,
+                offscreenReflectionPassActive = offscreenReflectionPassActive,
+            ) {
+                post?.capturePreWaterSnapshot(vx, vy, vw, vh) == true
+            }
+        if (transmissiveRefractReady) {
+            refractionCapturedThisFrame = true
+        }
+        val refractTexId =
+            if (transmissiveRefractReady && !offscreenReflectionPassActive) {
+                post?.waterRefractionColorTexId ?: 0
+            } else {
+                0
+            }
+        if (refractTexId != 0) {
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glDepthMask(true)
+        } else {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+        }
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glCullFace(GLES20.GL_BACK)
+        drawBucket(
+            mainTransmissiveItems,
+            lib,
+            tex,
+            env,
+            aurora,
+            directToneMap,
+            isTransparentPass = false,
+            cameraPos = viewCamPos,
+            counters = frameCounters,
+            wireframe = effectiveFilter.showWireframe && cubemapPoseOverride == null,
+            refractColorTexId = refractTexId,
+        )
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
     }
 
     // 5. Transparent faces (back-to-front)
