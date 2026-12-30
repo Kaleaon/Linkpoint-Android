@@ -468,6 +468,7 @@ data class OverflowMenuAction(
     val destructive: Boolean = false,
     val testTag: String? = null,
     val playInteractionSound: Boolean = true,
+    val trailingContent: (@Composable () -> Unit)? = null,
 )
 
 /**
@@ -487,6 +488,7 @@ fun ThemedOverflowActionMenu(
     playInteractionSound: Boolean = true,
     triggerMinSize: Dp = 48.dp,
     stateDescription: String? = null,
+    triggerBadge: (@Composable () -> Unit)? = null,
 ) {
     if (actions.isEmpty()) return
     val cs = MaterialTheme.colorScheme
@@ -508,6 +510,13 @@ fun ThemedOverflowActionMenu(
                 contentDescription = contentDescription,
                 tint = iconTint,
             )
+        }
+        if (triggerBadge != null) {
+            Box(
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                triggerBadge()
+            }
         }
         ThemedDropdownMenu(
             expanded = expanded,
@@ -554,6 +563,7 @@ fun ThemedOverflowActionMenu(
                             )
                         }
                     },
+                    trailingIcon = action.trailingContent,
                     enabled = action.enabled,
                     onClick = {
                         expanded = false

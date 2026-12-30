@@ -141,8 +141,8 @@ internal class InventoryUiState(
     var editingNotecardReloadNonce by mutableIntStateOf(0)
     var previewingTexture by mutableStateOf<InventoryItem?>(null)
     var previewingMedia by mutableStateOf<InventoryItem?>(null)
-    var editingScript by mutableStateOf<InventoryItem?>(null)
-    val editingScriptIsNewState = mutableStateOf(false)
+    var editingScript by modalSaveableStates.editingScriptState
+    val editingScriptIsNewState = modalSaveableStates.editingScriptIsNewState
     var editingGestureItem by mutableStateOf<InventoryItem?>(null)
     var creatingGestureFolderId by mutableStateOf<UUID?>(null)
     var editingMaterialItem by mutableStateOf<InventoryItem?>(null)

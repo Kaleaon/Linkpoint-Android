@@ -46,7 +46,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
     val totalRendererFrameCount: Int
         get() = accumulatedRendererFrameCount.get()
 
-    private data class TraceSlice(
+    internal data class TraceSlice(
         val name: String,
         val ts: Long,
         val dur: Long,
@@ -245,10 +245,10 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         private const val PREFIX_RT = "DrawFrame"
         private const val PREFIX_ACTUAL = "actual "
         private const val PREFIX_EXPECTED = "expected "
-        private const val NS_PER_MS = 1_000_000.0
+        internal const val NS_PER_MS = 1_000_000.0
         private const val DEFAULT_VSYNC_BUDGET_MS = 1_000.0 / 60.0
 
-        private fun processNameLikePkg(pkg: String): String = "(process.name LIKE \"$pkg\" OR process.name LIKE \"$pkg:%\")"
+        internal fun processNameLikePkg(pkg: String): String = "(process.name LIKE \"$pkg\" OR process.name LIKE \"$pkg:%\")"
 
         internal fun buildQuery(pkg: String): String {
             val pkgPredicate = processNameLikePkg(pkg)
