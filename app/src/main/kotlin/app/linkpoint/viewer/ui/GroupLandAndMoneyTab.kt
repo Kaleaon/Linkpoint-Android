@@ -188,6 +188,7 @@ internal fun GroupLandTierContributionCard(
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             AdaptiveActionButtonGroup(
                 modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -197,19 +198,19 @@ internal fun GroupLandTierContributionCard(
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_in_use),
                     value = formatAreaOrDash(totalLandInUse),
-                    valueColor = cs.onSurface,
+                    valueColor = contentCs.onSurface,
                     modifier = itemModifier.testTag("group_land_metric_in_use"),
                 )
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_contributed),
                     value = formatAreaOrDash(totalContributed),
-                    valueColor = cs.onSurface,
+                    valueColor = contentCs.onSurface,
                     modifier = itemModifier.testTag("group_land_metric_contributed"),
                 )
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_available),
                     value = formatAreaOrDash(availableLand),
-                    valueColor = if (availableLand != null && availableLand < 0) cs.error else cs.primary,
+                    valueColor = if (availableLand != null && availableLand < 0) contentCs.error else contentCs.primary,
                     modifier = itemModifier.testTag("group_land_metric_available"),
                 )
             }
@@ -523,6 +524,7 @@ private fun GroupAccountingCard(
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -543,7 +545,7 @@ private fun GroupAccountingCard(
                     text = periodLabel,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("group_accounting_period_label"),

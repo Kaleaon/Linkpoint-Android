@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -337,6 +338,7 @@ fun ThemedAccordionSection(
     expandedStateLabel: String = viewerStringResource("a11y_state_expanded", "Expanded"),
     collapsedStateLabel: String = viewerStringResource("a11y_state_collapsed", "Collapsed"),
     headerAccessory: (@Composable RowScope.() -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -347,6 +349,11 @@ fun ThemedAccordionSection(
     val density = look.densityTokens
     val screenPadding = LocalLinkpointDensity.current.screenPadding
     val rowVerticalPadding = LocalLinkpointDensity.current.rowVerticalPadding
+    val headerInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val headerBevelRaised = rememberBevelRaised(
+        look = look,
+        interactionSource = headerInteractionSource,
+    )
     val headerBg = resolveThemedAccordionHeaderSurfaceContainerColor(
         look = look,
         colorScheme = cs,
@@ -510,6 +517,7 @@ fun ThemedAccordionSection(
                 fallbackShape = look.tileShape,
             ),
             borderColor = headerBorder,
+            bevelRaised = headerBevelRaised,
             modifier = Modifier
                 .fillMaxWidth()
                 .onSizeChanged { size ->
@@ -525,6 +533,7 @@ fun ThemedAccordionSection(
                 contentPadding = PaddingValues(horizontal = headerHorizontalPadding, vertical = rowVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
+                interactionSource = headerInteractionSource,
                 modifier = headerModifier,
             ) {
                 SectionTitleLeadingIndicatorChrome(

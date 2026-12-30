@@ -522,6 +522,7 @@ private fun SavedOutfitContentItemRow(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             if (actionState.canAdd) {
                                 ThemedDropdownMenuItem(
                                     text = { Text(addLabel) },
@@ -569,7 +570,7 @@ private fun SavedOutfitContentItemRow(
                                         Icon(
                                             imageVector = LinkpointIcons.Action.Edit,
                                             contentDescription = null,
-                                            tint = cs.primary,
+                                            tint = contentCs.primary,
                                         )
                                     },
                                     onClick = {
@@ -603,12 +604,12 @@ private fun SavedOutfitContentItemRow(
                             }
                             if (actionState.canRemoveFromOutfit) {
                                 ThemedDropdownMenuItem(
-                                    text = { Text(removeFromOutfitLabel, color = cs.error) },
+                                    text = { Text(removeFromOutfitLabel, color = contentCs.error) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = LinkpointIcons.Action.Trash,
                                             contentDescription = null,
-                                            tint = cs.error,
+                                            tint = contentCs.error,
                                         )
                                     },
                                     enabled = mutationsEnabled,

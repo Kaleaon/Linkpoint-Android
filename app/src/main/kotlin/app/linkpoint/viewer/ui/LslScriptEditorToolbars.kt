@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
@@ -148,7 +149,12 @@ internal fun LslSearchAndReplaceToolbar(
                 onCloseSearch = onCloseSearch,
             )
 
-            AnimatedVisibility(visible = showReplaceRow && !readOnly) {
+            val motion = rememberEffectiveLinkpointMotion()
+            AnimatedVisibility(
+                visible = showReplaceRow && !readOnly,
+                enter = motion.expandEnterTransition(),
+                exit = motion.shrinkExitTransition(),
+            ) {
                 LslReplaceSection(
                     host = host,
                     stackRow = stackReplaceRow,
@@ -770,6 +776,7 @@ private fun SymbolAccessoryKey(
             }
             .testTag(testTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
@@ -780,7 +787,7 @@ private fun SymbolAccessoryKey(
                     fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

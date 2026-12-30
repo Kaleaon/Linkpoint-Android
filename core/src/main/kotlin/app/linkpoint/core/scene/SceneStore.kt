@@ -451,6 +451,7 @@ class SceneStore(
         minDistance: Float,
         maxDistance: Float,
         ignoreLocalId: Long? = null,
+        includeExtraCandidate: ((SimObject) -> Boolean)? = null,
     ): List<SimObject> {
         val hitIds = ArrayList<Long>(64)
         worldSpatialIndex.queryRay(
@@ -465,12 +466,16 @@ class SceneStore(
             outIds = hitIds,
         )
         val out = ArrayList<SimObject>(hitIds.size + avatarIds.size * 2)
-        val seenIds = if (animeshIds.isNotEmpty()) HashSet<Long>(hitIds.size + animeshIds.size * 2) else null
+        val seenIds = if (animeshIds.isNotEmpty() || includeExtraCandidate != null) {
+            HashSet<Long>(hitIds.size + animeshIds.size * 2)
+        } else {
+            null
+        }
         for (i in 0 until hitIds.size) {
             val id = hitIds[i]
             if (id == ignoreLocalId) continue
             objects[id]?.let {
-                seenIds?.add(id)
+                val _ = seenIds?.add(id)
                 out += it
             }
         }
@@ -512,6 +517,15 @@ class SceneStore(
                             frontier = next ?: break
                         }
                     }
+                }
+            }
+        }
+        if (includeExtraCandidate != null && seenIds != null) {
+            for (obj in objects.values) {
+                if (obj.isAvatar || obj.localId == ignoreLocalId) continue
+                if (obj.localId in seenIds) continue
+                if (includeExtraCandidate(obj) && seenIds.add(obj.localId)) {
+                    out += obj
                 }
             }
         }

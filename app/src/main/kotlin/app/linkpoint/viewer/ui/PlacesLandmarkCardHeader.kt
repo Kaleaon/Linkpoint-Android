@@ -150,6 +150,7 @@ internal fun PlacesLandmarkPinAndOverflowControls(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
+            val contentCs = MaterialTheme.colorScheme
             leadingMenuItems?.invoke(this) { menuExpanded = false }
             if (onAddToTour != null) {
                 ThemedDropdownMenuItem(
@@ -222,14 +223,14 @@ internal fun PlacesLandmarkPinAndOverflowControls(
                 text = {
                     Text(
                         text = stringResource(R.string.world_places_action_delete),
-                        color = if (canDelete) cs.error else stateTokens.destructiveDisabledContentColor,
+                        color = if (canDelete) contentCs.error else stateTokens.destructiveDisabledContentColor,
                     )
                 },
                 leadingIcon = {
                     Icon(
                         imageVector = LinkpointIcons.Action.Trash,
                         contentDescription = null,
-                        tint = if (canDelete) cs.error else stateTokens.destructiveDisabledContentColor,
+                        tint = if (canDelete) contentCs.error else stateTokens.destructiveDisabledContentColor,
                         modifier = Modifier.size(18.dp),
                     )
                 },

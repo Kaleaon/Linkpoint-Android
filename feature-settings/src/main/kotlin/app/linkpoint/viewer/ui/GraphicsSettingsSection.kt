@@ -538,6 +538,7 @@ fun GraphicsSettingsPanel(
                         containerColor = if (isCurrent) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                         borderColor = if (isCurrent) panelAccent else null,
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(start = 4.dp),
@@ -559,7 +560,7 @@ fun GraphicsSettingsPanel(
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = viewerStringResource("settings_graphics_delete_preset_cd", "Delete saved preset %1\$s", preset.name),
-                                    tint = cs.onSurfaceVariant,
+                                    tint = contentCs.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -1428,10 +1429,11 @@ fun GraphicsSettingsPanel(
                 }
             },
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Text(
                 text = viewerStringResource("settings_graphics_settings_store_your_current_draw_distance", "Store your current Draw Distance, LOD, Shadows, Glow, Sky, VRAM, and ARC as a reusable preset."),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = frostedCs.onSurfaceVariant,
             )
             ThemedTextField(
                 value = newPresetName,
@@ -1559,6 +1561,7 @@ fun TelemetryPreviewTile(
         contentColor = cs.onSurface,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1568,7 +1571,7 @@ fun TelemetryPreviewTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1576,7 +1579,7 @@ fun TelemetryPreviewTile(
                 text = value,
                 style = MaterialTheme.typography.labelLarge.withTelemetryTabularMono(),
                 fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

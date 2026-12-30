@@ -3,6 +3,8 @@
     <string name="app_functions_error_cancelled">AppFunction 执行已取消。</string>
     <string name="app_functions_error_disabled">设备端 AppFunctions 已在 Linkpoint 代理控制中心中禁用。</string>
     <string name="app_functions_error_disallowed_routine_tool">已阻止：快捷例程“%1$s”包含工具“%2$s”，不允许通过 AppFunctions 调用。</string>
+    <string name="app_functions_error_external_routine_timeout">例程执行已超过广播等待超时时间，正在后台继续运行。</string>
+    <string name="app_functions_error_external_routine_unexpected">处理外部例程广播时发生意外错误。</string>
     <string name="app_functions_error_kill_switch_engaged">已阻止：Linkpoint 紧急停止开关已启用。</string>
     <string name="app_functions_error_missing_routine_selector">请提供 \'routineId\' 或 \'routineName\'。可用例程：%1$s</string>
     <string name="app_functions_error_routine_already_running">另一个快捷例程（“%1$s”）已在运行中。</string>
@@ -19,8 +21,8 @@
     <string name="automation_routine_copy_name">%1$s 副本</string>
     <string name="avatar_render_settings_add_resident">+ 添加居民</string>
     <string name="avatar_render_settings_add_resident_dialog_title">添加化身渲染例外</string>
-    <string name="avatar_render_settings_always_show_friends_summary">即使超过 %1$s ARC 上限也以完整细节渲染好友</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">即使全局 ARC 上限生效也以完整细节渲染好友</string>
+    <string name="avatar_render_settings_always_show_friends_summary">在当前设备人数与安全限制内，即使超过 %1$s ARC 上限也优先以完整细节渲染好友</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">在当前设备人数与安全限制内，当全局 ARC 上限生效时优先以完整细节渲染好友</string>
     <string name="avatar_render_settings_always_show_friends_title">始终正常显示好友</string>
     <string name="avatar_render_settings_clear_all">全部清除</string>
     <string name="avatar_render_settings_clear_all_confirm">全部清除</string>
@@ -278,7 +280,7 @@
     <string name="enum_graphics_preset_ultra">极致</string>
     <string name="enum_graphics_preset_ultra_short_label">极致</string>
     <string name="enum_graphics_preset_ultra_summary">512米视距 · 2500物体 · 4.0x LOD · 最高阴影、TAA、SSAO与SSR</string>
-    <string name="enum_graphics_settings_tab_general">普通 (G)</string>
+    <string name="enum_graphics_settings_tab_general">通用</string>
     <string name="enum_graphics_settings_tab_hardware">硬件与 XR</string>
     <string name="enum_graphics_settings_tab_lighting">光照与阴影</string>
     <string name="enum_graphics_settings_tab_mesh_avatars">网格与化身</string>
@@ -346,7 +348,7 @@
     <string name="enum_parcel_admin_tab_access">访问与归还</string>
     <string name="enum_parcel_admin_tab_estate">土地与领地</string>
     <string name="enum_parcel_admin_tab_experiences">体验</string>
-    <string name="enum_parcel_admin_tab_general">普通 (G)</string>
+    <string name="enum_parcel_admin_tab_general">通用</string>
     <string name="enum_parcel_admin_tab_media">媒体</string>
     <string name="enum_parcel_admin_tab_objects">物体</string>
     <string name="enum_parcel_admin_tab_permissions">选项</string>
@@ -2082,7 +2084,7 @@
     <string name="settings_lovense_intensity_cap_label">强度上限</string>
     <string name="settings_lovense_intensity_cap_summary">将所有被脚本化的函数和模式电动机级别粘接到此上限</string>
     <string name="settings_lovense_last_status">最后状况: %1$s</string>
-    <string name="settings_lovense_no_toys_yet">尚未发现玩具。请前往“设置 → Lovense 触觉 → 发现玩具（GetToys）”。</string>
+    <string name="settings_lovense_no_toys_yet">尚未发现任何玩具。请使用设置 → Lovense Haptics → 发现玩具 (GetToys)。</string>
     <string name="settings_lovense_open_control_sheet">打开控制并 Panic 停止工作表</string>
     <string name="settings_lovense_paired_toy_item">%1$s − %2$s 电池: %3$s</string>
     <string name="settings_lovense_paired_toys_header">被宠玩具(%1$d)</string>

@@ -73,9 +73,9 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -516,7 +516,7 @@ internal fun BodyShapeStudioContent(
             }
 
             item(key = "shape_search") {
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     accessibilityLabel = stringResource(R.string.settings_outfits_appearance_shape_search_label),

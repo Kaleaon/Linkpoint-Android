@@ -64,7 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
@@ -786,7 +786,7 @@ fun TransactionsScreen(
                     )
                 }
                 item(key = "search_input") {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
@@ -943,10 +943,11 @@ fun TransactionsScreen(
     if (showClearConfirm) {
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = cs.error) },
+            icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(stringResource(R.string.transactions_clear_history_title)) },
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
             confirmButton = {
+                val contentCs = MaterialTheme.colorScheme
                 ThemedButton(
                     onClick = {
                         showClearConfirm = false
@@ -956,8 +957,8 @@ fun TransactionsScreen(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = cs.onError,
+                        containerColor = contentCs.error,
+                        contentColor = contentCs.onError,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -988,9 +989,10 @@ fun TransactionsScreen(
         val residentTargetId = receipt.targetId?.takeIf { receipt.isResident }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
-            icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = cs.primary) },
+            icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(stringResource(R.string.transactions_receipt_title)) },
             text = {
+                val frostedCs = MaterialTheme.colorScheme
                 ThemedCard(
                     shape = look.tileShape,
                     modifier = Modifier.fillMaxWidth(),
@@ -998,7 +1000,7 @@ fun TransactionsScreen(
                     Text(
                         text = formattedReceipt,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                        color = cs.onSurface,
+                        color = frostedCs.onSurface,
                     )
                 }
             },

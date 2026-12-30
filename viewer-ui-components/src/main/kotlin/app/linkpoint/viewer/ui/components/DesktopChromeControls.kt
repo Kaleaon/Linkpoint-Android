@@ -917,6 +917,7 @@ fun DesktopInlineChatInput(
         bevelRaised = false,
         enabled = enabled,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
@@ -928,7 +929,7 @@ fun DesktopInlineChatInput(
                 singleLine = true,
                 interactionSource = inputInteractionSource,
                 textStyle = MaterialTheme.typography.labelSmall.copy(color = effectiveTextColor),
-                cursorBrush = SolidColor(cs.primary),
+                cursorBrush = SolidColor(contentCs.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { if (enabled) onSubmit() }),
                 decorationBox = { innerTextField ->
@@ -1025,7 +1026,7 @@ fun DesktopInlineChatInput(
                                         cornerRadius = sayAquaGelStyle.cornerRadius,
                                     )
 
-                            else -> Modifier.background(cs.primary)
+                            else -> Modifier.background(contentCs.primary)
                         },
                     )
                     .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
@@ -1064,7 +1065,7 @@ fun DesktopInlineChatInput(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (enabled) {
-                        sayAquaGelStyle?.contentColor ?: cs.onPrimary
+                        sayAquaGelStyle?.contentColor ?: contentCs.onPrimary
                     } else {
                         stateTokens.buttonPrimaryDisabledContentColor
                     },

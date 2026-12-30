@@ -46,12 +46,18 @@ class OpenSimLiveSessionTest {
 
     private suspend fun login(http: UrlConnectionHttp, pw: String = password): LoginResult = LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), user, pw, start = "uri:$home&128&128&40", deviceId = "live-session-test"))
 
+    private class TimedLogin(
+        val result: LoginResult,
+        val attemptStartNs: Long,
+    )
+
     /** OpenSim answers "already logged in" for about a minute after a session ended without a logout. */
-    private suspend fun loginPatiently(http: UrlConnectionHttp): LoginResult {
+    private suspend fun loginPatiently(http: UrlConnectionHttp): TimedLogin {
         val end = System.currentTimeMillis() + 120_000
         while (true) {
+            val loginStartNs = System.nanoTime()
             try {
-                return login(http)
+                return TimedLogin(login(http), loginStartNs)
             } catch (e: LoginFailure) {
                 if (!e.message.contains("already logged in") || System.currentTimeMillis() > end) throw e
                 delay(3000)
@@ -75,15 +81,15 @@ class OpenSimLiveSessionTest {
         val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
         val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
         try {
-            val loginStartNs = System.nanoTime()
-            val result = loginPatiently(http)
+            val timedLogin = loginPatiently(http)
+            val result = timedLogin.result
             var loginNanos = 0L
             val regionHandshakeNanos = measureConnectionArrivalNanos(
                 state = s.region,
                 arrived = { !it?.name.isNullOrEmpty() },
             ) {
                 s.connect(result)
-                loginNanos = System.nanoTime() - loginStartNs
+                loginNanos = (System.nanoTime() - timedLogin.attemptStartNs).coerceAtLeast(1L)
             }
             return Live(http, scope, s, notices, loginNanos = loginNanos, regionHandshakeNanos = regionHandshakeNanos)
         } catch (e: Throwable) {
@@ -118,13 +124,11 @@ class OpenSimLiveSessionTest {
         val leftNonHomeRegion = s.region.value?.name?.let { it != home } ?: false
         val _ = runCatching { s.logout() }
         scope.cancel()
-        if (leftNonHomeRegion) {
-            // OpenSim 0.9.3.0 dispatches CloseAgent to neighbouring regions asynchronously after
-            // LogoutReply. Wait briefly so the stale child presence in Test Isle is torn down
-            // before the next test logs back into Test Isle (otherwise Scene.AddNewAgent can fail
-            // with ArgumentNullException while reusing the half-closed child presence).
-            delay(2_000)
-        }
+        // OpenSim 0.9.3.0 dispatches CloseAgent and removes presence state asynchronously after
+        // LogoutReply. Wait briefly so stale presence / child-agent state is torn down before the
+        // next test connects (longer when leaving a non-home region so Test Isle's child presence
+        // closes cleanly and avoids ArgumentNullException in Scene.AddNewAgent).
+        delay(if (leftNonHomeRegion) 2_000L else 1_000L)
     }
 
     /** Skips the test unless live.py (or the caller) says the second region exists: OPENSIM_NEIGHBOUR=<region name>. */
@@ -544,8 +548,8 @@ class OpenSimLiveSessionTest {
             endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         try {
-            val loginStartNs = System.nanoTime()
-            val loginResult = loginPatiently(delegate)
+            val timedLogin = loginPatiently(delegate)
+            val loginResult = timedLogin.result
             seedUrlRef.set(loginResult.seedCapability)
             var loginNanos = 0L
             val regionHandshakeNanos = measureConnectionArrivalNanos(
@@ -553,7 +557,7 @@ class OpenSimLiveSessionTest {
                 arrived = { !it?.name.isNullOrEmpty() },
             ) {
                 s.connect(loginResult)
-                loginNanos = System.nanoTime() - loginStartNs
+                loginNanos = (System.nanoTime() - timedLogin.attemptStartNs).coerceAtLeast(1L)
             }
             recorder.recordSessionConnection(loginNanos, regionHandshakeNanos)
             assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -597,6 +601,7 @@ class OpenSimLiveSessionTest {
             recorder.recordCircuit(s.currentCircuit)
             val _ = runCatching { s.logout() }
             scope.cancel()
+            delay(1_000L)
             val _ = recorder.writeReportIfNeeded()
         }
         val _ = recorder.finishAndEnforce()

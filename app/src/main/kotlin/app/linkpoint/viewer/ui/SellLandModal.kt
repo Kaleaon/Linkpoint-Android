@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -332,7 +333,7 @@ fun SellLandModal(
             // 4. Specific Resident search, suggestions, and UUID fallback
             if (sellToSpecificResident) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = residentQuery,
                         onValueChange = { residentQuery = it },
                         label = { Text(stringResource(R.string.settings_sell_land_search_residents)) },
@@ -356,6 +357,7 @@ fun SellLandModal(
                             containerColor = cs.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -369,9 +371,9 @@ fun SellLandModal(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .background(
                                                 if (isSelected) {
-                                                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+                                                    contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
                                                 } else {
-                                                    cs.surfaceContainerLow
+                                                    contentCs.surfaceContainerLow
                                                 },
                                             )
                                             .audioSelectable(
@@ -390,14 +392,14 @@ fun SellLandModal(
                                         Text(
                                             text = "${suggestion.name} · ${suggestion.source}",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                                            color = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
                                             modifier = Modifier.weight(1f),
                                         )
                                         if (isSelected) {
                                             Icon(
                                                 imageVector = LinkpointIcons.Status.Confirm,
                                                 contentDescription = null,
-                                                tint = cs.primary,
+                                                tint = contentCs.primary,
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }

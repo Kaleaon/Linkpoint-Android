@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -254,7 +255,7 @@ fun DebugSettingsScreen(
                         )
                     }
 
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         modifier = Modifier
@@ -575,7 +576,6 @@ private fun DebugSettingRow(
     maxValueWidth: Dp,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val monoFontFamily = look.monoFontFamily
@@ -593,6 +593,7 @@ private fun DebugSettingRow(
             .heightIn(min = 64.dp)
             .testTag("debug_setting_row_${entry.key}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (stackValueBelow) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -601,7 +602,7 @@ private fun DebugSettingRow(
                         fontFamily = monoFontFamily,
                         fontWeight = FontWeight.Medium,
                     ),
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -609,7 +610,7 @@ private fun DebugSettingRow(
                 Text(
                     text = "$categoryLabel · $typeLabel",
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -622,7 +623,7 @@ private fun DebugSettingRow(
                     Text(
                         text = entry.displayValue(),
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = monoFontFamily),
-                        color = if (entry.isModified) cs.primary else cs.onSurfaceVariant,
+                        color = if (entry.isModified) contentCs.primary else contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -631,7 +632,7 @@ private fun DebugSettingRow(
                         Text(
                             text = viewerStringResource("debug_settings_modified_badge", "Modified"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.tertiary,
+                            color = contentCs.tertiary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -651,7 +652,7 @@ private fun DebugSettingRow(
                             fontFamily = monoFontFamily,
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -659,7 +660,7 @@ private fun DebugSettingRow(
                     Text(
                         text = "$categoryLabel · $typeLabel",
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -671,7 +672,7 @@ private fun DebugSettingRow(
                     Text(
                         text = entry.displayValue(),
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = monoFontFamily),
-                        color = if (entry.isModified) cs.primary else cs.onSurfaceVariant,
+                        color = if (entry.isModified) contentCs.primary else contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -680,7 +681,7 @@ private fun DebugSettingRow(
                         Text(
                             text = viewerStringResource("debug_settings_modified_badge", "Modified"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.tertiary,
+                            color = contentCs.tertiary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -704,7 +705,6 @@ private fun DebugSettingEditorSheet(
     onApply: (TypedPrefValue) -> String?,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val monoFontFamily = look.monoFontFamily
@@ -742,6 +742,7 @@ private fun DebugSettingEditorSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("debug_settings_editor_sheet"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -793,7 +794,7 @@ private fun DebugSettingEditorSheet(
                 Text(
                     text = errorMessage.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier.testTag("debug_settings_editor_error"),
                 )
             }

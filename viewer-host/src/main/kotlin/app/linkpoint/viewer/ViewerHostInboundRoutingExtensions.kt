@@ -275,9 +275,9 @@ internal fun ViewerHost.handleNotificationDeepLinkImpl(deepLink: NotificationDee
             requestAppNavigation(tab = "MORE", moreScreen = "TRANSACTIONS")
             backgroundNotifications.clearLindenSales()
         },
-        residentFallback = ViewerHostBridge.getString(app, ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT),
-        conferenceFallback = ViewerHostBridge.getString(app, ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE),
-        groupFallback = ViewerHostBridge.getString(app, ViewerHostStringKey.NOTIF_FALLBACK_GROUP),
+        residentFallback = ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT),
+        conferenceFallback = ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE),
+        groupFallback = ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.NOTIF_FALLBACK_GROUP),
     )
     if (deepLink.reconnect) {
         when (session.state.value) {

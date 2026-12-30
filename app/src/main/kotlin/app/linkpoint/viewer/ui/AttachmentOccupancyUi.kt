@@ -129,6 +129,7 @@ internal fun AttachmentBudgetMeter(
             .fillMaxWidth()
             .testTag("outfits_attachment_budget_meter"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -164,7 +165,7 @@ internal fun AttachmentBudgetMeter(
                 Text(
                     text = statusLabel,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = if (isFull) cs.error else cs.onSurfaceVariant,
+                    color = if (isFull) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .then(
                             if (isWarning || isFull) {
@@ -418,6 +419,7 @@ private fun HudAnchorsGridCard(
             .fillMaxWidth()
             .testTag("hud_anchor_grid"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -431,7 +433,7 @@ private fun HudAnchorsGridCard(
                     Icon(
                         imageVector = LinkpointIcons.Layout.Layers,
                         contentDescription = null,
-                        tint = cs.secondary,
+                        tint = contentCs.secondary,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(densityTokens.compactSpacing))
@@ -443,7 +445,7 @@ private fun HudAnchorsGridCard(
                         ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -455,7 +457,7 @@ private fun HudAnchorsGridCard(
                     Text(
                         text = stringResource(R.string.outfits_hud_anchors_screen_label),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -480,7 +482,7 @@ private fun HudAnchorsGridCard(
                                 if (pointId == null) {
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.TILE,
-                                        containerColor = cs.surfaceContainerLowest,
+                                        containerColor = contentCs.surfaceContainerLowest,
                                         borderColor = null,
                                         useDefaultBorder = false,
                                         modifier = Modifier
@@ -491,7 +493,7 @@ private fun HudAnchorsGridCard(
                                             Icon(
                                                 imageVector = LinkpointIcons.Nav.TilesGrid,
                                                 contentDescription = null,
-                                                tint = cs.outlineVariant,
+                                                tint = contentCs.outlineVariant,
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }
@@ -504,7 +506,7 @@ private fun HudAnchorsGridCard(
                                     val isSelected = isOccupied && selectedHudPointId == pointId
                                     val cellStyle = resolveHudAnchorCellStyle(
                                         look = look,
-                                        colorScheme = cs,
+                                        colorScheme = contentCs,
                                         isOccupied = isOccupied,
                                         isStacked = isStacked,
                                         isSelected = isSelected,
@@ -641,6 +643,7 @@ private fun BodyRegionOccupancyCard(
             .fillMaxWidth()
             .testTag("slot_region_card_${region.name.lowercase()}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -671,7 +674,7 @@ private fun BodyRegionOccupancyCard(
                         text = regionLabel,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.linkpointHeading(),
@@ -679,13 +682,13 @@ private fun BodyRegionOccupancyCard(
                     Text(
                         text = stringResource(R.string.outfits_slot_occupied_count, occupiedSlotCount, slots.size),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = if (occupiedSlotCount > 0) cs.primary else cs.onSurfaceVariant,
+                        color = if (occupiedSlotCount > 0) contentCs.primary else contentCs.onSurfaceVariant,
                     )
                 }
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -701,7 +704,7 @@ private fun BodyRegionOccupancyCard(
                         Text(
                             text = stringResource(R.string.outfits_slot_empty_region_hint),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     } else {
                         occupiedSlots.forEach { slot ->
@@ -747,6 +750,7 @@ private fun UnknownPointOccupancyCard(
             .fillMaxWidth()
             .testTag("slot_region_card_other"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -757,7 +761,7 @@ private fun UnknownPointOccupancyCard(
                 text = stringResource(R.string.outfits_slot_region_other),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.linkpointHeading(),
             )
             items.forEach { entry ->
@@ -801,11 +805,12 @@ private fun SlotPointHeaderRow(slot: AttachmentSlotOccupancy) {
                 borderColor = cs.tertiary,
                 modifier = Modifier.testTag("slot_point_stack_badge_${slot.pointId}"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = stringResource(R.string.outfits_slot_stacked_badge, slot.count),
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.tertiary,
+                    color = contentCs.tertiary,
                     modifier = Modifier.padding(horizontal = densityTokens.compactSpacing, vertical = 2.dp),
                 )
             }
@@ -898,7 +903,6 @@ internal fun AttachmentConflictResolverSheet(
     onDetachWornItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
     onRetryAttach: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val ctx = LocalContext.current
     val isCapMode = preview.exceedsAttachmentCap
@@ -949,6 +953,7 @@ internal fun AttachmentConflictResolverSheet(
         modifier = Modifier.testTag("attachment_conflict_resolver_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -967,8 +972,8 @@ internal fun AttachmentConflictResolverSheet(
                 // Slot conflict mode: amber-tinted list of displaced items + 3 stacked 48dp actions
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
-                    borderColor = cs.tertiary,
+                    containerColor = contentCs.themedSubtleContainerTint(ContainerTone.TERTIARY),
+                    borderColor = contentCs.tertiary,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("conflict_displaced_items_box"),
@@ -987,13 +992,13 @@ internal fun AttachmentConflictResolverSheet(
                                 Icon(
                                     imageVector = LinkpointIcons.Avatar.Outfit,
                                     contentDescription = null,
-                                    tint = cs.tertiary,
+                                    tint = contentCs.tertiary,
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
                                     text = displaced.name,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1068,7 +1073,7 @@ internal fun AttachmentConflictResolverSheet(
                         Icon(
                             imageVector = LinkpointIcons.Action.ClearList,
                             contentDescription = null,
-                            tint = if (canReplace) cs.error else cs.onSurfaceVariant,
+                            tint = if (canReplace) contentCs.error else contentCs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -1077,7 +1082,7 @@ internal fun AttachmentConflictResolverSheet(
                                 preview.displacedItems.size,
                                 preview.displacedItems.size,
                             ),
-                            color = if (canReplace) cs.error else cs.onSurfaceVariant,
+                            color = if (canReplace) contentCs.error else contentCs.onSurfaceVariant,
                             modifier = Modifier.padding(start = densityTokens.compactSpacing),
                         )
                     }
@@ -1150,7 +1155,7 @@ internal fun AttachmentConflictResolverSheet(
                             supportingContent = {
                                 Text(
                                     text = lockReason ?: ptName.ifBlank { stringResource(R.string.outfits_slot_region_other) },
-                                    color = if (lockReason != null) cs.error else cs.onSurfaceVariant,
+                                    color = if (lockReason != null) contentCs.error else contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

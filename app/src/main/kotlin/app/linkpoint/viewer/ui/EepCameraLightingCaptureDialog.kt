@@ -161,7 +161,6 @@ internal fun EepCameraLightingCaptureDialog(
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
     val dialogDisposed = remember { AtomicBoolean(false) }
@@ -271,6 +270,7 @@ internal fun EepCameraLightingCaptureDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -280,7 +280,7 @@ internal fun EepCameraLightingCaptureDialog(
             Text(
                 text = stringResource(R.string.world_eep_match_camera_hint),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             Box(
                 modifier = Modifier
@@ -329,7 +329,7 @@ internal fun EepCameraLightingCaptureDialog(
                 ) {
                     Text(
                         text = err,
-                        color = cs.error,
+                        color = contentCs.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
                             .weight(1f)

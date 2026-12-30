@@ -46,9 +46,9 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -82,7 +82,6 @@ internal fun ChatEmojiPickerSheet(
     onDismiss: () -> Unit,
     archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.CONTENT_READER,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val performHaptic = rememberHapticPerformer()
@@ -124,6 +123,7 @@ internal fun ChatEmojiPickerSheet(
         archetype = archetype,
         modifier = Modifier.testTag("chat_emoji_picker_sheet"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val isCompactHeight = rememberWindowHeightDp() < 480.dp
         val searchHeaderFocusController = rememberMovableFocusController(unifiedScroll)
@@ -137,7 +137,7 @@ internal fun ChatEmojiPickerSheet(
                 ),
             ) {
                 // Search input
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
@@ -146,7 +146,7 @@ internal fun ChatEmojiPickerSheet(
                         Icon(
                             imageVector = LinkpointIcons.Action.Search,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                     },
@@ -161,7 +161,7 @@ internal fun ChatEmojiPickerSheet(
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = stringResource(R.string.social_chat_emoji_search_clear_cd),
-                                    tint = cs.onSurfaceVariant,
+                                    tint = contentCs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -218,7 +218,7 @@ internal fun ChatEmojiPickerSheet(
                         Text(
                             text = stringResource(R.string.social_chat_emoji_no_results),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .padding(vertical = density.screenPadding)
                                 .testTag("chat_emoji_picker_empty"),
@@ -236,7 +236,7 @@ internal fun ChatEmojiPickerSheet(
                         Text(
                             text = stringResource(R.string.social_chat_emoji_category_recent),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .padding(vertical = density.microSpacing)
                                 .testTag("chat_emoji_recent_header"),
@@ -246,7 +246,7 @@ internal fun ChatEmojiPickerSheet(
                         Text(
                             text = stringResource(R.string.social_chat_emoji_recent_empty),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .padding(vertical = density.itemSpacing)
                                 .testTag("chat_emoji_recent_empty"),
@@ -261,7 +261,7 @@ internal fun ChatEmojiPickerSheet(
                         Text(
                             text = stringResource(R.string.social_chat_emoji_category_smileys),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.padding(top = density.itemSpacing, bottom = density.microSpacing),
                         )
                     },

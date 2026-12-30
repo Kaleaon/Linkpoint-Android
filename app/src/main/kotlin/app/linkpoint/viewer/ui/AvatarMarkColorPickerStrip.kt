@@ -74,6 +74,7 @@ internal fun AvatarMarkColorPickerStrip(
         containerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedFlowActionRow(
             horizontalSpacing = 2.dp,
             verticalSpacing = 2.dp,
@@ -87,8 +88,8 @@ internal fun AvatarMarkColorPickerStrip(
                     surface = stripSurface,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
-                val checkTint = remember(swatchColor, cs.onPrimary, cs.onSurface) {
-                    contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface)
+                val checkTint = remember(swatchColor, contentCs.onPrimary, contentCs.onSurface) {
+                    contactSetSwatchCheckTint(swatchColor, contentCs.onPrimary, contentCs.onSurface)
                 }
                 Box(
                     modifier = Modifier
@@ -111,7 +112,7 @@ internal fun AvatarMarkColorPickerStrip(
                             .clip(swatchShape)
                             .background(swatchColor)
                             .themedBorder(
-                                color = if (isSelected) cs.onSurface else cs.outlineVariant,
+                                color = if (isSelected) contentCs.onSurface else contentCs.outlineVariant,
                                 width = if (isSelected) 2.dp else 1.dp,
                                 shape = swatchShape,
                             ),
@@ -133,7 +134,7 @@ internal fun AvatarMarkColorPickerStrip(
                 label = clearLabel,
                 onClick = onClearColor,
                 enabled = selectedColor != null,
-                accent = cs.secondary,
+                accent = contentCs.secondary,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("${testTagPrefix}_clear_button"),

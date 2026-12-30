@@ -47,7 +47,6 @@ internal fun RoutineManageCard(
     onMoveDown: () -> Unit,
     onDelete: (() -> Unit)?,
 ) {
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val stepCountLabel = if (isRunning) {
         pluralStringResource(R.plurals.quick_routines_step_count_running, routine.steps.size, routine.steps.size)
@@ -60,6 +59,7 @@ internal fun RoutineManageCard(
             .fillMaxWidth()
             .testTag("automation_routine_card_${routine.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -73,7 +73,7 @@ internal fun RoutineManageCard(
                 Icon(
                     imageVector = routine.icon.toMaterialIcon(),
                     contentDescription = null,
-                    tint = if (isRunning) cs.primary else cs.onSurfaceVariant,
+                    tint = if (isRunning) contentCs.primary else contentCs.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -87,7 +87,7 @@ internal fun RoutineManageCard(
                     Text(
                         text = "$stepCountLabel · ${LocalizedQuickRoutines.localizedStepsSummary(context, routine)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

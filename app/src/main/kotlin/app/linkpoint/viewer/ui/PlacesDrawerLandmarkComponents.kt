@@ -177,6 +177,7 @@ internal fun PlacesLandmarkFolderRow(
             )
             .testTag(testTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -187,20 +188,20 @@ internal fun PlacesLandmarkFolderRow(
             Icon(
                 imageVector = if (expanded) LinkpointIcons.Nav.ExpandMore else LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
             Icon(
                 imageVector = LinkpointIcons.Inventory.Folder,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(20.dp),
             )
             Text(
                 text = "$name ($landmarkCount)",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

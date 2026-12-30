@@ -55,6 +55,7 @@ internal fun LandmarkDestinationFolderPicker(
                 )
                 .testTag(selectorTag),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -65,21 +66,21 @@ internal fun LandmarkDestinationFolderPicker(
                 Icon(
                     imageVector = LinkpointIcons.Inventory.Folder,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = selectedPath,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -87,7 +88,7 @@ internal fun LandmarkDestinationFolderPicker(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -96,6 +97,7 @@ internal fun LandmarkDestinationFolderPicker(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             for (folder in folders) {
                 ThemedDropdownMenuItem(
                     text = {
@@ -113,7 +115,7 @@ internal fun LandmarkDestinationFolderPicker(
                         Icon(
                             imageVector = LinkpointIcons.Inventory.Folder,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = frostedCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                     },

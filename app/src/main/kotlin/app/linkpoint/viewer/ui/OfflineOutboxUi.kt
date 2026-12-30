@@ -594,7 +594,6 @@ internal fun OfflineOutboxItemCard(
     onDiscard: () -> Unit,
     onRetry: (() -> Unit)?,
 ) {
-    val cs = MaterialTheme.colorScheme
     val locale = Locale.getDefault()
     val tsLabel = remember(item.createdAtMs, locale) {
         LocaleFormatters.formatLocalizedDateTime(item.createdAtMs, locale = locale)
@@ -648,6 +647,7 @@ internal fun OfflineOutboxItemCard(
             .fillMaxWidth()
             .testTag("offline_outbox_item_${item.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -675,7 +675,7 @@ internal fun OfflineOutboxItemCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -689,7 +689,7 @@ internal fun OfflineOutboxItemCard(
                     Text(
                         text = tsLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 OfflineOutboxStatusBadge(status = item.status)
@@ -698,7 +698,7 @@ internal fun OfflineOutboxItemCard(
             if (isStale) {
                 ThemedSurface(
                     shape = LocalLinkpointLook.current.badgeShape,
-                    containerColor = cs.tertiaryContainer,
+                    containerColor = contentCs.tertiaryContainer,
                     modifier = Modifier.testTag("offline_outbox_stale_${item.id}"),
                 ) {
                     Row(
@@ -709,13 +709,13 @@ internal fun OfflineOutboxItemCard(
                         Icon(
                             imageVector = LinkpointIcons.Status.PresenceAway,
                             contentDescription = null,
-                            tint = cs.onTertiaryContainer,
+                            tint = contentCs.onTertiaryContainer,
                             modifier = Modifier.size(12.dp),
                         )
                         Text(
                             text = stringResource(R.string.offline_outbox_stale_badge),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onTertiaryContainer,
+                            color = contentCs.onTertiaryContainer,
                         )
                     }
                 }
@@ -725,7 +725,7 @@ internal fun OfflineOutboxItemCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -749,7 +749,7 @@ internal fun OfflineOutboxItemCard(
                 Text(
                     text = err,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier.testTag("offline_outbox_error_${item.id}"),
                 )
             }
@@ -1189,7 +1189,6 @@ internal fun OfflineOutboxStudioBuildEditDialog(
         onError: (String) -> Unit,
     ) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val activeQuote = quotedUploadFeeLinden?.takeIf { it > 0 }
     val approvedFee = payload.approvedUploadFeeLinden
@@ -1242,6 +1241,7 @@ internal fun OfflineOutboxStudioBuildEditDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             Text(
                 text = payload.projectName,
@@ -1297,7 +1297,7 @@ internal fun OfflineOutboxStudioBuildEditDialog(
                     Text(
                         text = stringResource(R.string.offline_outbox_build_quoted_fee_hint, activeQuote),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         modifier = Modifier.testTag("offline_outbox_build_quoted_fee_hint"),
                     )
                 }
@@ -1309,7 +1309,7 @@ internal fun OfflineOutboxStudioBuildEditDialog(
                 Text(
                     text = stringResource(R.string.offline_build_outbox_conflict_policy_label),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier
@@ -1334,7 +1334,7 @@ internal fun OfflineOutboxStudioBuildEditDialog(
                 Text(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier
                         .linkpointAssertiveAlert()
                         .testTag("offline_outbox_build_error"),
@@ -1351,7 +1351,6 @@ internal fun OfflineOutboxReadyBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = modifier
@@ -1359,6 +1358,7 @@ internal fun OfflineOutboxReadyBanner(
             .fillMaxWidth()
             .testTag("offline_outbox_ready_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1367,7 +1367,7 @@ internal fun OfflineOutboxReadyBanner(
             Icon(
                 imageVector = LinkpointIcons.Comms.Outbox,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(22.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -1383,7 +1383,7 @@ internal fun OfflineOutboxReadyBanner(
                         pendingCount,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             ThemedButton(
@@ -1420,7 +1420,6 @@ internal fun OfflineOutboxReviewSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     var deselectedIds by rememberSaveable(
         stateSaver = listSaver<Set<String>, String>(
             save = { it.toList() },
@@ -1501,6 +1500,7 @@ internal fun OfflineOutboxReviewSheet(
             )
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1511,7 +1511,7 @@ internal fun OfflineOutboxReviewSheet(
                 Text(
                     text = notice,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     modifier = Modifier
                         .linkpointPoliteStatus(notice)
                         .testTag("offline_outbox_review_notice"),

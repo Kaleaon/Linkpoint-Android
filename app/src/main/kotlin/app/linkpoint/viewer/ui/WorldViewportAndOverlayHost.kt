@@ -295,7 +295,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     maxHeight: androidx.compose.ui.unit.Dp,
     viewportMaxHeight: androidx.compose.ui.unit.Dp,
     isDesktopViewport: Boolean,
-    isCompactPhone: Boolean,
+    isCompactPane: Boolean,
     isTabletViewport: Boolean,
     isNarrowActionStack: Boolean,
     joystickDiameter: androidx.compose.ui.unit.Dp,
@@ -392,7 +392,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         hudTopClearance = hudTopClearance,
         hudBottomClearance = hudBottomClearance,
         measuredBannerHeight = measuredBannerHeightDp,
-        isCompactPhone = isCompactPhone,
+        isCompactPhone = isCompactPane,
         bannerActive = bannerActiveForDesktopHud,
         camFlyOnTrailingEdge = camFlyOnTrailingEdge,
         measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
@@ -429,6 +429,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         isFlying = isFlying,
         hasWornHud = hasWornHud,
         hudAdjustActive = hudEditLayoutMode,
+        isTabletViewport = isTabletViewport,
     )
     val minimapBounds = if (
         defaultSlotOccupancy.isMinimapOccupyingDefaultSlot(miniMapState.visible) &&

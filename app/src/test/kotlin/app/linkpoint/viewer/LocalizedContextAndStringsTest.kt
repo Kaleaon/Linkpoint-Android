@@ -74,6 +74,35 @@ class LocalizedContextAndStringsTest {
     }
 
     @Test
+    fun localizedContextProviderWrapsAcrossApi29To32AndFallsBackInExternalRoutineReceiver() {
+        val base: Context = FakeContext()
+        val wrapped: Context = FakeContext()
+
+        for (sdkInt in Build.VERSION_CODES.Q..Build.VERSION_CODES.S_V2) {
+            val result = LocalizedContextProvider.wrapInternal(
+                context = base,
+                sdkInt = sdkInt,
+                storedLocaleTagsProvider = { "ja" },
+                createConfigContext = { ctx, tags ->
+                    assertSame(base, ctx)
+                    assertEquals("ja", tags)
+                    wrapped
+                },
+            )
+            assertSame("Expected wrapped context on API $sdkInt", wrapped, result)
+        }
+
+        assertEquals(
+            app.linkpoint.viewer.appfunctions.ExternalRoutineTriggerReceiver.RESULT_DATA_TIMEOUT,
+            app.linkpoint.viewer.appfunctions.ExternalRoutineTriggerReceiver.resolveTimeoutMessage(base),
+        )
+        assertEquals(
+            app.linkpoint.viewer.appfunctions.ExternalRoutineTriggerReceiver.RESULT_DATA_UNEXPECTED_ERROR,
+            app.linkpoint.viewer.appfunctions.ExternalRoutineTriggerReceiver.resolveUnexpectedErrorMessage(base),
+        )
+    }
+
+    @Test
     fun localizedContextProviderDelegatesToLocaleManagerOnApi33Plus() {
         val base: Context = FakeContext()
         var createCalled = false
@@ -491,6 +520,7 @@ class LocalizedContextAndStringsTest {
         // Verify every target Android surface uses LocalizedContextProvider or AppLocaleController.wrapContext.
         val targetFiles = listOf(
             "BubbleChatActivity.kt",
+            "LauncherShortcutActivity.kt",
             "LauncherShortcutPublisher.kt",
             "LocalGridService.kt",
             "McpBridgeService.kt",
@@ -498,6 +528,14 @@ class LocalizedContextAndStringsTest {
             "SessionServiceSupport.kt",
             "BackgroundNotificationManager.kt",
             "BackgroundNotificationStrings.kt",
+            "groups/ScheduledGroupNoticeCoordinator.kt",
+            "appfunctions/ExternalRoutineTriggerReceiver.kt",
+            "ViewerHostPresenceNotificationCollectors.kt",
+            "ViewerHostAccountSwitcherExtensions.kt",
+            "ViewerHostInventoryAppearanceDomain.kt",
+            "ViewerHostInboundRoutingExtensions.kt",
+            "ViewerHostCoordinatorWiring.kt",
+            "wear/LinkpointWearableListenerService.kt",
             "voice/VoiceCallNotifications.kt",
             "update/UpdateNotifications.kt",
             "widgets/PresenceGlanceWidget.kt",
@@ -514,13 +552,19 @@ class LocalizedContextAndStringsTest {
             )
         }
 
-        // Verify all 11 supported locale resource files define dynamic shortcut long labels.
+        // Verify all 11 supported locale resource files define dynamic shortcut long labels
+        // and localized ExternalRoutineTriggerReceiver error messages.
         val resDir = File(repoRoot, "app/src/main/res")
         SUPPORTED_LOCALE_FOLDERS.forEach { folder ->
-            val xml = readSource(File(resDir, "$folder/strings.xml"))
-            listOf("shortcut_switch_account_long", "shortcut_teleport_landmark_long").forEach { key ->
+            val xml = loadLocaleStringsXml(File(resDir, folder))
+            listOf(
+                "shortcut_switch_account_long",
+                "shortcut_teleport_landmark_long",
+                "app_functions_error_external_routine_timeout",
+                "app_functions_error_external_routine_unexpected",
+            ).forEach { key ->
                 assertTrue(
-                    "Missing $key in $folder/strings.xml",
+                    "Missing $key in $folder",
                     """name="$key"""" in xml,
                 )
             }
@@ -1071,6 +1115,11 @@ class LocalizedContextAndStringsTest {
             "ui/InfoScreens.kt",
             "ui/InventoryScreen.kt",
             "ui/GroupsScreen.kt",
+            "ui/InviteGroupMemberDialog.kt",
+            "ui/GroupMemberCard.kt",
+            "ui/GroupChatSilencePreferenceRow.kt",
+            "ui/PostGroupNoticeDialog.kt",
+            "ui/PostGroupNoticeDialogContent.kt",
             "ui/InventoryActionBottomSheet.kt",
             "ui/ProfileExtrasDialog.kt",
             "ui/MapScreen.kt",

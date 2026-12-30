@@ -2831,6 +2831,256 @@ class SharedReportJunitTest(unittest.TestCase):
                 allow_pending_calibration=True,
             )
 
+    def test_zero_baseline_ping_rtt_honors_ping_min_delta_and_pass_warn_fail_thresholds(self):
+        # Non-ping zero-elapsed operations still clamp to MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS (10.0ms).
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                0.0, default_min_delta=250.0, min_delta_rel_cap=0.15
+            ),
+            report_junit.MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS,
+        )
+        # Ping RTT zero-baseline resolution (zero_baseline_max_floor=None) honors pingRttMinDeltaMs.
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                0.0,
+                metric_override=25.0,
+                default_min_delta=25.0,
+                min_delta_rel_cap=0.15,
+                zero_baseline_max_floor=None,
+            ),
+            25.0,
+        )
+
+        baseline_doc = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+                "pingRttSoftThresholdPct": 50.0,
+                "pingRttHardThresholdPct": 150.0,
+                "pingRttMinDeltaMs": 25.0,
+            },
+            "metrics": {
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::login": {
+                    "elapsedMs": 90.0,
+                },
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::zero_op": {
+                    "elapsedMs": 0.0,
+                    "allowZeroElapsedMs": True,
+                },
+            },
+            "telemetry": {
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName": {
+                    "lastPingRttMs": 0.0,
+                },
+                "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder": {
+                    "lastPingRttMs": 0.0,
+                    "pingRttMinDeltaMs": 40.0,
+                },
+            },
+        }
+        report_junit.validate_latency_baseline_document(baseline_doc)
+
+        ping_key = "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::lastPingRttMs"
+        for current_ping, expected_status in (
+            (0.0, "PASS"),
+            (10.0, "PASS"),
+            (24.9, "PASS"),
+            (25.0, "WARN"),
+            (37.4, "WARN"),
+            (37.5, "FAIL"),
+            (60.0, "FAIL"),
+        ):
+            with self.subTest(current_ping=current_ping, expected_status=expected_status):
+                rows = {
+                    row["key"]: row
+                    for row in report_junit.compare_latency_against_baseline(
+                        [
+                            {
+                                "suite": "OpenSimLiveSessionTest",
+                                "testName": "teleportToTheNeighbourAndBackByName",
+                                "lastPingRttMs": current_ping,
+                                "operations": [],
+                            }
+                        ],
+                        baseline_doc,
+                    )
+                }
+                self.assertEqual(rows[ping_key]["status"], expected_status)
+                self.assertAlmostEqual(rows[ping_key]["minDeltaMs"], 25.0)
+                self.assertFalse(float("inf") == rows[ping_key]["deltaPct"])
+
+        # Per-suite pingRttMinDeltaMs override (40.0ms) is honored on a 0.0ms baseline.
+        custom_key = (
+            "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::lastPingRttMs"
+        )
+        for current_ping, expected_status in ((39.9, "PASS"), (40.0, "WARN"), (60.0, "FAIL")):
+            with self.subTest(custom_ping=current_ping, expected_status=expected_status):
+                rows = {
+                    row["key"]: row
+                    for row in report_junit.compare_latency_against_baseline(
+                        [
+                            {
+                                "suite": "OpenSimLiveSocialTest",
+                                "testName": "aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder",
+                                "lastPingRttMs": current_ping,
+                                "operations": [],
+                            }
+                        ],
+                        baseline_doc,
+                    )
+                }
+                self.assertEqual(rows[custom_key]["status"], expected_status)
+                self.assertAlmostEqual(rows[custom_key]["minDeltaMs"], 40.0)
+
+        # Non-ping zero-elapsed operation retains strict 10.0ms cap and FAIL at 10.0ms.
+        zero_op_key = "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::zero_op"
+        op_rows = {
+            row["key"]: row
+            for row in report_junit.compare_latency_against_baseline(
+                [
+                    {
+                        "suite": "OpenSimLiveSessionTest",
+                        "testName": "teleportToTheNeighbourAndBackByName",
+                        "operations": [{"name": "zero_op", "elapsedMs": 10.0}],
+                    }
+                ],
+                baseline_doc,
+            )
+        }
+        self.assertEqual(op_rows[zero_op_key]["status"], "FAIL")
+        self.assertAlmostEqual(
+            op_rows[zero_op_key]["minDeltaMs"],
+            report_junit.MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS,
+        )
+
+    def test_validate_latency_baseline_rejects_login_teleport_and_chat_echo_outliers_under_provenance(self):
+        expected_digest = "a" * 64
+        clean_doc = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "b" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "52238761901",
+                "instrumentationSha256": expected_digest,
+            },
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+                "minAbsNoiseFloorMs": 100.0,
+            },
+            "metrics": {
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::login": {"elapsedMs": 95.0},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {"elapsedMs": 82.0},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin_region_handshake": {"elapsedMs": 71.9},
+                "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends::social_pair_login": {
+                    "elapsedMs": 145.0
+                },
+                "OpenSimLiveSessionTest.teleportHome::inter_region_teleport": {"elapsedMs": 3100.8},
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_out": {
+                    "elapsedMs": 3050.4
+                },
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_back": {
+                    "elapsedMs": 3200.0
+                },
+                "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_offer_delivery": {
+                    "elapsedMs": 101.2
+                },
+                "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::chat_echo": {"elapsedMs": 62.6},
+                "OpenSimLiveSessionTest.profileRequestReturnsWithoutBreakingTheSession::chat_echo": {
+                    "elapsedMs": 50.6
+                },
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo": {
+                    "elapsedMs": 55.0
+                },
+            },
+        }
+        report_junit.validate_latency_baseline_document(
+            clean_doc,
+            require_run_provenance=True,
+            expected_instrumentation_sha256=expected_digest,
+        )
+
+        # Login retry stalls (>= 3000ms) are rejected under --require-run-provenance.
+        for login_key, bad_ms in (
+            ("OpenSimLiveSessionTest.canLogOutAndInAgain::login", 3000.0),
+            ("OpenSimLiveSessionTest.canLogOutAndInAgain::relogin", 3577.5),
+            (
+                "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends::social_pair_login",
+                3586.6,
+            ),
+        ):
+            with self.subTest(login_outlier=login_key, elapsed_ms=bad_ms):
+                bad_doc = {
+                    **clean_doc,
+                    "metrics": {**clean_doc["metrics"], login_key: {"elapsedMs": bad_ms}},
+                }
+                report_junit.validate_latency_baseline_document(bad_doc, require_run_provenance=False)
+                with self.assertRaisesRegex(ValueError, "login retry outlier"):
+                    report_junit.validate_latency_baseline_document(
+                        bad_doc,
+                        require_run_provenance=True,
+                        expected_instrumentation_sha256=expected_digest,
+                    )
+
+        # Teleport stalls (> 20s absolute or > peer-relative limit) are rejected under --require-run-provenance.
+        for tp_key, bad_ms in (
+            ("OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_back", 25318.3),
+            ("OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home", 35445.3),
+            (
+                "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_offer_arrival",
+                38952.3,
+            ),
+            ("OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_back", 16000.0),
+        ):
+            with self.subTest(teleport_outlier=tp_key, elapsed_ms=bad_ms):
+                bad_doc = {
+                    **clean_doc,
+                    "metrics": {**clean_doc["metrics"], tp_key: {"elapsedMs": bad_ms}},
+                }
+                with self.assertRaisesRegex(ValueError, "teleport stall outlier"):
+                    report_junit.validate_latency_baseline_document(
+                        bad_doc,
+                        require_run_provenance=True,
+                        expected_instrumentation_sha256=expected_digest,
+                    )
+
+        # chat_echo stalls (> 5s absolute or > peer-relative limit) are rejected under --require-run-provenance.
+        for bad_chat_ms in (9221.3, 2500.0):
+            with self.subTest(chat_echo_outlier_ms=bad_chat_ms):
+                bad_doc = {
+                    **clean_doc,
+                    "metrics": {
+                        **clean_doc["metrics"],
+                        "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo": {
+                            "elapsedMs": bad_chat_ms
+                        },
+                    },
+                }
+                with self.assertRaisesRegex(ValueError, "chat_echo stall outlier"):
+                    report_junit.validate_latency_baseline_document(
+                        bad_doc,
+                        require_run_provenance=True,
+                        expected_instrumentation_sha256=expected_digest,
+                    )
+
+        # Committed baseline with pendingCalibration removed without re-calibration fails strict provenance.
+        committed_path = os.path.join(os.path.dirname(__file__), "opensim_live_latency_baseline.json")
+        committed_raw = report_junit.load_json_strict(committed_path)
+        stripped = {k: v for k, v in committed_raw.items() if k != "pendingCalibration"}
+        stripped["commit"] = {**stripped["commit"], "instrumentationSha256": expected_digest}
+        with self.assertRaisesRegex(ValueError, "outlier|sub-millisecond"):
+            report_junit.validate_latency_baseline_document(
+                stripped,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

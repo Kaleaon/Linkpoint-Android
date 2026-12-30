@@ -165,6 +165,7 @@ internal fun SharedMediaAddressBar(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("shared_media_address_bar"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -177,14 +178,14 @@ internal fun SharedMediaAddressBar(
                 Icon(
                     imageVector = if (isHttps) LinkpointIcons.System.Locked else LinkpointIcons.World.PublicGlobe,
                     contentDescription = if (isHttps) "HTTPS" else "URL",
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                 Text(
                     text = displayUrl,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -205,7 +206,7 @@ internal fun SharedMediaAddressBar(
                     Icon(
                         imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_shared_media_reload_cd),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }

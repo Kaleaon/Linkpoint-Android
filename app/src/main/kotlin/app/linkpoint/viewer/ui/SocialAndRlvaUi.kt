@@ -492,7 +492,6 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
         }
 
         items(groupedRestrictions, key = { "obj_${it.key}" }) { (objectId, list) ->
-            val cs = MaterialTheme.colorScheme
             val look = LocalLinkpointLook.current
             val selfAgentId = host.session.selfId
             val objectFallback = stringResource(R.string.social_rlva_object_fallback)
@@ -521,6 +520,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                     vertical = look.densityTokens.listSpacing,
                 ),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -531,7 +531,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                             text = objName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -562,7 +562,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                                     ),
                                     vertical = look.densityTokens.microSpacing,
                                 ),
-                                containerColor = cs.surfaceContainer,
+                                containerColor = contentCs.surfaceContainer,
                             ) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
@@ -571,12 +571,12 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                                     Text(
                                         text = plainDesc,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                     )
                                     Text(
                                         text = "($rawCode)",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
-                                        color = cs.secondary,
+                                        color = contentCs.secondary,
                                     )
                                 }
                             }
@@ -586,7 +586,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                         Text(
                             text = ownerLabel,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                 }
@@ -596,7 +596,6 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
 
     if (lastBlocked != null) {
         item(key = "last_blocked_preview") {
-            val cs = MaterialTheme.colorScheme
             val look = LocalLinkpointLook.current
             ThemedCard(
                 onClick = onOpenCommandLog,
@@ -612,6 +611,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("rlva_last_blocked_preview"),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -625,21 +625,21 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                                 lastBlocked.objectName,
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = stringResource(R.string.social_rlva_view_command_log),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
+                            color = frostedCs.primary,
                             fontWeight = FontWeight.Medium,
                         )
                     }
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronRight,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = frostedCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -767,6 +767,7 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                     vertical = look.densityTokens.listSpacing,
                 ),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -776,7 +777,7 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                         Text(
                             text = entry.rawCommand,
                             style = MaterialTheme.typography.labelLarge.copy(fontFamily = look.monoFontFamily),
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -795,7 +796,7 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                             rlvaCategoryLabel(entry.category),
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -808,7 +809,7 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                             Text(
                                 text = stringResource(R.string.social_rlva_owner_uuid, entry.ownerId.toString()),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -818,7 +819,7 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                                     Text(
                                         text = stringResource(R.string.social_rlva_log_owner_trusted),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.primary,
+                                        color = contentCs.primary,
                                     )
                                 } else {
                                     ThemedButton(

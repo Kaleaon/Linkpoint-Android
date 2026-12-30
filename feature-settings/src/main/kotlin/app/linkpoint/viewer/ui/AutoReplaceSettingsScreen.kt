@@ -242,6 +242,7 @@ fun AutoReplaceSettingsScreen(
                         .fillMaxWidth()
                         .testTag("auto_replace_top_bar"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     ResponsiveReadingChromeContainer {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
@@ -274,7 +275,7 @@ fun AutoReplaceSettingsScreen(
                                 Text(
                                     text = viewerStringResource("settings_auto_replace_screen_title", "Auto-Replace Settings"),
                                     style = topBarTitleStyle,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.semantics { heading() },
@@ -304,6 +305,7 @@ fun AutoReplaceSettingsScreen(
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        val frostedCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -314,12 +316,12 @@ fun AutoReplaceSettingsScreen(
                                 Text(
                                     text = enableTitle,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = cs.onSurface,
+                                    color = frostedCs.onSurface,
                                 )
                                 Text(
                                     text = viewerStringResource("settings_auto_replace_enable_subtitle", "Expand chat keywords automatically as you type"),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                     modifier = Modifier.padding(top = 2.dp),
                                 )
                             }
@@ -461,10 +463,11 @@ fun AutoReplaceSettingsScreen(
                         ThemedCard(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
+                            val innerCs = MaterialTheme.colorScheme
                             Text(
                                 text = viewerStringResource("settings_auto_replace_no_lists", "No replacement lists configured. Tap New List or Import List to add one."),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
+                                color = innerCs.onSurfaceVariant,
                             )
                         }
                     }
@@ -615,6 +618,7 @@ private fun AutoReplaceListCard(
             }
             .testTag("auto_replace_list_card_${list.name}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -631,7 +635,7 @@ private fun AutoReplaceListCard(
                 Text(
                     text = list.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -644,7 +648,7 @@ private fun AutoReplaceListCard(
                         list.entries.size,
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             ThemedIconButton(
@@ -703,13 +707,13 @@ private fun AutoReplaceEntriesCard(
     selectedList: AutoReplaceList,
     onEditEntry: (keyword: String, replacement: String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
         // guardrail-allow-zero-padding: full-bleed dividers between clickable entry rows with per-row padding
         contentPadding = PaddingValues(0.dp),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val entryList = selectedList.entries.entries.toList()
         if (entryList.isEmpty()) {
             LinkpointStateBlock(
@@ -755,19 +759,19 @@ private fun AutoReplaceEntriesCard(
                             text = keyword,
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = LocaleFormatters.directionalArrow(),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         Text(
                             text = replacement,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
