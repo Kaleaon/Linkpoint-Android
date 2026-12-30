@@ -8936,6 +8936,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Distanza di disegno avatar</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Come il mondo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distanza per gli avatar remoti e i loro allegati senza ridurre la distanza di disegno del mondo. Il tuo avatar resta sempre visibile.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distanza di disegno del mondo, il regolatore dei fotogrammi o RLVa stanno attualmente limitando la distanza attiva degli avatar remoti.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 metri</string>
     <string name="settings_graphics_avatar_lod_label">Dettaglio mesh avatar (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Come il mondo</string>
@@ -8975,6 +8976,7 @@
     <string name="settings_graphics_badge_governor_balanced">Regolatore: Bilanciato</string>
     <string name="settings_graphics_badge_governor_conserve">Regolatore: Risparmio</string>
     <string name="settings_graphics_badge_hardware_limit">Limite hardware</string>
+    <string name="settings_graphics_badge_high_end_tier">Fascia alta</string>
     <string name="settings_graphics_badge_thermal_limit">Limite termico</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Risparmio batteria (30 FPS)"</string>
@@ -14835,6 +14837,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_a11y_role_resident">Residente</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Attivo</string>
+    <string name="world_accordion_active_count_cd">%1$d attivi</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementi</item>
+        <item quantity="other">%1$d elementi</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">Compresso</string>
     <string name="world_action_accordion_expanded">Espanso</string>
     <plurals name="world_action_arc_label">
@@ -19570,6 +19578,21 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_tool_dock_detent_peek">Intestazione compatta</string>
     <string name="world_tool_dock_drag_handle_cd">Ridimensiona pannello strumenti ancorato</string>
     <string name="world_tool_dock_expand">Espandi pannello strumenti</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="one">%1$d strumento attivo</item>
+        <item quantity="many">%1$d strumenti attivi</item>
+        <item quantity="other">%1$d strumenti attivi</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="one">%1$d destinazione</item>
+        <item quantity="many">%1$d destinazioni</item>
+        <item quantity="other">%1$d destinazioni</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="one">%1$d strumento</item>
+        <item quantity="many">%1$d strumenti</item>
+        <item quantity="other">%1$d strumenti</item>
+    </plurals>
     <string name="world_tools_animation_explorer">Esplora animazioni</string>
     <string name="world_tools_avatar_health">Salute avatar</string>
     <string name="world_tools_cache_assets">Cache e risorse</string>

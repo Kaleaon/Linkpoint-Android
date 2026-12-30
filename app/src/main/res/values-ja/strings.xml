@@ -8400,6 +8400,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">アバター描画距離</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">ワールドに合わせる</string>
     <string name="settings_graphics_avatar_draw_distance_summary">ワールド描画距離を縮めずに遠方のアバターと装着品の描画距離を制限します。自分のアバターは常に表示されます。</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">ワールド描画距離、フレームガバナー、またはRLVaにより、現在リモートアバターの有効描画距離が制限されています。</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 メートル</string>
     <string name="settings_graphics_avatar_lod_label">アバターメッシュ詳細 (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">ワールドに合わせる</string>
@@ -8439,6 +8440,7 @@
     <string name="settings_graphics_badge_governor_balanced">ガバナー: バランス</string>
     <string name="settings_graphics_badge_governor_conserve">ガバナー: 省電力</string>
     <string name="settings_graphics_badge_hardware_limit">ハードウェア制限</string>
+    <string name="settings_graphics_badge_high_end_tier">ハイエンド層</string>
     <string name="settings_graphics_badge_thermal_limit">熱制限</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 省電力 (30 FPS)"</string>
@@ -13961,6 +13963,10 @@
     <string name="world_a11y_role_resident">住人</string>
     <string name="world_a11y_target_label">%1$s、%2$s、%3$s</string>
     <string name="world_accordion_active_badge">有効</string>
+    <string name="world_accordion_active_count_cd">%1$d件が有効</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="other">%1$d項目</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">折りたたみ</string>
     <string name="world_action_accordion_expanded">展開中</string>
     <plurals name="world_action_arc_label">
@@ -18314,6 +18320,15 @@
     <string name="world_tool_dock_detent_peek">ヘッダーのみ表示</string>
     <string name="world_tool_dock_drag_handle_cd">ドックされたツールパネルのサイズを変更</string>
     <string name="world_tool_dock_expand">ツールパネルの拡大</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="other">有効なツール%1$d件</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="other">移動先%1$d件</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="other">ツール%1$d件</item>
+    </plurals>
     <string name="world_tools_animation_explorer">アニメーション一覧</string>
     <string name="world_tools_avatar_health">アバター状態</string>
     <string name="world_tools_cache_assets">キャッシュとアセット</string>

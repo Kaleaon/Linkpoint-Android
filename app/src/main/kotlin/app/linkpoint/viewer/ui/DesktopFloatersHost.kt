@@ -238,6 +238,7 @@ internal fun DesktopFloatersHost(
     onDesktopModalOverlayOpenChanged: ((Boolean) -> Unit)? = null,
     floaterFocusRequestNonce: Int = 0,
     onReturnFocusToViewport: (() -> Unit)? = null,
+    destinationBadges: Map<NavDestination, Int>? = null,
 ) {
     val layoutState by host.layoutState.collectAsStateWithLifecycle()
     val shadedPanels by host.shadedLayoutPanels.collectAsStateWithLifecycle()
@@ -557,6 +558,7 @@ internal fun DesktopFloatersHost(
                                                         panelId = panelId,
                                                         canOpenNewInventoryWindow = canOpenMoreInventoryWindows,
                                                         hasMultipleInventoryWindows = openInventoryFloaterCount > 1,
+                                                        destinationBadges = destinationBadges,
                                                     )
                                                 }
                                             }
@@ -914,6 +916,7 @@ internal fun DesktopFloaterPanelContent(
     panelId: String,
     canOpenNewInventoryWindow: Boolean = true,
     hasMultipleInventoryWindows: Boolean = false,
+    destinationBadges: Map<NavDestination, Int>? = null,
 ) {
     val inventoryHostContext = if (LpLayoutModel.isInventoryPanelId(panelId)) {
         InventoryHostContext(
@@ -944,11 +947,21 @@ internal fun DesktopFloaterPanelContent(
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                    DesktopFloaterTargetContent(host = host, target = target, panelId = panelId)
+                    DesktopFloaterTargetContent(
+                        host = host,
+                        target = target,
+                        panelId = panelId,
+                        destinationBadges = destinationBadges,
+                    )
                 }
             }
         } else {
-            DesktopFloaterTargetContent(host = host, target = target, panelId = panelId)
+            DesktopFloaterTargetContent(
+                host = host,
+                target = target,
+                panelId = panelId,
+                destinationBadges = destinationBadges,
+            )
         }
     }
 }
@@ -958,6 +971,7 @@ private fun DesktopFloaterTargetContent(
     host: ViewerHost,
     target: DesktopFloaterContentTarget,
     panelId: String,
+    destinationBadges: Map<NavDestination, Int>? = null,
 ) {
     when (target) {
         DesktopFloaterContentTarget.CHAT,
@@ -986,7 +1000,11 @@ private fun DesktopFloaterTargetContent(
         DesktopFloaterContentTarget.GRID_CONSOLE,
         DesktopFloaterContentTarget.VOICE,
         DesktopFloaterContentTarget.MORE_FALLBACK,
-        -> DesktopFloaterSystemAndToolsContent(host = host, target = target)
+        -> DesktopFloaterSystemAndToolsContent(
+            host = host,
+            target = target,
+            destinationBadges = destinationBadges,
+        )
     }
 }
 
@@ -1065,6 +1083,7 @@ private fun DesktopFloaterAvatarAndEconomyContent(
 private fun DesktopFloaterSystemAndToolsContent(
     host: ViewerHost,
     target: DesktopFloaterContentTarget,
+    destinationBadges: Map<NavDestination, Int>? = null,
 ) {
     when (target) {
         DesktopFloaterContentTarget.SETTINGS -> DesktopSettingsFloaterRouter(host = host)
@@ -1097,6 +1116,7 @@ private fun DesktopFloaterSystemAndToolsContent(
                     onSelectNavDestination = { destination ->
                         openDesktopMoreFallbackDestination(destination = destination, host = host)
                     },
+                    destinationBadges = destinationBadges,
                 )
             }
         }
