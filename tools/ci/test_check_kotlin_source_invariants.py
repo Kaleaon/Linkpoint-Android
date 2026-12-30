@@ -14,7 +14,6 @@ if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
 from check_kotlin_source_invariants import (
-    COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     COMPOSE_STABILITY_CONF_REL_PATH,
     CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
     ICON_REGISTRY_REL_PATH,
@@ -50,13 +49,11 @@ from check_kotlin_source_invariants import (
     find_raw_icon_button_or_dropdown_violations,
     find_raw_material_icons_violations,
     find_scaffold_insets_violations,
-    find_stale_collect_as_state_allowlist_entries,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
     find_width_in_before_fractional_fill_max_width,
     find_world_hud_drawer_scope_violations,
     is_package_level_wildcard,
-    load_collect_as_state_allowlist,
     load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
     mask_kotlin_strings_and_comments,
@@ -592,7 +589,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
 
-    # --- Invariant 10: Lifecycle-aware collectAsStateWithLifecycle shrinking allowlist ---
+    # --- Invariant 10: Lifecycle-aware collectAsStateWithLifecycle ---
 
     def test_collect_as_state_rejects_unlisted_calls_and_allows_lifecycle_comments_and_strings(
         self,
@@ -603,12 +600,10 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             "    val b by cold.collectAsState(initial = \"x\")\n"
             "}\n"
         )
-        violations, count = find_collect_as_state_violations(
+        violations = find_collect_as_state_violations(
             bad_source,
             "app/src/main/kotlin/app/linkpoint/viewer/ui/NewScreen.kt",
-            allowlist={},
         )
-        self.assertEqual(count, 2)
         self.assertEqual(len(violations), 2)
         self.assertIn("NewScreen.kt:2:", violations[0])
         self.assertIn("collectAsStateWithLifecycle()", violations[0])
@@ -623,97 +618,11 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             '    val b by cold.collectAsStateWithLifecycle(initialValue = "x")\n'
             "}\n"
         )
-        violations, count = find_collect_as_state_violations(
+        violations = find_collect_as_state_violations(
             good_source,
             "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeScreen.kt",
-            allowlist={},
         )
-        self.assertEqual(count, 0)
         self.assertEqual(violations, [])
-
-    def test_collect_as_state_allowlisted_files_have_no_count_ceiling(self) -> None:
-        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
-        allowlist = {rel_path: 2}
-
-        within_budget = (
-            "fun Legacy(a: StateFlow<Int>, b: StateFlow<Int>) {\n"
-            "    val x by a.collectAsState()\n"
-            "    val y by b.collectAsState()\n"
-            "}\n"
-        )
-        violations, count = find_collect_as_state_violations(within_budget, rel_path, allowlist)
-        self.assertEqual(count, 2)
-        self.assertEqual(violations, [])
-
-        over_budget = (
-            "fun Legacy(a: StateFlow<Int>, b: StateFlow<Int>, c: StateFlow<Int>) {\n"
-            "    val x by a.collectAsState()\n"
-            "    val y by b.collectAsState()\n"
-            "    val z by c.collectAsState()\n"
-            "}\n"
-        )
-        violations, count = find_collect_as_state_violations(over_budget, rel_path, allowlist)
-        self.assertEqual(count, 3)
-        self.assertEqual(violations, [])
-
-    def test_collect_as_state_stale_entries_are_informational(self) -> None:
-        allowlist = {
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/MigratedScreen.kt": 4,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/StillLegacyScreen.kt": 2,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/DeletedScreen.kt": 1,
-        }
-        observed = {
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/StillLegacyScreen.kt": 1,
-        }
-        violations = find_stale_collect_as_state_allowlist_entries(observed, allowlist)
-        self.assertEqual(violations, [])
-
-    def test_load_collect_as_state_allowlist_rejects_zero_or_invalid_entries(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            allowlist_file = Path(tmp) / "collect_as_state_allowlist.txt"
-            allowlist_file.write_text(
-                "# Comment line\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Valid.kt 3\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Zero.kt 0\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Valid.kt 2\n"
-                "malformed_entry_only\n",
-                encoding="utf-8",
-            )
-            parsed, errors = load_collect_as_state_allowlist(allowlist_file)
-            self.assertEqual(
-                parsed,
-                {"app/src/main/kotlin/app/linkpoint/viewer/ui/Valid.kt": 3},
-            )
-            self.assertEqual(len(errors), 3)
-            self.assertTrue(any("must be > 0" in e for e in errors))
-            self.assertTrue(any("duplicate allowlist entry" in e for e in errors))
-            self.assertTrue(any("malformed allowlist entry" in e for e in errors))
-
-    def test_check_repo_enforces_collect_as_state_allowlist_file_end_to_end(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            ui_dir = root / UI_KOTLIN_REL_PATH
-            ui_dir.mkdir(parents=True)
-            allowlist_file = root / COLLECT_AS_STATE_ALLOWLIST_REL_PATH
-            allowlist_file.parent.mkdir(parents=True, exist_ok=True)
-
-            legacy_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/Legacy.kt"
-            (ui_dir / "Legacy.kt").write_text(
-                "fun Legacy(f: StateFlow<Int>) { val a by f.collectAsState() }\n",
-                encoding="utf-8",
-            )
-            allowlist_file.write_text(f"{legacy_rel} 1\n", encoding="utf-8")
-
-            violations, _, _ = check_repo(root)
-            self.assertEqual(violations, [])
-
-            # Migrating without removing the allowlist entry is fine (stale = informational).
-            (ui_dir / "Legacy.kt").write_text(
-                "fun Legacy(f: StateFlow<Int>) { val a by f.collectAsStateWithLifecycle() }\n",
-                encoding="utf-8",
-            )
-            violations, _, _ = check_repo(root)
-            self.assertEqual(violations, [])
 
     def test_check_repo_rejects_collect_as_state_in_test_sources_while_ignoring_string_literals(
         self,
@@ -727,6 +636,20 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             android_test_dir = root / "app/src/androidTest/kotlin/app/linkpoint/viewer/ui"
             android_test_dir.mkdir(parents=True)
 
+            (ui_dir / "GoodMain.kt").write_text(
+                "fun goodMain(f: StateFlow<Int>, src: String) {\n"
+                "    val a by f.collectAsStateWithLifecycle()\n"
+                '    val ok = !src.contains(".collectAsState()")\n'
+                "    // f.collectAsState() in comment\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "BadMain.kt").write_text(
+                "fun badMain(f: StateFlow<Int>) {\n"
+                "    val a by f.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
             (test_dir / "GoodTest.kt").write_text(
                 "fun goodTest(f: StateFlow<Int>, src: String) {\n"
                 "    val a by f.collectAsStateWithLifecycle()\n"
@@ -749,7 +672,14 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             )
 
             violations, _, _ = check_repo(root)
-            self.assertEqual(len(violations), 2)
+            self.assertEqual(len(violations), 3)
+            self.assertTrue(
+                any(
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/BadMain.kt:2:" in v
+                    and "collectAsStateWithLifecycle()" in v
+                    for v in violations
+                )
+            )
             self.assertTrue(
                 any(
                     "app/src/test/kotlin/app/linkpoint/viewer/ui/BadUnitTest.kt:2:" in v
@@ -764,6 +694,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                     for v in violations
                 )
             )
+            self.assertFalse(any("GoodMain.kt" in v for v in violations))
             self.assertFalse(any("GoodTest.kt" in v for v in violations))
 
     # --- Invariant 11: ThemedBottomSheet explicit archetype ---
@@ -5697,6 +5628,71 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertTrue(any("UnlistedNew.kt:10:" in v for v in violations), msg=f"Missing unlisted failure: {violations}")
         # StaleClean.kt has 0 hits, must fail with stale entry message.
         self.assertTrue(any("StaleClean.kt:1: stale test_allowlist entry" in v for v in violations), msg=f"Missing stale failure: {violations}")
+
+    def test_skin_control_hardcoded_border_width_scanner(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_skin_control_hardcoded_border_width_violations,
+        )
+
+        clean_src = "\n".join(
+            [
+                "Box(Modifier.border(resolveSkinControlBorderWidth(resolved), cs.primary, shape))",
+                "Box(Modifier.border(resolveSkinControlBorderWidth(resolved, 1.5.dp), cs.primary, shape))",
+                "Box(Modifier.border(width = resolveSkinControlBorderWidth(resolved, 2.dp), color = cs.primary, shape = shape))",
+                "Box(Modifier.border(resolved.controlBorderWidth.coerceAtLeast(1.25.dp), cs.primary, shape))",
+                "Box(Modifier.border(width = resolveEditorialRadioBorderWidth(resolved, selected = selected), color = cs.primary, shape = shape))",
+                "val sharpStrokePx = resolveSkinSliderTrackStrokeWidth(resolved, SliderTrackStyle.SHARP).toPx()",
+                "drawRect(color = cs.primary, style = Stroke(width = sharpStrokePx))",
+                "if (!highContrast) {",
+                "    val innerShadowStrokePx = 1.dp.toPx()",
+                "    drawLine(color = cs.scrim, start = Offset.Zero, end = Offset.Zero, strokeWidth = innerShadowStrokePx)",
+                "}",
+                "// Modifier.border(1.dp, cs.primary, shape)",
+                "// drawRect(style = Stroke(width = 1.dp.toPx()))",
+            ]
+        )
+        for rel_ui in (
+            "components/SkinCheckboxControl.kt",
+            "components/SkinRadioControl.kt",
+            "components/SkinSliderControl.kt",
+            "components/SkinSwitchControl.kt",
+        ):
+            self.assertEqual(
+                find_skin_control_hardcoded_border_width_violations(clean_src, rel_ui, rel_ui=rel_ui),
+                [],
+            )
+
+        bad_border_src = "\n".join(
+            [
+                "Box(Modifier.border(1.dp, cs.primary, shape))",
+                "Box(Modifier.border(width = 1.5.dp, color = cs.primary, shape = shape))",
+                "Box(Modifier.border(if (checked) 1.5.dp else resolved.controlBorderWidth, cs.primary, shape))",
+                "val strokePx = 1.dp.toPx()",
+                "drawRect(color = cs.primary, style = Stroke(width = strokePx))",
+                "drawPath(path = chamferPath, color = cs.primary, style = Stroke(width = 1.dp.toPx()))",
+            ]
+        )
+        hits = find_skin_control_hardcoded_border_width_violations(
+            bad_border_src,
+            "components/SkinSliderControl.kt",
+            rel_ui="components/SkinSliderControl.kt",
+        )
+        self.assertEqual(len(hits), 5, msg=f"Unexpected hits: {hits}")
+        self.assertIn("components/SkinSliderControl.kt:1:", hits[0])
+        self.assertIn("components/SkinSliderControl.kt:2:", hits[1])
+        self.assertIn("components/SkinSliderControl.kt:3:", hits[2])
+        self.assertIn("components/SkinSliderControl.kt:5:", hits[3])
+        self.assertIn("components/SkinSliderControl.kt:6:", hits[4])
+
+        # Non-Skin*Control files are skipped by this targeted scanner.
+        self.assertEqual(
+            find_skin_control_hardcoded_border_width_violations(
+                bad_border_src,
+                "components/ThemedControls.kt",
+                rel_ui="components/ThemedControls.kt",
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":

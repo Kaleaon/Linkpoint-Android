@@ -779,7 +779,7 @@ internal fun WornHudPanel(
             val deleteCd = stringResource(R.string.world_hud_macro_delete_cd)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
                 hudTapMacros.forEachIndexed { idx, macro ->
                     ThemedCard(

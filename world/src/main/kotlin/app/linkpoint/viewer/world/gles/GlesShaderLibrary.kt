@@ -641,6 +641,12 @@ class GlesProgram(
         private set
     var uSubsurfaceColorLoc: Int = -1
         private set
+    var uTransmissionParamsLoc: Int = -1
+        private set
+    var uVolumeAbsorptionLoc: Int = -1
+        private set
+    var uTransmissionMapParamsLoc: Int = -1
+        private set
     var uKhrBaseXformLoc: Int = -1
         private set
     var uKhrBaseRotLoc: Int = -1
@@ -664,6 +670,14 @@ class GlesProgram(
     var uKhrSpecularXformLoc: Int = -1
         private set
     var uKhrSpecularRotLoc: Int = -1
+        private set
+    var uKhrTransmissionXformLoc: Int = -1
+        private set
+    var uKhrTransmissionRotLoc: Int = -1
+        private set
+    var uKhrThicknessXformLoc: Int = -1
+        private set
+    var uKhrThicknessRotLoc: Int = -1
         private set
     var uEmissiveFactorLoc: Int = -1
         private set
@@ -751,6 +765,9 @@ class GlesProgram(
         uSheenParamsLoc = uniformLookup("uSheenParams")
         uSubsurfaceParamsLoc = uniformLookup("uSubsurfaceParams")
         uSubsurfaceColorLoc = uniformLookup("uSubsurfaceColor")
+        uTransmissionParamsLoc = uniformLookup("uTransmissionParams")
+        uVolumeAbsorptionLoc = uniformLookup("uVolumeAbsorption")
+        uTransmissionMapParamsLoc = uniformLookup("uTransmissionMapParams")
         uKhrBaseXformLoc = uniformLookup("uKhrBaseXform")
         uKhrBaseRotLoc = uniformLookup("uKhrBaseRot")
         uKhrNormalXformLoc = uniformLookup("uKhrNormalXform")
@@ -763,6 +780,10 @@ class GlesProgram(
         uKhrOcclusionRotLoc = uniformLookup("uKhrOcclusionRot")
         uKhrSpecularXformLoc = uniformLookup("uKhrSpecularXform")
         uKhrSpecularRotLoc = uniformLookup("uKhrSpecularRot")
+        uKhrTransmissionXformLoc = uniformLookup("uKhrTransmissionXform")
+        uKhrTransmissionRotLoc = uniformLookup("uKhrTransmissionRot")
+        uKhrThicknessXformLoc = uniformLookup("uKhrThicknessXform")
+        uKhrThicknessRotLoc = uniformLookup("uKhrThicknessRot")
         uEmissiveFactorLoc = uniformLookup("uEmissiveFactor")
         uEmissiveMaskLoc = uniformLookup("uEmissiveMask")
         uLegacyNormalUvLoc = uniformLookup("uLegacyNormalUv")
@@ -825,6 +846,9 @@ class GlesProgram(
         uSheenParamsLoc = -1
         uSubsurfaceParamsLoc = -1
         uSubsurfaceColorLoc = -1
+        uTransmissionParamsLoc = -1
+        uVolumeAbsorptionLoc = -1
+        uTransmissionMapParamsLoc = -1
         uKhrBaseXformLoc = -1
         uKhrBaseRotLoc = -1
         uKhrNormalXformLoc = -1
@@ -837,6 +861,10 @@ class GlesProgram(
         uKhrOcclusionRotLoc = -1
         uKhrSpecularXformLoc = -1
         uKhrSpecularRotLoc = -1
+        uKhrTransmissionXformLoc = -1
+        uKhrTransmissionRotLoc = -1
+        uKhrThicknessXformLoc = -1
+        uKhrThicknessRotLoc = -1
         uEmissiveFactorLoc = -1
         uEmissiveMaskLoc = -1
         uLegacyNormalUvLoc = -1
