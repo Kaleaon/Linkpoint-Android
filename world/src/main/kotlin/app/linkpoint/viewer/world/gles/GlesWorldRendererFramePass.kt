@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ThermalHeadroomTier
+import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
 internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
@@ -1270,7 +1271,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                     budgetTier = currentBudget.tier,
                                 )
                             ) {
-                                reflectionCulling.filterPlanarMirrorTransparent(buckets.transparent)
+                                reflectionCulling.filterPlanarMirrorTransparent(buckets.transparent, mirrorPass.mirrorCamPos)
                             } else {
                                 emptyList()
                             }
@@ -1563,6 +1564,12 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
     }
+    if (effectiveFilter.showWireframe &&
+        cubemapPoseOverride == null &&
+        GlesGeometryBuilder.wireframeGpuBytesRevision != lastReconciledWireframeBytesRevision
+    ) {
+        reconcileWireframeGpuMemoryAccounting(evictOverflow = true)
+    }
 
     // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
     val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
@@ -1720,6 +1727,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         !studioOverride &&
         effectsBudget.allowWeather &&
         weatherFrame.isPrecipitationVisible &&
+        !weatherFrame.underwater &&
+        !WeatherRenderer.isCameraUnderwater(viewCamPos[2], lighting.waterHeight) &&
         softwareRendererCaps.allowOffscreenPostProcessing &&
         isGlesOptionalPostAllowed(
             batterySaverEnabled = effectiveBatterySaver,
@@ -1738,6 +1747,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             maxDropCount = effectsBudget.maxWeatherDrops,
             linearOutput = linearSceneOutput,
             counters = frameCounters,
+            waterHeight = lighting.waterHeight,
         )
     }
 
@@ -1794,20 +1804,41 @@ internal fun GlesWorldRenderer.renderWorldViewport(
 
                 else -> candidateGodRaysDepthTexId
             }
+        val godRaysSampleCount = resolveGlesGodRaysSampleCount(
+            deviceTier = deviceTier,
+            thermalTier = appliedThermalTier,
+            budgetTier = currentBudget.tier,
+        )
+        val useHalfResGodRays = shouldUseGlesHalfResGodRays(
+            isEs3 = es3Pipeline,
+            activeOffscreen = post?.isOffscreenActive == true,
+            fboBroken = post?.isFboBroken == true,
+            godRaysFboUnsupported = post?.isGodRaysFboUnsupported == true,
+            deviceTier = deviceTier,
+            godRaysStrength = aurora.godRaysStrength,
+        )
         val drewGodRays = post?.drawGodRays(
-            lib[GlesShaderProgramId.GOD_RAYS],
-            aurora,
-            shaderTimeSeconds,
-            vpAspect,
+            program = lib[GlesShaderProgramId.GOD_RAYS],
+            frame = aurora,
+            timeSeconds = shaderTimeSeconds,
+            aspect = vpAspect,
             linearOutput = linearSceneOutput,
             counters = frameCounters,
             sceneDepthTexId = godRaysDepthTexId,
             cameraNear = CAMERA_NEAR,
             cameraFar = CAMERA_FAR,
+            sampleCount = godRaysSampleCount,
+            allowHalfRes = useHalfResGodRays,
+            sceneViewportX = vx,
+            sceneViewportY = vy,
+            sceneViewportW = vw,
+            sceneViewportH = vh,
         ) == true
         if (drewGodRays) {
             godRaysExecutedThisFrame = true
         }
+    } else {
+        post?.releaseGodRaysTarget()
     }
 }
 

@@ -35,6 +35,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -111,6 +112,31 @@ class CofCoordinatorAndAttachmentTrackerTest {
                                 true,
                             ),
                             zero = true,
+                        )
+                        // Real simulators publish populated self appearance after movement;
+                        // empty-wearables legacy sync waits for persisted visual params.
+                        val visualParams = VisualParams.defaultParams()
+                        val appearanceWriter = WireWriter()
+                            .uuid(agent)
+                            .bool(false)
+                            .bin2(ByteArray(0))
+                            .u8(visualParams.size)
+                        for (param in visualParams) {
+                            appearanceWriter.u8(param.toInt() and 0xFF)
+                        }
+                        send(
+                            Outgoing(
+                                Msg.AvatarAppearance,
+                                appearanceWriter
+                                    .u8(1)
+                                    .u8(1)
+                                    .s32(1)
+                                    .u32(0L)
+                                    .u8(1)
+                                    .vec3(0f, 0f, 0f)
+                                    .toByteArray(),
+                                true,
+                            ),
                         )
                     }
 

@@ -488,7 +488,7 @@ private fun SkinSwitchIndicatorContent(
                         .size(14.dp)
                         .clip(CircleShape)
                         .background(colors.thumbFill)
-                        .border(1.5.dp, colors.thumbBorder, CircleShape),
+                        .border(resolveXmbControlBorderWidth(resolved), colors.thumbBorder, CircleShape),
                 )
             }
         }

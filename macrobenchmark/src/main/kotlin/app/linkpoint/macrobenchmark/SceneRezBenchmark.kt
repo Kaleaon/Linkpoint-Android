@@ -1,0 +1,401 @@
+package app.linkpoint.macrobenchmark
+
+import android.util.Log
+import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.junit4.MacrobenchmarkRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Perfetto macrobenchmark measuring end-to-end 3D scene rez latency (`timeToFirst3DFrameMs`,
+ * `sceneRez90Ms`, and `sceneRez100Ms`) across login-to-viewport and teleport-to-region flows.
+ *
+ * - [BenchmarkSuiteTier.PR] executes a single `dense-pbr` login-to-viewport smoke check on
+ *   Filament OpenGL ES to keep PR CI bounded.
+ * - [BenchmarkSuiteTier.FULL] runs the full multi-backend / multi-workload matrix including
+ *   `dense-pbr`, `heavy-combined` (256/512/1024px textures + 10 remote avatars), and
+ *   `teleport-churn` uncached region transitions.
+ */
+@RunWith(AndroidJUnit4::class)
+class SceneRezBenchmark {
+    @get:Rule
+    val benchmarkRule = MacrobenchmarkRule()
+
+    @Test
+    fun sceneRezFilamentDensePbrLogin() {
+        measureLoginToViewportRez(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.PR,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentVulkanDensePbrLogin() {
+        measureLoginToViewportRez(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun sceneRezGlesDensePbrLogin() {
+        measureLoginToViewportRez(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentHeavyCombinedLogin() {
+        measureLoginToViewportRez(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.HEAVY_COMBINED,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentVulkanHeavyCombinedLogin() {
+        measureLoginToViewportRez(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.HEAVY_COMBINED,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun sceneRezGlesHeavyCombinedLogin() {
+        measureLoginToViewportRez(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.HEAVY_COMBINED,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentTeleportChurn() {
+        measureTeleportToRegionRez(
+            backend = BenchmarkBackend.FILAMENT,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun sceneRezGlesTeleportChurn() {
+        measureTeleportToRegionRez(
+            backend = BenchmarkBackend.OPENGL_ES,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    private fun measureLoginToViewportRez(
+        backend: BenchmarkBackend,
+        workload: BenchmarkWorkload,
+        tier: BenchmarkSuiteTier,
+        filamentApi: BenchmarkFilamentApi? = null,
+    ) {
+        val backendLabel = formatBackendLabel(backend, filamentApi)
+        assumeCaseAndVulkan(backend, workload, tier, filamentApi, backendLabel)
+
+        val iterations = BenchmarkConfig
+            .resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
+            .coerceAtLeast(MIN_REZ_ITERATIONS)
+
+        var activeServer: BenchmarkWorkloadServer? = null
+        var lastSnapshot: RegionRezConvergenceSnapshot? = null
+        val rezMetric = SceneRezMetric { lastSnapshot }
+
+        try {
+            benchmarkRule.measureRepeated(
+                packageName = BenchmarkConfig.TARGET_PACKAGE,
+                metrics = listOf(rezMetric),
+                compilationMode = CompilationMode.Partial(),
+                iterations = iterations,
+                startupMode = null,
+                setupBlock = {
+                    BenchmarkConfig.grantNotificationPermission(device)
+                    killProcess()
+                    pressHome()
+                    activeServer?.close()
+                    // Fresh server per iteration allocates a unique assetNamespace UUID so on-disk
+                    // caches never mask scene-rez asset fetches across iterations.
+                    activeServer = BenchmarkWorkloadServer(workload = workload).start()
+                    lastSnapshot = null
+                },
+            ) {
+                val server = checkNotNull(activeServer) {
+                    "Expected BenchmarkWorkloadServer to be started in setupBlock"
+                }
+                server.beginRegionRezWindow(regionIndex = 0)
+                startActivityAndWait { intent ->
+                    BenchmarkConfig.applyBenchmarkExtras(
+                        intent = intent,
+                        backend = backend,
+                        workload = workload,
+                        loginUrl = server.loginUrl,
+                        filamentApi = filamentApi ?: BenchmarkFilamentApi.AUTO,
+                    )
+                }
+                val ready = BenchmarkConfig.waitForViewport(device)
+                if (!ready) {
+                    val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
+                        device = device,
+                        extraContext = "backend=$backendLabel, workload=${workload.argValue}, ${server.diagnosticSummary()}",
+                    )
+                    assertTrue(
+                        "Expected Linkpoint to connect ($backendLabel/${workload.argValue}) " +
+                            "and render world_surface_view during scene-rez ($diagnostics)",
+                        false,
+                    )
+                }
+                val converged = server.waitForRegionConvergence(
+                    regionIndex = 0,
+                    minFraction = 1.0,
+                    timeoutMs = DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS,
+                )
+                val snapshot = server.regionRezSnapshot(0)
+                lastSnapshot = snapshot
+                Log.i(
+                    TAG,
+                    "Login rez $backendLabel/${workload.argValue}: converged=$converged, " +
+                        "fraction=${snapshot.convergenceFraction}, " +
+                        "fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
+                        "rez90Ms=${snapshot.rez90DurationMs}, rez100Ms=${snapshot.rez100DurationMs}, " +
+                        server.diagnosticSummary(),
+                )
+                assertTrue(
+                    "Expected zero HTTP 404 responses during $backendLabel/${workload.argValue} scene-rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.notFoundResponseCount == 0,
+                )
+                assertTrue(
+                    "Expected zero PBR material 404 responses during $backendLabel/${workload.argValue} scene-rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.pbrMaterialNotFoundCount == 0,
+                )
+                assertTrue(
+                    "Expected >= 90% region asset convergence during $backendLabel/${workload.argValue} scene-rez " +
+                        "(fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
+                        "fraction=${snapshot.convergenceFraction}, ${server.diagnosticSummary()})",
+                    converged || snapshot.convergenceFraction >= 0.90,
+                )
+                if (workload == BenchmarkWorkload.HEAVY_COMBINED) {
+                    assertTrue(
+                        "Expected heavy-combined remoteAvatarCount >= 10 (was ${server.tierSpec.remoteAvatarCount})",
+                        server.tierSpec.remoteAvatarCount >= 10,
+                    )
+                    assertTrue(
+                        "Expected 1024px texture fetches during $backendLabel/${workload.argValue} scene-rez " +
+                            "(observedDims=${server.fetchedTextureDimensionsForRegion(0)}, ${server.diagnosticSummary()})",
+                        server.hasFetchedTextureDimension(1024),
+                    )
+                }
+            }
+        } finally {
+            activeServer?.close()
+            BenchmarkConfig.forceStopTargetApp()
+        }
+    }
+
+    private fun measureTeleportToRegionRez(
+        backend: BenchmarkBackend,
+        tier: BenchmarkSuiteTier,
+        filamentApi: BenchmarkFilamentApi? = null,
+    ) {
+        val workload = BenchmarkWorkload.TELEPORT_CHURN
+        val backendLabel = formatBackendLabel(backend, filamentApi)
+        assumeCaseAndVulkan(backend, workload, tier, filamentApi, backendLabel)
+
+        val iterations = BenchmarkConfig
+            .resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
+            .coerceAtLeast(MIN_REZ_ITERATIONS)
+
+        // Provision iterations + 1 distinct regions so every teleport iteration enters a fresh,
+        // uncached region with unique texture/mesh/material UUIDs.
+        val server = BenchmarkWorkloadServer(
+            workload = workload,
+            regionCountOverride = iterations + 1,
+        ).start()
+        var lastSnapshot: RegionRezConvergenceSnapshot? = null
+        val rezMetric = SceneRezMetric { lastSnapshot }
+        var teleportStep = 0
+        var processResetForTest = false
+
+        try {
+            benchmarkRule.measureRepeated(
+                packageName = BenchmarkConfig.TARGET_PACKAGE,
+                metrics = listOf(rezMetric),
+                compilationMode = CompilationMode.Partial(),
+                iterations = iterations,
+                startupMode = null,
+                setupBlock = {
+                    BenchmarkConfig.grantNotificationPermission(device)
+                    if (!processResetForTest || !BenchmarkConfig.isViewportReadyInForeground(device)) {
+                        if (!processResetForTest) {
+                            killProcess()
+                            processResetForTest = true
+                        }
+                        pressHome()
+                        startActivityAndWait { intent ->
+                            BenchmarkConfig.applyBenchmarkExtras(
+                                intent = intent,
+                                backend = backend,
+                                workload = workload,
+                                loginUrl = server.loginUrl,
+                                filamentApi = filamentApi ?: BenchmarkFilamentApi.AUTO,
+                            )
+                        }
+                        val ready = BenchmarkConfig.waitForViewport(device)
+                        if (!ready) {
+                            val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
+                                device = device,
+                                extraContext = "backend=$backendLabel, workload=${workload.argValue}, ${server.diagnosticSummary()}",
+                            )
+                            assertTrue(
+                                "Expected Linkpoint to connect ($backendLabel/${workload.argValue}) " +
+                                    "before teleport scene-rez ($diagnostics)",
+                                false,
+                            )
+                        }
+                    } else {
+                        BenchmarkConfig.dismissUpdateDialogIfPresent(device)
+                        BenchmarkConfig.dismissCrashDialogIfPresent(device)
+                    }
+                    lastSnapshot = null
+                },
+            ) {
+                BenchmarkConfig.assertTargetAppInForeground(
+                    device = device,
+                    context = "$backendLabel/${workload.argValue} teleport scene-rez",
+                )
+                teleportStep += 1
+                val nextRegion = server.regions[teleportStep % server.regions.size]
+                val prevSeedCount = server.seedRequestCount
+                val prevCompletedTeleports = server.completedTeleportCount
+                server.beginRegionRezWindow(nextRegion.index)
+                BenchmarkConfig.triggerBenchmarkTeleport(
+                    device = device,
+                    regionName = nextRegion.name,
+                    transitionFailureDetails = {
+                        "region=${server.activeRegion.index}/${nextRegion.index}, " +
+                            "seed=${server.seedRequestCount}/${prevSeedCount + 1}, " +
+                            "completedTeleports=${server.completedTeleportCount}/${prevCompletedTeleports + 1}, " +
+                            "routes=${server.teleportRouteDiagnostics()}"
+                    },
+                    waitForTransition = {
+                        server.waitForRegionTransition(
+                            expectedRegionIndex = nextRegion.index,
+                            minSeedCount = prevSeedCount + 1,
+                            minCompletedTeleports = prevCompletedTeleports + 1,
+                        )
+                    },
+                )
+                val converged = server.waitForRegionConvergence(
+                    regionIndex = nextRegion.index,
+                    minFraction = 1.0,
+                    timeoutMs = DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS,
+                )
+                val snapshot = server.regionRezSnapshot(nextRegion.index)
+                lastSnapshot = snapshot
+                Log.i(
+                    TAG,
+                    "Teleport rez $backendLabel/${workload.argValue} -> region=${nextRegion.index}: " +
+                        "converged=$converged, fraction=${snapshot.convergenceFraction}, " +
+                        "fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
+                        "rez90Ms=${snapshot.rez90DurationMs}, rez100Ms=${snapshot.rez100DurationMs}",
+                )
+                assertTrue(
+                    "Expected zero HTTP 404 responses during $backendLabel/${workload.argValue} teleport rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.notFoundResponseCount == 0,
+                )
+                assertTrue(
+                    "Expected zero PBR material 404 responses during $backendLabel/${workload.argValue} teleport rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.pbrMaterialNotFoundCount == 0,
+                )
+                assertTrue(
+                    "Expected >= 90% asset convergence for teleport target region=${nextRegion.index} " +
+                        "(fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
+                        "fraction=${snapshot.convergenceFraction}, ${server.diagnosticSummary()})",
+                    converged || snapshot.convergenceFraction >= 0.90,
+                )
+            }
+        } finally {
+            server.close()
+            BenchmarkConfig.forceStopTargetApp()
+        }
+    }
+
+    private fun assumeCaseAndVulkan(
+        backend: BenchmarkBackend,
+        workload: BenchmarkWorkload,
+        tier: BenchmarkSuiteTier,
+        filamentApi: BenchmarkFilamentApi?,
+        backendLabel: String,
+    ) {
+        assumeTrue(
+            "Skipping $backendLabel/${workload.argValue} scene-rez due to suiteTier/backend/filamentApi/workload filter",
+            BenchmarkConfig.shouldRunCase(
+                backend = backend,
+                workload = workload,
+                tier = tier,
+                filamentApi = filamentApi,
+            ),
+        )
+        val isFilamentVulkan = backend == BenchmarkBackend.FILAMENT_VULKAN ||
+            (backend == BenchmarkBackend.FILAMENT && filamentApi == BenchmarkFilamentApi.VULKAN)
+        if (isFilamentVulkan) {
+            val probe = BenchmarkConfig.probeHardwareVulkan11Support(
+                InstrumentationRegistry.getInstrumentation().targetContext,
+            )
+            val emulatorMessage = "Filament Vulkan scene-rez benchmark ($backendLabel/${workload.argValue}) " +
+                "is running on a software emulator / swiftshader_indirect"
+            val hardwareVulkanMessage = "Filament Vulkan scene-rez benchmark ($backendLabel/${workload.argValue}) " +
+                "hardware Vulkan 1.1+ unavailable or denylisted " +
+                "(vulkan11=${probe.isVulkan11OrHigher}, hwLevel=${probe.hardwareLevel}, " +
+                "denylisted=${probe.isDenylisted}, model=${probe.deviceModel}, board=${probe.board})"
+            if (BenchmarkConfig.resolveRequireHardwareVulkan()) {
+                assertTrue(
+                    "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), but $emulatorMessage",
+                    !probe.isSoftwareEmulator,
+                )
+                assertTrue(
+                    "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), but $hardwareVulkanMessage",
+                    probe.isHardwareVulkan11Supported,
+                )
+            } else {
+                assumeTrue("Skipping $emulatorMessage", !probe.isSoftwareEmulator)
+                assumeTrue("Skipping $hardwareVulkanMessage", probe.isHardwareVulkan11Supported)
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "SceneRezBenchmark"
+        private const val MIN_REZ_ITERATIONS = 5
+        private const val DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS = 20_000L
+
+        private fun formatBackendLabel(
+            backend: BenchmarkBackend,
+            filamentApi: BenchmarkFilamentApi?,
+        ): String = if (backend == BenchmarkBackend.FILAMENT && filamentApi != null) {
+            "${backend.argValue}-${filamentApi.argValue}"
+        } else {
+            backend.argValue
+        }
+    }
+}
