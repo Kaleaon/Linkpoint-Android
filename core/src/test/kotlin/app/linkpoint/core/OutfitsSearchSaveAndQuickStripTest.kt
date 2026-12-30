@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
@@ -3496,6 +3497,313 @@ class OutfitsSearchSaveAndQuickStripTest {
                 )
                 assertEquals("Server must have exactly 1 outfit folder", 1, serverSubfolders.size)
                 assertEquals("Server must have exactly 1 outfit link", 1, serverOutfitLinks.size)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultFailsClosedWhenParentFolderUnloadedAndPreExistingOutfitExists(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val existingOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000fa")
+                val shirtTargetId = UUID.fromString("00000000-0000-4000-8000-000000000511")
+                val cofShirtLink = testItem(
+                    id = UUID.fromString("00000000-0000-4000-8000-000000000512"),
+                    parentId = cofId,
+                    name = "PreExisting Collision Shirt",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = shirtTargetId,
+                )
+                val folderPostUrls = CopyOnWriteArrayList<String>()
+                val existingOutfitLinkPosts = CopyOnWriteArrayList<String>()
+
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when {
+                        method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "InventoryAPIv3" to "https://sim.test/ais",
+                                    "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                ),
+                            ).toByteArray(),
+                        )
+
+                        method == "POST" && url == "https://sim.test/fetch" -> {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                            val requested = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
+                                (entry as? Map<*, *>)?.get("folder_id") as? UUID
+                            }
+                            if (requested == listOf(myOutfitsId) && folderPostUrls.isEmpty()) {
+                                // Best-effort pre-load fails across retries, leaving My Outfits unloaded.
+                                HttpResponse(503, "My Outfits temporarily unavailable".toByteArray())
+                            } else {
+                                val respFolders = requested.map { fid ->
+                                    val itemsList = when (fid) {
+                                        cofId -> listOf(cofShirtLink)
+                                        else -> emptyList()
+                                    }
+                                    val categoriesList = when (fid) {
+                                        myOutfitsId -> listOf(
+                                            mapOf(
+                                                "folder_id" to existingOutfitFolderId,
+                                                "parent_id" to myOutfitsId,
+                                                "name" to "Existing Look",
+                                                "type_default" to 47,
+                                                "version" to 1,
+                                            ),
+                                        )
+
+                                        else -> emptyList()
+                                    }
+                                    mapOf(
+                                        "folder_id" to fid,
+                                        "version" to 2,
+                                        "descendents" to (itemsList.size + categoriesList.size),
+                                        "categories" to categoriesList,
+                                        "items" to itemsList.map { item ->
+                                            mapOf(
+                                                "item_id" to item.id,
+                                                "parent_id" to fid,
+                                                "name" to item.name,
+                                                "type" to item.assetType,
+                                                "inv_type" to item.invType,
+                                                "asset_id" to (item.assetId ?: Messages.NULL_UUID),
+                                                "flags" to item.flags,
+                                                "desc" to item.description,
+                                            )
+                                        },
+                                    )
+                                }
+                                HttpResponse(200, Llsd.toXml(mapOf("folders" to respFolders)).toByteArray())
+                            }
+                        }
+
+                        method == "POST" && url.startsWith("https://sim.test/ais/category/$myOutfitsId?tid=") -> {
+                            folderPostUrls += url
+                            // Uncommitted AISv3 fault: server does NOT create a new folder.
+                            HttpResponse(503, "Service Unavailable before commit".toByteArray())
+                        }
+
+                        method == "POST" && url.startsWith("https://sim.test/ais/category/$existingOutfitFolderId?tid=") -> {
+                            existingOutfitLinkPosts += url
+                            HttpResponse(500, "Must not write into pre-existing outfit folder".toByteArray())
+                        }
+
+                        else -> HttpResponse(404, "Not Found".toByteArray())
+                    }
+                }
+
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+                assertFalse("My Outfits must start unloaded", myOutfitsId in session.inventory.value.loaded)
+
+                val result = session.saveCurrentOutfitResult("Existing Look")
+
+                assertTrue("Expected SaveOutfitResult.Failed when parent folder is unloaded, got $result", result is SaveOutfitResult.Failed)
+                assertFalse("My Outfits must remain unloaded after failed pre-load and fail-closed fault", myOutfitsId in session.inventory.value.loaded)
+                assertEquals("createFolder must retry within budget (1 + 3 = 4 attempts)", 4, folderPostUrls.size)
+                assertTrue(
+                    "Fail-closed reconciliation must never write links into pre-existing outfit folder",
+                    existingOutfitLinkPosts.isEmpty(),
+                )
+                assertEquals(
+                    "Fail-closed reconciliation must not fall back to UDP CreateInventoryFolder",
+                    0,
+                    sim.packets.count { it.first == Msg.CreateInventoryFolder },
+                )
+                assertEquals(
+                    "Fail-closed reconciliation must not send UDP LinkInventoryItem",
+                    0,
+                    sim.packets.count { it.first == Msg.LinkInventoryItem },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun replaceInventoryLinksFailsClosedWhenTargetFolderEvictedAndPreExistingLinkMatches(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val oldShirtId = UUID.fromString("00000000-0000-4000-8000-000000000701")
+                val replacementShirtId = UUID.fromString("00000000-0000-4000-8000-000000000702")
+                val oldShirtLink = testItem(
+                    id = UUID.fromString("00000000-0000-4000-8000-000000000703"),
+                    parentId = activeOutfitId,
+                    name = "Replacement Shirt",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = oldShirtId,
+                )
+                val preExistingReplacementLink = testItem(
+                    id = UUID.fromString("00000000-0000-4000-8000-000000000704"),
+                    parentId = activeOutfitId,
+                    name = "Replacement Shirt",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = replacementShirtId,
+                )
+                val replacementShirtItem = testItem(
+                    id = replacementShirtId,
+                    parentId = rootId,
+                    name = "Replacement Shirt",
+                    assetType = 5,
+                    invType = 18,
+                )
+                val linkPostUrls = CopyOnWriteArrayList<String>()
+                val deleteCalls = CopyOnWriteArrayList<String>()
+
+                val http = object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when {
+                        method == "POST" && url == "https://sim.test/seed" -> HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "InventoryAPIv3" to "https://sim.test/ais",
+                                    "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                ),
+                            ).toByteArray(),
+                        )
+
+                        method == "POST" && url == "https://sim.test/fetch" -> {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                            val requested = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
+                                (entry as? Map<*, *>)?.get("folder_id") as? UUID
+                            }
+                            val respFolders = requested.map { fid ->
+                                val itemsList = when (fid) {
+                                    activeOutfitId -> listOf(oldShirtLink, preExistingReplacementLink)
+                                    rootId -> listOf(replacementShirtItem)
+                                    else -> emptyList()
+                                }
+                                mapOf(
+                                    "folder_id" to fid,
+                                    "version" to 2,
+                                    "descendents" to itemsList.size,
+                                    "categories" to emptyList<Map<String, Any>>(),
+                                    "items" to itemsList.map { item ->
+                                        mapOf(
+                                            "item_id" to item.id,
+                                            "parent_id" to fid,
+                                            "name" to item.name,
+                                            "type" to item.assetType,
+                                            "inv_type" to item.invType,
+                                            "asset_id" to (item.assetId ?: Messages.NULL_UUID),
+                                            "flags" to item.flags,
+                                            "desc" to item.description,
+                                        )
+                                    },
+                                )
+                            }
+                            HttpResponse(200, Llsd.toXml(mapOf("folders" to respFolders)).toByteArray())
+                        }
+
+                        method == "POST" && url.startsWith("https://sim.test/ais/category/$activeOutfitId?tid=") -> {
+                            linkPostUrls += url
+                            // Uncommitted AISv3 fault: server does NOT create a replacement link.
+                            HttpResponse(503, "Service Unavailable before link commit".toByteArray())
+                        }
+
+                        method == "DELETE" && url.startsWith("https://sim.test/ais/") -> {
+                            deleteCalls += url
+                            HttpResponse(500, "Must not delete old link after fail-closed fault".toByteArray())
+                        }
+
+                        else -> HttpResponse(404, "Not Found".toByteArray())
+                    }
+                }
+
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+
+                // Load the outfit folder, then move active folder away and evict it via memory trim.
+                session.fetchInventoryFolder(activeOutfitId)
+                assertTrue("Outfit folder must be loaded before eviction", activeOutfitId in session.inventory.value.loaded)
+                session.fetchInventoryFolder(cofId)
+                val evictedCount = session.trimInventoryMemory(aggressive = true)
+                assertTrue("Expected aggressive trim to evict cold outfit folder", evictedCount > 0)
+                assertFalse("Outfit folder must be evicted from loaded state", activeOutfitId in session.inventory.value.loaded)
+
+                val result = session.replaceInventoryLinksAsync(
+                    links = listOf(oldShirtLink),
+                    replacementTarget = replacementShirtItem,
+                )
+
+                assertEquals("Evicted folder fault must not report replaced links", 0, result.succeededCount)
+                assertEquals("Evicted folder fault must fail closed on link creation", 1, result.failedCount)
+                assertTrue(
+                    "Expected CREATE_FAILED error, got ${result.errors}",
+                    result.errors.any { it.kind == LinkBulkFailureKind.CREATE_FAILED },
+                )
+                assertEquals("createLinksWithVersions must retry within budget (1 + 3 = 4 attempts)", 4, linkPostUrls.size)
+                assertTrue("Fail-closed reconciliation must never delete old links over AIS", deleteCalls.isEmpty())
+                assertEquals(
+                    "Fail-closed reconciliation must not fall back to UDP LinkInventoryItem",
+                    0,
+                    sim.packets.count { it.first == Msg.LinkInventoryItem },
+                )
+                assertEquals(
+                    "Fail-closed reconciliation must not delete old links over UDP RemoveInventoryItem",
+                    0,
+                    sim.packets.count { it.first == Msg.RemoveInventoryItem },
+                )
             } finally {
                 scope.cancel()
             }
