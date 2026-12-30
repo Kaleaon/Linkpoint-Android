@@ -843,7 +843,6 @@ internal fun CommandPaletteSheetContent(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainer,
             shape = look.cardShape,
-            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             CommandActionRow(
@@ -1189,7 +1188,6 @@ private fun BestMatchCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("command_palette_best_match"),
@@ -1340,9 +1338,7 @@ private fun SlotEditorRow(
                             role = ThemedSurfaceRole.CARD,
                             shape = look.chipShape,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-                            border = look.borderStroke(
-                                color = if (isSelected) cs.primary else cs.outlineVariant,
-                            ),
+                            borderColor = if (isSelected) cs.primary else null,
                         ) {
                             Text(
                                 text = chipText,
@@ -1523,7 +1519,6 @@ private fun CommandActionRow(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = cs.surfaceContainerHigh,
-                    border = look.borderStroke(cs.outlineVariant),
                 ) {
                     Text(
                         text = shortcutLabel,
@@ -1559,7 +1554,6 @@ private fun GuardBadge(
             role = ThemedSurfaceRole.BADGE,
             shape = look.badgeShape,
             containerColor = cs.surfaceContainerHighest,
-            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.testTag("command_palette_badge_off_$entryId"),
         ) {
             Row(
@@ -1715,7 +1709,6 @@ private fun GroupedCommandContainer(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

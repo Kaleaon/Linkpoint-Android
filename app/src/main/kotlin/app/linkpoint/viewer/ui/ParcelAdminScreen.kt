@@ -845,7 +845,6 @@ internal fun ParcelMaturityBadge(
     }
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        shape = MaterialTheme.shapes.extraSmall,
         containerColor = containerColor,
         contentColor = contentColor,
         useDefaultBorder = false,
@@ -872,7 +871,6 @@ internal fun ParcelPrimBreakdownTile(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainer,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {

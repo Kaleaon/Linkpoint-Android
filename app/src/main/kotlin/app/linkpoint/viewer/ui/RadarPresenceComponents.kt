@@ -60,6 +60,7 @@ internal fun RadarPresenceAlertsBottomSheet(
     backgroundEnabled: Boolean,
     onBackgroundChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    soundSummary: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedBottomSheet(
@@ -138,6 +139,7 @@ internal fun RadarPresenceAlertsBottomSheet(
                     ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_sound_title),
+                        summary = soundSummary,
                         checked = soundEnabled,
                         onCheckedChange = onSoundChange,
                         modifier = Modifier.testTag("radar_alert_sound_switch"),
@@ -272,7 +274,7 @@ internal fun RadarElevationBadge(
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         modifier = modifier.testTag("radar_elevation_badge"),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = containerColor,
         borderColor = borderColor,
     ) {
@@ -373,7 +375,7 @@ internal fun RadarDistanceChip(
         modifier = modifier
             .testTag("radar_distance_chip")
             .semantics { stateDescription = bandLabel },
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = chipColors.containerColor,
         borderColor = chipColors.borderColor,
     ) {
@@ -567,7 +569,7 @@ internal fun RadarModerationBar(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = barBg,
         borderColor = cs.error,
     ) {

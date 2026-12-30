@@ -90,8 +90,6 @@ internal fun BuildStudioPbrScannerCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_scanner_card"),
     ) {
         Column(

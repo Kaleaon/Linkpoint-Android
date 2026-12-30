@@ -17,6 +17,8 @@ import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.showChatTimestampSeconds
 import app.linkpoint.viewer.showChatTimestamps
+import app.linkpoint.viewer.showGroupChatInLocalChat
+import app.linkpoint.viewer.showImsInLocalChat
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
@@ -38,6 +40,8 @@ data class ChatDisplayPrefsState(
     val showChatTimestamps: Boolean = true,
     val showChatTimestampSeconds: Boolean = false,
     val chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
+    val showImsInLocalChat: Boolean = false,
+    val showGroupChatInLocalChat: Boolean = false,
 )
 
 @Composable
@@ -46,11 +50,15 @@ fun rememberChatDisplayPrefs(host: ViewerHost): ChatDisplayPrefsState {
     val showChatTimestamps by host.showChatTimestamps.collectAsStateWithLifecycle()
     val showChatTimestampSeconds by host.showChatTimestampSeconds.collectAsStateWithLifecycle()
     val chatTextColors by host.chatTextColors.collectAsStateWithLifecycle()
+    val showImsInLocalChat by host.showImsInLocalChat.collectAsStateWithLifecycle()
+    val showGroupChatInLocalChat by host.showGroupChatInLocalChat.collectAsStateWithLifecycle()
     return ChatDisplayPrefsState(
         chatFontSize = chatFontSize,
         showChatTimestamps = showChatTimestamps,
         showChatTimestampSeconds = showChatTimestampSeconds,
         chatTextColors = chatTextColors,
+        showImsInLocalChat = showImsInLocalChat,
+        showGroupChatInLocalChat = showGroupChatInLocalChat,
     )
 }
 

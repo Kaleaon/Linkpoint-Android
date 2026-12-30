@@ -42,6 +42,7 @@ import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -61,14 +62,13 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Payload emitted when the resident taps Apply in [BuildStudioBulkContentPermissionsSheet].
@@ -275,7 +275,10 @@ fun BuildStudioBulkContentPermissionsSheet(
     } else {
         selectedPrimModifiableCount
     }
-    val primSubtitleCount = viewerPluralStringResource("world_build_studio_bulk_content_perms_modifiable_prims", "%1\$d modifiable prim", "%1\$d modifiable prims",
+    val primSubtitleCount = viewerPluralStringResource(
+        "world_build_studio_bulk_content_perms_modifiable_prims",
+        "%1\$d modifiable prim",
+        "%1\$d modifiable prims",
         displayedModifiablePrims,
         displayedModifiablePrims,
     )
@@ -307,7 +310,9 @@ fun BuildStudioBulkContentPermissionsSheet(
                     if (progress.fetchingInventories || progress.totalMatchingItems <= 0) {
                         ThemedLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(
-                            text = viewerStringResource("world_build_studio_bulk_content_perms_fetching", "Fetching prim inventories (%1\$d of %2\$d)…",
+                            text = viewerStringResource(
+                                "world_build_studio_bulk_content_perms_fetching",
+                                "Fetching prim inventories (%1\$d of %2\$d)…",
                                 progress.processedPrims,
                                 progress.totalPrims.coerceAtLeast(1),
                             ),
@@ -324,7 +329,10 @@ fun BuildStudioBulkContentPermissionsSheet(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            text = viewerPluralStringResource("world_build_studio_bulk_content_perms_progress", "Updating %1\$d of %2\$d matching item · %3\$d skipped", "Updating %1\$d of %2\$d matching items · %3\$d skipped",
+                            text = viewerPluralStringResource(
+                                "world_build_studio_bulk_content_perms_progress",
+                                "Updating %1\$d of %2\$d matching item · %3\$d skipped",
+                                "Updating %1\$d of %2\$d matching items · %3\$d skipped",
                                 progress.totalMatchingItems,
                                 progress.processedItems,
                                 progress.totalMatchingItems,
@@ -615,7 +623,7 @@ fun BuildStudioBulkContentPermissionsSheet(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = LocalLinkpointLook.current.cardShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(

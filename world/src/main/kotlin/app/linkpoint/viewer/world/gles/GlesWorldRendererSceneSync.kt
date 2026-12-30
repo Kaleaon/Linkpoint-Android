@@ -1517,20 +1517,21 @@ internal fun GlesWorldRenderer.syncLights(
     // Filament renderer (same spherical orbit, Kelvin + RGB gel mixing, and
     // thermal cap). Prioritizes Key, Rim, then Fill when maxLights < 3, and
     // emits nothing (and claims no thermal cap) when maxLights == 0.
-    val resolvedStudioLights = if (maxLights > 0) {
-        prioritizeGlesStudioLights(
-            studioLights = StudioLight.resolveAll(
+    val studioPartition = if (maxLights > 0) {
+        app.linkpoint.viewer.world.shared.SharedStudioLightBudgetPartitioner.partition(
+            resolvedStudioLights = StudioLight.resolveAll(
                 state = studioState,
                 eye = pose.eye,
                 target = pose.center,
                 up = pose.up,
                 thermalThrottling = thermalThrottling,
             ),
-            maxLights = maxLights,
+            maxLocalLights = maxLights,
         )
     } else {
-        emptyList()
+        app.linkpoint.viewer.world.shared.StudioLightBudgetPartition.EMPTY
     }
+    val resolvedStudioLights = studioPartition.keptStudioLights
     _studioLightThermalCapActive.value = resolvedStudioLights.any { it.thermallyCapped }
     val texCache = textures
     val resolvedProjectors =
@@ -1592,7 +1593,7 @@ internal fun GlesWorldRenderer.syncLights(
         LocalLightBudgeter.selectTopLights(
             candidates = candidates,
             cameraPos = eye,
-            maxLights = (maxLights - resolvedStudioLights.size).coerceAtLeast(0),
+            maxLights = studioPartition.remainingWorldLocalLights,
             maxRangeMeters = effectsBudget.maxLightRangeMeters,
             idOf = { it.first },
             posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
@@ -1812,6 +1813,11 @@ internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
     val currentAvatarPbrMaterialsMode = avatarPbrMaterialsMode
     if (currentAvatarPbrMaterialsMode != lastAvatarPbrMaterialsMode) {
         lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
+        retainedDrawCache.invalidate()
+    }
+    val currentPbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
+    if (currentPbrAutoDisabledForVulkan != lastPbrAutoDisabledForVulkan) {
+        lastPbrAutoDisabledForVulkan = currentPbrAutoDisabledForVulkan
         retainedDrawCache.invalidate()
     }
 }

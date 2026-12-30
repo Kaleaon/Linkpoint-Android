@@ -164,7 +164,6 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
             role = ThemedSurfaceRole.CARD,
             shape = LocalLinkpointLook.current.cardShape,
             containerColor = cs.surfaceContainer,
-            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("voice_head_tracking_card"),

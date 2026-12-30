@@ -433,7 +433,7 @@ private fun GestureSoundboardTile(
     val tileInteractionSource = remember { MutableInteractionSource() }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = colors.containerColor,
         contentColor = colors.contentColor,
         modifier = Modifier
@@ -838,7 +838,7 @@ internal fun WorldQuickSoundboardStrip(
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = MaterialTheme.shapes.medium,
+        shape = LocalLinkpointLook.current.cardShape,
         containerColor = surfaceColor,
         contentColor = cs.onSurface,
         modifier = modifier
