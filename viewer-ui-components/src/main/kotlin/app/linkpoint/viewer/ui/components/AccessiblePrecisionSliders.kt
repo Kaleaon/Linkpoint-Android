@@ -377,9 +377,9 @@ fun ThemedLabeledSlider(
         onDispose { numericFocusHandle?.onDispose() }
     }
 
-    LaunchedEffect(editing) {
-        if (editing) {
-            focusRequester.requestFocus()
+    LaunchedEffect(editing, enabled) {
+        if (editing && enabled && numericInputConfig != null) {
+            val _ = focusRequester.requestFocusSafely()
         } else if (explicitDismissPending) {
             // Removing the focused field from composition can transfer focus to
             // another text field (e.g. the studio search field), which would keep

@@ -133,6 +133,7 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
@@ -308,9 +309,9 @@ internal fun FloaterWindowFrame(
         if (!geometryPopoverOpen && shouldRestoreGeometryTriggerFocus) {
             shouldRestoreGeometryTriggerFocus = false
             if (useCompactOverflow) {
-                overflowTriggerFocusRequester.requestFocus()
+                val _ = overflowTriggerFocusRequester.requestFocusSafely()
             } else {
-                geometryTriggerFocusRequester.requestFocus()
+                val _ = geometryTriggerFocusRequester.requestFocusSafely()
             }
         }
     }
@@ -319,7 +320,7 @@ internal fun FloaterWindowFrame(
         if (!overflowMenuOpen && shouldRestoreOverflowTriggerFocus) {
             shouldRestoreOverflowTriggerFocus = false
             if (useCompactOverflow) {
-                overflowTriggerFocusRequester.requestFocus()
+                val _ = overflowTriggerFocusRequester.requestFocusSafely()
             }
         }
     }

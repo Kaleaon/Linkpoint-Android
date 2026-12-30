@@ -99,6 +99,10 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      known experimental Text API symbols, and flags
      @OptIn(ExperimentalMaterial3Api::class) when the file references no known
      experimental Material 3 symbols.
+ 24. Unguarded Compose FocusRequester.requestFocus(), restoreFocusedChild(),
+     and saveFocusedChild() calls across production Kotlin roots outside
+     AccessibleFocusAndTextField.kt and explicit runCatching/try guards
+     (Android View.requestFocus() and audio focus calls remain exempt).
 """
 
 from __future__ import annotations
@@ -2315,6 +2319,141 @@ def find_obsolete_compose_opt_in_violations(source: str, rel_path: str) -> list[
     return violations
 
 
+# --- Invariant 24: Unguarded Compose FocusRequester calls ---
+
+_SAFE_FOCUS_HELPER_BY_METHOD: Mapping[str, str] = {
+    "requestFocus": "requestFocusSafely",
+    "restoreFocusedChild": "restoreFocusedChildSafely",
+    "saveFocusedChild": "saveFocusedChildSafely",
+}
+_COMPOSE_FOCUS_REQUESTER_REF_RE = re.compile(
+    r"\bFocusRequester\b|androidx\.compose\.ui\.focus\.FocusRequester"
+)
+_COMPOSE_FOCUS_CALL_RE = re.compile(
+    r"(?:\?\.|\.)\s*(requestFocus|restoreFocusedChild|saveFocusedChild)\s*\("
+)
+_RUN_CATCHING_BRACE_RE = re.compile(r"\brunCatching\b(?:\s*\([^)]*\))?\s*\{")
+_RUN_CATCHING_PAREN_RE = re.compile(r"\brunCatching\s*\(")
+_TRY_BRACE_RE = re.compile(r"\btry\s*\{")
+_TRAILING_IDENT_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*$")
+_ANDROID_VIEW_RECEIVER_NAMES = frozenset(
+    {
+        "sv",
+        "view",
+        "surfaceView",
+        "surfaceViewRef",
+        "hostView",
+        "rootView",
+        "decorView",
+        "itemView",
+        "windowView",
+        "webView",
+        "editText",
+    }
+)
+
+
+def _extract_focus_call_receiver_ident(masked: str, call_start: int) -> str:
+    """Return the trailing receiver identifier before a `.requestFocus(` call."""
+    line_start = masked.rfind("\n", 0, call_start) + 1
+    prefix = masked[line_start:call_start].rstrip()
+    # Strip trailing non-null assertions, safe-call markers, and bracket subscripts
+    # (e.g., `headerFocusRequesters[target]` -> `headerFocusRequesters`).
+    while prefix:
+        if prefix.endswith("!!") or prefix.endswith("?"):
+            prefix = prefix.rstrip("!?").rstrip()
+            continue
+        if prefix.endswith("]"):
+            depth = 0
+            idx = len(prefix) - 1
+            while idx >= 0:
+                ch = prefix[idx]
+                if ch == "]":
+                    depth += 1
+                elif ch == "[":
+                    depth -= 1
+                    if depth == 0:
+                        prefix = prefix[:idx].rstrip()
+                        break
+                idx -= 1
+            else:
+                break
+            continue
+        break
+    match = _TRAILING_IDENT_RE.search(prefix)
+    return match.group(1) if match else ""
+
+
+def _is_android_view_receiver(receiver_ident: str) -> bool:
+    if not receiver_ident:
+        return False
+    lower = receiver_ident.lower()
+    if "requester" in lower:
+        return False
+    return receiver_ident in _ANDROID_VIEW_RECEIVER_NAMES or lower.endswith(
+        ("view", "viewref", "surfaceview")
+    )
+
+
+def _collect_guarded_focus_spans(masked: str) -> list[tuple[int, int]]:
+    """Collect character spans covered by explicit `runCatching` or `try` blocks."""
+    spans: list[tuple[int, int]] = []
+    for match in _RUN_CATCHING_BRACE_RE.finditer(masked):
+        open_brace = match.end() - 1
+        close_brace = _skip_balanced_braces(masked, open_brace)
+        spans.append((open_brace, close_brace))
+    for match in _RUN_CATCHING_PAREN_RE.finditer(masked):
+        open_paren = match.end() - 1
+        close_paren = _skip_balanced_parens(masked, open_paren)
+        spans.append((open_paren, close_paren))
+    for match in _TRY_BRACE_RE.finditer(masked):
+        open_brace = match.end() - 1
+        close_brace = _skip_balanced_braces(masked, open_brace)
+        spans.append((open_brace, close_brace))
+    return spans
+
+
+def find_unguarded_compose_focus_requester_violations(
+    source: str, rel_path: str
+) -> list[str]:
+    """Flag unguarded Compose FocusRequester calls outside AccessibleFocusAndTextField.kt."""
+    if (
+        "requestFocus(" not in source
+        and "restoreFocusedChild(" not in source
+        and "saveFocusedChild(" not in source
+    ):
+        return []
+    if Path(rel_path).name == "AccessibleFocusAndTextField.kt":
+        return []
+
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    has_focus_requester_ref = bool(_COMPOSE_FOCUS_REQUESTER_REF_RE.search(masked))
+    guarded_spans = _collect_guarded_focus_spans(masked)
+    violations: list[str] = []
+
+    for match in _COMPOSE_FOCUS_CALL_RE.finditer(masked):
+        method = match.group(1)
+        pos = match.start()
+        if any(start <= pos < end for start, end in guarded_spans):
+            continue
+
+        if method == "requestFocus":
+            receiver_ident = _extract_focus_call_receiver_ident(masked, pos)
+            is_requester_receiver = "requester" in receiver_ident.lower()
+            if not is_requester_receiver:
+                if not has_focus_requester_ref or _is_android_view_receiver(receiver_ident):
+                    continue
+
+        line = masked.count("\n", 0, pos) + 1
+        safe_helper = _SAFE_FOCUS_HELPER_BY_METHOD[method]
+        violations.append(
+            f"{rel_path}:{line}: unguarded Compose FocusRequester.{method}() call "
+            f"(use {safe_helper}() from AccessibleFocusAndTextField.kt or wrap in runCatching/try)"
+        )
+
+    return violations
+
+
 def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
     """Return True when LookResolver.kt exists under any candidate theme source path."""
     return any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS)
@@ -2505,6 +2644,7 @@ def check_repo(
         violations.extend(find_world_hud_drawer_scope_violations(source, rel_repo))
         violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
+        violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
         collect_violations, collect_count = find_collect_as_state_violations(
             source, rel_repo, effective_allowlist
         )
@@ -2575,7 +2715,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 23 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 24 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0

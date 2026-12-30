@@ -108,6 +108,7 @@ import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.retroInputWell
@@ -1211,8 +1212,8 @@ fun WorldChatBar(
                             lastChatBarLayoutMode = layoutMode
                             LaunchedEffect(layoutMode, restoreFocusAfterLayoutChange) {
                                 if (restoreFocusAfterLayoutChange) {
-                                    focusRequester.requestFocus()
                                     restoreFocusAfterLayoutChange = false
+                                    val _ = focusRequester.requestFocusSafely()
                                 }
                             }
                             if (useTwoRowCompact) {
@@ -1442,8 +1443,8 @@ fun WorldChatBar(
                             lastChatBarLayoutMode = layoutMode
                             LaunchedEffect(layoutMode, restoreFocusAfterLayoutChange) {
                                 if (restoreFocusAfterLayoutChange) {
-                                    focusRequester.requestFocus()
                                     restoreFocusAfterLayoutChange = false
+                                    val _ = focusRequester.requestFocusSafely()
                                 }
                             }
                             Row(

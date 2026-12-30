@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -312,11 +311,10 @@ class MovableFocusController(initialKey: Any?) {
     var restoreFocusPending by mutableStateOf(false)
     var transitionToken by mutableStateOf(0)
 
-    @OptIn(ExperimentalComposeUiApi::class)
     fun onTransitionKey(nextKey: Any?) {
         if (nextKey != lastKnownKey) {
             if (hasFocus) {
-                focusRequester.saveFocusedChild()
+                val _ = focusRequester.saveFocusedChildSafely()
                 restoreFocusPending = true
                 transitionToken++
             }
@@ -333,7 +331,6 @@ fun rememberMovableFocusController(transitionKey: Any?): MovableFocusController?
     return controller
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun Modifier.movableFocusPreserving(
     controller: MovableFocusController?,
@@ -343,8 +340,8 @@ fun Modifier.movableFocusPreserving(
     LaunchedEffect(controller.transitionToken, controller.restoreFocusPending, deferRestore) {
         if (controller.restoreFocusPending && !deferRestore) {
             controller.restoreFocusPending = false
-            if (!controller.focusRequester.restoreFocusedChild()) {
-                controller.focusRequester.requestFocus()
+            if (!controller.focusRequester.restoreFocusedChildSafely()) {
+                val _ = controller.focusRequester.requestFocusSafely()
             }
         }
     }
@@ -353,7 +350,7 @@ fun Modifier.movableFocusPreserving(
         .onFocusChanged { state ->
             if (state.hasFocus) {
                 controller.hasFocus = true
-                controller.focusRequester.saveFocusedChild()
+                val _ = controller.focusRequester.saveFocusedChildSafely()
             } else if (!controller.restoreFocusPending && !deferRestore) {
                 controller.hasFocus = false
             }
