@@ -850,7 +850,11 @@ class CacheStorageBreakdownComposeRobolectricTest {
         val soundboardBytes = 512L * 1024L
         val shortcutsBytes = 256L * 1024L
         val wishlistsBytes = 128L * 1024L
-        val totalShared = pinsBytes + deckBytes + soundboardBytes + shortcutsBytes + wishlistsBytes
+        val smartCollectionsBytes = 96L * 1024L
+        val itemTagsBytes = 64L * 1024L
+        val passportBytes = 32L * 1024L
+        val totalShared = pinsBytes + deckBytes + soundboardBytes + shortcutsBytes + wishlistsBytes +
+            smartCollectionsBytes + itemTagsBytes + passportBytes
 
         val testOverview = CacheOverview(
             totalBytesUsed = 4L * mib,
@@ -885,6 +889,9 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS to wishlistsBytes,
                 AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE to pinsBytes,
                 AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS to deckBytes,
+                AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS to smartCollectionsBytes,
+                AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS to itemTagsBytes,
+                AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT to passportBytes,
             ),
             sharedReclaimableExternalBytes = pinsBytes,
             sharedPreservedExternalBytes = totalShared + deckBytes,
@@ -942,6 +949,21 @@ class CacheStorageBreakdownComposeRobolectricTest {
                     AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS,
                     app.getString(R.string.settings_cache_shared_prefs_user_blobs_label),
                     deckBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,
+                    app.getString(R.string.settings_cache_shared_inventory_smart_collections_label),
+                    smartCollectionsBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
+                    app.getString(R.string.settings_cache_shared_inventory_item_tags_label),
+                    itemTagsBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
+                    app.getString(R.string.settings_cache_shared_hypergrid_passport_label),
+                    passportBytes,
                 ),
             )
             for ((contributorId, expectedLabel, bytes) in expectedEntries) {
