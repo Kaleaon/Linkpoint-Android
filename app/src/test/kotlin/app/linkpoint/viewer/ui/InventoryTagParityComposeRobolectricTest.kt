@@ -35,9 +35,6 @@ class InventoryTagParityComposeRobolectricTest {
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
-    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
-
-    @get:Rule
     val composeRule = createComposeRule()
 
     private val rootId = UUID.fromString("00000000-0000-0000-0000-000000000101")
