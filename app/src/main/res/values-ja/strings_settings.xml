@@ -634,6 +634,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">対応ヘッドセットでヘッドトラッキング空間オーディオを有効化</string>
     <string name="settings_audio_voice_master_note">ワールド音声、音楽、土地メディアの音量を調整します。</string>
     <string name="settings_audio_voice_master_volume_label">マスター音量</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">アプリ切り替え時に3Dワールド音声、土地の音楽、土地メディアをミュートします</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">最小化時にオーディオをミュート</string>
     <string name="settings_audio_voice_open_mixer_button">ライブサウンドミキサーを開く</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UIサウンドとプレビューを開く</string>
     <string name="settings_audio_voice_open_voice_button">ボイスミキサーとルーティングを開く</string>
@@ -959,7 +961,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">1,023 バイトを超えるメッセージを単語境界で順序付きパケットに分割します</string>
     <string name="settings_chat_auto_split_long_messages_title">長いメッセージを自動分割</string>
     <string name="settings_chat_bar_command_line_summary_off">チャットコマンドに先頭のスラッシュを必須にし、通常の語句はローカルチャットに送信します</string>
-    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、dd、cao、calc）を実行します</string>
+    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、rezplat、dd、cao、calc）を実行します</string>
     <string name="settings_chat_bar_command_line_title">チャットバーコマンドライン</string>
     <string name="settings_chat_behavior_panel_title">チャット動作と入力</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">自動置換</string>
@@ -990,6 +992,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">オフ — ローカルチャット入力中もアバターは現在のポーズを維持します</string>
     <string name="settings_chat_play_typing_animation_summary_on">オン — ローカルチャット入力中にアバターのタイピングアニメーションを再生します</string>
     <string name="settings_chat_play_typing_animation_title">タイピングアニメーションを再生</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat と Build Studio で使用するデフォルト幅（メートル）</string>
+    <string name="settings_chat_rez_platform_size_title">デフォルトのプラットフォームサイズ</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">オフ — 1対1のIM中に入力中インジケーターを非表示にします</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">オン — 1対1のIMで入力中であることを相手に通知します</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM入力通知を送信</string>
@@ -3244,7 +3248,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">チャンネル設定を開く</string>
     <string name="sound_notif_dnd_rotation_guard_title">サイレントモードのオーバーライドがリセットされます</string>
     <string name="sound_notif_os_settings">OS設定</string>
-    <string name="sound_notif_panel_subtitle">5つの統合Androidチャンネル</string>
+    <string name="sound_notif_panel_subtitle">15個の統合Androidチャンネル</string>
     <string name="sound_notif_panel_title">通知アラートと通知音</string>
     <string name="sound_notif_picker_title">%1$sの通知音を選択</string>
     <string name="sound_notif_preview">試聴</string>

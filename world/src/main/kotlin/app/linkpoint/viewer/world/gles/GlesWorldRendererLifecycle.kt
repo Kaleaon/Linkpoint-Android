@@ -228,7 +228,6 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
         newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
     )
-    val effectiveShadowDetail = if (caps.allowShadowMaps) shadowDetail else 0
     val lib = GlesShaderLibrary(
         preferEs3 = es3Pipeline,
         deviceTier = deviceTier,
