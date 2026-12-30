@@ -215,7 +215,7 @@ internal fun WorldRenderer.syncBeacon(now: Long) {
     )
 }
 
-internal fun WorldRenderer.clearParcelOverlayRenderables() = avatarEffectsDelegate.clearParcelOverlayRenderables()
+internal fun WorldRenderer.clearParcelOverlayRenderables(resetSyncState: Boolean = false) = avatarEffectsDelegate.clearParcelOverlayRenderables(resetSyncState)
 
 internal fun WorldRenderer.destroyCategoryBeaconResources() = avatarEffectsDelegate.destroyCategoryBeaconResources()
 

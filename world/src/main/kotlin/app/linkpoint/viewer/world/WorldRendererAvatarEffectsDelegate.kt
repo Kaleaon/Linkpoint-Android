@@ -1074,7 +1074,19 @@ internal class WorldRendererAvatarEffectsDelegate(
         }
     }
 
-    fun clearParcelOverlayRenderables() {
+    fun resetParcelOverlaySyncState() {
+        with(host) {
+            lastParcelOverlayVersion = -1
+            lastParcelTerrainVersion = -1
+            lastParcelShowPropertyLines = false
+            lastParcelShowLandOwners = false
+            lastParcelBanLineMode = BanLineMode.HIDE
+            lastParcelAvatarCellX = -1
+            lastParcelAvatarCellY = -1
+        }
+    }
+
+    fun clearParcelOverlayRenderables(resetSyncState: Boolean = false) {
         with(host) {
             for (ent in parcelOverlayEntities) {
                 scene.remove(ent)
@@ -1087,6 +1099,9 @@ internal class WorldRendererAvatarEffectsDelegate(
             }
             parcelOverlayFaces.clear()
             parcelOverlayGeometryBytes = 0L
+            if (resetSyncState) {
+                resetParcelOverlaySyncState()
+            }
         }
     }
 
@@ -1104,14 +1119,7 @@ internal class WorldRendererAvatarEffectsDelegate(
 
             if (!effectivePropertyLines && !effectiveLandOwners && effectiveBanMode == BanLineMode.HIDE) {
                 if (parcelOverlayEntities.isNotEmpty() || lastParcelOverlayVersion != -1) {
-                    clearParcelOverlayRenderables()
-                    lastParcelOverlayVersion = -1
-                    lastParcelTerrainVersion = -1
-                    lastParcelShowPropertyLines = false
-                    lastParcelShowLandOwners = false
-                    lastParcelBanLineMode = BanLineMode.HIDE
-                    lastParcelAvatarCellX = -1
-                    lastParcelAvatarCellY = -1
+                    clearParcelOverlayRenderables(resetSyncState = true)
                 }
                 return
             }
