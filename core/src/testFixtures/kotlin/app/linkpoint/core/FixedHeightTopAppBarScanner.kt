@@ -24,26 +24,19 @@ object FixedHeightTopAppBarScanner {
     private val TOP_APP_BAR_CALL_REGEX = Regex("""(?<![A-Za-z0-9_])TopAppBar\s*\(""")
     private val FUN_DECL_PREFIX_REGEX = Regex("""\bfun\s+$""")
 
-    fun resolveAppMainRoot(): File {
-        val candidates = listOf(
-            File("src/main/kotlin"),
-            File("app/src/main/kotlin"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate app/src/main/kotlin from ${File(".").absolutePath}")
-    }
+    fun resolveMainKotlinRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveMainKotlinRoots(repoRoot)
 
-    fun scanDirectory(mainRoot: File): List<Violation> {
+    fun resolveAppMainRoot(): File = resolveMainKotlinRoots().first()
+
+    fun scanDirectories(mainRoots: List<File> = resolveMainKotlinRoots()): List<Violation> {
         val violations = mutableListOf<Violation>()
-        mainRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relativePath = file.relativeTo(mainRoot).path.replace('\\', '/')
-                violations += scanSource(relativePath, file.readText())
-            }
+        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(mainRoots)) {
+            violations += scanSource(relativePath, file.readText())
+        }
         return violations
     }
+
+    fun scanDirectory(mainRoot: File): List<Violation> = scanDirectories(listOf(mainRoot))
 
     fun scanSource(
         filePath: String,
