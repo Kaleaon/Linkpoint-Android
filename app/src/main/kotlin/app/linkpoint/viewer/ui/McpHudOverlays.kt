@@ -467,10 +467,11 @@ fun McpApprovalOverlayCard(
                 shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = "${pending.toolName}: ${pending.argumentsSummary}",
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.padding(8.dp),
                 )
             }

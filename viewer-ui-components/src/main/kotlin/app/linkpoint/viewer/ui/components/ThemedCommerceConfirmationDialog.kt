@@ -210,6 +210,7 @@ fun CommerceLedgerBreakdownCard(
         containerColor = cs.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -224,7 +225,7 @@ fun CommerceLedgerBreakdownCard(
                 Text(
                     text = amountLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
@@ -232,7 +233,7 @@ fun CommerceLedgerBreakdownCard(
                     text = amountValue,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (amountIsError) cs.error else cs.onSurface,
+                    color = if (amountIsError) contentCs.error else contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = if (amountTestTag != null) Modifier.testTag(amountTestTag) else Modifier,
@@ -251,13 +252,13 @@ fun CommerceLedgerBreakdownCard(
                         Text(
                             text = currentBalanceLabel,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         Text(
                             text = currentBalanceValue,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
-                            color = if (currentBalanceIsError) cs.error else cs.onSurface,
+                            color = if (currentBalanceIsError) contentCs.error else contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = if (currentBalanceTestTag != null) {
@@ -273,7 +274,7 @@ fun CommerceLedgerBreakdownCard(
                     Text(
                         text = currentBalanceLabel,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
@@ -281,7 +282,7 @@ fun CommerceLedgerBreakdownCard(
                         text = currentBalanceValue,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
-                        color = if (currentBalanceIsError) cs.error else cs.onSurface,
+                        color = if (currentBalanceIsError) contentCs.error else contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = if (currentBalanceTestTag != null) {
@@ -303,7 +304,7 @@ fun CommerceLedgerBreakdownCard(
                 Text(
                     text = projectedBalanceLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
@@ -311,7 +312,7 @@ fun CommerceLedgerBreakdownCard(
                     text = projectedBalanceValue,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (projectedBalanceIsError) cs.error else cs.onSurface,
+                    color = if (projectedBalanceIsError) contentCs.error else contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = if (projectedBalanceTestTag != null) {

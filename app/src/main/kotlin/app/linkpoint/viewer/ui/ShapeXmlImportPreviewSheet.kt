@@ -292,7 +292,6 @@ internal fun ShapeXmlImportPreviewSheet(
     onDismiss: () -> Unit,
     onApply: (selectedCategories: Set<String>) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     var selectedCategories by remember(preview) {
         mutableStateOf(preview.changedByCategory.keys.toSet())
     }
@@ -354,6 +353,7 @@ internal fun ShapeXmlImportPreviewSheet(
             )
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val previewRows = remember(preview, categories, effectiveSexChanges) {
             buildList<ShapeImportPreviewRow> {
@@ -395,7 +395,7 @@ internal fun ShapeXmlImportPreviewSheet(
                 when (row) {
                     ShapeImportPreviewRow.FileSummary -> {
                         ThemedSurface(
-                            containerColor = cs.surfaceContainer,
+                            containerColor = contentCs.surfaceContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_preview_file_card"),
@@ -409,14 +409,14 @@ internal fun ShapeXmlImportPreviewSheet(
                             ) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.TILE,
-                                    containerColor = cs.surfaceContainerHigh,
+                                    containerColor = contentCs.surfaceContainerHigh,
                                     modifier = Modifier.size(40.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = LinkpointIcons.Inventory.Notecard,
                                             contentDescription = null,
-                                            tint = cs.primary,
+                                            tint = contentCs.primary,
                                             modifier = Modifier.size(22.dp),
                                         )
                                     }
@@ -429,7 +429,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                         text = preview.fileName,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -450,7 +450,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                             unchangedCountText,
                                         ),
                                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -488,7 +488,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         Text(
                             text = stringResource(R.string.settings_outfits_appearance_xml_import_no_changes),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
@@ -508,7 +508,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         )
 
                         ThemedSurface(
-                            containerColor = cs.surfaceContainer,
+                            containerColor = contentCs.surfaceContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_cat_card_$category"),
@@ -543,7 +543,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                         ),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                                        color = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier
@@ -582,7 +582,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                                     categoryLabel,
                                                 )
                                             },
-                                            tint = cs.onSurfaceVariant,
+                                            tint = contentCs.onSurfaceVariant,
                                         )
                                     }
                                 }

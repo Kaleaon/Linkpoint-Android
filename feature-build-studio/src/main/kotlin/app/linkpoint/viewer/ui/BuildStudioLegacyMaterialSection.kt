@@ -194,6 +194,7 @@ fun BuildStudioLegacyMapCard(
         borderColor = if (uuidError != null) cs.error else null,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_map_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -205,7 +206,7 @@ fun BuildStudioLegacyMapCard(
                     Icon(
                         imageVector = LinkpointIcons.Inventory.Texture,
                         contentDescription = null,
-                        tint = if (parsedUuid != null) cs.primary else cs.onSurfaceVariant,
+                        tint = if (parsedUuid != null) contentCs.primary else contentCs.onSurfaceVariant,
                     )
                 },
                 title = {
@@ -213,7 +214,7 @@ fun BuildStudioLegacyMapCard(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                     Text(
                         text = resolvedName
@@ -223,7 +224,7 @@ fun BuildStudioLegacyMapCard(
                                 viewerStringResource("world_build_studio_custom_uuid", "Custom UUID")
                             },
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("${tagPrefix}_map_name"),
@@ -343,6 +344,7 @@ fun BuildStudioLegacyUvCard(
         shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_uv_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -355,7 +357,7 @@ fun BuildStudioLegacyUvCard(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 },
                 trailing = {
@@ -486,6 +488,7 @@ fun BuildStudioLegacyReflectanceCard(
         shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_reflectance_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -494,7 +497,7 @@ fun BuildStudioLegacyReflectanceCard(
                 text = viewerStringResource("world_build_studio_surface_reflectance", "Surface Reflectance"),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             ThemedLabeledSlider(
                 label = viewerStringResource("world_build_studio_glossiness", "Glossiness"),

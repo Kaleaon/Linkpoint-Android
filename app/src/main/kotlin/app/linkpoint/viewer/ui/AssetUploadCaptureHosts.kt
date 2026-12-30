@@ -92,6 +92,7 @@ internal fun BuildStudioPbrScannerCard(
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_scanner_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -99,7 +100,7 @@ internal fun BuildStudioPbrScannerCard(
             Text(
                 text = stringResource(R.string.world_build_studio_pbr_local_section_title),
                 style = MaterialTheme.typography.titleSmall,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             if (activeLocalPbrEntry != null) {
                 ThemedInlineStatusBanner(
@@ -112,7 +113,7 @@ internal fun BuildStudioPbrScannerCard(
                         Text(
                             text = activeLocalPbrEntry.displayName,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

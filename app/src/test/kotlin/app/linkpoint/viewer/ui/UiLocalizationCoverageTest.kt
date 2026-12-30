@@ -56,6 +56,7 @@ import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.host.AppViewerUiNamedResources
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadPreset
 import app.linkpoint.viewer.input.LeftStickMode
@@ -1571,6 +1572,7 @@ class UiLocalizationCoverageTest {
         val basePattern: Regex,
         val bannedPattern: Regex,
         val baseExcludePattern: Regex? = null,
+        val keyExcludePattern: Regex? = null,
     )
 
     // Regexes intentionally kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
@@ -1594,7 +1596,16 @@ class UiLocalizationCoverageTest {
     private val bioDomainBaseRegex = Regex("""\bbio\b""", RegexOption.IGNORE_CASE)
     private val bloomDomainBaseRegex = Regex("""\bbloom\b""", RegexOption.IGNORE_CASE)
     private val flyDomainBaseRegex = Regex("""\bfly\b""", RegexOption.IGNORE_CASE)
-    private val quoteDomainBaseRegex = Regex("""\bquotes?\b""", RegexOption.IGNORE_CASE)
+    private val quoteDomainBaseRegex = Regex("""\bquot(?:es?|ed|ing)\b""", RegexOption.IGNORE_CASE)
+    private val zhTrailingNameArtifactRegex = Regex("""Name\s*$""")
+    private val zhBaseSeparatorRegex = Regex("""[·→]""")
+    private val zhCorruptedSeparatorRegex = Regex("""\^|\\(?!['"ntr@?u])""")
+    private val generalLabelBaseRegex = Regex("""\bgeneral\b""", RegexOption.IGNORE_CASE)
+    private val maturityKeyExcludeRegex = Regex("""(?:^|_)maturity(?:_|$)""")
+    private val contactSheetBaseRegex = Regex("""\bcontact\s+sheets?\b""", RegexOption.IGNORE_CASE)
+    private val settingsBaseRegex = Regex("""\bsettings\b""", RegexOption.IGNORE_CASE)
+    private val noToysDiscoveredBaseRegex = Regex("""\bno\s+toys\s+discovered\b""", RegexOption.IGNORE_CASE)
+    private val arrowPathBaseRegex = Regex("""→""")
 
     private val glossaryRules = listOf(
         // 3D & UI jargon mistranslations
@@ -2078,7 +2089,84 @@ class UiLocalizationCoverageTest {
             localeDirName = "values-zh-rCN",
             category = "glossary_quote_citation_mistranslation",
             basePattern = quoteDomainBaseRegex,
-            bannedPattern = Regex("""引用"""),
+            bannedPattern = Regex("""引用|引文|使用过时参数|coauthors""", RegexOption.IGNORE_CASE),
+        ),
+        // Simplified Chinese NMT hallucinations and corrupted technical identifiers
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_zh_nmt_hallucination",
+            basePattern = Regex("""."""),
+            bannedPattern = Regex(
+                """(?<![A-Za-z])(?:SASAO|sorder|hoptic|restractLove|Clubbbing|Photology|MeterialParams|App-Privated|Draw\s+District|Inter-\s*World)(?![A-Za-z])""",
+                RegexOption.IGNORE_CASE,
+            ),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_zh_nmt_hallucination",
+            basePattern = Regex("""."""),
+            bannedPattern = Regex("""畜力率|电池自救器|德伦德"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_zh_nmt_hallucination",
+            basePattern = Regex("""\bambient\s+occlusion\b""", RegexOption.IGNORE_CASE),
+            bannedPattern = Regex("""环境渗透"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_zh_nmt_hallucination",
+            basePattern = Regex("""\btap\b""", RegexOption.IGNORE_CASE),
+            bannedPattern = Regex("""磁带"""),
+        ),
+        // CJK maturity rating badge bleed onto non-maturity General labels
+        GlossaryRule(
+            localeDirName = "values-ko",
+            category = "glossary_maturity_badge_bleed",
+            basePattern = generalLabelBaseRegex,
+            bannedPattern = Regex("""\(G\)|전체\s*이용가"""),
+            keyExcludePattern = maturityKeyExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_maturity_badge_bleed",
+            basePattern = generalLabelBaseRegex,
+            bannedPattern = Regex("""\(G\)"""),
+            keyExcludePattern = maturityKeyExcludeRegex,
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_maturity_badge_bleed",
+            basePattern = generalLabelBaseRegex,
+            bannedPattern = Regex("""\(G\)"""),
+            keyExcludePattern = maturityKeyExcludeRegex,
+        ),
+        // Arabic photography Contact Sheet mistranslated as calling/communication board
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_contact_sheet_mistranslation",
+            basePattern = contactSheetBaseRegex,
+            bannedPattern = Regex("""لوحة\s+الاتصال"""),
+        ),
+        // Lovense setup prompt regressions (Arabic transliteration hallucination & Japanese double negative)
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_lovense_setup_mistranslation",
+            basePattern = settingsBaseRegex,
+            bannedPattern = Regex("""ستينينغز"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_lovense_setup_mistranslation",
+            basePattern = noToysDiscoveredBaseRegex,
+            bannedPattern = Regex("""未発見のおもちゃはありません"""),
+        ),
+        // Corrupted caret separator on arrowed setup instruction paths
+        GlossaryRule(
+            localeDirName = "*",
+            category = "glossary_arrow_path_corruption",
+            basePattern = arrowPathBaseRegex,
+            bannedPattern = Regex("""\^"""),
         ),
     )
 
@@ -2486,14 +2574,33 @@ class UiLocalizationCoverageTest {
             violations += "$localeDirName/$fileName:$resourceLabel [arabic_hallucinated_alif_prefix] (\"$localizedText\")"
         }
 
+        // 12b. Stray KDE desktop trailing "Name" suffix in Simplified Chinese absent from base English text
+        if (localeDirName == "values-zh-rCN" &&
+            zhTrailingNameArtifactRegex.find(localizedText) != null &&
+            zhTrailingNameArtifactRegex.find(baseText) == null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [zh_trailing_name_artifact] (\"$localizedText\")"
+        }
+
+        // 12c. Corrupted "^" or "\" separator in Simplified Chinese where base uses "·" or "→"
+        if (localeDirName == "values-zh-rCN" &&
+            zhBaseSeparatorRegex.find(baseText) != null &&
+            zhCorruptedSeparatorRegex.find(baseText) == null &&
+            zhCorruptedSeparatorRegex.find(localizedText) != null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [zh_separator_corruption] (\"$localizedText\")"
+        }
+
         // 13. Base-text-conditioned domain glossary and NMT jargon guardrails
         val glossaryMatchText = if (localeDirName == "values-ar") {
             arabicDiacriticsRegex.replace(localizedText, "")
         } else {
             localizedText
         }
+        val resourceName = resourceLabel.substringAfter(':').substringBefore('[')
         for (rule in glossaryRules) {
-            if (rule.localeDirName != localeDirName) continue
+            if (rule.localeDirName != "*" && rule.localeDirName != localeDirName) continue
+            if (rule.keyExcludePattern?.find(resourceName) != null) continue
             if (rule.basePattern.find(baseText) == null) continue
             if (rule.baseExcludePattern?.find(baseText) != null) continue
             if (rule.bannedPattern.find(glossaryMatchText) != null) {
@@ -3699,6 +3806,208 @@ class UiLocalizationCoverageTest {
             )
             assertEquals(
                 "Valid domain translation should pass for $localeDirName (\"$goodLocalizedText\")",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
+    fun semanticQualityValidatorsEnforceMaturityBleedContactSheetLovenseAndArrowPathGlossaryRules() {
+        data class BadGlossaryCase(
+            val keyName: String,
+            val localeDirName: String,
+            val baseText: String,
+            val badLocalizedText: String,
+            val expectedCategory: String,
+        )
+
+        val badCases = listOf(
+            BadGlossaryCase(
+                keyName = "enum_graphics_settings_tab_general",
+                localeDirName = "values-ko",
+                baseText = "General",
+                badLocalizedText = "전체 이용가 (G)",
+                expectedCategory = "glossary_maturity_badge_bleed",
+            ),
+            BadGlossaryCase(
+                keyName = "enum_parcel_admin_tab_general",
+                localeDirName = "values-ja",
+                baseText = "General",
+                badLocalizedText = "一般 (G)",
+                expectedCategory = "glossary_maturity_badge_bleed",
+            ),
+            BadGlossaryCase(
+                keyName = "enum_parcel_admin_tab_general",
+                localeDirName = "values-zh-rCN",
+                baseText = "General",
+                badLocalizedText = "普通 (G)",
+                expectedCategory = "glossary_maturity_badge_bleed",
+            ),
+            BadGlossaryCase(
+                keyName = "contact_sheet_title",
+                localeDirName = "values-ar",
+                baseText = "Contact Sheet",
+                badLocalizedText = "لوحة الاتصال",
+                expectedCategory = "glossary_contact_sheet_mistranslation",
+            ),
+            BadGlossaryCase(
+                keyName = "settings_lovense_no_toys_yet",
+                localeDirName = "values-ar",
+                baseText = "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                badLocalizedText = "لم يتم اكتشاف أي ألعاب بعد. استخدم \"ستينينغز\" ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).",
+                expectedCategory = "glossary_lovense_setup_mistranslation",
+            ),
+            BadGlossaryCase(
+                keyName = "settings_lovense_no_toys_yet",
+                localeDirName = "values-ja",
+                baseText = "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                badLocalizedText = "未発見のおもちゃはありません。設定 → Lovenseハプティックス → おもちゃを発見 (GetToys)。",
+                expectedCategory = "glossary_lovense_setup_mistranslation",
+            ),
+            BadGlossaryCase(
+                keyName = "settings_lovense_no_toys_yet",
+                localeDirName = "values-zh-rCN",
+                baseText = "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                badLocalizedText = "尚未发现任何玩具。请使用设置 ^ Lovense Haptics → 发现玩具 (GetToys)。",
+                expectedCategory = "glossary_arrow_path_corruption",
+            ),
+        )
+        for ((keyName, localeDirName, baseText, badLocalizedText, expectedCategory) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf(keyName to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf(keyName to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            val expectedViolation =
+                "$localeDirName/strings_settings.xml:string:$keyName [$expectedCategory] (\"$badLocalizedText\")"
+            assertTrue(
+                "Expected [$expectedCategory] for $localeDirName:$keyName (\"$badLocalizedText\"), got: $violations",
+                expectedViolation in violations,
+            )
+        }
+
+        // Maturity keys keep (G) / 전체 이용가, and fixed strings pass cleanly.
+        data class GoodGlossaryCase(
+            val keyName: String,
+            val localeDirName: String,
+            val baseText: String,
+            val goodLocalizedText: String,
+        )
+
+        val goodCases = listOf(
+            GoodGlossaryCase("enum_maturity_rating_general", "values-ko", "General", "전체 이용가 (G)"),
+            GoodGlossaryCase("enum_maturity_rating_general", "values-ja", "General", "一般 (G)"),
+            GoodGlossaryCase("enum_maturity_rating_general", "values-zh-rCN", "General", "普通 (G)"),
+            GoodGlossaryCase("enum_graphics_settings_tab_general", "values-ko", "General", "일반"),
+            GoodGlossaryCase("enum_parcel_admin_tab_general", "values-ja", "General", "一般"),
+            GoodGlossaryCase("enum_parcel_admin_tab_general", "values-zh-rCN", "General", "通用"),
+            GoodGlossaryCase("contact_sheet_title", "values-ar", "Contact Sheet", "لوحة الصور المصغّرة"),
+            GoodGlossaryCase(
+                "settings_lovense_no_toys_yet",
+                "values-ar",
+                "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                "لم يتم اكتشاف أي ألعاب بعد. استخدم الإعدادات ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).",
+            ),
+            GoodGlossaryCase(
+                "settings_lovense_no_toys_yet",
+                "values-ja",
+                "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                "おもちゃはまだ見つかっていません。設定 → Lovenseハプティックス → おもちゃを発見 (GetToys) を使用してください。",
+            ),
+            GoodGlossaryCase(
+                "settings_lovense_no_toys_yet",
+                "values-zh-rCN",
+                "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                "尚未发现任何玩具。请使用设置 → Lovense Haptics → 发现玩具 (GetToys)。",
+            ),
+        )
+        for ((keyName, localeDirName, baseText, goodLocalizedText) in goodCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf(keyName to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf(keyName to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Valid localization should pass for $localeDirName:$keyName (\"$goodLocalizedText\")",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
+    fun zhCnGuardrailsFlagQuoteCitationsTrailingNameSeparatorsAndNmtHallucinations() {
+        data class BadZhCase(
+            val baseText: String,
+            val badLocalizedText: String,
+            val expectedCategory: String,
+        )
+
+        val badCases = listOf(
+            BadZhCase("Quoted Fee: %1\$s  →  Remaining: %2\$s", "引文使用过时参数coauthors (帮助) %1\$s – 剩余: %2\$s", "glossary_quote_citation_mistranslation"),
+            BadZhCase("Quoting…", "引文为…", "glossary_quote_citation_mistranslation"),
+            BadZhCase("Unmute Mic", "解密密克语Name", "zh_trailing_name_artifact"),
+            BadZhCase("Enabled · %1\$s · Cap %2\$d/20", "已启用 ^ %1\$s → Cap %2\$d/20", "zh_separator_corruption"),
+            BadZhCase("XMB™ Cross Media · Grid Access", "XMBTM 跨媒体 \\ 网格访问", "zh_separator_corruption"),
+            BadZhCase("Ambient Occlusion (SSAO)", "环境渗透(SASAO)", "glossary_zh_nmt_hallucination"),
+            BadZhCase("Keystore Bearer token and rate limiting", "Keystore Bearer sorder 以及限制人均IP畜力率", "glossary_zh_nmt_hallucination"),
+            BadZhCase("Relays OwnerSay haptic commands", "转发所有者Say hoptic 命令", "glossary_zh_nmt_hallucination"),
+            BadZhCase("RestrainedLove API (RLVa) is disabled.", "restractLove API (RLVa) 默认禁用。", "glossary_zh_nmt_hallucination"),
+            BadZhCase("Preset name (e.g. Clubbing, Photography)", "预设名称(如 Clubbbing, Photology)", "glossary_zh_nmt_hallucination"),
+            BadZhCase("ModifyMaterialParams capability missing", "缺少MeterialParams能力", "glossary_zh_nmt_hallucination"),
+            BadZhCase("Store Caches in App-Private Storage", "在 App-Privated 存储中保存缓存", "glossary_zh_nmt_hallucination"),
+            BadZhCase("Store your current Draw Distance", "存储您的当前 Draw District", "glossary_zh_nmt_hallucination"),
+            BadZhCase("Delete In-World Object?", "删除 Inter- World 对象？", "glossary_zh_nmt_hallucination"),
+            BadZhCase("SSAO is paused while Battery Saver is active.", "SSAO 在电池自救器活动时被暂停。", "glossary_zh_nmt_hallucination"),
+            BadZhCase("Derender (Perm)", "德伦德(Perm)", "glossary_zh_nmt_hallucination"),
+            BadZhCase("Tap to inspect group", "磁带检查组", "glossary_zh_nmt_hallucination"),
+        )
+        for ((baseText, badLocalizedText, expectedCategory) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = "values-zh-rCN",
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("sample_zh" to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_zh" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertTrue(
+                "Expected [$expectedCategory] for \"$badLocalizedText\", got: $violations",
+                violations.any { "string:sample_zh [$expectedCategory]" in it },
+            )
+        }
+
+        val goodCases = listOf(
+            "Quoted Fee: %1\$s  →  Remaining: %2\$s" to "报价费用：%1\$s  →  剩余：%2\$s",
+            "Quoting…" to "正在报价…",
+            "Preset Name" to "预设 Name",
+            "\"Sale type: %1\$s · \"" to "\\\"销售类型：%1\$s · \\\"",
+            "Ambient Occlusion (SSAO)" to "环境光遮蔽 (SSAO)",
+            "Tap to inspect group" to "点击查看群组",
+            "Insert audio cassette" to "插入音频磁带",
+        )
+        for ((baseText, goodLocalizedText) in goodCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = "values-zh-rCN",
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("sample_zh_ok" to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_zh_ok" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Valid Simplified Chinese translation should pass (\"$goodLocalizedText\")",
                 emptyList<String>(),
                 violations,
             )
@@ -7252,5 +7561,157 @@ class UiLocalizationCoverageTest {
         assertTrue(validateParcelPassInput(sellPasses = true, priceText = "10", hoursText = "1,5", locale = Locale.GERMANY).isValid)
         assertEquals(1.5f, parseOptionalDistanceMeters("1,5", Locale.GERMANY)!!, 0.001f)
         assertEquals("1,5", sanitizeDistanceInput("1,5", Locale.GERMANY))
+    }
+
+    @Test
+    fun allStaticNamedViewerResourceKeysResolveInAppTableAndBaseXml() {
+        val resDir = resolveAppFile("src/main/res").canonicalFile
+        val repoRoot = checkNotNull(resDir.parentFile?.parentFile?.parentFile?.parentFile) {
+            "Expected repository root ancestor for ${resDir.path}"
+        }
+        assertTrue(
+            "Expected repository root with settings.gradle.kts at ${repoRoot.path}",
+            File(repoRoot, "settings.gradle.kts").isFile,
+        )
+
+        val baseValuesDir = File(resDir, "values")
+        val baseXmlFiles = baseValuesDir
+            .listFiles { file -> file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("Expected base strings*.xml catalogs in ${baseValuesDir.path}", baseXmlFiles.isNotEmpty())
+
+        val factory = DocumentBuilderFactory.newInstance()
+        val baseXmlStrings = mutableSetOf<String>()
+        val baseXmlPlurals = mutableSetOf<String>()
+        for (xmlFile in baseXmlFiles) {
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                when (node.tagName) {
+                    "string" -> baseXmlStrings += node.getAttribute("name")
+                    "plurals" -> baseXmlPlurals += node.getAttribute("name")
+                }
+            }
+        }
+
+        val stringCallRegex = Regex(
+            """\b(?:viewerStringResource|stringResByName)\s*\(\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\bgetStringByName\s*\(\s*(?:context\s*=\s*)?[^,()]+,\s*(?:name\s*=\s*)?"([a-z0-9_]+)"""",
+            setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL),
+        )
+        val pluralCallRegex = Regex(
+            """\b(?:viewerPluralStringResource|pluralResByName)\s*\(\s*(?:name\s*=\s*)?"([a-z0-9_]+)"|\bgetQuantityStringByName\s*\(\s*(?:context\s*=\s*)?[^,()]+,\s*(?:name\s*=\s*)?"([a-z0-9_]+)"""",
+            setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL),
+        )
+
+        val mainKotlinRoots = repoRoot
+            .listFiles()
+            ?.filter { it.isDirectory }
+            ?.map { File(it, "src/main/kotlin") }
+            ?.filter { it.isDirectory }
+            ?.sortedBy { it.path }
+            .orEmpty()
+        assertTrue("Expected module src/main/kotlin roots under ${repoRoot.path}", mainKotlinRoots.isNotEmpty())
+
+        val referencedStrings = linkedMapOf<String, MutableList<String>>()
+        val referencedPlurals = linkedMapOf<String, MutableList<String>>()
+        for (kotlinRoot in mainKotlinRoots) {
+            kotlinRoot
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .forEach { ktFile ->
+                    val relPath = ktFile.relativeTo(repoRoot).invariantSeparatorsPath
+                    val content = readUtf8(ktFile)
+                    for (match in stringCallRegex.findAll(content)) {
+                        val key = match.groupValues[1].ifEmpty { match.groupValues[2] }
+                        referencedStrings.getOrPut(key) { mutableListOf() } += relPath
+                    }
+                    for (match in pluralCallRegex.findAll(content)) {
+                        val key = match.groupValues[1].ifEmpty { match.groupValues[2] }
+                        referencedPlurals.getOrPut(key) { mutableListOf() } += relPath
+                    }
+                }
+        }
+
+        assertTrue(
+            "Expected > 1000 static named string resource keys across UI modules, found ${referencedStrings.size}",
+            referencedStrings.size > 1000,
+        )
+        assertTrue(
+            "Expected > 10 static named plural resource keys across UI modules, found ${referencedPlurals.size}",
+            referencedPlurals.size > 10,
+        )
+
+        val missingStringsInTable = mutableListOf<String>()
+        val missingStringsInXml = mutableListOf<String>()
+        for ((key, files) in referencedStrings) {
+            if (AppViewerUiNamedResources.resolveStringRes(key) == 0) {
+                missingStringsInTable += "$key (referenced by ${files.distinct().joinToString(", ")})"
+            }
+            if (key !in baseXmlStrings) {
+                missingStringsInXml += "$key (referenced by ${files.distinct().joinToString(", ")})"
+            }
+        }
+
+        val missingPluralsInTable = mutableListOf<String>()
+        val missingPluralsInXml = mutableListOf<String>()
+        for ((key, files) in referencedPlurals) {
+            if (AppViewerUiNamedResources.resolvePluralRes(key) == 0) {
+                missingPluralsInTable += "$key (referenced by ${files.distinct().joinToString(", ")})"
+            }
+            if (key !in baseXmlPlurals) {
+                missingPluralsInXml += "$key (referenced by ${files.distinct().joinToString(", ")})"
+            }
+        }
+
+        assertEquals(
+            "Every static named string key must be registered in AppViewerUiNamedResources",
+            emptyList<String>(),
+            missingStringsInTable,
+        )
+        assertEquals(
+            "Every static named string key must exist in app/src/main/res/values/strings*.xml",
+            emptyList<String>(),
+            missingStringsInXml,
+        )
+        assertEquals(
+            "Every static named plural key must be registered in AppViewerUiNamedResources",
+            emptyList<String>(),
+            missingPluralsInTable,
+        )
+        assertEquals(
+            "Every static named plural key must exist in app/src/main/res/values/strings*.xml",
+            emptyList<String>(),
+            missingPluralsInXml,
+        )
+
+        assertEquals(0, AppViewerUiNamedResources.resolveStringRes("__nonexistent_named_string_key__"))
+        assertEquals(0, AppViewerUiNamedResources.resolvePluralRes("__nonexistent_named_plural_key__"))
+
+        val restoredStringKeys = listOf(
+            "settings_developer_badge_keypad_forced_off",
+            "shell_dev_keypad_mode_forced_off_subtitle",
+            "shell_dev_keypad_mode_forced_off_summary",
+            "shell_dev_keypad_mode_option_auto",
+            "shell_dev_keypad_mode_option_force_on",
+            "shell_dev_keypad_mode_option_force_off",
+            "sound_ui_source_parent_muted",
+            "sound_ui_source_silent_notification_tone",
+            "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2",
+            "offline_outbox_encryption_unavailable",
+            "offline_outbox_empty_content",
+        )
+        for (key in restoredStringKeys) {
+            assertTrue(
+                "Expected restored string key '$key' to resolve to a non-zero R.string ID",
+                AppViewerUiNamedResources.resolveStringRes(key) != 0,
+            )
+        }
+        assertTrue(
+            "Expected restored plural key 'offline_outbox_queue_full' to resolve to a non-zero R.plurals ID",
+            AppViewerUiNamedResources.resolvePluralRes("offline_outbox_queue_full") != 0,
+        )
     }
 }

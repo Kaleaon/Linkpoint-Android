@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -351,7 +352,7 @@ fun OfflineGridScreen(
                                     Text(stringResource(R.string.offline_grid_assets_refresh))
                                 }
                             }
-                            ThemedTextField(
+                            ThemedSearchTextField(
                                 value = assetQuery,
                                 onValueChange = { assetQuery = it },
                                 leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },

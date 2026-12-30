@@ -104,6 +104,7 @@ internal fun ImComposeResidentCard(
             .defaultMinSize(minHeight = 48.dp)
             .testTagForPersonId("im_compose_resident_row", item.agentId),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         AdaptiveContentActionRow(
             modifier = Modifier.padding(horizontal = look.densityTokens.cardPadding, vertical = look.densityTokens.rowVerticalPadding),
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -123,8 +124,8 @@ internal fun ImComposeResidentCard(
                         ThemedInitialsBadge(
                             text = if (showMonogram) monogram else "",
                             baseSize = 40.dp,
-                            containerColor = cs.surfaceContainerHigh,
-                            contentColor = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
+                            containerColor = contentCs.surfaceContainerHigh,
+                            contentColor = if (isOnline) contentCs.onSurface else contentCs.onSurfaceVariant,
                             modifier = Modifier.testTagForPersonId("im_compose_avatar", item.agentId),
                             shape = shapes.avatarShape,
                             textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -133,7 +134,7 @@ internal fun ImComposeResidentCard(
                                 Icon(
                                     imageVector = LinkpointIcons.Avatar.Profile,
                                     contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
+                                    tint = contentCs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
                             },
@@ -147,9 +148,9 @@ internal fun ImComposeResidentCard(
                                     .align(Alignment.BottomEnd)
                                     .size(11.dp)
                                     .clip(shapes.statusDotShape)
-                                    .background(if (isOnline) lp.ok else cs.outline)
+                                    .background(if (isOnline) lp.ok else contentCs.outline)
                                     .themedBorder(
-                                        color = cs.surfaceContainerLow,
+                                        color = contentCs.surfaceContainerLow,
                                         width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
                                         shape = shapes.statusDotShape,
                                         enforceContrast = false,
@@ -172,14 +173,14 @@ internal fun ImComposeResidentCard(
                             text = item.name,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -190,14 +191,14 @@ internal fun ImComposeResidentCard(
                 if (distanceLabel != null) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        containerColor = cs.surfaceContainer,
+                        containerColor = contentCs.surfaceContainer,
                         contentPadding = PaddingValues(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.microSpacing),
                         modifier = Modifier.testTagForPersonId("im_compose_distance_pill", item.agentId),
                     ) {
                         Text(
                             text = distanceLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -218,7 +219,7 @@ internal fun ImComposeResidentCard(
                         Box(
                             modifier = Modifier
                                 .clip(look.badgeShape)
-                                .background(cs.surfaceContainerHigh)
+                                .background(contentCs.surfaceContainerHigh)
                                 .padding(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.microSpacing)
                                 .semantics { contentDescription = pendingCd }
                                 .testTagForPersonId("im_compose_pending_badge", item.agentId),
@@ -226,7 +227,7 @@ internal fun ImComposeResidentCard(
                             Text(
                                 text = pendingLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

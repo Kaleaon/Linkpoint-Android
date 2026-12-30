@@ -393,28 +393,29 @@ internal fun ViewerHost.syncApprovedOutboxItemsImpl(
                     outboxReviewBannerVisible.value = false
                     outboxReviewSheetOpen.value = false
                 }
+                val localizedApp = LocalizedContextProvider.wrap(app)
                 outboxSyncNotice.value = when {
                     report.failedCount > 0 && report.succeededCount > 0 -> {
-                        val syncedPart = app.resources.getQuantityString(
+                        val syncedPart = localizedApp.resources.getQuantityString(
                             ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_SYNCED),
                             report.succeededCount,
                             report.succeededCount,
                         )
-                        val failedPart = app.resources.getQuantityString(
+                        val failedPart = localizedApp.resources.getQuantityString(
                             ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_FAILED),
                             report.failedCount,
                             report.failedCount,
                         )
-                        app.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL), syncedPart, failedPart)
+                        localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL), syncedPart, failedPart)
                     }
 
-                    report.failedCount > 0 -> app.resources.getQuantityString(
+                    report.failedCount > 0 -> localizedApp.resources.getQuantityString(
                         ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_FAILED),
                         report.failedCount,
                         report.failedCount,
                     )
 
-                    report.succeededCount > 0 -> app.resources.getQuantityString(
+                    report.succeededCount > 0 -> localizedApp.resources.getQuantityString(
                         ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_SUCCEEDED),
                         report.succeededCount,
                         report.succeededCount,

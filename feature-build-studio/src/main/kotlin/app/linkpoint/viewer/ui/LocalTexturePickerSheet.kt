@@ -126,7 +126,6 @@ fun LocalTexturePickerSheet(
     initialImporting: Boolean = false,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val accessibilityManager = LocalAccessibilityManager.current
     val entries by textureStore.activeEntries.collectAsStateWithLifecycle()
@@ -284,6 +283,7 @@ fun LocalTexturePickerSheet(
         },
         confirmButton = {},
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val density = LocalLinkpointLook.current.densityTokens
         val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(
@@ -311,7 +311,7 @@ fun LocalTexturePickerSheet(
                 Text(
                     text = viewerStringResource("world_build_studio_local_texture_subtitle", "Preview images from your device or camera on this prim face client-side at zero L\$ cost. Only you see Local Textures until you upload them."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
 
                 ThemedFlowActionRow(
@@ -390,7 +390,7 @@ fun LocalTexturePickerSheet(
                 statusError?.let { err ->
                     Text(
                         text = err,
-                        color = cs.error,
+                        color = contentCs.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
                             .linkpointAssertiveAlert()
@@ -401,7 +401,7 @@ fun LocalTexturePickerSheet(
                 statusNotice?.let { notice ->
                     Text(
                         text = notice,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
                             .linkpointPoliteStatus()
@@ -438,7 +438,7 @@ fun LocalTexturePickerSheet(
                     Text(
                         text = viewerStringResource("world_build_studio_local_texture_empty", "No Local Textures in this session yet. Pick a photo or capture one with your camera to preview on this prim face."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier
                             .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .linkpointPoliteStatus()
@@ -611,6 +611,7 @@ private fun LocalTextureEntryRow(
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -624,7 +625,7 @@ private fun LocalTextureEntryRow(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.surfaceContainerHighest)
+                        .background(contentCs.surfaceContainerHighest)
                         .testTag("local_texture_thumb_${entry.id}"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -642,7 +643,7 @@ private fun LocalTextureEntryRow(
                     Text(
                         text = entry.displayName,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(),
@@ -650,7 +651,7 @@ private fun LocalTextureEntryRow(
                     Text(
                         text = "${entry.width}×${entry.height} · ${viewerStringResource("world_build_studio_local_texture_badge", "Local Preview · L\$0")}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(),
@@ -674,7 +675,7 @@ private fun LocalTextureEntryRow(
                         actionLabel = viewerStringResource("world_build_studio_local_texture_edit_sketch", "Edit in Sketchpad"),
                         entityName = entry.displayName,
                         onClick = onEditSketch,
-                        tint = cs.secondary,
+                        tint = contentCs.secondary,
                         modifier = Modifier.testTag("local_texture_edit_sketch_btn"),
                     )
                 }
@@ -684,7 +685,7 @@ private fun LocalTextureEntryRow(
                         actionLabel = viewerStringResource("world_build_studio_local_texture_upload", "Upload Texture"),
                         entityName = entry.displayName,
                         onClick = onUpload,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.testTag("local_texture_upload_btn"),
                     )
                 }
@@ -693,7 +694,7 @@ private fun LocalTextureEntryRow(
                     actionLabel = viewerStringResource("world_build_studio_local_texture_remove", "Remove"),
                     entityName = entry.displayName,
                     onClick = onRemove,
-                    tint = cs.error,
+                    tint = contentCs.error,
                     modifier = Modifier.testTag("local_texture_remove_btn"),
                 )
             }

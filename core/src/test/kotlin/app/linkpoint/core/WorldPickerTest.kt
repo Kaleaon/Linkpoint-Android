@@ -1233,4 +1233,70 @@ class WorldPickerTest {
         assertEquals(0.75f, hit.st.x, 1e-5f)
         assertEquals(0.625f, hit.st.y, 1e-5f)
     }
+
+    @Test
+    fun pickUsesLocalHalfExtentsProviderBeyondSpatialIndexRadiusAndPositiveScaleForNormalizedUnitSpace() {
+        val prim = SimObject(
+            localId = 1040L,
+            fullId = UUID(0x9040L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(-1f, 1f, 1f),
+            params = PrimParams(),
+        )
+        val store = sceneOf(prim)
+        // Unit-space quad mirrored to x in [-4.0, -3.0] on y = -0.5 (well beyond 1m spatial radius).
+        val mirroredExtrudedFace = MeshFace(
+            faceIndex = 3,
+            positions = floatArrayOf(
+                -4.0f, -0.5f, -0.5f,
+                -3.0f, -0.5f, -0.5f,
+                -3.0f, -0.5f, 0.5f,
+                -4.0f, -0.5f, 0.5f,
+            ),
+            normals = floatArrayOf(
+                0f, -1f, 0f,
+                0f, -1f, 0f,
+                0f, -1f, 0f,
+                0f, -1f, 0f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2, 0, 2, 3),
+        )
+        val rayAtMirroredSide = Ray3(origin = Vec3(-3.5f, -4f, 0f), dir = Vec3(0f, 1f, 0f))
+        val rayAtOppositeSide = Ray3(origin = Vec3(3.5f, -4f, 0f), dir = Vec3(0f, 1f, 0f))
+
+        // Without localHalfExtentsProvider, spatial index and OBB reject the ray at x = -3.5.
+        val missWithoutOverride = WorldPicker.pick(
+            ray = rayAtMirroredSide,
+            scene = store,
+            geometryProvider = { _, _ -> listOf(mirroredExtrudedFace) },
+        )
+        assertNull(missWithoutOverride)
+
+        // With localHalfExtentsProvider and usesNormalizedUnitSpaceProvider, the ray hits the
+        // mirrored extruded face without double-mirroring onto +X.
+        val hit = WorldPicker.pick(
+            ray = rayAtMirroredSide,
+            scene = store,
+            geometryProvider = { _, _ -> listOf(mirroredExtrudedFace) },
+            localHalfExtentsProvider = { obj -> if (obj.localId == prim.localId) Vec3(4.0f, 0.5f, 0.5f) else null },
+            usesNormalizedUnitSpaceProvider = { obj -> obj.localId == prim.localId },
+        )
+        assertNotNull("Expected hit on extruded quad beyond spatial index radius", hit)
+        assertEquals(prim.localId, hit!!.obj.localId)
+        assertEquals(3, hit.faceIndex)
+        assertEquals(-3.5f, hit.worldPoint.x, 1e-4f)
+        assertEquals(-0.5f, hit.worldPoint.y, 1e-4f)
+
+        val oppositeMiss = WorldPicker.pick(
+            ray = rayAtOppositeSide,
+            scene = store,
+            geometryProvider = { _, _ -> listOf(mirroredExtrudedFace) },
+            localHalfExtentsProvider = { obj -> if (obj.localId == prim.localId) Vec3(4.0f, 0.5f, 0.5f) else null },
+            usesNormalizedUnitSpaceProvider = { obj -> obj.localId == prim.localId },
+        )
+        assertNull("Normalized unit-space faces must not be double-mirrored onto +X", oppositeMiss)
+    }
 }

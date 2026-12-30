@@ -145,7 +145,7 @@ internal data class PerfLagClusterLayout(
 internal data class WorldHudLayoutMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
-    val isCompactPhone: Boolean,
+    val isCompactPane: Boolean,
     val isCompactHeight: Boolean,
     val isTabletViewport: Boolean,
     val isNarrowActionStack: Boolean,

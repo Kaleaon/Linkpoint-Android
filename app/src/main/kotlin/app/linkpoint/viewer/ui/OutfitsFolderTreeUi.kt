@@ -77,7 +77,6 @@ internal fun OutfitsBreadcrumbBar(
     modifier: Modifier = Modifier,
 ) {
     if (breadcrumbTrail.isEmpty()) return
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val rootLabel = stringResource(R.string.outfits_folder_tree_root)
     val parentLabel = if (breadcrumbTrail.size > 1) {
@@ -92,6 +91,7 @@ internal fun OutfitsBreadcrumbBar(
             .fillMaxWidth()
             .testTag("${testTagPrefix}_breadcrumb_bar"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -108,7 +108,7 @@ internal fun OutfitsBreadcrumbBar(
                 Icon(
                     imageVector = LinkpointIcons.Nav.Back,
                     contentDescription = stringResource(R.string.outfits_folder_tree_back_cd, parentLabel),
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -131,7 +131,7 @@ internal fun OutfitsBreadcrumbBar(
                     Text(
                         text = rootLabel,
                         style = MaterialTheme.typography.labelLarge,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -141,7 +141,7 @@ internal fun OutfitsBreadcrumbBar(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronRight,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                     if (isCurrent) {
@@ -149,7 +149,7 @@ internal fun OutfitsBreadcrumbBar(
                             text = node.folder.name,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -170,7 +170,7 @@ internal fun OutfitsBreadcrumbBar(
                                 text = node.folder.name,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Medium,
-                                color = cs.primary,
+                                color = contentCs.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -236,7 +236,6 @@ internal fun OutfitCategoryFolderCard(
     testTagPrefix: String,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val countLabel = pluralStringResource(
         R.plurals.outfits_folder_outfit_count,
@@ -251,6 +250,7 @@ internal fun OutfitCategoryFolderCard(
             .defaultMinSize(minHeight = 56.dp)
             .testTag("${testTagPrefix}_category_folder_${node.folder.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -259,7 +259,7 @@ internal fun OutfitCategoryFolderCard(
             Icon(
                 imageVector = LinkpointIcons.Inventory.Folder,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(22.dp),
             )
             Column(
@@ -269,14 +269,14 @@ internal fun OutfitCategoryFolderCard(
                 Text(
                     text = node.folder.name,
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = countLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("${testTagPrefix}_category_count_${node.folder.id}"),
@@ -285,7 +285,7 @@ internal fun OutfitCategoryFolderCard(
             Icon(
                 imageVector = LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         }

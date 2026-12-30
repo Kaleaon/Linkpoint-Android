@@ -397,6 +397,7 @@ private fun TokenSwatchTile(
             .semantics { role = Role.Button }
             .testTag("theme_token_${token.key}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -410,20 +411,20 @@ private fun TokenSwatchTile(
                     .size(28.dp)
                     .clip(swatchShape)
                     .background(swatchColor)
-                    .themedBorder(color = cs.outlineVariant, shape = swatchShape),
+                    .themedBorder(color = contentCs.outlineVariant, shape = swatchShape),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(token.labelRes),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = hex,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -440,13 +441,13 @@ private fun TokenSwatchTile(
                                 .size(12.dp)
                                 .clip(swatchShape)
                                 .background(voidOverrideColor)
-                                .themedBorder(color = cs.outlineVariant, shape = swatchShape)
+                                .themedBorder(color = contentCs.outlineVariant, shape = swatchShape)
                                 .testTag("theme_token_${token.key}_void_swatch"),
                         )
                         Text(
                             text = viewerStringResource("theme_studio_void_override_badge", "Void: %1\$s", voidOverrideHex),
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                            color = cs.primary,
+                            color = contentCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -483,6 +484,7 @@ fun CustomThemeStudioFooter(
         useDefaultBorder = false,
         modifier = modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             ThemedHorizontalDivider()
             if (isCompactViewport) {
@@ -504,8 +506,8 @@ fun CustomThemeStudioFooter(
                         variant = ThemedButtonVariant.PRIMARY,
                         shape = buttonShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.primary,
-                            contentColor = cs.onPrimary,
+                            containerColor = contentCs.primary,
+                            contentColor = contentCs.onPrimary,
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -533,7 +535,7 @@ fun CustomThemeStudioFooter(
                             Icon(
                                 imageVector = LinkpointIcons.Action.MoreVertical,
                                 contentDescription = viewerStringResource("inventory_preview_more_actions", "More actions"),
-                                tint = cs.onSurface,
+                                tint = contentCs.onSurface,
                             )
                         }
                         ThemedDropdownMenu(
@@ -605,8 +607,8 @@ fun CustomThemeStudioFooter(
                         variant = ThemedButtonVariant.PRIMARY,
                         shape = buttonShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.primary,
-                            contentColor = cs.onPrimary,
+                            containerColor = contentCs.primary,
+                            contentColor = contentCs.onPrimary,
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -697,6 +699,7 @@ private fun StudioSecondaryFooterButton(
             .semantics { role = Role.Button }
             .testTag(tag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -709,7 +712,7 @@ private fun StudioSecondaryFooterButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -768,6 +771,7 @@ fun TokenColorPickerDialog(
     ThemedAlertDialog(
         onDismissRequest = handleCancel,
         title = {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -778,7 +782,7 @@ fun TokenColorPickerDialog(
                         .size(32.dp)
                         .clip(swatchShape)
                         .background(currentColor)
-                        .themedBorder(color = cs.outlineVariant, shape = swatchShape),
+                        .themedBorder(color = contentCs.outlineVariant, shape = swatchShape),
                 )
                 Column {
                     Text(
@@ -788,12 +792,13 @@ fun TokenColorPickerDialog(
                     Text(
                         text = token.key,
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
         },
         text = {
+            val frostedCs = MaterialTheme.colorScheme
             Column(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -861,7 +866,7 @@ fun TokenColorPickerDialog(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             for (swatch in rowSwatches) {
-                                val presetColor = CustomThemeCodec.parseHexToColor(swatch.hex) ?: cs.surface
+                                val presetColor = CustomThemeCodec.parseHexToColor(swatch.hex) ?: frostedCs.surface
                                 val swatchDescription = viewerStringResource(
                                     "theme_studio_swatch_cd",
                                     "Select %1\$s (%2\$s)",
@@ -904,7 +909,7 @@ fun TokenColorPickerDialog(
                                             .clip(swatchShape)
                                             .background(presetColor)
                                             .themedBorder(
-                                                color = if (isSelected) cs.primary else cs.outlineVariant,
+                                                color = if (isSelected) frostedCs.primary else frostedCs.outlineVariant,
                                                 width = if (isSelected) look.emphasisBorderWidth(2.dp) else look.controlBorderWidth,
                                                 shape = swatchShape,
                                             ),

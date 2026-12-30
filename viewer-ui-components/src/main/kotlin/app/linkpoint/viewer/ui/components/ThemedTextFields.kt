@@ -38,9 +38,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
@@ -276,20 +279,83 @@ fun ThemedTextField(
     }
 }
 
+/**
+ * Semantic search, filter, and find preset wrapping [ThemedTextField] with `singleLine = true`
+ * and [ImeAction.Search] configured by default.
+ *
+ * When [onSearch] is `null`, pressing the IME Search key or hardware Enter dismisses the soft
+ * keyboard and clears input focus without modifying the query. Callers with custom search or
+ * match-stepping behavior can supply [onSearch], and callers customizing capitalization or
+ * keyboard type can pass [keyboardOptions] (an [ImeAction.Unspecified] action is automatically
+ * resolved to [ImeAction.Search]).
+ */
+@Composable
+fun ThemedSearchTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    textStyle: TextStyle = LocalTextStyle.current,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    errorMessage: String? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    onSearch: (() -> Unit)? = null,
+    singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    shape: Shape? = null,
+    accessibilityLabel: String? = null,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val effectiveKeyboardOptions = if (keyboardOptions.imeAction == ImeAction.Unspecified) {
+        keyboardOptions.copy(imeAction = ImeAction.Search)
+    } else {
+        keyboardOptions
+    }
+    val resolvedOnSearch: () -> Unit = onSearch ?: {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+    }
+    ThemedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        readOnly = readOnly,
+        textStyle = textStyle,
+        label = label,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        isError = isError,
+        errorMessage = errorMessage,
+        visualTransformation = visualTransformation,
+        keyboardOptions = effectiveKeyboardOptions,
+        keyboardActions = KeyboardActions(onSearch = { resolvedOnSearch() }),
+        singleLine = singleLine,
+        maxLines = maxLines,
+        minLines = minLines,
+        shape = shape,
+        accessibilityLabel = accessibilityLabel,
+    )
+}
+
 const val RETRO_TEXT_FIELD_WELL_TAG = "retro_text_field_well"
-private const val RETRO_FIELD_LABEL_LAYOUT_ID = "retro_field_label"
-private const val RETRO_FIELD_WELL_LAYOUT_ID = "retro_field_well"
-private const val RETRO_FIELD_SUPPORTING_LAYOUT_ID = "retro_field_supporting"
-
 const val FROSTED_TEXT_FIELD_WELL_TAG = "frosted_text_field_well"
-private const val FROSTED_FIELD_LABEL_LAYOUT_ID = "frosted_field_label"
-private const val FROSTED_FIELD_WELL_LAYOUT_ID = "frosted_field_well"
-private const val FROSTED_FIELD_SUPPORTING_LAYOUT_ID = "frosted_field_supporting"
-
 const val MAC_AQUA_TEXT_FIELD_WELL_TAG = "mac_aqua_text_field_well"
-private const val MAC_AQUA_FIELD_LABEL_LAYOUT_ID = "mac_aqua_field_label"
-private const val MAC_AQUA_FIELD_WELL_LAYOUT_ID = "mac_aqua_field_well"
-private const val MAC_AQUA_FIELD_SUPPORTING_LAYOUT_ID = "mac_aqua_field_supporting"
+
+private const val THEMED_FIELD_LABEL_LAYOUT_ID = "themed_field_label"
+private const val THEMED_FIELD_WELL_LAYOUT_ID = "themed_field_well"
+private const val THEMED_FIELD_SUPPORTING_LAYOUT_ID = "themed_field_supporting"
 
 const val THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG = "themed_text_field_custom_outline"
 private val OUTLINED_TEXT_FIELD_LABEL_TOP_PADDING = 8.dp
@@ -937,7 +1003,7 @@ private fun ThickOutlineTextFieldDecoration(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RetroBevelTextFieldDecoration(
+private fun StackedWellTextFieldDecoration(
     value: String,
     innerTextField: @Composable () -> Unit,
     enabled: Boolean,
@@ -953,14 +1019,9 @@ private fun RetroBevelTextFieldDecoration(
     supportingText: (@Composable () -> Unit)?,
     shape: Shape,
     colors: TextFieldColors,
-    retroBevel: RetroControlBevelTokens,
+    wellTestTag: String,
+    wellChromeModifier: Modifier,
 ) {
-    val activeBorderColor = when {
-        !enabled -> Color.Transparent
-        isError -> colors.errorIndicatorColor
-        isFocused -> colors.focusedIndicatorColor
-        else -> Color.Transparent
-    }
     Layout(
         content = {
             if (label != null) {
@@ -970,7 +1031,7 @@ private fun RetroBevelTextFieldDecoration(
                     isError = isError,
                     isFocused = isFocused,
                 )
-                Box(modifier = Modifier.layoutId(RETRO_FIELD_LABEL_LAYOUT_ID)) {
+                Box(modifier = Modifier.layoutId(THEMED_FIELD_LABEL_LAYOUT_ID)) {
                     CompositionLocalProvider(
                         LocalContentColor provides labelColor,
                         LocalTextStyle provides MaterialTheme.typography.labelMedium,
@@ -981,27 +1042,13 @@ private fun RetroBevelTextFieldDecoration(
             }
             Box(
                 modifier = Modifier
-                    .layoutId(RETRO_FIELD_WELL_LAYOUT_ID)
-                    .testTag(RETRO_TEXT_FIELD_WELL_TAG)
+                    .layoutId(THEMED_FIELD_WELL_LAYOUT_ID)
+                    .testTag(wellTestTag)
                     .defaultMinSize(
                         minWidth = OutlinedTextFieldDefaults.MinWidth,
                         minHeight = OutlinedTextFieldDefaults.MinHeight,
                     )
-                    .then(
-                        if (activeBorderColor != Color.Transparent) {
-                            Modifier.border(
-                                width = OutlinedTextFieldDefaults.FocusedBorderThickness,
-                                color = activeBorderColor,
-                                shape = shape,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .sunkenWellBevel(
-                        thickness = retroBevel.thickness,
-                        doubleBevel = retroBevel.doubleBevel,
-                    ),
+                    .then(wellChromeModifier),
                 propagateMinConstraints = true,
             ) {
                 OutlinedTextFieldDefaults.DecorationBox(
@@ -1036,7 +1083,7 @@ private fun RetroBevelTextFieldDecoration(
                     isError = isError,
                     isFocused = isFocused,
                 )
-                Box(modifier = Modifier.layoutId(RETRO_FIELD_SUPPORTING_LAYOUT_ID)) {
+                Box(modifier = Modifier.layoutId(THEMED_FIELD_SUPPORTING_LAYOUT_ID)) {
                     CompositionLocalProvider(
                         LocalContentColor provides supportingColor,
                         LocalTextStyle provides MaterialTheme.typography.bodySmall,
@@ -1050,7 +1097,7 @@ private fun RetroBevelTextFieldDecoration(
         val gapPx = 4.dp.roundToPx()
         val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
         val labelPlaceable = measurables
-            .firstOrNull { it.layoutId == RETRO_FIELD_LABEL_LAYOUT_ID }
+            .firstOrNull { it.layoutId == THEMED_FIELD_LABEL_LAYOUT_ID }
             ?.measure(looseConstraints)
         val labelBlockHeight = if (labelPlaceable != null) labelPlaceable.height + gapPx else 0
         val remainingWellMaxHeight = if (constraints.hasBoundedHeight) {
@@ -1063,7 +1110,7 @@ private fun RetroBevelTextFieldDecoration(
             maxHeight = remainingWellMaxHeight,
         )
         val wellPlaceable = measurables
-            .first { it.layoutId == RETRO_FIELD_WELL_LAYOUT_ID }
+            .first { it.layoutId == THEMED_FIELD_WELL_LAYOUT_ID }
             .measure(wellConstraints)
         val supportingMaxHeight = if (constraints.hasBoundedHeight) {
             (constraints.maxHeight - labelBlockHeight - wellPlaceable.height - gapPx).coerceAtLeast(0)
@@ -1071,7 +1118,7 @@ private fun RetroBevelTextFieldDecoration(
             Constraints.Infinity
         }
         val supportingPlaceable = measurables
-            .firstOrNull { it.layoutId == RETRO_FIELD_SUPPORTING_LAYOUT_ID }
+            .firstOrNull { it.layoutId == THEMED_FIELD_SUPPORTING_LAYOUT_ID }
             ?.measure(
                 Constraints(
                     minWidth = 0,
@@ -1104,7 +1151,68 @@ private fun RetroBevelTextFieldDecoration(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RetroBevelTextFieldDecoration(
+    value: String,
+    innerTextField: @Composable () -> Unit,
+    enabled: Boolean,
+    singleLine: Boolean,
+    visualTransformation: VisualTransformation,
+    interactionSource: MutableInteractionSource,
+    isError: Boolean,
+    isFocused: Boolean,
+    label: (@Composable () -> Unit)?,
+    placeholder: (@Composable () -> Unit)?,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    supportingText: (@Composable () -> Unit)?,
+    shape: Shape,
+    colors: TextFieldColors,
+    retroBevel: RetroControlBevelTokens,
+) {
+    val activeBorderColor = when {
+        !enabled -> Color.Transparent
+        isError -> colors.errorIndicatorColor
+        isFocused -> colors.focusedIndicatorColor
+        else -> Color.Transparent
+    }
+    val wellChromeModifier = Modifier
+        .then(
+            if (activeBorderColor != Color.Transparent) {
+                Modifier.border(
+                    width = OutlinedTextFieldDefaults.FocusedBorderThickness,
+                    color = activeBorderColor,
+                    shape = shape,
+                )
+            } else {
+                Modifier
+            },
+        )
+        .sunkenWellBevel(
+            thickness = retroBevel.thickness,
+            doubleBevel = retroBevel.doubleBevel,
+        )
+    StackedWellTextFieldDecoration(
+        value = value,
+        innerTextField = innerTextField,
+        enabled = enabled,
+        singleLine = singleLine,
+        visualTransformation = visualTransformation,
+        interactionSource = interactionSource,
+        isError = isError,
+        isFocused = isFocused,
+        label = label,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        shape = shape,
+        colors = colors,
+        wellTestTag = RETRO_TEXT_FIELD_WELL_TAG,
+        wellChromeModifier = wellChromeModifier,
+    )
+}
+
 @Composable
 private fun FrostedTextFieldDecoration(
     value: String,
@@ -1167,136 +1275,27 @@ private fun FrostedTextFieldDecoration(
             .background(if (enabled) insetFill else insetFill.copy(alpha = insetFill.alpha * 0.6f), shape)
             .border(width = frostedRimWidth, color = frostedRimColor, shape = shape)
     }
-    Layout(
-        content = {
-            if (label != null) {
-                val labelColor = resolveRetroBevelLabelColor(
-                    colors = colors,
-                    enabled = enabled,
-                    isError = isError,
-                    isFocused = isFocused,
-                )
-                Box(modifier = Modifier.layoutId(FROSTED_FIELD_LABEL_LAYOUT_ID)) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides labelColor,
-                        LocalTextStyle provides MaterialTheme.typography.labelMedium,
-                    ) {
-                        label()
-                    }
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .layoutId(FROSTED_FIELD_WELL_LAYOUT_ID)
-                    .testTag(FROSTED_TEXT_FIELD_WELL_TAG)
-                    .defaultMinSize(
-                        minWidth = OutlinedTextFieldDefaults.MinWidth,
-                        minHeight = OutlinedTextFieldDefaults.MinHeight,
-                    )
-                    .then(wellSurfaceModifier),
-                propagateMinConstraints = true,
-            ) {
-                OutlinedTextFieldDefaults.DecorationBox(
-                    value = value,
-                    visualTransformation = visualTransformation,
-                    innerTextField = innerTextField,
-                    placeholder = placeholder,
-                    label = null,
-                    leadingIcon = leadingIcon,
-                    trailingIcon = trailingIcon,
-                    supportingText = null,
-                    singleLine = singleLine,
-                    enabled = enabled,
-                    isError = isError,
-                    interactionSource = interactionSource,
-                    colors = colors,
-                    container = {
-                        OutlinedTextFieldDefaults.Container(
-                            enabled = enabled,
-                            isError = isError,
-                            interactionSource = interactionSource,
-                            colors = colors,
-                            shape = shape,
-                        )
-                    },
-                )
-            }
-            if (supportingText != null) {
-                val supportingColor = resolveRetroBevelSupportingTextColor(
-                    colors = colors,
-                    enabled = enabled,
-                    isError = isError,
-                    isFocused = isFocused,
-                )
-                Box(modifier = Modifier.layoutId(FROSTED_FIELD_SUPPORTING_LAYOUT_ID)) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides supportingColor,
-                        LocalTextStyle provides MaterialTheme.typography.bodySmall,
-                    ) {
-                        supportingText()
-                    }
-                }
-            }
-        },
-    ) { measurables, constraints ->
-        val gapPx = 4.dp.roundToPx()
-        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val labelPlaceable = measurables
-            .firstOrNull { it.layoutId == FROSTED_FIELD_LABEL_LAYOUT_ID }
-            ?.measure(looseConstraints)
-        val labelBlockHeight = if (labelPlaceable != null) labelPlaceable.height + gapPx else 0
-        val remainingWellMaxHeight = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - labelBlockHeight).coerceAtLeast(0)
-        } else {
-            Constraints.Infinity
-        }
-        val wellConstraints = constraints.copy(
-            minHeight = 0,
-            maxHeight = remainingWellMaxHeight,
-        )
-        val wellPlaceable = measurables
-            .first { it.layoutId == FROSTED_FIELD_WELL_LAYOUT_ID }
-            .measure(wellConstraints)
-        val supportingMaxHeight = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - labelBlockHeight - wellPlaceable.height - gapPx).coerceAtLeast(0)
-        } else {
-            Constraints.Infinity
-        }
-        val supportingPlaceable = measurables
-            .firstOrNull { it.layoutId == FROSTED_FIELD_SUPPORTING_LAYOUT_ID }
-            ?.measure(
-                Constraints(
-                    minWidth = 0,
-                    maxWidth = wellPlaceable.width,
-                    minHeight = 0,
-                    maxHeight = supportingMaxHeight,
-                ),
-            )
-        val supportingBlockHeight = if (supportingPlaceable != null) gapPx + supportingPlaceable.height else 0
-        val totalWidth = maxOf(
-            labelPlaceable?.width ?: 0,
-            wellPlaceable.width,
-            supportingPlaceable?.width ?: 0,
-        ).coerceIn(constraints.minWidth, constraints.maxWidth)
-        val totalHeight = (labelBlockHeight + wellPlaceable.height + supportingBlockHeight)
-            .coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(totalWidth, totalHeight) {
-            var y = 0
-            if (labelPlaceable != null) {
-                labelPlaceable.placeRelative(0, y)
-                y += labelPlaceable.height + gapPx
-            }
-            wellPlaceable.placeRelative(0, y)
-            y += wellPlaceable.height
-            if (supportingPlaceable != null) {
-                y += gapPx
-                supportingPlaceable.placeRelative(0, y)
-            }
-        }
-    }
+    StackedWellTextFieldDecoration(
+        value = value,
+        innerTextField = innerTextField,
+        enabled = enabled,
+        singleLine = singleLine,
+        visualTransformation = visualTransformation,
+        interactionSource = interactionSource,
+        isError = isError,
+        isFocused = isFocused,
+        label = label,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        shape = shape,
+        colors = colors,
+        wellTestTag = FROSTED_TEXT_FIELD_WELL_TAG,
+        wellChromeModifier = wellSurfaceModifier,
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MacAquaTextFieldDecoration(
     value: String,
@@ -1345,13 +1344,7 @@ private fun MacAquaTextFieldDecoration(
         else -> aquaColors.focusHaloColor
     }
 
-    val wellModifier = Modifier
-        .layoutId(MAC_AQUA_FIELD_WELL_LAYOUT_ID)
-        .testTag(MAC_AQUA_TEXT_FIELD_WELL_TAG)
-        .defaultMinSize(
-            minWidth = OutlinedTextFieldDefaults.MinWidth,
-            minHeight = OutlinedTextFieldDefaults.MinHeight,
-        )
+    val wellChromeModifier = Modifier
         .drawBehind {
             if (activeHaloColor != Color.Transparent) {
                 val outline = shape.createOutline(size, layoutDirection, this)
@@ -1405,126 +1398,25 @@ private fun MacAquaTextFieldDecoration(
         }
         .border(width = borderWidth, color = wellBorderColor, shape = shape)
 
-    Layout(
-        content = {
-            if (label != null) {
-                val labelColor = resolveRetroBevelLabelColor(
-                    colors = colors,
-                    enabled = enabled,
-                    isError = isError,
-                    isFocused = isFocused,
-                )
-                Box(modifier = Modifier.layoutId(MAC_AQUA_FIELD_LABEL_LAYOUT_ID)) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides labelColor,
-                        LocalTextStyle provides MaterialTheme.typography.labelMedium,
-                    ) {
-                        label()
-                    }
-                }
-            }
-            Box(
-                modifier = wellModifier,
-                propagateMinConstraints = true,
-            ) {
-                OutlinedTextFieldDefaults.DecorationBox(
-                    value = value,
-                    visualTransformation = visualTransformation,
-                    innerTextField = innerTextField,
-                    placeholder = placeholder,
-                    label = null,
-                    leadingIcon = leadingIcon,
-                    trailingIcon = trailingIcon,
-                    supportingText = null,
-                    singleLine = singleLine,
-                    enabled = enabled,
-                    isError = isError,
-                    interactionSource = interactionSource,
-                    colors = colors,
-                    container = {
-                        OutlinedTextFieldDefaults.Container(
-                            enabled = enabled,
-                            isError = isError,
-                            interactionSource = interactionSource,
-                            colors = colors,
-                            shape = shape,
-                        )
-                    },
-                )
-            }
-            if (supportingText != null) {
-                val supportingColor = resolveRetroBevelSupportingTextColor(
-                    colors = colors,
-                    enabled = enabled,
-                    isError = isError,
-                    isFocused = isFocused,
-                )
-                Box(modifier = Modifier.layoutId(MAC_AQUA_FIELD_SUPPORTING_LAYOUT_ID)) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides supportingColor,
-                        LocalTextStyle provides MaterialTheme.typography.bodySmall,
-                    ) {
-                        supportingText()
-                    }
-                }
-            }
-        },
-    ) { measurables, constraints ->
-        val gapPx = 4.dp.roundToPx()
-        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val labelPlaceable = measurables
-            .firstOrNull { it.layoutId == MAC_AQUA_FIELD_LABEL_LAYOUT_ID }
-            ?.measure(looseConstraints)
-        val labelBlockHeight = if (labelPlaceable != null) labelPlaceable.height + gapPx else 0
-        val remainingWellMaxHeight = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - labelBlockHeight).coerceAtLeast(0)
-        } else {
-            Constraints.Infinity
-        }
-        val wellConstraints = constraints.copy(
-            minHeight = 0,
-            maxHeight = remainingWellMaxHeight,
-        )
-        val wellPlaceable = measurables
-            .first { it.layoutId == MAC_AQUA_FIELD_WELL_LAYOUT_ID }
-            .measure(wellConstraints)
-        val supportingMaxHeight = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - labelBlockHeight - wellPlaceable.height - gapPx).coerceAtLeast(0)
-        } else {
-            Constraints.Infinity
-        }
-        val supportingPlaceable = measurables
-            .firstOrNull { it.layoutId == MAC_AQUA_FIELD_SUPPORTING_LAYOUT_ID }
-            ?.measure(
-                Constraints(
-                    minWidth = 0,
-                    maxWidth = wellPlaceable.width,
-                    minHeight = 0,
-                    maxHeight = supportingMaxHeight,
-                ),
-            )
-        val supportingBlockHeight = if (supportingPlaceable != null) gapPx + supportingPlaceable.height else 0
-        val totalWidth = maxOf(
-            labelPlaceable?.width ?: 0,
-            wellPlaceable.width,
-            supportingPlaceable?.width ?: 0,
-        ).coerceIn(constraints.minWidth, constraints.maxWidth)
-        val totalHeight = (labelBlockHeight + wellPlaceable.height + supportingBlockHeight)
-            .coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(totalWidth, totalHeight) {
-            var y = 0
-            if (labelPlaceable != null) {
-                labelPlaceable.placeRelative(0, y)
-                y += labelPlaceable.height + gapPx
-            }
-            wellPlaceable.placeRelative(0, y)
-            y += wellPlaceable.height
-            if (supportingPlaceable != null) {
-                y += gapPx
-                supportingPlaceable.placeRelative(0, y)
-            }
-        }
-    }
+    StackedWellTextFieldDecoration(
+        value = value,
+        innerTextField = innerTextField,
+        enabled = enabled,
+        singleLine = singleLine,
+        visualTransformation = visualTransformation,
+        interactionSource = interactionSource,
+        isError = isError,
+        isFocused = isFocused,
+        label = label,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        shape = shape,
+        colors = colors,
+        wellTestTag = MAC_AQUA_TEXT_FIELD_WELL_TAG,
+        wellChromeModifier = wellChromeModifier,
+    )
 }
 
 @Composable

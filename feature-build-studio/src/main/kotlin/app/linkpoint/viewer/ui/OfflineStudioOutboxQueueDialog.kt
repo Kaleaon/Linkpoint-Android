@@ -56,7 +56,6 @@ fun OfflineStudioOutboxQueueDialog(
     onDismiss: () -> Unit,
     onConfirm: (OfflineStudioOutboxQueueRequest) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     var projectName by rememberSaveable(initialProjectName) { mutableStateOf(initialProjectName) }
     var uploadBundledAssets by rememberSaveable { mutableStateOf(true) }
@@ -127,6 +126,7 @@ fun OfflineStudioOutboxQueueDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -140,7 +140,7 @@ fun OfflineStudioOutboxQueueDialog(
                     primCount,
                 ),
                 style = MaterialTheme.typography.labelLarge,
-                color = cs.primary,
+                color = contentCs.primary,
                 modifier = Modifier.testTag("offline_studio_outbox_prim_count"),
             )
 
@@ -198,7 +198,7 @@ fun OfflineStudioOutboxQueueDialog(
                 Text(
                     text = viewerStringResource("offline_build_outbox_conflict_policy_label", "Conflict resolution on sync"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier
@@ -224,7 +224,7 @@ fun OfflineStudioOutboxQueueDialog(
             Text(
                 text = viewerStringResource("offline_build_outbox_preflight_note", "Parcel eligibility, permissions, and upload fees will be verified on reconnect before rezzing."),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("offline_studio_outbox_preflight_note"),
             )
 
@@ -232,7 +232,7 @@ fun OfflineStudioOutboxQueueDialog(
                 Text(
                     text = err,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier
                         .linkpointAssertiveAlert()
                         .testTag("offline_studio_outbox_error"),

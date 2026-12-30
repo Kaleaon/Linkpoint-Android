@@ -76,7 +76,6 @@ fun AltAccountSwitcherDialog(
     val context = LocalContext.current
     val activeGrid = host.prefs.gridKey
     val activeName = host.activeAccountLabel()
-    val cs = MaterialTheme.colorScheme
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var biometricSwitchError by remember { mutableStateOf<String?>(null) }
 
@@ -143,6 +142,7 @@ fun AltAccountSwitcherDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         LazyColumn(
             modifier =
             Modifier
@@ -222,7 +222,7 @@ fun AltAccountSwitcherDialog(
                     Text(
                         text = viewerStringResource("social_presence_and_logs_sign_in_with_remember_checked", "Sign in with Remember checked to add accounts here for quick switching."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             } else {
@@ -307,7 +307,9 @@ fun AltAccountSwitcherDialog(
         ConfirmDestructiveDialog(
             title = viewerStringResource("social_confirm_remove_account_title", "Remove Saved Account?"),
             message =
-            viewerStringResource("social_confirm_remove_account_message", "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
+            viewerStringResource(
+                "social_confirm_remove_account_message",
+                "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
                 profile.residentName,
                 gridLabel,
             ),

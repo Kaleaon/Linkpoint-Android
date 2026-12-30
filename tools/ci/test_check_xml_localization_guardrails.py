@@ -751,6 +751,109 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_maturity_bleed_contact_sheet_lovense_and_arrow_path_glossary_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            bad_cases = [
+                (
+                    "enum_graphics_settings_tab_general",
+                    "General",
+                    "values-ko",
+                    "전체 이용가 (G)",
+                    "glossary_maturity_badge_bleed",
+                ),
+                (
+                    "enum_parcel_admin_tab_general",
+                    "General",
+                    "values-ja",
+                    "一般 (G)",
+                    "glossary_maturity_badge_bleed",
+                ),
+                (
+                    "enum_parcel_admin_tab_general_zh",
+                    "General",
+                    "values-zh-rCN",
+                    "普通 (G)",
+                    "glossary_maturity_badge_bleed",
+                ),
+                (
+                    "contact_sheet_title",
+                    "Contact Sheet",
+                    "values-ar",
+                    "لوحة الاتصال",
+                    "glossary_contact_sheet_mistranslation",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_ar",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-ar",
+                    'لم يتم اكتشاف أي ألعاب بعد. استخدم \\"ستينينغز\\" ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).',
+                    "glossary_lovense_setup_mistranslation",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_ja",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-ja",
+                    "未発見のおもちゃはありません。設定 → Lovenseハプティックス → おもちゃを発見 (GetToys)。",
+                    "glossary_lovense_setup_mistranslation",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_zh",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-zh-rCN",
+                    "尚未发现任何玩具。请使用设置 ^ Lovense Haptics → 发现玩具 (GetToys)。",
+                    "glossary_arrow_path_corruption",
+                ),
+            ]
+            for name, base_text, target_locale, bad_text, _ in bad_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            for name, _, target_locale, _, expected_category in bad_cases:
+                self.assertIn(f"[{expected_category}]", result.stderr)
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        # Positive cases: maturity-rated keys keep (G) / 전체 이용가, and fixed translations pass cleanly.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            good_cases = [
+                ("enum_maturity_rating_general", "General", "values-ko", "전체 이용가 (G)"),
+                ("enum_maturity_rating_general_ja", "General", "values-ja", "一般 (G)"),
+                ("enum_maturity_rating_general_zh", "General", "values-zh-rCN", "普通 (G)"),
+                ("enum_graphics_settings_tab_general", "General", "values-ko", "일반"),
+                ("enum_parcel_admin_tab_general", "General", "values-ja", "一般"),
+                ("enum_parcel_admin_tab_general_zh", "General", "values-zh-rCN", "通用"),
+                ("contact_sheet_title", "Contact Sheet", "values-ar", "لوحة الصور المصغّرة"),
+                (
+                    "settings_lovense_no_toys_yet_ar",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-ar",
+                    "لم يتم اكتشاف أي ألعاب بعد. استخدم الإعدادات ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_ja",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-ja",
+                    "おもちゃはまだ見つかっていません。設定 → Lovenseハプティックス → おもちゃを発見 (GetToys) を使用してください。",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_zh",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-zh-rCN",
+                    "尚未发现任何玩具。请使用设置 → Lovense Haptics → 发现玩具 (GetToys)。",
+                ),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_rejects_unbalanced_or_inverted_parentheses_and_allows_valid_clarifications(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1050,6 +1153,239 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 result.stderr,
             )
             self.assertNotIn("world_oxp_backup_summary_counts", result.stderr)
+
+    def test_arabic_rtl_bidi_detector_unit(self) -> None:
+        synthetic_bad = guard.find_arabic_rtl_bidi_violations(
+            file_name="strings_synthetic.xml",
+            localized_strings={
+                "ascii_arrow": "أنت -> /%1$d",
+                "unicode_arrow": "سحب التركيز A → B",
+                "unisolated_linden": "تأكيد الرفع (L$%1$d)",
+                "unisolated_bare_linden": "دفع L$",
+                "unisolated_signed_linden": "تم بلوغ الحد اليومي (+L$ %1$d إضافي)",
+                "unisolated_signed_placeholder_d": "+%1$d",
+                "unisolated_signed_placeholder_s": "+%1$s",
+                "unisolated_signed_digit": "+15 د",
+                "unisolated_lrm_only_negative": "مثل 99 أو \u200e-420",
+                "unbalanced_lri_only": "\u2066+2.00 m",
+            },
+            localized_plurals={
+                "unisolated_plural": {"other": "المطلوب L$%1$d"},
+            },
+        )
+        formatted = [v.format() for v in synthetic_bad]
+        self.assertTrue(any("[unflipped_rtl_arrow]" in v and "string:ascii_arrow" in v for v in formatted))
+        self.assertTrue(any("[unflipped_rtl_arrow]" in v and "string:unicode_arrow" in v for v in formatted))
+        self.assertTrue(any("[unisolated_rtl_currency]" in v and "string:unisolated_linden" in v for v in formatted))
+        self.assertTrue(
+            any("[unisolated_rtl_currency]" in v and "string:unisolated_bare_linden" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_currency]" in v and "string:unisolated_signed_linden" in v for v in formatted)
+        )
+        self.assertTrue(
+            any(
+                "[unisolated_rtl_signed_number]" in v and "string:unisolated_signed_placeholder_d" in v
+                for v in formatted
+            )
+        )
+        self.assertTrue(
+            any(
+                "[unisolated_rtl_signed_number]" in v and "string:unisolated_signed_placeholder_s" in v
+                for v in formatted
+            )
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_signed_number]" in v and "string:unisolated_signed_digit" in v for v in formatted)
+        )
+        self.assertTrue(
+            any(
+                "[unisolated_rtl_signed_number]" in v and "string:unisolated_lrm_only_negative" in v
+                for v in formatted
+            )
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_signed_number]" in v and "string:unbalanced_lri_only" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_currency]" in v and "plurals:unisolated_plural[other]" in v for v in formatted)
+        )
+
+        synthetic_good = guard.find_arabic_rtl_bidi_violations(
+            file_name="strings_synthetic.xml",
+            localized_strings={
+                "flipped_arrow": "سحب التركيز A ← B",
+                "flipped_outbound": "أنت ← /%1$d",
+                "isolated_linden": "تأكيد الرفع (\u2066L$%1$d\u2069)",
+                "isolated_bare_linden": "دفع \u2066L$\u2069",
+                "isolated_signed_linden": "تم بلوغ الحد اليومي (\u2066+L$ %1$d\u2069 إضافي)",
+                "isolated_signed_placeholder_d": "\u2066+%1$d\u2069",
+                "isolated_signed_placeholder_s": "\u2066+%1$s\u2069",
+                "isolated_signed_digit": "\u2066+15\u2069 د",
+                "isolated_negative": "مثل 99 أو \u2066-420\u2069",
+                "isolated_decimal": "\u2066+2.00 m\u2069",
+            },
+            localized_plurals={
+                "isolated_plural": {"other": "المطلوب \u2066L$%1$d\u2069"},
+            },
+        )
+        self.assertEqual(synthetic_good, [])
+
+    def test_rejects_arabic_rtl_bidi_violations_in_app_and_wear_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            _append_case_string(
+                res_dir,
+                name="bidi_arrow_bad",
+                base_text="Pull A → B",
+                target_locale="values-ar",
+                target_text="سحب التركيز A → B",
+            )
+            _append_case_string(
+                res_dir,
+                name="bidi_ascii_arrow_bad",
+                base_text="You -&gt; /%1$d",
+                target_locale="values-ar",
+                target_text="أنت -&gt; /%1$d",
+            )
+            _append_case_string(
+                res_dir,
+                name="bidi_currency_bad",
+                base_text="Confirm Upload (L$%1$d)",
+                target_locale="values-ar",
+                target_text="تأكيد الرفع (L$%1$d)",
+            )
+            _append_case_string(
+                res_dir,
+                name="bidi_signed_bad",
+                base_text="+15m",
+                target_locale="values-ar",
+                target_text="+15 د",
+            )
+            _append_case_string(
+                res_dir,
+                name="bidi_good",
+                base_text="Confirm Upload (L$%1$d)",
+                target_locale="values-ar",
+                target_text="تأكيد الرفع (&#x2066;L$%1$d&#x2069;) ← &#x2066;+15&#x2069; د",
+            )
+
+            # Also inject an unisolated L$ into a values-ar plural item.
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="other">لدى %1$s عدد %2$d عنصر</item>',
+                    '<item quantity="other">لدى %1$s عدد L$%2$d عنصر</item>',
+                ),
+                encoding="utf-8",
+            )
+
+            # Add a minimal :wear catalog whose values-ar has an unisolated currency token.
+            wear_res_dir = root / "wear/src/main/res"
+            wear_allowlist = root / "wear/src/test/resources/localization/english_passthrough_allowlist.txt"
+            wear_allowlist.parent.mkdir(parents=True, exist_ok=True)
+            wear_allowlist.write_text("[global]\n", encoding="utf-8")
+            (wear_res_dir / "values").mkdir(parents=True, exist_ok=True)
+            (wear_res_dir / "values/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="wear_fee">Fee L$%1$d</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            for locale in guard.TIER1_LOCALES:
+                loc_dir = wear_res_dir / locale
+                loc_dir.mkdir(parents=True, exist_ok=True)
+                text = "الرسوم L$%1$d" if locale == "values-ar" else f"{_FILLER_BY_LOCALE[locale]} %1$d"
+                (loc_dir / "strings.xml").write_text(
+                    '<?xml version="1.0" encoding="utf-8"?>\n'
+                    "<resources>\n"
+                    f'    <string name="wear_fee">{text}</string>\n'
+                    "</resources>\n",
+                    encoding="utf-8",
+                )
+
+            result = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[unflipped_rtl_arrow] values-ar/strings.xml:string:bidi_arrow_bad", result.stderr)
+            self.assertIn("[unflipped_rtl_arrow] values-ar/strings.xml:string:bidi_ascii_arrow_bad", result.stderr)
+            self.assertIn("[unisolated_rtl_currency] values-ar/strings.xml:string:bidi_currency_bad", result.stderr)
+            self.assertIn("[unisolated_rtl_signed_number] values-ar/strings.xml:string:bidi_signed_bad", result.stderr)
+            self.assertIn(
+                "[unisolated_rtl_currency] values-ar/strings.xml:plurals:items_count[other]", result.stderr
+            )
+            self.assertIn(
+                "[unisolated_rtl_currency] wear/src/main/res/values-ar/strings.xml:string:wear_fee",
+                result.stderr,
+            )
+            self.assertNotIn("bidi_good", result.stderr)
+
+            # Fix the :wear violation with LRI/PDI and verify :wear passes.
+            wear_ar_xml = wear_res_dir / "values-ar/strings.xml"
+            wear_ar_xml.write_text(
+                wear_ar_xml.read_text(encoding="utf-8").replace(
+                    "الرسوم L$%1$d",
+                    "الرسوم &#x2066;L$%1$d&#x2069;",
+                ),
+                encoding="utf-8",
+            )
+            after_wear_fix = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(after_wear_fix.returncode, 0)
+            self.assertNotIn("wear/src/main/res/values-ar/strings.xml:string:wear_fee", after_wear_fix.stderr)
+
+    def test_rejects_zh_cn_nmt_hallucinations_trailing_name_and_separator_corruption(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            bad_cases = [
+                ("bad_zh_quoted_cs1", "Quoted Fee: %1$s  →  Remaining: %2$s", "values-zh-rCN", "引文使用过时参数coauthors (帮助) %1$s – 剩余: %2$s", "glossary_quote_citation_mistranslation"),
+                ("bad_zh_quoting", "Quoting…", "values-zh-rCN", "引文为…", "glossary_quote_citation_mistranslation"),
+                ("bad_zh_trailing_name", "Unmute Mic", "values-zh-rCN", "解密密克语Name", "zh_trailing_name_artifact"),
+                ("bad_zh_sep_caret", "Enabled · %1$s · Cap %2$d/20", "values-zh-rCN", "已启用 ^ %1$s → Cap %2$d/20", "zh_separator_corruption"),
+                ("bad_zh_sep_backslash", "XMB™ Cross Media · Grid Access", "values-zh-rCN", "XMBTM 跨媒体 \\ 网格访问", "zh_separator_corruption"),
+                ("bad_zh_sasao", "Ambient Occlusion (SSAO)", "values-zh-rCN", "环境渗透(SASAO)", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_sorder", "Keystore Bearer token and rate limiting", "values-zh-rCN", "Keystore Bearer sorder 以及限制人均IP畜力率", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_hoptic", "Relays OwnerSay haptic commands", "values-zh-rCN", "转发所有者Say hoptic 命令", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_restract", "RestrainedLove API (RLVa) is disabled.", "values-zh-rCN", "restractLove API (RLVa) 默认禁用。", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_clubbbing", "Preset name (e.g. Clubbing, Photography)", "values-zh-rCN", "预设名称(如 Clubbbing, Photology)", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_meterial", "ModifyMaterialParams capability missing", "values-zh-rCN", "缺少MeterialParams能力", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_app_privated", "Store Caches in App-Private Storage", "values-zh-rCN", "在 App-Privated 存储中保存缓存", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_draw_district", "Store your current Draw Distance", "values-zh-rCN", "存储您的当前 Draw District", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_inter_world", "Delete In-World Object?", "values-zh-rCN", "删除 Inter- World 对象？", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_battery", "SSAO is paused while Battery Saver is active.", "values-zh-rCN", "SSAO 在电池自救器活动时被暂停。", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_derender", "Derender (Perm)", "values-zh-rCN", "德伦德(Perm)", "glossary_zh_nmt_hallucination"),
+                ("bad_zh_tap_tape", "Tap to inspect group", "values-zh-rCN", "磁带检查组", "glossary_zh_nmt_hallucination"),
+            ]
+            for name, base_text, target_locale, bad_text, _ in bad_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            for name, _, target_locale, _, expected_category in bad_cases:
+                self.assertIn(f"[{expected_category}]", result.stderr)
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            good_cases = [
+                ("ok_zh_quoted", "Quoted Fee: %1$s  →  Remaining: %2$s", "values-zh-rCN", "报价费用：%1$s  →  剩余：%2$s"),
+                ("ok_zh_quoting", "Quoting…", "values-zh-rCN", "正在报价…"),
+                ("ok_zh_base_ends_name", "Preset Name", "values-zh-rCN", "预设 Name"),
+                ("ok_zh_escaped_quote_with_dot", '"Sale type: %1$s · "', "values-zh-rCN", '\\"销售类型：%1$s · \\"'),
+                ("ok_zh_ssao", "Ambient Occlusion (SSAO)", "values-zh-rCN", "环境光遮蔽 (SSAO)"),
+                ("ok_zh_tap", "Tap to inspect group", "values-zh-rCN", "点击查看群组"),
+                ("ok_zh_cassette_non_tap", "Insert audio cassette", "values-zh-rCN", "插入音频磁带"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
 
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1", "--require-wear")

@@ -34,14 +34,16 @@ class OpenSimLiveSocialTest {
         throw AssertionError("timed out waiting for $what")
     }
 
-    private class Who(val name: String, val scope: CoroutineScope, val s: ViewerSession)
+    private class Who(val name: String, val scope: CoroutineScope, val s: ViewerSession, val loginNanos: Long)
 
     private suspend fun enter(name: String, pw: String, start: String = "uri:$home&128&128&40"): Who {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val end = System.currentTimeMillis() + 120_000
+        var loginStartNs: Long
         while (true) {
+            loginStartNs = System.nanoTime()
             try {
                 s.connect(LoginClient.login(http, LoginRequest(Grid("opensim-local", "Local OpenSim", url!!), name, pw, start = start, deviceId = "live-social-$name")))
                 break
@@ -51,12 +53,16 @@ class OpenSimLiveSocialTest {
             }
         }
         eventually(what = "$name: region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
-        return Who(name, scope, s)
+        val loginNanos = (System.nanoTime() - loginStartNs).coerceAtLeast(1L)
+        return Who(name, scope, s, loginNanos)
     }
 
     private suspend fun Who.leave() {
+        val leftNonHomeRegion = s.region.value?.name?.let { it != home } ?: false
         val _ = runCatching { s.logout() }
         scope.cancel()
+        // OpenSim 0.9.3.0 finishes presence/child-agent teardown asynchronously after LogoutReply.
+        delay(if (leftNonHomeRegion) 2_000L else 1_000L)
     }
 
     /** Both avatars in the home region; always logged out afterwards, recording live-latency metrics. */
@@ -67,7 +73,6 @@ class OpenSimLiveSocialTest {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         assumeTrue("second account not configured (OPENSIM_USER2)", !user2.isNullOrBlank() && !pass2.isNullOrBlank())
         val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSocialTest", testName = testName)
-        val loginStartNs = System.nanoTime()
         val a = enter(user1, pass1)
         val b =
             try {
@@ -78,7 +83,7 @@ class OpenSimLiveSocialTest {
             }
         recorder.recordOperationNanos(
             "social_pair_login",
-            (System.nanoTime() - loginStartNs).coerceAtLeast(1L),
+            (a.loginNanos + b.loginNanos).coerceAtLeast(1L),
             recorder.budgets.loginMs * 2,
         )
         try {

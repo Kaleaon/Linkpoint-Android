@@ -589,7 +589,6 @@ private fun OxpImportArchiveSummarySection(
     trimmedNotice: String?,
     onPickFile: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
 
@@ -599,6 +598,7 @@ private fun OxpImportArchiveSummarySection(
             .fillMaxWidth()
             .testTag("oxp_import_archive_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -607,7 +607,7 @@ private fun OxpImportArchiveSummarySection(
                 Text(
                     text = viewerStringResource("world_oxp_import_empty_hint", "Select a Firestorm .oxp v2 linkset archive to preview prims, assets, and upload fees."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 val summary = remember(archive) { archive.summarize() }
@@ -624,14 +624,14 @@ private fun OxpImportArchiveSummarySection(
                         Icon(
                             imageVector = LinkpointIcons.Inventory.Object,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
                             text = fileName?.takeIf { it.isNotBlank() } ?: archive.name,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("oxp_import_archive_name"),
@@ -647,7 +647,7 @@ private fun OxpImportArchiveSummarySection(
 
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.surfaceContainerLowest,
+                    containerColor = contentCs.surfaceContainerLowest,
                     useDefaultBorder = false,
                     applySurfaceTreatment = false,
                     modifier = Modifier
@@ -668,17 +668,17 @@ private fun OxpImportArchiveSummarySection(
                             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             OxpCountCell(
-                                dotColor = cs.primary,
+                                dotColor = contentCs.primary,
                                 label = viewerPluralStringResource("world_oxp_count_prims", "%1\$d Prim", "%1\$d Prims", summary.primCount, summary.primCount),
                                 modifier = Modifier.weight(1f),
                             )
                             OxpCountCell(
-                                dotColor = cs.primary,
+                                dotColor = contentCs.primary,
                                 label = viewerPluralStringResource("world_oxp_count_textures", "%1\$d Texture", "%1\$d Textures", summary.textureCount, summary.textureCount),
                                 modifier = Modifier.weight(1f),
                             )
                             OxpCountCell(
-                                dotColor = cs.primary,
+                                dotColor = contentCs.primary,
                                 label = viewerPluralStringResource("world_oxp_count_materials", "%1\$d PBR Material", "%1\$d PBR Materials", summary.pbrMaterialCount, summary.pbrMaterialCount),
                                 modifier = Modifier.weight(1f),
                             )
@@ -688,17 +688,17 @@ private fun OxpImportArchiveSummarySection(
                             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             OxpCountCell(
-                                dotColor = cs.onSurfaceVariant,
+                                dotColor = contentCs.onSurfaceVariant,
                                 label = viewerPluralStringResource("world_oxp_count_scripts", "%1\$d Script", "%1\$d Scripts", summary.scriptCount, summary.scriptCount),
                                 modifier = Modifier.weight(1f),
                             )
                             OxpCountCell(
-                                dotColor = cs.onSurfaceVariant,
+                                dotColor = contentCs.onSurfaceVariant,
                                 label = viewerPluralStringResource("world_oxp_count_notecards", "%1\$d Notecard", "%1\$d Notecards", summary.notecardCount, summary.notecardCount),
                                 modifier = Modifier.weight(1f),
                             )
                             OxpCountCell(
-                                dotColor = cs.onSurfaceVariant,
+                                dotColor = contentCs.onSurfaceVariant,
                                 label = viewerPluralStringResource("world_oxp_count_sounds", "%1\$d Sound", "%1\$d Sounds", summary.soundCount, summary.soundCount),
                                 modifier = Modifier.weight(1f),
                             )
@@ -718,7 +718,7 @@ private fun OxpImportArchiveSummarySection(
                 Icon(
                     imageVector = LinkpointIcons.Inventory.FolderOpen,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
@@ -782,7 +782,6 @@ private fun OxpCountCell(
 
 @Composable
 private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
-    val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
     val parcelName = preflight.parcelName?.takeIf { it.isNotBlank() }
@@ -797,6 +796,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
             .fillMaxWidth()
             .testTag("oxp_import_preflight_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -810,7 +810,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                     text = viewerStringResource("world_oxp_import_parcel_label", "Parcel: %1\$s", parcelName),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -818,7 +818,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                 Icon(
                     imageVector = LinkpointIcons.World.LandmarkPin,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -829,7 +829,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                 Icon(
                     imageVector = if (creationAllowed) LinkpointIcons.Status.Confirm else LinkpointIcons.Action.Close,
                     contentDescription = null,
-                    tint = if (creationAllowed) lp.ok else cs.error,
+                    tint = if (creationAllowed) lp.ok else contentCs.error,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
@@ -841,7 +841,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (creationAllowed) lp.ok else cs.error,
+                    color = if (creationAllowed) lp.ok else contentCs.error,
                     modifier = Modifier.testTag("oxp_import_permission_status"),
                 )
             }
@@ -854,7 +854,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                 Text(
                     text = viewerStringResource("world_oxp_import_capacity_label", "Prim capacity:"),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -870,7 +870,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                             viewerStringResource("world_oxp_import_capacity_remaining_unknown", "/ — remaining")
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -929,7 +929,6 @@ private fun OxpImportCrossGridAssetsSection(
     canQuote: Boolean,
     onRefreshQuote: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
 
@@ -939,6 +938,7 @@ private fun OxpImportCrossGridAssetsSection(
             .fillMaxWidth()
             .testTag("oxp_import_cross_grid_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -971,7 +971,7 @@ private fun OxpImportCrossGridAssetsSection(
                     Text(
                         text = viewerStringResource("world_oxp_import_estimated_fee_label", "Estimated upload fee:"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     if (isQuoting) {
                         CrystalLoader(
@@ -981,7 +981,7 @@ private fun OxpImportCrossGridAssetsSection(
                         Text(
                             text = viewerStringResource("world_oxp_import_quoting", "Quoting…"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     } else if (!uploadBundledAssets) {
                         Text(
@@ -1007,7 +1007,7 @@ private fun OxpImportCrossGridAssetsSection(
                         Text(
                             text = viewerStringResource("world_oxp_import_estimated_fee_unquoted", "Not quoted"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("oxp_import_estimated_fee_value"),
                         )
                     }
@@ -1023,7 +1023,7 @@ private fun OxpImportCrossGridAssetsSection(
                     Icon(
                         imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -1045,7 +1045,6 @@ private fun OxpImportCrossGridAssetsSection(
 
 @Composable
 private fun OxpImportProgressCard(progress: OxpImportProgress) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val phaseText = when (progress.phase) {
         OxpImportPhase.PREFLIGHT ->
@@ -1087,6 +1086,7 @@ private fun OxpImportProgressCard(progress: OxpImportProgress) {
             .fillMaxWidth()
             .testTag("oxp_import_progress_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1099,7 +1099,7 @@ private fun OxpImportProgressCard(progress: OxpImportProgress) {
             Text(
                 text = phaseText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.weight(1f),
             )
         }

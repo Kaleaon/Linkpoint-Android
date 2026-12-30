@@ -179,6 +179,7 @@ internal class WorldRendererHudDelegate(
                     setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
                     setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
                     setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, visionSphereOverlay.isActive)
+                    setLayerEnabled(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER, false)
                 }
                 hdrView = builtView
 
@@ -442,6 +443,7 @@ internal class WorldRendererHudDelegate(
                     setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
                     setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
                     setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, screenOverlayLayerEnabled)
+                    setLayerEnabled(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER, false)
                     isPostProcessingEnabled = view.isPostProcessingEnabled
                     isShadowingEnabled = view.isShadowingEnabled
                     shadowType = view.shadowType
@@ -914,7 +916,7 @@ internal class WorldRendererHudDelegate(
                 maxOf(0.04f, abs(sy) * d.cullingLocalHalfExtents.y),
                 maxOf(0.04f, abs(sz) * d.cullingLocalHalfExtents.z),
             )
-            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+            WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity, d.headEntity) { ent ->
                 tm.setTransform(tm.getInstance(ent), d.tx)
             }
             return true
@@ -1016,7 +1018,7 @@ internal class WorldRendererHudDelegate(
                 ) {
                     continue
                 }
-                WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+                WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity, d.headEntity) { ent ->
                     val ri = rm.getInstance(ent)
                     if (ri == 0) return@forEachEntity
                     val primCount = rm.getPrimitiveCount(ri)

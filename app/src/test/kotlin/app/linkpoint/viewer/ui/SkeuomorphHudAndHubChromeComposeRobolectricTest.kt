@@ -41,6 +41,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -59,6 +60,7 @@ import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
+import app.linkpoint.viewer.ui.components.ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -66,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceOverrideCornerRadii
 import app.linkpoint.viewer.ui.components.resolveRoundedTactileBevelPalette
+import app.linkpoint.viewer.ui.components.resolveRoundedTactileBevelRimColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import org.junit.Assert.assertEquals
@@ -221,6 +224,67 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                 "Disabled bottom sheen alpha must scale by 0.38f (${palette.key})",
                 raised.bottomSheen.alpha * 0.38f,
                 disabled.bottomSheen.alpha,
+                0.005f,
+            )
+
+            val highContrastPalette = resolveRoundedTactileBevelPalette(
+                isLight = extra.isLight,
+                highlight = highlight,
+                shadow = cs.scrim,
+                raised = true,
+                enabled = true,
+                highContrast = true,
+            )
+            assertEquals("HC top arc must suppress alpha to 0f (${palette.key})", 0f, highContrastPalette.topArc.alpha, 0.0001f)
+            assertEquals("HC bottom arc must suppress alpha to 0f (${palette.key})", 0f, highContrastPalette.bottomArc.alpha, 0.0001f)
+
+            val standardRim = resolveRoundedTactileBevelRimColor(
+                rimColor = null,
+                outlineVariant = cs.outlineVariant,
+                surfaceContainerHigh = cs.surfaceContainerHigh,
+                enabled = true,
+                highContrast = false,
+            )
+            val highContrastRim = resolveRoundedTactileBevelRimColor(
+                rimColor = null,
+                outlineVariant = cs.outlineVariant,
+                surfaceContainerHigh = cs.surfaceContainerHigh,
+                enabled = true,
+                highContrast = true,
+            )
+            val disabledStandardRim = resolveRoundedTactileBevelRimColor(
+                rimColor = null,
+                outlineVariant = cs.outlineVariant,
+                surfaceContainerHigh = cs.surfaceContainerHigh,
+                enabled = false,
+                highContrast = false,
+            )
+            val disabledHighContrastRim = resolveRoundedTactileBevelRimColor(
+                rimColor = null,
+                outlineVariant = cs.outlineVariant,
+                surfaceContainerHigh = cs.surfaceContainerHigh,
+                enabled = false,
+                highContrast = true,
+            )
+
+            assertTrue(
+                "Standard enabled rim must reach 3.0:1 against surfaceContainerHigh (${palette.key})",
+                ColorContrast.contrastRatio(standardRim, cs.surfaceContainerHigh) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "High-Contrast enabled rim must reach 4.5:1 against surfaceContainerHigh (${palette.key})",
+                ColorContrast.contrastRatio(highContrastRim, cs.surfaceContainerHigh) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            assertEquals(
+                "Disabled standard rim alpha must scale by 0.38f (${palette.key})",
+                standardRim.alpha * ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE,
+                disabledStandardRim.alpha,
+                0.005f,
+            )
+            assertEquals(
+                "Disabled high-contrast rim alpha must scale by 0.38f (${palette.key})",
+                highContrastRim.alpha * ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE,
+                disabledHighContrastRim.alpha,
                 0.005f,
             )
         }

@@ -10,7 +10,9 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import app.linkpoint.viewer.world.shared.SceneCullingResult
+import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -567,5 +569,136 @@ class SharedSceneCullerMouselookHeadRiggedTest {
             assertFalse("Head-slot worn Animesh root must be culled", headSlotAnimeshRoot.localId in ids)
             assertFalse("Head-slot worn Animesh child must be culled", headSlotAnimeshChild.localId in ids)
         }
+    }
+
+    @Test
+    fun bothCullerOverloadsRetainMouselookHiddenSelfForReflectionsWhenSecondaryPassActive() {
+        val selfAv = avatar(localId = 1L)
+        val headMeshId = UUID(60L, 1L)
+        val bodyMeshId = UUID(60L, 2L)
+
+        // Head-slot attachment (Skull = 2), head-rigged mesh on Avatar Center (40), and body mesh on Avatar Center (40).
+        val headSlotAtt = primAttachment(localId = 10L, parentId = selfAv.localId, attachmentPoint = 2)
+        val headRiggedAtt = meshAttachment(localId = 11L, parentId = selfAv.localId, meshAssetId = headMeshId, attachmentPoint = 40)
+        val bodyAtt = meshAttachment(localId = 12L, parentId = selfAv.localId, meshAssetId = bodyMeshId, attachmentPoint = 40)
+
+        val scene = SceneStore().apply {
+            putForTest(selfAv)
+            putForTest(headSlotAtt)
+            putForTest(headRiggedAtt)
+            putForTest(bodyAtt)
+        }
+
+        val isHeadRigged: (UUID) -> Boolean = { it == headMeshId }
+        val probeVolume = LocalProbeCullingVolume.fromProbe(
+            probeLocalId = 900L,
+            center = Vec3(128f, 128f, 25f),
+            scale = Vec3(20f, 20f, 20f),
+            drawDistanceMeters = 128f,
+        )
+
+        fun collectBoth(
+            filter: RenderDebugFilter,
+            localProbeVolume: LocalProbeCullingVolume? = null,
+            retainFlag: Boolean = false,
+        ): Pair<Map<Long, SceneDrawCandidate>, Map<Long, SceneDrawCandidate>> {
+            val indexed = SharedSceneCuller.collectCandidates(
+                scene = scene,
+                camX = 126f,
+                camY = 128f,
+                camZ = 26f,
+                drawDistanceMeters = 128f,
+                culler = null,
+                filter = filter,
+                selfLocalId = selfAv.localId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                isHeadRiggedMesh = isHeadRigged,
+                localProbeVolume = localProbeVolume,
+                retainMouselookSelfForReflections = retainFlag,
+            ).candidates.associateBy { it.obj.localId }
+
+            val linear = SharedSceneCuller.collectCandidates(
+                all = scene.snapshot(),
+                scene = scene,
+                camX = 126f,
+                camY = 128f,
+                camZ = 26f,
+                drawDistanceMeters = 128f,
+                culler = null,
+                filter = filter,
+                selfLocalId = selfAv.localId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                isHeadRiggedMesh = isHeadRigged,
+                localProbeVolume = localProbeVolume,
+                retainMouselookSelfForReflections = retainFlag,
+            ).candidates.associateBy { it.obj.localId }
+
+            return indexed to linear
+        }
+
+        // HIDE_ALL with active local probe volume: self avatar & all self attachments are retained as reflection-only + mouselookSelfHidden.
+        val hideAll = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_ALL)
+        val (indexedHideAll, linearHideAll) = collectBoth(hideAll, localProbeVolume = probeVolume)
+        for (byId in listOf(indexedHideAll, linearHideAll)) {
+            for (id in listOf(selfAv.localId, headSlotAtt.localId, headRiggedAtt.localId, bodyAtt.localId)) {
+                val c = byId[id]
+                assertNotNull("Expected mouselook-hidden self object $id to be retained for reflection", c)
+                assertTrue("Expected reflectionOnly=true for $id", c!!.reflectionOnly)
+                assertTrue("Expected mouselookSelfHidden=true for $id", c.mouselookSelfHidden)
+                assertTrue(
+                    "Expected PASS_LOCAL_PROBE bit set for $id",
+                    (c.visibilityMask and SceneDrawCandidate.PASS_LOCAL_PROBE) != 0,
+                )
+            }
+        }
+
+        // HIDE_HEAD_ONLY with retainFlag=true: self avatar & body stay main-pass; head-slot & head-rigged are reflection-only + mouselookSelfHidden.
+        val hideHead = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        val (indexedHideHead, linearHideHead) = collectBoth(hideHead, retainFlag = true)
+        for (byId in listOf(indexedHideHead, linearHideHead)) {
+            val avCand = byId[selfAv.localId]!!
+            assertFalse(avCand.reflectionOnly)
+            assertFalse(avCand.mouselookSelfHidden)
+
+            val bodyCand = byId[bodyAtt.localId]!!
+            assertFalse(bodyCand.reflectionOnly)
+            assertFalse(bodyCand.mouselookSelfHidden)
+
+            for (headId in listOf(headSlotAtt.localId, headRiggedAtt.localId)) {
+                val headCand = byId[headId]
+                assertNotNull("Expected mouselook-hidden head attachment $headId to be retained for reflections", headCand)
+                assertTrue(headCand!!.reflectionOnly)
+                assertTrue(headCand.mouselookSelfHidden)
+            }
+        }
+
+        // Explicit debug hide (showSelfAvatar=false / showSelfAttachments=false) still drops self even when reflections are active.
+        val hideSelfExplicit = hideAll.copy(showSelfAvatar = false, showSelfAttachments = false)
+        val (indexedExplicit, linearExplicit) = collectBoth(hideSelfExplicit, localProbeVolume = probeVolume, retainFlag = true)
+        for (byId in listOf(indexedExplicit, linearExplicit)) {
+            assertFalse(selfAv.localId in byId)
+            assertFalse(headSlotAtt.localId in byId)
+            assertFalse(headRiggedAtt.localId in byId)
+            assertFalse(bodyAtt.localId in byId)
+        }
+
+        // PreparedScene matches() must invalidate when retainMouselookSelfForReflections flips.
+        val cam = Vec3(126f, 128f, 26f)
+        val prepared = BackgroundFramePrepWorker.PreparedScene(
+            sceneVersion = 1L,
+            camPos = cam,
+            drawDistanceMeters = 128f,
+            isMouselook = true,
+            filter = hideAll,
+            selfLocalId = selfAv.localId,
+            retainMouselookSelfForReflections = false,
+            culling = SceneCullingResult(emptyList(), 0, 0, 0, emptySet()),
+        )
+        assertTrue(prepared.matches(1L, cam, 128f, true, hideAll, selfAv.localId, retainMouselookSelfForReflections = false))
+        assertFalse(prepared.matches(1L, cam, 128f, true, hideAll, selfAv.localId, retainMouselookSelfForReflections = true))
     }
 }

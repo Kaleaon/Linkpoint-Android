@@ -2,10 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -175,11 +172,12 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             minOf(actionSpacing, LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ),
     ) {
+        val motion = rememberEffectiveLinkpointMotion()
         if (displayedHud != null && rlvaCanShowHud) {
             AnimatedVisibility(
                 visible = hudPanExpanded || hudEditLayoutMode,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = motion.expandEnterTransition(),
+                exit = motion.shrinkExitTransition(),
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -335,8 +333,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 // On narrow phones (< 430dp) or one-handed mode, collapse worn-HUD scale/pan buttons behind Adjust HUD until active.
                 AnimatedVisibility(
                     visible = hudEditLayoutMode,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
+                    enter = motion.expandEnterTransition(),
+                    exit = motion.shrinkExitTransition(),
                 ) {
                     Column(
                         horizontalAlignment = actionHorizontalAlignment,

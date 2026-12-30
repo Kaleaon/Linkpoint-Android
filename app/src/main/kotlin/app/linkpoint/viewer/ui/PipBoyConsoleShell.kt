@@ -181,7 +181,7 @@ internal fun PipBoyConsoleShell(
                     ),
                     baseGap = railBaseGap,
                     itemCount = state.navLayout.wideItems.size,
-                    baseItemHeight = 48.dp,
+                    baseItemHeight = PIPBOY_RAIL_BASE_ITEM_HEIGHT,
                     baseHeaderHeight = railBudget.baseHeaderHeight,
                     minHeaderHeight = railBudget.minHeaderHeight,
                     extraFixedHeight = railBudget.extraFixedHeight,

@@ -379,6 +379,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                     .fillMaxSize()
                     .testTag("world_panorama_capture_scrim"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -389,7 +390,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                     Icon(
                         imageVector = LinkpointIcons.World.PublicGlobe,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(40.dp),
                     )
                     Text(
@@ -401,7 +402,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                     Text(
                         text = stringResource(R.string.world_world_holding_steady_display_while_6),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing),
                     )
                 }

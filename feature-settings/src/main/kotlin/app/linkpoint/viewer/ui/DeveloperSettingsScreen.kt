@@ -187,19 +187,17 @@ fun DeveloperSettingsScreen(
                             accent = if (perfMonitorEnabled) cs.tertiary else cs.outline,
                         )
                         SettingsAccentBadge(
-                            text = stringResource(
-                                when (keypadModeOverride) {
-                                    KeypadModeOverride.FORCE_OFF -> ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_forced_off", "Keypad Mode: FORCED OFF")
+                            text = when (keypadModeOverride) {
+                                KeypadModeOverride.FORCE_OFF -> viewerStringResource("settings_developer_badge_keypad_forced_off", "Keypad Mode: FORCED OFF")
 
-                                    KeypadModeOverride.FORCE_ON -> ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_preview_on", "Keypad Preview: ON")
+                                KeypadModeOverride.FORCE_ON -> viewerStringResource("settings_developer_badge_keypad_preview_on", "Keypad Preview: ON")
 
-                                    KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
-                                        ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_hardware_on", "Keypad Hardware: ON")
-                                    } else {
-                                        ViewerResourceBridge.stringResByName("settings_developer_badge_keypad_preview_off", "Keypad Preview: OFF")
-                                    }
-                                },
-                            ),
+                                KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                    viewerStringResource("settings_developer_badge_keypad_hardware_on", "Keypad Hardware: ON")
+                                } else {
+                                    viewerStringResource("settings_developer_badge_keypad_preview_off", "Keypad Preview: OFF")
+                                }
+                            },
                             accent = if (keypadMode.isKeypadActive) lp.ok else cs.outline,
                         )
                     }
@@ -283,19 +281,17 @@ fun DeveloperSettingsScreen(
             item(key = "dev_settings_keypad_mode_panel") {
                 ThemedToolPanel(
                     title = viewerStringResource("shell_dev_keypad_mode_title", "Keypad / Flip-Phone Preview"),
-                    subtitle = stringResource(
-                        when (keypadModeOverride) {
-                            KeypadModeOverride.FORCE_ON -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_active_subtitle", "Forcing compact bottom-tab navigation and SoftKeyBar")
+                    subtitle = when (keypadModeOverride) {
+                        KeypadModeOverride.FORCE_ON -> viewerStringResource("shell_dev_keypad_mode_active_subtitle", "Forcing compact bottom-tab navigation and SoftKeyBar")
 
-                            KeypadModeOverride.FORCE_OFF -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_forced_off_subtitle", "Keypad mode forced off — standard touch navigation active")
+                        KeypadModeOverride.FORCE_OFF -> viewerStringResource("shell_dev_keypad_mode_forced_off_subtitle", "Keypad mode forced off — standard touch navigation active")
 
-                            KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
-                                ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_hardware_subtitle", "Hardware keypad detected — compact bottom-tab navigation and SoftKeyBar active")
-                            } else {
-                                ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_inactive_subtitle", "Automatic hardware detection")
-                            }
-                        },
-                    ),
+                        KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                            viewerStringResource("shell_dev_keypad_mode_hardware_subtitle", "Hardware keypad detected — compact bottom-tab navigation and SoftKeyBar active")
+                        } else {
+                            viewerStringResource("shell_dev_keypad_mode_inactive_subtitle", "Automatic hardware detection")
+                        }
+                    },
                     accentColor = diagAccent,
                     modifier = Modifier.testTag("dev_settings_keypad_mode_panel"),
                 ) {
@@ -311,19 +307,17 @@ fun DeveloperSettingsScreen(
                             color = cs.onSurface,
                         )
                         Text(
-                            text = stringResource(
-                                when (keypadModeOverride) {
-                                    KeypadModeOverride.FORCE_ON -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_enabled_summary", "Enabled — simulates a non-touch flip phone with forced compact bottom tabs and bottom soft-key hints.")
+                            text = when (keypadModeOverride) {
+                                KeypadModeOverride.FORCE_ON -> viewerStringResource("shell_dev_keypad_mode_enabled_summary", "Enabled — simulates a non-touch flip phone with forced compact bottom tabs and bottom soft-key hints.")
 
-                                    KeypadModeOverride.FORCE_OFF -> ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_forced_off_summary", "Force Off — disables compact bottom-tab forcing and SoftKeyBar even when keypad hardware is reported.")
+                                KeypadModeOverride.FORCE_OFF -> viewerStringResource("shell_dev_keypad_mode_forced_off_summary", "Force Off — disables compact bottom-tab forcing and SoftKeyBar even when keypad hardware is reported.")
 
-                                    KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
-                                        ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_hardware_summary", "Hardware keypad active — compact bottom tabs and soft-key hints stay enabled even with the preview override off.")
-                                    } else {
-                                        ViewerResourceBridge.stringResByName("shell_dev_keypad_mode_disabled_summary", "Disabled — follows hardware touchscreen, D-pad, and 12-key configuration automatically.")
-                                    }
-                                },
-                            ),
+                                KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                    viewerStringResource("shell_dev_keypad_mode_hardware_summary", "Hardware keypad active — compact bottom tabs and soft-key hints stay enabled even with the preview override off.")
+                                } else {
+                                    viewerStringResource("shell_dev_keypad_mode_disabled_summary", "Disabled — follows hardware touchscreen, D-pad, and 12-key configuration automatically.")
+                                }
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -562,6 +556,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .testTag("dev_settings_perf_live_summary"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.padding(density.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
@@ -569,12 +564,12 @@ fun DeveloperSettingsScreen(
                             Text(
                                 text = viewerStringResource("settings_developer_settings_configured_render_profile", "Configured Render Profile"),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             Text(
                                 text = viewerStringResource("settings_developer_settings_v_sync_draw_m_objs", "V-Sync: %1\$s · Draw: %2\$sm / %3\$s objs · VRAM cap: %4\$sMB", vsyncMode.label, drawDistanceMeters.toInt(), maxDrawnObjects, vramBudgetMb),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             val onLabel = viewerStringResource("world_always_run_state_on", "On")
                             val offLabel = viewerStringResource("settings_cellular_data_saver_mode_off", "Off")
@@ -589,7 +584,7 @@ fun DeveloperSettingsScreen(
                                     preloadStats.totalMipsUpgraded,
                                 ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                     }
@@ -766,6 +761,7 @@ fun DeveloperSettingsScreen(
                     shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    val frostedCs = MaterialTheme.colorScheme
                     androidx.compose.foundation.layout.Row(
                         modifier = Modifier.padding(density.cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
@@ -780,7 +776,7 @@ fun DeveloperSettingsScreen(
                         Text(
                             text = viewerStringResource("settings_developer_settings_tip_while_in_the_3d", "Tip: While in the 3D World view, you can close the Performance Monitor Overlay directly from its header or re-enable it anytime here."),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                         )
                     }
                 }

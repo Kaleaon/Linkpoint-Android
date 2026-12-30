@@ -2977,7 +2977,7 @@
     <string name="snapshot_preview_profile_posting">正在发布到个人资料动态…</string>
     <string name="snapshot_preview_profile_unavailable_disconnected">请先登录 Second Life 区域以发布到个人资料动态。</string>
     <string name="snapshot_preview_profile_unavailable_grid">当前网格不支持发布到个人资料动态。</string>
-    <string name="snapshot_preview_quoting">引文为…</string>
+    <string name="snapshot_preview_quoting">正在报价…</string>
     <string name="snapshot_preview_retake">重取( E)</string>
     <string name="snapshot_preview_save_device">保存到设备</string>
     <string name="snapshot_preview_share">分享</string>

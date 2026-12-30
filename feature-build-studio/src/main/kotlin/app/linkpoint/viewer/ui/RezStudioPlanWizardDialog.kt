@@ -72,7 +72,6 @@ import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -1149,9 +1148,9 @@ private fun RezStudioPlanPickerSection(
     onPickPlan: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_plan", "Selected Plan"))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1160,14 +1159,14 @@ private fun RezStudioPlanPickerSection(
                 Text(
                     text = viewerStringResource("world_build_rez_studio_plan_empty_hint", "Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing."),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 Text(
                     text = project.manifest.projectName.ifBlank { project.regionName },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.testTag("rez_studio_plan_name"),
                 )
                 Text(
@@ -1179,7 +1178,7 @@ private fun RezStudioPlanPickerSection(
                         project.prims.size,
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("rez_studio_plan_prim_count"),
                 )
                 if (project.pbrMaterials.isNotEmpty()) {
@@ -1192,7 +1191,7 @@ private fun RezStudioPlanPickerSection(
                             project.pbrMaterials.size,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("rez_studio_plan_pbr_count"),
                     )
                 }
@@ -1243,9 +1242,9 @@ private fun RezStudioPlanPreflightSection(
     preflight: StudioPlanPreflightResult,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_preflight", "Parcel Preflight"))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1254,7 +1253,7 @@ private fun RezStudioPlanPreflightSection(
             Text(
                 text = viewerStringResource("world_build_rez_studio_plan_parcel_label", "Parcel: %1\$s", parcelDisplay),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_parcel_name"),
             )
             Text(
@@ -1266,7 +1265,7 @@ private fun RezStudioPlanPreflightSection(
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (preflight.canCreateObjects) cs.primary else cs.error,
+                color = if (preflight.canCreateObjects) contentCs.primary else contentCs.error,
                 modifier = Modifier.testTag("rez_studio_plan_permission_status"),
             )
             Text(
@@ -1285,7 +1284,7 @@ private fun RezStudioPlanPreflightSection(
                     )
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_capacity_status"),
             )
             Text(
@@ -1296,7 +1295,7 @@ private fun RezStudioPlanPreflightSection(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = if (preflight.hasAdvisoryLandImpactWarning) cs.error else cs.onSurface,
+                color = if (preflight.hasAdvisoryLandImpactWarning) contentCs.error else contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_li"),
             )
             Text(
@@ -1308,7 +1307,7 @@ private fun RezStudioPlanPreflightSection(
                     LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.serverWeight, decimals = 1),
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_weights"),
             )
             preflight.offlineBudgetEvaluation?.let { budget ->
@@ -1320,14 +1319,14 @@ private fun RezStudioPlanPreflightSection(
                         budget.remainingBudget,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (budget.isOverBudget) cs.error else cs.onSurfaceVariant,
+                    color = if (budget.isOverBudget) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("rez_studio_plan_budget_status"),
                 )
             }
             Text(
                 text = viewerStringResource("world_build_rez_studio_plan_advisory_li_note", "Advisory estimate only; simulator GetObjectCost is authoritative when connected."),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_li_note"),
             )
         }
@@ -1374,7 +1373,7 @@ private fun RezStudioPlanPreflightSection(
 }
 
 @Composable
-private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
+internal fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
     StudioPlanPreflightBlocker.NotConnected ->
         viewerStringResource("world_build_rez_studio_plan_blocker_disconnected", "Reconnect to a region before rezzing a studio plan.")
 
@@ -1453,13 +1452,13 @@ private fun RezStudioPlanExternalImportSection(
     onBindToExistingChange: (Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_external_import", "Imported Project Identity"))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("rez_studio_plan_external_manifest_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1467,7 +1466,7 @@ private fun RezStudioPlanExternalImportSection(
             Text(
                 text = viewerStringResource("world_build_rez_studio_plan_external_import_isolated_notice", "Imported .pfs files default to rezzing a fresh copy so existing live builds are not overwritten."),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_external_manifest_notice"),
             )
             ThemedSwitchRow(
@@ -1492,13 +1491,13 @@ private fun RezStudioPlanUpdateInPlaceSection(
     onConfirmedChange: (Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_update_in_place", "Live Object Updates"))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("rez_studio_plan_update_in_place_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1512,7 +1511,7 @@ private fun RezStudioPlanUpdateInPlaceSection(
                     updateCount,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_update_in_place_count"),
             )
             ThemedSwitchRow(
@@ -1533,13 +1532,13 @@ private fun RezStudioPlanRemovedPrimsSection(
     onDeleteRemoteEnabledChange: (Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_removed_prims", "Removed Prims"))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("rez_studio_plan_removed_prims_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1553,7 +1552,7 @@ private fun RezStudioPlanRemovedPrimsSection(
                     removedCount,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_removed_prims_count"),
             )
             ThemedSwitchRow(
@@ -1581,9 +1580,9 @@ private fun RezStudioPlanTexturesSection(
     onRequestQuote: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_textures", "Local Textures"))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1597,7 +1596,7 @@ private fun RezStudioPlanTexturesSection(
                     referencedCount,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             ThemedSwitchRow(
                 title = viewerStringResource("world_build_rez_studio_plan_upload_toggle", "Upload referenced local textures"),
@@ -1630,7 +1629,7 @@ private fun RezStudioPlanTexturesSection(
                         Text(
                             text = viewerStringResource("world_build_rez_studio_plan_quoting", "Quoting texture upload fees…"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     } else if (quoteSummary != null) {
                         Text(
@@ -1641,7 +1640,7 @@ private fun RezStudioPlanTexturesSection(
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             modifier = Modifier.testTag("rez_studio_plan_quote_total"),
                         )
                     }
@@ -1687,7 +1686,6 @@ fun RezStudioPlanProgressSection(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
     val fraction = if (progress.totalSteps > 0) {
         (progress.currentStep.toFloat() / progress.totalSteps.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -1746,6 +1744,7 @@ fun RezStudioPlanProgressSection(
             .fillMaxWidth()
             .testTag("rez_studio_plan_progress_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1762,7 +1761,7 @@ fun RezStudioPlanProgressSection(
                     text = phaseText,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.testTag("rez_studio_plan_phase_text"),
                 )
             }
@@ -1771,7 +1770,7 @@ fun RezStudioPlanProgressSection(
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(look.tileShape)
-                    .background(cs.surfaceVariant)
+                    .background(contentCs.surfaceVariant)
                     .testTag("rez_studio_plan_progress_bar")
                     .semantics(mergeDescendants = true) {
                         progressBarRangeInfo =
@@ -1783,7 +1782,7 @@ fun RezStudioPlanProgressSection(
                         .fillMaxWidth(fraction)
                         .height(8.dp)
                         .clip(look.tileShape)
-                        .background(cs.primary),
+                        .background(contentCs.primary),
                 )
             }
             Text(
@@ -1794,257 +1793,9 @@ fun RezStudioPlanProgressSection(
                     progress.totalSteps.coerceAtLeast(1),
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_progress_step_text"),
             )
-        }
-    }
-}
-
-@Composable
-private fun RezStudioPlanOutcomeSection(
-    outcome: StudioPlanRezOutcome,
-    onResolveConflict: (StudioBuildConflictResolution) -> Unit = {},
-) {
-    val density = LocalLinkpointLook.current.densityTokens
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("rez_studio_plan_outcome_section"),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        when (outcome) {
-            is StudioPlanRezOutcome.Completed -> {
-                val primaryMsg = if (outcome.updatedCount > 0 || outcome.skippedCount > 0) {
-                    val totalSynced = outcome.rezzedCount + outcome.updatedCount + outcome.skippedCount
-                    viewerPluralStringResource(
-                        "world_build_rez_studio_plan_reconciled_summary",
-                        "Synced %1\$d prim (%2\$d updated, %3\$d skipped).",
-                        "Synced %1\$d prims (%2\$d updated, %3\$d skipped).",
-                        totalSynced,
-                        totalSynced,
-                        outcome.updatedCount,
-                        outcome.skippedCount,
-                    )
-                } else if (outcome.linked) {
-                    viewerPluralStringResource(
-                        "world_build_rez_studio_plan_completed_linked",
-                        "Rezzed and linked %1\$d prim.",
-                        "Rezzed and linked %1\$d prims.",
-                        outcome.rezzedCount,
-                        outcome.rezzedCount,
-                    )
-                } else {
-                    viewerPluralStringResource(
-                        "world_build_rez_studio_plan_completed_unlinked",
-                        "Rezzed %1\$d prim.",
-                        "Rezzed %1\$d prims.",
-                        outcome.rezzedCount,
-                        outcome.rezzedCount,
-                    )
-                }
-                ThemedInlineStatusBanner(
-                    message = primaryMsg,
-                    tone = if (outcome.hasWarnings) StatusBadgeTone.WARNING else StatusBadgeTone.POSITIVE,
-                    modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
-                )
-                if (outcome.hasLinksetWarnings) {
-                    val warningParts = ArrayList<String>(3)
-                    if (outcome.unconfirmedLinksetCount > 0) {
-                        warningParts += viewerPluralStringResource(
-                            "world_build_rez_studio_plan_warning_unconfirmed_linksets",
-                            "%1\$d linkset was not confirmed linked by the simulator.",
-                            "%1\$d linksets were not confirmed linked by the simulator.",
-                            outcome.unconfirmedLinksetCount,
-                            outcome.unconfirmedLinksetCount,
-                        )
-                    }
-                    if (outcome.skippedLinksetCount > 0) {
-                        warningParts += viewerPluralStringResource(
-                            "world_build_rez_studio_plan_warning_skipped_linksets",
-                            "%1\$d linkset was skipped because a prim is still linked to another root.",
-                            "%1\$d linksets were skipped because a prim is still linked to another root.",
-                            outcome.skippedLinksetCount,
-                            outcome.skippedLinksetCount,
-                        )
-                    }
-                    if (outcome.unconfirmedDelinkCount > 0) {
-                        warningParts += viewerPluralStringResource(
-                            "world_build_rez_studio_plan_warning_unconfirmed_delinks",
-                            "%1\$d prim could not be confirmed delinked.",
-                            "%1\$d prims could not be confirmed delinked.",
-                            outcome.unconfirmedDelinkCount,
-                            outcome.unconfirmedDelinkCount,
-                        )
-                    }
-                    ThemedInlineStatusBanner(
-                        message = warningParts.joinToString(" "),
-                        tone = StatusBadgeTone.WARNING,
-                        modifier = Modifier.testTag("rez_studio_plan_outcome_linkset_warning_banner"),
-                    )
-                }
-                if (outcome.hasMaterialOrMediaWarnings) {
-                    val warningParts = ArrayList<String>(3)
-                    if (outcome.failedMaterialPrimCount > 0) {
-                        warningParts += viewerPluralStringResource(
-                            "world_build_rez_studio_plan_warning_failed_materials",
-                            "Material updates failed on %1\$d prim.",
-                            "Material updates failed on %1\$d prims.",
-                            outcome.failedMaterialPrimCount,
-                            outcome.failedMaterialPrimCount,
-                        )
-                    }
-                    if (outcome.failedMediaPrimCount > 0) {
-                        warningParts += viewerPluralStringResource(
-                            "world_build_rez_studio_plan_warning_failed_media",
-                            "Media updates failed on %1\$d prim.",
-                            "Media updates failed on %1\$d prims.",
-                            outcome.failedMediaPrimCount,
-                            outcome.failedMediaPrimCount,
-                        )
-                    }
-                    warningParts += viewerStringResource("world_build_rez_studio_plan_warning_retry_reconcile", "Run reconcile again to retry unfinished updates.")
-                    ThemedInlineStatusBanner(
-                        message = warningParts.joinToString(" "),
-                        tone = StatusBadgeTone.WARNING,
-                        modifier = Modifier.testTag("rez_studio_plan_outcome_material_media_warning_banner"),
-                    )
-                }
-                if (outcome.deletedCount > 0) {
-                    ThemedInlineStatusBanner(
-                        message = viewerPluralStringResource(
-                            "world_build_rez_studio_plan_completed_deleted",
-                            "Deleted %1\$d removed prim in-world.",
-                            "Deleted %1\$d removed prims in-world.",
-                            outcome.deletedCount,
-                            outcome.deletedCount,
-                        ),
-                        tone = StatusBadgeTone.PRIMARY,
-                        modifier = Modifier.testTag("rez_studio_plan_outcome_deleted_banner"),
-                    )
-                }
-                if (outcome.untrackedCount > 0) {
-                    ThemedInlineStatusBanner(
-                        message = viewerPluralStringResource(
-                            "world_build_rez_studio_plan_completed_untracked",
-                            "Untracked %1\$d removed prim from the sync manifest.",
-                            "Untracked %1\$d removed prims from the sync manifest.",
-                            outcome.untrackedCount,
-                            outcome.untrackedCount,
-                        ),
-                        tone = StatusBadgeTone.PRIMARY,
-                        modifier = Modifier.testTag("rez_studio_plan_outcome_untracked_banner"),
-                    )
-                }
-                if (outcome.uploadedTexturesCount > 0) {
-                    ThemedInlineStatusBanner(
-                        message = viewerPluralStringResource(
-                            "world_build_rez_studio_plan_completed_textures",
-                            "Uploaded %1\$d local texture.",
-                            "Uploaded %1\$d local textures.",
-                            outcome.uploadedTexturesCount,
-                            outcome.uploadedTexturesCount,
-                        ),
-                        tone = StatusBadgeTone.PRIMARY,
-                    )
-                }
-            }
-
-            is StudioPlanRezOutcome.ConflictDetected -> {
-                val conflictCount = outcome.conflicts.size
-                ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource(
-                        "world_build_rez_studio_plan_conflict_summary",
-                        "%1\$d prim was edited in-world since the last sync. Choose how to proceed.",
-                        "%1\$d prims were edited in-world since the last sync. Choose how to proceed.",
-                        conflictCount,
-                        conflictCount,
-                    ),
-                    tone = StatusBadgeTone.WARNING,
-                    modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
-                )
-                AdaptiveActionButtonGroup(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = density.listSpacing,
-                ) { itemModifier ->
-                    ThemedButton(
-                        onClick = { onResolveConflict(StudioBuildConflictResolution.SKIP_CONFLICTS) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = itemModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("rez_studio_plan_conflict_skip_button"),
-                    ) {
-                        Text(viewerStringResource("world_build_rez_studio_plan_conflict_skip_button", "Skip Conflicts"))
-                    }
-                    ThemedButton(
-                        onClick = { onResolveConflict(StudioBuildConflictResolution.OVERWRITE_REMOTE) },
-                        variant = ThemedButtonVariant.PRIMARY,
-                        modifier = itemModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("rez_studio_plan_conflict_overwrite_button"),
-                    ) {
-                        Text(viewerStringResource("world_build_rez_studio_plan_conflict_overwrite_button", "Overwrite Remote"))
-                    }
-                }
-            }
-
-            is StudioPlanRezOutcome.Cancelled -> {
-                ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource(
-                        "world_build_rez_studio_plan_cancelled_summary",
-                        "Rezzing canceled. %1\$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.",
-                        "Rezzing canceled. %1\$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.",
-                        outcome.rezzedCount,
-                        outcome.rezzedCount,
-                    ),
-                    tone = StatusBadgeTone.WARNING,
-                    modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
-                )
-            }
-
-            is StudioPlanRezOutcome.Interrupted -> {
-                ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource(
-                        "world_build_rez_studio_plan_interrupted_summary",
-                        "Connection lost (%2\$s). %1\$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.",
-                        "Connection lost (%2\$s). %1\$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.",
-                        outcome.rezzedCount,
-                        outcome.rezzedCount,
-                        outcome.formatLocalized(),
-                    ),
-                    tone = StatusBadgeTone.ERROR,
-                    modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
-                )
-            }
-
-            is StudioPlanRezOutcome.Blocked -> {
-                val firstBlocker = outcome.preflight.blockers.firstOrNull()
-                val msg = if (firstBlocker != null) {
-                    preflightBlockerMessage(firstBlocker)
-                } else {
-                    viewerStringResource("world_build_rez_studio_plan_blocker_create_denied", "This parcel does not allow you to create objects here.")
-                }
-                ThemedInlineStatusBanner(
-                    message = msg,
-                    tone = StatusBadgeTone.ERROR,
-                    modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
-                )
-            }
-
-            is StudioPlanRezOutcome.Failed -> {
-                ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource(
-                        "world_build_rez_studio_plan_failed_summary",
-                        "Rez failed (%2\$s). %1\$d prim was already rezzed in-world.",
-                        "Rez failed (%2\$s). %1\$d prims were already rezzed in-world.",
-                        outcome.rezzedCount,
-                        outcome.rezzedCount,
-                        outcome.formatLocalized(),
-                    ),
-                    tone = StatusBadgeTone.ERROR,
-                    modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
-                )
-            }
         }
     }
 }

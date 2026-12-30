@@ -484,6 +484,7 @@ fun LinkifiedMessageText(
             onDismissRequest = { menuExpanded = false },
             modifier = Modifier.testTag("chat_link_copy_menu"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             if (parsed.links.size == 1) {
                 val singleLink = parsed.links[0]
                 ThemedDropdownMenuItem(
@@ -491,14 +492,14 @@ fun LinkifiedMessageText(
                         Text(
                             text = openLinkLabel,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                     },
                     leadingIcon = {
                         Icon(
                             imageVector = LinkpointIcons.Action.OpenExternal,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(20.dp),
                         )
                     },
@@ -516,14 +517,14 @@ fun LinkifiedMessageText(
                         Text(
                             text = copyLinkLabel,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                     },
                     leadingIcon = {
                         Icon(
                             imageVector = LinkpointIcons.Action.LinkSlurl,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(20.dp),
                         )
                     },
@@ -550,7 +551,7 @@ fun LinkifiedMessageText(
                             Text(
                                 text = openLabel,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -559,7 +560,7 @@ fun LinkifiedMessageText(
                             Icon(
                                 imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = contentCs.primary,
                                 modifier = Modifier.size(20.dp),
                             )
                         },
@@ -577,7 +578,7 @@ fun LinkifiedMessageText(
                             Text(
                                 text = copyLabel,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -586,7 +587,7 @@ fun LinkifiedMessageText(
                             Icon(
                                 imageVector = LinkpointIcons.Action.LinkSlurl,
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = contentCs.primary,
                                 modifier = Modifier.size(20.dp),
                             )
                         },
@@ -606,14 +607,14 @@ fun LinkifiedMessageText(
                     Text(
                         text = copyMessageLabel,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 },
                 leadingIcon = {
                     Icon(
                         imageVector = LinkpointIcons.Action.Copy,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 },
