@@ -85,6 +85,14 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "estate_top_objects_sheet",
         "teleport_rally_detail_sheet",
         "world_target_picker_sheet",
+        "alt_account_switcher_dialog",
+        "contact_sets_manager_sheet",
+        "estate_covenant_notecard_picker_sheet",
+        "offline_outbox_review_sheet",
+        "profile_extras_dialog",
+        "report_abuse_dialog",
+        "texture_console_sheet",
+        "world_object_details_dialog",
     )
 
     /**
@@ -97,49 +105,45 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     )
 
     /**
-     * Risk-tiered concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] covering all
-     * remaining non-[OverlayShellPolicy.PRODUCTION_SHELL] wrappers/opt-outs and
-     * [OverlayArchetype.COMMERCE_CONFIRMATION_MODAL] dialogs requiring full Roborazzi form-factor
-     * and stress-bucket snapshot coverage alongside [OverlayRegistry.SNAPSHOT_ENTRIES].
+     * Policy predicate determining whether a [ConcreteOverlayEntry] belongs to the full 12-bucket
+     * primary snapshot tier ([PRIMARY_SNAPSHOT_SURFACE_IDS]).
+     *
+     * Promotes every high-risk interactive archetype ([OverlayArchetype.COMMERCE_CONFIRMATION_MODAL],
+     * [OverlayArchetype.CREATIVE_STUDIO_SHEET], [OverlayArchetype.WORLD_HUD_DRAWER]) as well as any
+     * entry using a non-[OverlayShellPolicy.PRODUCTION_SHELL] policy
+     * ([OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL] or
+     * [OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT]).
      */
-    val TIERED_CONCRETE_OVERLAY_SURFACE_IDS: List<String> = listOf(
-        "friend_detail_sheet",
-        "teleport_recovery_sheet",
-        "teleport_modal_sheet",
-        "parcel_moderation_dialogs",
-        "spend_guardrails_config_dialog",
-        "script_caution_modal",
-        "combat_status_sheet",
-    )
+    fun isPrimaryTierOverlay(entry: ConcreteOverlayEntry): Boolean = entry.shellPolicy != OverlayShellPolicy.PRODUCTION_SHELL ||
+        entry.archetype == OverlayArchetype.COMMERCE_CONFIRMATION_MODAL ||
+        entry.archetype == OverlayArchetype.CREATIVE_STUDIO_SHEET ||
+        entry.archetype == OverlayArchetype.WORLD_HUD_DRAWER
 
     /**
-     * High-risk interactive concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] belonging to
-     * [OverlayArchetype.CREATIVE_STUDIO_SHEET] or [OverlayArchetype.WORLD_HUD_DRAWER], promoted
-     * into [PRIMARY_SNAPSHOT_SURFACE_IDS] so they run across all 12 form-factor and stress buckets.
+     * Policy-promoted concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] satisfying
+     * [isPrimaryTierOverlay], automatically promoted into [PRIMARY_SNAPSHOT_SURFACE_IDS] across all
+     * 12 form-factor and stress buckets.
      */
-    val HIGH_RISK_ARCHETYPE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
+    val POLICY_PROMOTED_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
         OverlayRegistry.CONCRETE_ENTRIES
-            .filter { entry ->
-                entry.archetype == OverlayArchetype.CREATIVE_STUDIO_SHEET ||
-                    entry.archetype == OverlayArchetype.WORLD_HUD_DRAWER
-            }
+            .filter(::isPrimaryTierOverlay)
             .map { it.surfaceId }
+            .distinct()
     }
 
     val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
+        val catalogIds = OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId }.toSet()
         (
             BASELINE_CONCRETE_OVERLAY_SURFACE_IDS +
                 DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
-                TIERED_CONCRETE_OVERLAY_SURFACE_IDS +
-                HIGH_RISK_ARCHETYPE_CONCRETE_OVERLAY_SURFACE_IDS +
+                POLICY_PROMOTED_CONCRETE_OVERLAY_SURFACE_IDS +
                 CONCRETE_SNAPSHOT_SURFACE_IDS
-            ).distinct()
+            ).distinct().filterNot { it in catalogIds }
     }
 
     /**
-     * All 99 primary overlays (23 [OverlayRegistry.SNAPSHOT_ENTRIES] + 76
-     * [EXTRA_CONCRETE_OVERLAY_SURFACE_IDS], including all [OverlayArchetype.CREATIVE_STUDIO_SHEET]
-     * and [OverlayArchetype.WORLD_HUD_DRAWER] concrete overlays) verified across all 4
+     * All primary overlays ([OverlayRegistry.SNAPSHOT_ENTRIES] + [EXTRA_CONCRETE_OVERLAY_SURFACE_IDS],
+     * including every entry promoted by [isPrimaryTierOverlay]) verified across all 4
      * [REQUIRED_FORM_FACTOR_BUCKETS] and all 8 [STRESS_BUCKETS].
      */
     val PRIMARY_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
@@ -167,8 +171,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         val concreteIds = OverlayRegistry.CONCRETE_ENTRIES.map { it.surfaceId }.toSet()
         val requiredIds = (
             BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
-                TIERED_CONCRETE_OVERLAY_SURFACE_IDS + HIGH_RISK_ARCHETYPE_CONCRETE_OVERLAY_SURFACE_IDS +
-                REPRESENTATIVE_STRESS_SURFACE_IDS
+                POLICY_PROMOTED_CONCRETE_OVERLAY_SURFACE_IDS + REPRESENTATIVE_STRESS_SURFACE_IDS
             ).distinct()
         requiredIds.filterNot { it in catalogIds }.onEach { id ->
             require(id in concreteIds) { "Unknown required concrete overlay surfaceId '$id'" }
@@ -176,7 +179,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     }
 
     /**
-     * Five-bucket core form-factor and accessibility tier captured for the remaining 66
+     * Eight-bucket core form-factor and accessibility tier captured for the remaining
      * [OverlayArchetype.CONTENT_READER_SHEET] concrete overlays in
      * [CORE_CONCRETE_OVERLAY_SURFACE_IDS].
      */
@@ -186,22 +189,26 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_TABLET_768DP,
         BUCKET_RTL_360DP,
         BUCKET_FONT_SCALE_1_5X,
+        BUCKET_PHONE_320DP,
+        BUCKET_FONT_SCALE_2_0X,
+        BUCKET_LANDSCAPE_640X360DP,
     )
 
     /**
-     * Remaining 66 concrete overlays in [OverlayRegistry.CONCRETE_ENTRIES] covered by the
-     * five-bucket core tier ([CORE_CONCRETE_OVERLAY_BUCKETS]).
+     * Remaining concrete overlays in [OverlayRegistry.CONCRETE_ENTRIES] covered by the
+     * eight-bucket core tier ([CORE_CONCRETE_OVERLAY_BUCKETS]).
      */
     val CORE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
         val primarySet = PRIMARY_SNAPSHOT_SURFACE_IDS.toSet()
         OverlayRegistry.CONCRETE_ENTRIES
             .map { it.surfaceId }
+            .distinct()
             .filter { it !in primarySet }
     }
 
     /**
-     * All 165 snapshotted overlays (99 primary overlays across 12 buckets + 66 core-tier concrete
-     * overlays across 5 buckets).
+     * All snapshotted overlays (primary overlays across 12 buckets + core-tier concrete
+     * overlays across 8 buckets).
      */
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
         PRIMARY_SNAPSHOT_SURFACE_IDS + CORE_CONCRETE_OVERLAY_SURFACE_IDS
@@ -566,6 +573,20 @@ class CatalogOverlayVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun captureCoreConcreteOverlaysOnPhone320dp() {
+        runBucketSnapshots(
+            entries = coreConcreteOverlaySurfaces(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_320DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_320DP,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun capturePrimaryOverlaysOnPhone360dpImeOpen() {
         runBucketSnapshots(
@@ -658,10 +679,39 @@ class CatalogOverlayVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun captureCoreConcreteOverlaysAtFontScale2_0x() {
+        runBucketSnapshots(
+            entries = coreConcreteOverlaySurfaces(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                fontScale = 2.0f,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun capturePrimaryOverlaysOnCompactLandscape640x360dp() {
         runBucketSnapshots(
             entries = primarySnapshotSurfaces(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_LANDSCAPE_640X360DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_LANDSCAPE_640X360DP,
+                viewportWidthDp = 640f,
+                viewportHeightDp = 360f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun captureCoreConcreteOverlaysOnCompactLandscape640x360dp() {
+        runBucketSnapshots(
+            entries = coreConcreteOverlaySurfaces(),
             bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_LANDSCAPE_640X360DP,
             config = OverlayMatrixConfig(
                 name = CatalogOverlayVisualSnapshotSpec.BUCKET_LANDSCAPE_640X360DP,

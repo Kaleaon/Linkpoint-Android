@@ -174,10 +174,10 @@ class CatalogVisualSnapshotCompletenessTest {
             snapshottedSurfaceIds = CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS.toSet(),
         )
         assertTrue(
-            "Tiered concrete overlay(s) (non-PRODUCTION_SHELL policy or COMMERCE_CONFIRMATION_MODAL archetype) " +
+            "Tiered concrete overlay(s) (matching CatalogOverlayVisualSnapshotSpec.isPrimaryTierOverlay) " +
                 "are missing from CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS (${missing.size}):\n" +
                 missing.joinToString("\n") +
-                "\nAdd them to CatalogOverlayVisualSnapshotSpec.TIERED_CONCRETE_OVERLAY_SURFACE_IDS and record " +
+                "\nEnsure they are promoted by CatalogOverlayVisualSnapshotSpec.isPrimaryTierOverlay and record " +
                 "golden PNGs with: " +
                 "./gradlew :app:recordRoborazziDebug --tests \"*CatalogOverlayVisualSnapshotTest\" --dependency-verification=strict",
             missing.isEmpty(),
@@ -404,8 +404,25 @@ class CatalogVisualSnapshotCompletenessTest {
         val primaryBuckets = CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS +
             CatalogOverlayVisualSnapshotSpec.STRESS_BUCKETS
 
+        val iconOnlyFontScaleExemptSurfaces = setOf(
+            "world_movement_pad_overlay",
+            "world_theater_and_snapshot_overlays",
+            "sound_radar_overlay",
+        )
+        val radiallySymmetricRtlExemptSurfaces = setOf(
+            "sound_radar_overlay",
+        )
+        val fontScaleBuckets = setOf(
+            CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_1_5X,
+            CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
+        )
+
         for (surfaceId in CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS) {
-            val bucketFiles = primaryBuckets.map { bucket ->
+            val bucketsToCheck = primaryBuckets.filterNot { bucket ->
+                (surfaceId in iconOnlyFontScaleExemptSurfaces && bucket in fontScaleBuckets) ||
+                    (surfaceId in radiallySymmetricRtlExemptSurfaces && bucket == CatalogOverlayVisualSnapshotSpec.BUCKET_RTL_360DP)
+            }
+            val bucketFiles = bucketsToCheck.map { bucket ->
                 bucket to File(
                     snapshotsDir,
                     CatalogOverlayVisualSnapshotSpec.snapshotFileName(
@@ -892,12 +909,7 @@ class CatalogVisualSnapshotCompletenessTest {
         concreteEntries: List<ConcreteOverlayEntry>,
         snapshottedSurfaceIds: Set<String>,
     ): List<String> = concreteEntries
-        .filter { entry ->
-            entry.shellPolicy != OverlayShellPolicy.PRODUCTION_SHELL ||
-                entry.archetype == OverlayArchetype.COMMERCE_CONFIRMATION_MODAL ||
-                entry.archetype == OverlayArchetype.CREATIVE_STUDIO_SHEET ||
-                entry.archetype == OverlayArchetype.WORLD_HUD_DRAWER
-        }
+        .filter(CatalogOverlayVisualSnapshotSpec::isPrimaryTierOverlay)
         .filter { it.surfaceId !in snapshottedSurfaceIds }
         .map { entry ->
             "surfaceId=${entry.surfaceId} (shellPolicy=${entry.shellPolicy}, archetype=${entry.archetype})"

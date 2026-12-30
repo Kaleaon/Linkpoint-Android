@@ -187,6 +187,7 @@ class LookAtPrivacySettingsComposeRobolectricTest {
             listOf(
                 ProjectedPointAtBeam(
                     sourceId = UUID.randomUUID(),
+                    targetId = UUID.randomUUID(),
                     colorArgb = 0xFF57F1DB.toInt(),
                     sourceScreenX = 120f,
                     sourceScreenY = 420f,
