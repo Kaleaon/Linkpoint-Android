@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.FlickrConsumerCredentials
 import app.linkpoint.core.net.FlickrOAuthToken
 import app.linkpoint.core.net.FlickrRequestToken
@@ -53,6 +54,8 @@ import java.io.IOException
 @Config(qualifiers = "w480dp-h1400dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SnapshotFlickrComposeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
