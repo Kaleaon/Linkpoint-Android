@@ -22,15 +22,16 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
-import app.linkpoint.viewer.theme.hudOverlayBorderColor
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
 import app.linkpoint.viewer.world.HudTapMacro
 
 /**
@@ -57,7 +58,9 @@ internal fun HudMacroStripOverlay(
     )
     val clampedScale = scaleTokens.clampedScale
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val densityTokens = look.densityTokens
     val spacing = densityTokens.listSpacing * clampedScale
     val buttonMinSize = scaleTokens.touchTargetMinSize
@@ -66,15 +69,19 @@ internal fun HudMacroStripOverlay(
     val recordCd = stringResource(R.string.world_hud_macro_record_cd)
     val collapseCd = stringResource(R.string.world_hud_macro_strip_collapse_cd)
 
-    val stripContainerColor = cs.hudOverlaySurface(look)
+    val stripColors = resolveHudOverlayBadgeColors(
+        look = look,
+        colorScheme = cs,
+        extra = lp,
+        preferredContentColor = cs.onSurfaceVariant,
+        glassEnabled = glassEnabled,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        containerColor = stripContainerColor,
+        containerColor = stripColors.containerColor,
+        contentColor = stripColors.contentColor,
         shape = look.chipShape,
-        borderColor = cs.hudOverlayBorderColor(
-            look = look,
-            surfaceBackground = stripContainerColor,
-        ),
+        borderColor = stripColors.borderColor,
         modifier = modifier
             .widthIn(max = 380.dp * clampedScale)
             .testTag("world_hud_macro_strip"),
@@ -91,7 +98,6 @@ internal fun HudMacroStripOverlay(
                 Text(
                     text = stringResource(R.string.world_hud_macro_record_hint),
                     style = labelTextStyle,
-                    color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier

@@ -1028,8 +1028,6 @@ fun BuildStudioPreciseNumericControlsSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    val toggleInteractionSource = remember { MutableInteractionSource() }
-    val toggleShape = MaterialTheme.shapes.small
     val stateText = stringResource(
         if (expanded) {
             ViewerResourceBridge.stringResByName("world_build_studio_uv_numeric_expanded", "Expanded")
@@ -1041,10 +1039,12 @@ fun BuildStudioPreciseNumericControlsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
+        val headerShape = MaterialTheme.shapes.small
+        val headerInteractionSource = remember { MutableInteractionSource() }
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
             containerColor = cs.surfaceContainerHigh,
-            shape = toggleShape,
+            shape = headerShape,
             borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -1052,12 +1052,13 @@ fun BuildStudioPreciseNumericControlsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
+                    .clip(headerShape)
                     .themedInteractiveState(
-                        interactionSource = toggleInteractionSource,
-                        shape = toggleShape,
+                        interactionSource = headerInteractionSource,
+                        shape = headerShape,
                     )
                     .audioClickable(
-                        interactionSource = toggleInteractionSource,
+                        interactionSource = headerInteractionSource,
                         indication = LocalIndication.current,
                         role = Role.Button,
                         onClick = onToggleExpanded,

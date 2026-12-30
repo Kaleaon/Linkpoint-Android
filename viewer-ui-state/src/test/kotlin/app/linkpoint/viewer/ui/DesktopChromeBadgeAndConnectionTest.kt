@@ -91,5 +91,20 @@ class DesktopChromeBadgeAndConnectionTest {
         assertEquals("world_environment", offlineWorldItems[nav.activeItemIndex].id)
         nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionUp, floaters, isConnected = false).state
         assertEquals("world_places", offlineWorldItems[nav.activeItemIndex].id)
+
+        val openFile = DesktopMenuNavigationReducer.openMenu(
+            menuIndex = DesktopMenuId.FILE.ordinal,
+            floaters = floaters,
+            isConnected = false,
+        )
+        val hoveredWorld = DesktopMenuNavigationReducer.onHeaderHover(
+            state = openFile,
+            menuIndex = DesktopMenuId.WORLD.ordinal,
+            floaters = floaters,
+            isConnected = false,
+        )
+        assertEquals(DesktopMenuId.WORLD, hoveredWorld.openMenu)
+        assertEquals(DesktopMenuId.WORLD.ordinal, hoveredWorld.focusedMenuIndex)
+        assertEquals("world_map", offlineWorldItems[hoveredWorld.activeItemIndex].id)
     }
 }

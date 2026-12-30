@@ -19,6 +19,99 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import java.lang.ref.WeakReference
+
+private class CachedServiceChannelsState(
+    val appContextRef: WeakReference<Context>,
+    val localeTag: String,
+    val incomingRevision: Int?,
+    val incomingToneUri: String?,
+    val missedRevision: Int?,
+    val missedToneUri: String?,
+) {
+    fun matches(
+        appContext: Context,
+        localeTag: String,
+        incomingRevision: Int?,
+        incomingToneUri: String?,
+        missedRevision: Int?,
+        missedToneUri: String?,
+    ): Boolean = appContextRef.get() === appContext &&
+        this.localeTag == localeTag &&
+        this.incomingRevision == incomingRevision &&
+        this.incomingToneUri == incomingToneUri &&
+        this.missedRevision == missedRevision &&
+        this.missedToneUri == missedToneUri
+}
+
+private class CachedMediaChannelState(
+    val appContextRef: WeakReference<Context>,
+    val localeTag: String,
+) {
+    fun matches(appContext: Context, localeTag: String): Boolean = appContextRef.get() === appContext && this.localeTag == localeTag
+}
+
+private class RenderedMediaNotificationState(
+    val appContextRef: WeakReference<Context>,
+    val mediaSessionRef: WeakReference<MediaSession>,
+    val metadata: ParcelMediaDisplayMetadata,
+    val isPlaying: Boolean,
+    val sleepTimerRemainingText: String?,
+    val localeTag: String,
+) {
+    fun matches(
+        appContext: Context,
+        mediaSession: MediaSession,
+        metadata: ParcelMediaDisplayMetadata,
+        isPlaying: Boolean,
+        sleepTimerRemainingText: String?,
+        localeTag: String,
+    ): Boolean = appContextRef.get() === appContext &&
+        mediaSessionRef.get() === mediaSession &&
+        this.metadata == metadata &&
+        this.isPlaying == isPlaying &&
+        this.sleepTimerRemainingText == sleepTimerRemainingText &&
+        this.localeTag == localeTag
+}
+
+@Volatile
+private var cachedServiceChannels: CachedServiceChannelsState? = null
+
+@Volatile
+private var cachedMediaChannel: CachedMediaChannelState? = null
+
+@Volatile
+private var lastMediaNotificationSyncState: RenderedMediaNotificationState? = null
+
+internal fun invalidateNotificationChannelCacheImpl() {
+    cachedServiceChannels = null
+    cachedMediaChannel = null
+    lastMediaNotificationSyncState = null
+}
+
+internal fun ensureMediaNotificationChannelImpl(
+    context: Context,
+    force: Boolean = false,
+) {
+    val localized = LocalizedContextProvider.wrap(context)
+    val appContext = context.applicationContext ?: context
+    val localeTag = LocalizedContextProvider.activeLocaleTag(localized)
+    if (!force && cachedMediaChannel?.matches(appContext, localeTag) == true) {
+        return
+    }
+    val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+    nm.createNotificationChannel(
+        NotificationChannel(
+            ViewerService.MEDIA_CHANNEL,
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_NOTIFICATION_CHANNEL)),
+            NotificationManager.IMPORTANCE_LOW,
+        ),
+    )
+    cachedMediaChannel = CachedMediaChannelState(
+        appContextRef = WeakReference(appContext),
+        localeTag = localeTag,
+    )
+}
 
 internal fun formatNotificationContentTextImpl(
     statusText: String?,
@@ -39,8 +132,29 @@ internal fun formatNotificationContentTextImpl(
     return statusParts.joinToString(" • ")
 }
 
-internal fun ensureNotificationChannelImpl(context: Context) {
+internal fun ensureNotificationChannelImpl(
+    context: Context,
+    force: Boolean = false,
+) {
     val localized = LocalizedContextProvider.wrap(context)
+    val appContext = context.applicationContext ?: context
+    val localeTag = LocalizedContextProvider.activeLocaleTag(localized)
+    val host = ViewerHostBridge.hostOrNull(context)
+    val incomingRevision = host?.incomingVoiceCallChannelRevision?.value
+    val incomingToneUri = host?.incomingVoiceCallRingtoneUri?.value
+    val missedRevision = host?.missedVoiceCallChannelRevision?.value
+    val missedToneUri = host?.missedVoiceCallToneUri?.value
+    if (!force && cachedServiceChannels?.matches(
+            appContext = appContext,
+            localeTag = localeTag,
+            incomingRevision = incomingRevision,
+            incomingToneUri = incomingToneUri,
+            missedRevision = missedRevision,
+            missedToneUri = missedToneUri,
+        ) == true
+    ) {
+        return
+    }
     val nm = localized.getSystemService(NotificationManager::class.java) ?: return
     nm.createNotificationChannel(
         NotificationChannel(
@@ -60,26 +174,27 @@ internal fun ensureNotificationChannelImpl(context: Context) {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         },
     )
-    nm.createNotificationChannel(
-        NotificationChannel(
-            ViewerService.MEDIA_CHANNEL,
-            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_NOTIFICATION_CHANNEL)),
-            NotificationManager.IMPORTANCE_LOW,
-        ),
-    )
-    val host = ViewerHostBridge.hostOrNull(context)
+    ensureMediaNotificationChannelImpl(localized, force = true)
     if (host != null) {
         VoiceCallNotifications.ensureChannels(
             context = localized,
             nm = nm,
-            incomingRevision = host.incomingVoiceCallChannelRevision.value,
-            incomingToneUri = host.incomingVoiceCallRingtoneUri.value,
-            missedRevision = host.missedVoiceCallChannelRevision.value,
-            missedToneUri = host.missedVoiceCallToneUri.value,
+            incomingRevision = incomingRevision,
+            incomingToneUri = incomingToneUri,
+            missedRevision = missedRevision,
+            missedToneUri = missedToneUri,
         )
     } else {
         VoiceCallNotifications.ensureChannels(localized, nm)
     }
+    cachedServiceChannels = CachedServiceChannelsState(
+        appContextRef = WeakReference(appContext),
+        localeTag = localeTag,
+        incomingRevision = incomingRevision,
+        incomingToneUri = incomingToneUri,
+        missedRevision = missedRevision,
+        missedToneUri = missedToneUri,
+    )
 }
 
 @OptIn(UnstableApi::class)
@@ -91,7 +206,7 @@ internal fun createMediaNotificationImpl(
     sleepTimerRemainingText: String? = null,
 ): Notification {
     val localized = LocalizedContextProvider.wrap(context)
-    ViewerService.ensureNotificationChannel(localized)
+    ensureMediaNotificationChannelImpl(localized)
     val openIntent = ViewerHostBridge.mainActivityIntent(context).apply {
         addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
@@ -192,7 +307,23 @@ internal fun syncMediaNotificationImpl(
 ) {
     val nm = context.getSystemService(NotificationManager::class.java) ?: return
     if (mediaSession == null || metadata == null || masterMuted || ViewerService.activeInstance?.isMediaPlaybackTimedOut() == true) {
+        lastMediaNotificationSyncState = null
         val _ = runCatching { nm.cancel(ViewerService.MEDIA_NOTIFICATION_ID) }
+        return
+    }
+    val appContext = context.applicationContext ?: context
+    val normalizedSleepText = sleepTimerRemainingText?.trim()?.takeIf { it.isNotEmpty() }
+    val localeTag = LocalizedContextProvider.activeLocaleTag(context)
+    val previous = lastMediaNotificationSyncState
+    if (previous != null && previous.matches(
+            appContext = appContext,
+            mediaSession = mediaSession,
+            metadata = metadata,
+            isPlaying = isPlaying,
+            sleepTimerRemainingText = normalizedSleepText,
+            localeTag = localeTag,
+        )
+    ) {
         return
     }
     val notification = ViewerService.createMediaNotification(
@@ -200,9 +331,19 @@ internal fun syncMediaNotificationImpl(
         mediaSession = mediaSession,
         metadata = metadata,
         isPlaying = isPlaying,
-        sleepTimerRemainingText = sleepTimerRemainingText,
+        sleepTimerRemainingText = normalizedSleepText,
     )
-    val _ = runCatching { nm.notify(ViewerService.MEDIA_NOTIFICATION_ID, notification) }
+    val notified = runCatching { nm.notify(ViewerService.MEDIA_NOTIFICATION_ID, notification) }.isSuccess
+    if (notified) {
+        lastMediaNotificationSyncState = RenderedMediaNotificationState(
+            appContextRef = WeakReference(appContext),
+            mediaSessionRef = WeakReference(mediaSession),
+            metadata = metadata,
+            isPlaying = isPlaying,
+            sleepTimerRemainingText = normalizedSleepText,
+            localeTag = localeTag,
+        )
+    }
 }
 
 internal fun createSessionNotificationImpl(
