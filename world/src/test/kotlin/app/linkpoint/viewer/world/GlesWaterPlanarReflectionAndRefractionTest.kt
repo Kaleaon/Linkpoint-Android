@@ -189,6 +189,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             isolatedLocalId: Long? = null,
             cameraZ: Float = 24f,
             waterHeight: Float = 20f,
+            shadowDetail: Int = 1,
         ): Boolean = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
             isEs3 = isEs3,
             fboBroken = fboBroken,
@@ -207,10 +208,13 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             cameraZ = cameraZ,
             waterHeight = waterHeight,
             allowPlanarMirrorsBudget = allowPlanarMirrorsBudget,
+            shadowDetail = shadowDetail,
         )
 
         assertTrue("Standard ES 3.0 above water must be eligible", eligible(deviceTier = DeviceTier.STANDARD))
         assertTrue("High-end ES 3.0 above water must be eligible", eligible(deviceTier = DeviceTier.HIGH_END))
+        assertTrue("Positive shadowDetail = 1 must allow planar reflection", eligible(shadowDetail = 1))
+        assertTrue("Positive shadowDetail = 2 must allow planar reflection", eligible(shadowDetail = 2))
 
         assertFalse("ES 2.0 must disable planar reflection", eligible(isEs3 = false))
         assertFalse("Broken FBO must disable planar reflection", eligible(fboBroken = true))
@@ -219,6 +223,10 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse("GPU overload must disable planar reflection", eligible(gpuOverloaded = true))
         assertFalse("Governor optional post shedding must disable planar reflection", eligible(allowOptionalPostFx = false))
         assertFalse("Governor planar mirror budget shedding must disable planar reflection", eligible(allowPlanarMirrorsBudget = false))
+        assertFalse("shadowDetail = 0 must disable planar reflection", eligible(shadowDetail = 0))
+        assertFalse("Negative shadowDetail must disable planar reflection", eligible(shadowDetail = -1))
+        assertFalse("GraphicsPreset.LOW must disable planar reflection", eligible(shadowDetail = GraphicsPreset.LOW.shadowDetail))
+        assertFalse("GraphicsPreset.LOW_MID must disable planar reflection", eligible(shadowDetail = GraphicsPreset.LOW_MID.shadowDetail))
         assertFalse("PiP mode must disable planar reflection", eligible(pip = true))
         assertFalse("Stereo preview must disable planar reflection", eligible(stereo = true))
         assertFalse("Cubemap capture must disable planar reflection", eligible(cubemap = true))
@@ -1778,6 +1786,72 @@ class GlesWaterPlanarReflectionAndRefractionTest {
                 markSkippedThisFrame = pass::markSkippedThisFrame,
             ),
         )
+        assertEquals(3, deleteCalls)
+    }
+
+    @Test
+    fun planarReflectionDisablesAndReleasesFboTargetsWhenShadowDetailIsZero() {
+        val glFramebufferComplete = 0x8CD5
+        var nextId = 1
+        var deleteCalls = 0
+        val pass = GlesWaterPlanarReflectionPass(
+            isEs3 = true,
+            gpuMipmapsSupported = true,
+            gl = GlesOffscreenGlHooks(
+                glBindFramebuffer = { _, _ -> },
+                glViewport = { _, _, _, _ -> },
+                glInvalidateFramebuffer = { _, _ -> },
+                glGenFramebuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteFramebuffers = { _, _, _ -> deleteCalls++ },
+                glGenTextures = { _, out, off -> out[off] = nextId++ },
+                glDeleteTextures = { _, _, _ -> deleteCalls++ },
+                glGenRenderbuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteRenderbuffers = { _, _, _ -> deleteCalls++ },
+                glFramebufferTexture2D = { _, _, _, _, _ -> },
+                glCheckFramebufferStatus = { glFramebufferComplete },
+                glGetError = { 0 },
+                glBindRenderbuffer = { _, _ -> },
+                glRenderbufferStorage = { _, _, _, _ -> },
+                glFramebufferRenderbuffer = { _, _, _, _ -> },
+                glActiveTexture = { },
+                glBindTexture = { _, _ -> },
+                glTexParameteri = { _, _, _ -> },
+                glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+                glGenerateMipmap = { },
+            ),
+        )
+        assertTrue(pass.beginPass(1920, 1080, wantHdrColorTarget = true, restoreFbo = 0))
+        assertTrue(pass.hasAllocatedTargets)
+        assertTrue(pass.allocatedTargetBytes > 0L)
+
+        val canRunWithShadowsDisabled = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
+            isEs3 = true,
+            fboBroken = false,
+            optionalPostAllowed = true,
+            pictureInPictureMode = false,
+            stereoPreviewEnabled = false,
+            cubemapOverrideActive = false,
+            showWater = true,
+            isolatedLocalId = null,
+            cameraZ = 24f,
+            waterHeight = 20f,
+            allowPlanarMirrorsBudget = true,
+            shadowDetail = GraphicsPreset.LOW.shadowDetail,
+        )
+        assertFalse(canRunWithShadowsDisabled)
+
+        assertTrue(
+            "Disabling shadows must release allocated water reflection FBO targets immediately",
+            handleGlesWaterPlanarReflectionDisabled(
+                canRunWaterReflection = canRunWithShadowsDisabled,
+                hasAllocatedTargets = pass.hasAllocatedTargets,
+                releaseTargets = pass::releaseTargets,
+                markSkippedThisFrame = pass::markSkippedThisFrame,
+            ),
+        )
+        assertFalse(pass.hasAllocatedTargets)
+        assertEquals(0L, pass.allocatedTargetBytes)
+        assertFalse(pass.isReadyThisFrame)
         assertEquals(3, deleteCalls)
     }
 

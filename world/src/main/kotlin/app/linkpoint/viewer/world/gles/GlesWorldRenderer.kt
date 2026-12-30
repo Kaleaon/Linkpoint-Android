@@ -351,6 +351,10 @@ class GlesWorldRenderer(
 
     @Volatile override var shadowDetail: Int = 1
 
+    /** User shadow detail, hard-gated to 0 where shadow mapping cannot run. */
+    internal val effectiveShadowDetail: Int
+        get() = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
+
     @Volatile override var shadowResolutionScale: Float = 1f
 
     @Volatile override var glowOn: Boolean = true
@@ -900,7 +904,7 @@ class GlesWorldRenderer(
             { session.selfId },
             sharedPool,
             textureFetcher,
-            peekMaterial = { id -> if (pbrMaterialsEnabled) materialFetcher?.peek(id) else null },
+            peekMaterial = { id -> materialFetcher?.peek(id) },
             maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         )
     internal val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)

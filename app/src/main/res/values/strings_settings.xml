@@ -988,7 +988,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Split messages over 1,023 bytes on word boundaries into ordered packets</string>
     <string name="settings_chat_auto_split_long_messages_title">Auto-split long messages</string>
     <string name="settings_chat_bar_command_line_summary_off">Require a leading slash for chat bar commands; bare words send to local chat</string>
-    <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, dd, cao, calc) without a leading slash</string>
+    <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) without a leading slash</string>
     <string name="settings_chat_bar_command_line_title">Chat bar command line</string>
     <string name="settings_chat_behavior_panel_title">Chat Behavior &amp; Input</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Auto-replace</string>
@@ -1022,6 +1022,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Off — avatar keeps its current pose while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_summary_on">Enabled — play avatar typing animation while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_title">Play typing animation</string>
+    <string name="settings_chat_rez_platform_size_summary">Default width in meters used by /rezplat and Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Default platform size</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Off — hide your typing indicator during 1-to-1 instant messages</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Enabled — notify the other resident when you are typing in 1-to-1 instant messages</string>
     <string name="settings_chat_send_im_typing_indicators_title">Send IM typing notifications</string>

@@ -377,7 +377,8 @@ internal class GlesPlanarMirrorPass(
          * Pure-Kotlin gate deciding whether the ES 3.0 planar mirror reflection pass may execute.
          * Matches [GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection] power/tier/mode
          * guardrails so zero offscreen GPU resources allocate on ES 2.0, software renderers,
-         * Battery Saver, GPU overload, constrained tier, PiP, stereo, or 360 cubemap capture.
+         * Battery Saver, GPU overload, constrained tier, disabled shadows, PiP, stereo, or 360
+         * cubemap capture.
          */
         fun shouldRenderPlanarMirror(
             isEs3: Boolean,
@@ -390,9 +391,11 @@ internal class GlesPlanarMirrorPass(
             hasReflectionProbes: Boolean,
             deviceTier: DeviceTier = DeviceTier.STANDARD,
             allowPlanarMirrorsBudget: Boolean = true,
+            shadowDetail: Int = 1,
         ): Boolean = isEs3 &&
             !fboBroken &&
             optionalPostAllowed &&
+            shadowDetail > 0 &&
             !pictureInPictureMode &&
             !stereoPreviewEnabled &&
             !cubemapOverrideActive &&
