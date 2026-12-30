@@ -26,6 +26,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
+import app.linkpoint.viewer.world.RenderEngineBackend
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
@@ -182,6 +187,59 @@ class ParcelVenueProfileUiComposeRobolectricTest {
         composeRule.onNodeWithTag("quick_prefs_venue_delete_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertNull(host.parcelVenueProfileState.value.savedProfile)
+    }
+
+    @Test
+    fun venueProfileSheetDisplaysWorldPresetWithCustomAvatarAndOpenGlEsAndUpdatesReactively() {
+        val host = createHostWithActiveParcel()
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(95_000)
+            host.setMaxNonImpostorAvatars(11)
+            host.setAvatarLodFactor(2.0f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.BASE_COLOR_ONLY)
+            host.setAvatarDrawDistanceMeters(64f)
+            host.setMaxAttachmentsPerAvatar(18)
+            host.setAvatarPhysicsDetail(0.6f)
+            host.updateRenderBackendStatus(
+                host.renderBackendStatus.value.copy(activeBackend = RenderEngineBackend.FILAMENT),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                    ParcelVenueProfileSheet(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("High", substring = true)
+
+            // Diverging anti-aliasing on Filament must reactively switch the summary to Custom.
+            host.setAntiAliasingMode(AntiAliasingMode.NONE)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("Custom", substring = true)
+
+            // Switching active backend to OpenGL ES must reactively restore the High preset label.
+            host.updateRenderBackendStatus(
+                host.renderBackendStatus.value.copy(activeBackend = RenderEngineBackend.OPENGL_ES),
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("High", substring = true)
+
+            // Changing world preset reactively updates the summary row.
+            host.applyGraphicsPreset(GraphicsPreset.LOW, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("Low", substring = true)
+        } finally {
+            host.close()
+        }
     }
 
     @OptIn(ExperimentalRoborazziApi::class)

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -148,6 +149,44 @@ class GraphicsPresetMatchingTest {
         assertEquals(
             GraphicsPreset.ULTRA.level,
             GraphicsPresetMatching.nearestPresetLevel(unlimitedAttachments, scope = GraphicsPresetApplyScope.AVATAR_ONLY),
+        )
+    }
+
+    @Test
+    fun matchingWorldPresetIgnoresAvatarOverridesAndExcludesAntiAliasingOnOpenGlEs() {
+        val customizedAvatarSnap = GraphicsPreset.HIGH.toSnapshot().copy(
+            gpuSkinningEnabled = false,
+            maxAvatarComplexity = 45_000,
+            maxNonImpostorAvatars = 7,
+            avatarLodFactor = 2.5f,
+            avatarPbrMaterialsMode = AvatarPbrMaterialsMode.BASE_COLOR_ONLY,
+            avatarDrawDistanceMeters = 48f,
+            maxAttachmentsPerAvatar = 14,
+            avatarPhysicsDetail = 0.25f,
+        )
+        assertEquals(
+            GraphicsPreset.HIGH,
+            WorldRenderOptimization.matchingWorldPreset(
+                snapshot = customizedAvatarSnap,
+                activeBackend = RenderEngineBackend.FILAMENT,
+            ),
+        )
+
+        val mismatchedAaSnap = customizedAvatarSnap.copy(antiAliasingMode = AntiAliasingMode.NONE)
+        assertNull(
+            "Anti-aliasing mismatch must return null on Filament",
+            WorldRenderOptimization.matchingWorldPreset(
+                snapshot = mismatchedAaSnap,
+                activeBackend = RenderEngineBackend.FILAMENT,
+            ),
+        )
+        assertEquals(
+            "Anti-aliasing mismatch must be ignored on OpenGL ES",
+            GraphicsPreset.HIGH,
+            WorldRenderOptimization.matchingWorldPreset(
+                snapshot = mismatchedAaSnap,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+            ),
         )
     }
 }

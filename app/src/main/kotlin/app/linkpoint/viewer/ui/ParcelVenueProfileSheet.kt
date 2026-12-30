@@ -57,6 +57,8 @@ fun ParcelVenueProfileSheet(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointDensity.current
     val venueState by host.parcelVenueProfileState.collectAsStateWithLifecycle()
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val drawDistance by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val audioCfg by host.audioSettings.collectAsStateWithLifecycle()
@@ -87,11 +89,11 @@ fun ParcelVenueProfileSheet(
     }
     var justSaved by remember(savedProfile?.updatedAtEpochMs) { mutableStateOf(false) }
 
-    val graphicsSnapshot = remember(drawDistance, maxComplexity) {
-        host.currentGraphicsSnapshot()
-    }
-    val matchedPreset = remember(graphicsSnapshot) {
-        WorldRenderOptimization.matchingPreset(graphicsSnapshot)
+    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
+        WorldRenderOptimization.matchingWorldPreset(
+            snapshot = graphicsSnapshot,
+            activeBackend = renderBackendStatus.activeBackend,
+        )
     }
     val graphicsPresetLabel = matchedPreset?.let { stringResource(it.shortLabelRes) }
         ?: stringResource(R.string.venue_profile_graphics_custom)

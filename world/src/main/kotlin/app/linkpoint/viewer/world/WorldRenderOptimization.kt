@@ -751,6 +751,19 @@ object WorldRenderOptimization {
     )
 
     /**
+     * Detect which SL [GraphicsPreset] matches the world-graphics fields of [snapshot],
+     * excluding anti-aliasing when [activeBackend] is [RenderEngineBackend.OPENGL_ES].
+     */
+    fun matchingWorldPreset(
+        snapshot: GraphicsQualitySnapshot,
+        activeBackend: RenderEngineBackend,
+    ): GraphicsPreset? = matchingPreset(
+        snapshot = snapshot,
+        scope = GraphicsPresetApplyScope.WORLD_ONLY,
+        excludeAntiAliasing = activeBackend == RenderEngineBackend.OPENGL_ES,
+    )
+
+    /**
      * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
      */
     fun nearestPresetLevel(
