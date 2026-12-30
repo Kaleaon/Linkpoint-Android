@@ -4,9 +4,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -30,12 +34,14 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
@@ -45,6 +51,7 @@ import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -133,6 +140,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             val _ = list.performScrollToNode(hasTestTag("transactions_daily_budget_card"))
             val _ = composeRule.onNodeWithTag("transactions_daily_budget_card").assertIsDisplayed()
             val _ = list.performScrollToNode(hasTestTag("transactions_top_recipients_card"))
+            val _ = composeRule.onNodeWithTag("transactions_top_recipients_card").performScrollTo()
             val _ = composeRule.onNodeWithTag("transactions_top_recipients_card").assertIsDisplayed()
             val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_8"))
             val _ = composeRule.onNodeWithTag("transactions_notice_row_8").assertIsDisplayed()
@@ -900,5 +908,232 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
                 "(highContrast=$highContrast, gap=${recipientsBounds.top - payersBounds.bottom})",
             recipientsBounds.top - payersBounds.bottom > 0.dp,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun transactionsInsightsSectionReflowsToSingleColumnWithoutEllipsisAt320dpAnd200PercentFontScale() {
+        val todayInflow = 1_200
+        val sevenDayInflow = 4_500
+        val thirtyDayInflow = 9_800
+        val todayOutflow = 1_250_500
+        val sevenDayOutflow = 2_450_750
+        val thirtyDayOutflow = 9_876_543
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        TransactionsInsightsSection(
+                            expanded = true,
+                            onToggleExpanded = {},
+                            todayInflow = todayInflow,
+                            sevenDayInflow = sevenDayInflow,
+                            thirtyDayInflow = thirtyDayInflow,
+                            todayOutflow = todayOutflow,
+                            sevenDayOutflow = sevenDayOutflow,
+                            thirtyDayOutflow = thirtyDayOutflow,
+                            dailyCapLinden = 500,
+                            topPayers = listOf(TopPayerTotal(name = "Alice Vance", totalInflow = 1200, count = 2)),
+                            topRecipients = listOf(TopRecipientTotal(name = "Bob Sterling", totalOutflow = 400, count = 1)),
+                            hasNotices = true,
+                            compactCardPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            onOpenGuardrails = {},
+                            onRequestClearHistory = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val todayBounds = composeRule.onNodeWithTag("transactions_today_net_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val sevenDayBounds = composeRule.onNodeWithTag("transactions_7d_net_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val thirtyDayBounds = composeRule.onNodeWithTag("transactions_30d_net_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected 7d metric card to stack below Today card at 320dp and 2.0f font scale " +
+                "(todayBottom=${todayBounds.bottom}, sevenDayTop=${sevenDayBounds.top})",
+            sevenDayBounds.top >= todayBounds.bottom,
+        )
+        assertTrue(
+            "Expected 30d metric card to stack below 7d card at 320dp and 2.0f font scale " +
+                "(sevenDayBottom=${sevenDayBounds.bottom}, thirtyDayTop=${thirtyDayBounds.top})",
+            thirtyDayBounds.top >= sevenDayBounds.bottom,
+        )
+        assertEquals(
+            "Expected single-column metric cards to share full-width left bound",
+            todayBounds.left.value,
+            sevenDayBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "Expected single-column metric cards to share full-width right bound",
+            todayBounds.right.value,
+            thirtyDayBounds.right.value,
+            1f,
+        )
+
+        val expectedAmounts = listOf(
+            "transactions_today_net_card" to LocaleFormatters.formatSignedLinden(todayInflow - todayOutflow),
+            "transactions_7d_net_card" to LocaleFormatters.formatSignedLinden(sevenDayInflow - sevenDayOutflow),
+            "transactions_30d_net_card" to LocaleFormatters.formatSignedLinden(thirtyDayInflow - thirtyDayOutflow),
+        )
+        expectedAmounts.forEach { (cardTag, formattedAmount) ->
+            val amountNode = composeRule.onNode(
+                hasText(formattedAmount) and hasAnyAncestor(hasTestTag(cardTag)),
+                useUnmergedTree = true,
+            )
+            val _ = amountNode.assertIsDisplayed()
+            assertUntruncatedText("$cardTag ($formattedAmount)", amountNode)
+        }
+    }
+
+    @Test
+    fun transactionsInsightsSectionExposesHeadingSelectableGroupAndAssertiveOverBudgetSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(420.dp)) {
+                    TransactionsInsightsSection(
+                        expanded = true,
+                        onToggleExpanded = {},
+                        todayInflow = 1200,
+                        sevenDayInflow = 4500,
+                        thirtyDayInflow = 9800,
+                        todayOutflow = 900,
+                        sevenDayOutflow = 1500,
+                        thirtyDayOutflow = 3200,
+                        dailyCapLinden = 500,
+                        topPayers = listOf(TopPayerTotal(name = "Alice Vance", totalInflow = 1200, count = 2)),
+                        topRecipients = listOf(TopRecipientTotal(name = "Bob Sterling", totalOutflow = 400, count = 1)),
+                        hasNotices = true,
+                        compactCardPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        onOpenGuardrails = {},
+                        onRequestClearHistory = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 420dp viewport at 1.0f font scale keeps all 3 metric cards in a horizontal row.
+        val todayBounds = composeRule.onNodeWithTag("transactions_today_net_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val sevenDayBounds = composeRule.onNodeWithTag("transactions_7d_net_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val thirtyDayBounds = composeRule.onNodeWithTag("transactions_30d_net_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 3-column horizontal metric row on 420dp viewport",
+            todayBounds.right <= sevenDayBounds.left && sevenDayBounds.right <= thirtyDayBounds.left,
+        )
+
+        val headingMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.transactions_insights_title),
+            useUnmergedTree = true,
+        ).assert(headingMatcher)
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.transactions_top_payers_title),
+            useUnmergedTree = true,
+        ).assert(headingMatcher)
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.transactions_top_recipients_title),
+            useUnmergedTree = true,
+        ).assert(headingMatcher)
+
+        val _ = composeRule.onNodeWithTag("transactions_insights_mode_toggle")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+        val radioRoleMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        val _ = composeRule.onNodeWithTag("transactions_insights_mode_inflow").assert(radioRoleMatcher)
+        val _ = composeRule.onNodeWithTag("transactions_insights_mode_outflow").assert(radioRoleMatcher)
+        val _ = composeRule.onNodeWithTag("transactions_insights_mode_net").assert(radioRoleMatcher)
+
+        val overBanner = composeRule.onNodeWithTag("transactions_daily_budget_over_banner")
+        val _ = overBanner
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.transactions_daily_budget_over, 400),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun spendGuardrailsConfigDialogExposesSelectableGroupAndRadioRoleOnModeChips() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SpendGuardrailsConfigDialog(
+                    host = app.host,
+                    initialConfig = LindenSpendGuardrailConfig(
+                        dailyCapLinden = 1000,
+                        singlePaymentThresholdLinden = 500,
+                        mode = SpendGuardrailMode.SOFT_WARNING,
+                        duplicateWindowSeconds = 60,
+                    ),
+                    onDismiss = {},
+                    onSave = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val radioRoleMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        val selectableGroupAncestor = hasAnyAncestor(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup),
+        )
+        val _ = composeRule.onNodeWithTag("guardrails_mode_soft")
+            .assert(radioRoleMatcher)
+            .assert(selectableGroupAncestor)
+        val _ = composeRule.onNodeWithTag("guardrails_mode_hard")
+            .assert(radioRoleMatcher)
+            .assert(selectableGroupAncestor)
+    }
+
+    private fun assertUntruncatedText(
+        label: String,
+        node: SemanticsNodeInteraction,
+    ) {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        val layout = results.first()
+        assertTrue("Expected $label to render at least one line", layout.lineCount >= 1)
+        assertFalse(
+            "Expected $label not to overflow height (didOverflowHeight=${layout.didOverflowHeight}, size=${layout.size})",
+            layout.didOverflowHeight,
+        )
+        for (lineIndex in 0 until layout.lineCount) {
+            val renderedLineWidth = layout.getLineRight(lineIndex) - layout.getLineLeft(lineIndex)
+            assertTrue(
+                "Expected $label line $lineIndex to measure positive width (was $renderedLineWidth)",
+                renderedLineWidth > 0f,
+            )
+            assertTrue(
+                "Expected $label line $lineIndex rendered width ($renderedLineWidth) to fit within layout width " +
+                    "(${layout.size.width}) for '${layout.layoutInput.text}'",
+                renderedLineWidth <= layout.size.width.toFloat() + 0.5f,
+            )
+            assertFalse(
+                "Expected $label line $lineIndex not to be ellipsized",
+                layout.isLineEllipsized(lineIndex),
+            )
+        }
     }
 }

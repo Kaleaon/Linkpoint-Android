@@ -857,7 +857,10 @@
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_gesture_soundboard_label">제스처 사운드보드</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid 여권</string>
     <string name="settings_cache_shared_inbound_shares_label">수신된 공유 이미지</string>
+    <string name="settings_cache_shared_inventory_item_tags_label">인벤토리 항목 태그</string>
+    <string name="settings_cache_shared_inventory_smart_collections_label">인벤토리 스마트 컬렉션</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
     <string name="settings_cache_shared_mute_list_cache_label">음소거 목록 캐시</string>
     <string name="settings_cache_shared_notecard_drafts_label">노트카드 초안</string>

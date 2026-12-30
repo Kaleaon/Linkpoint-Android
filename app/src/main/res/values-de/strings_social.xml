@@ -1858,6 +1858,7 @@
     <string name="social_radar_summary_nearest_here_roles">Regionsradar: %1$s, nächstes %2$s an aktueller Position, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Regionsradar: %1$s, nächstes %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Regionsradar: %1$s, %2$s</string>
+    <string name="social_rally_action_close_details">Sammlungsdetails schließen</string>
     <string name="social_rally_action_conference">Konferenz</string>
     <string name="social_rally_action_details">Einzelheiten</string>
     <string name="social_rally_action_dismiss">Schließen</string>

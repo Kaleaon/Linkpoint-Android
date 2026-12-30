@@ -1771,6 +1771,7 @@
     <string name="social_radar_summary_nearest_here_roles">지역 레이더: %1$s, 현재 위치에서 가장 가까움 %2$s, %3$s</string>
     <string name="social_radar_summary_nearest_roles">지역 레이더: %1$s, 가장 가까움 %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">지역 레이더: %1$s, %2$s</string>
+    <string name="social_rally_action_close_details">집결 세부 정보 닫기</string>
     <string name="social_rally_action_conference">컨퍼런스</string>
     <string name="social_rally_action_details">세부 정보</string>
     <string name="social_rally_action_dismiss">닫기</string>

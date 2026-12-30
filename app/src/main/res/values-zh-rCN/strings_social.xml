@@ -1771,6 +1771,7 @@
     <string name="social_radar_summary_nearest_here_roles">区域雷达：%1$s，当前位置最近 %2$s，%3$s</string>
     <string name="social_radar_summary_nearest_roles">区域雷达：%1$s，最近 %2$s，%3$s</string>
     <string name="social_radar_summary_with_roles">区域雷达：%1$s，%2$s</string>
+    <string name="social_rally_action_close_details">关闭集结详情</string>
     <string name="social_rally_action_conference">群聊</string>
     <string name="social_rally_action_details">详情</string>
     <string name="social_rally_action_dismiss">关闭</string>

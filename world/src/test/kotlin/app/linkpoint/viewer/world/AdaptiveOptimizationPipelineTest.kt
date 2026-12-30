@@ -536,7 +536,8 @@ class AdaptiveOptimizationPipelineTest {
         val src = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
             "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererHudDelegate") +
             "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate") +
-            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererSceneSyncDelegate")
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererSceneSyncDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopPacing")
 
         // Presented-frame interval tracking and baseline resets across start(), stop(), and V-Sync target changes.
         assertTrue(src.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
@@ -562,8 +563,9 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(doFrameBody.contains("framePacing.recordRenderedFrame("))
         assertTrue(doFrameBody.contains("framePacing.recordSkippedFrame("))
         assertTrue(doFrameBody.contains("performanceHintController.reportActualWorkDuration("))
-        assertTrue(doFrameBody.contains("sunShadowsDirty = true"))
-        assertTrue(doFrameBody.contains("qualityPostDirty = true"))
+        assertTrue(doFrameBody.contains("applyPostFrameGovernorResult(frameResult)"))
+        assertTrue(src.contains("onSunShadowsDirty = { sunShadowsDirty = true }"))
+        assertTrue(src.contains("onQualityPostDirty = { qualityPostDirty = true }"))
     }
 
     @Test

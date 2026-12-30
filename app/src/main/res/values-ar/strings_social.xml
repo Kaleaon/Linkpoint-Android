@@ -2206,6 +2206,7 @@
     <string name="social_radar_summary_nearest_here_roles">رادار المنطقة: %1$s، الأقرب %2$s في الموقع الحالي، %3$s</string>
     <string name="social_radar_summary_nearest_roles">رادار المنطقة: %1$s، الأقرب %2$s، %3$s</string>
     <string name="social_radar_summary_with_roles">رادار المنطقة: %1$s، %2$s</string>
+    <string name="social_rally_action_close_details">إغلاق تفاصيل التجمع</string>
     <string name="social_rally_action_conference">مؤتمر</string>
     <string name="social_rally_action_details">التفاصيل</string>
     <string name="social_rally_action_dismiss">إغلاق</string>
