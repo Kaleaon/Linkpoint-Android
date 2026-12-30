@@ -8019,10 +8019,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "pr-branch-cleanup.yml",
                 "post-merge-push-guard",
-                "    if: >-\n"
-                "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||\n"
-                "      (github.event_name == 'push' && !github.event.deleted)\n"
-                "    environment: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'pr-automation' || '' }}\n",
+                "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n"
+                "    environment: pr-automation\n",
                 "    if: github.event_name == 'workflow_dispatch'\n",
             ),
             (
