@@ -139,6 +139,24 @@ class DynamicQueueTelemetry:
     dynamic_queued_by_path: tuple[tuple[str, int], ...] = ()
     warning_threshold: int = DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD
     error: str | None = None
+    sampled_queued: int | None = None
+    sampled_in_progress: int | None = None
+
+    @property
+    def queued_truncated(self) -> bool:
+        return (
+            self.error is None
+            and self.sampled_queued is not None
+            and self.total_queued > self.sampled_queued
+        )
+
+    @property
+    def in_progress_truncated(self) -> bool:
+        return (
+            self.error is None
+            and self.sampled_in_progress is not None
+            and self.total_in_progress > self.sampled_in_progress
+        )
 
     @property
     def queue_saturated(self) -> bool:
@@ -3394,10 +3412,15 @@ class GitHubClient:
         status: str,
         *,
         max_pages: int = 5,
-    ) -> list[dict[str, Any]]:
-        """Read-only paginated lookup of repository workflow runs for a given status."""
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Read-only paginated lookup of repository workflow runs for a given status.
+
+        Returns ``(sampled_runs, total_count)`` where ``total_count`` reflects the
+        GitHub Actions API ``total_count`` even when pagination caps at ``max_pages``.
+        """
         encoded_status = urllib.parse.quote(status, safe="")
         runs: list[dict[str, Any]] = []
+        api_total_count: int | None = None
         for page in range(1, max(1, max_pages) + 1):
             url = (
                 f"{self.api_base}/repos/{self.repo}/actions/runs"
@@ -3406,14 +3429,20 @@ class GitHubClient:
             data = self._request_json("GET", url)
             if not isinstance(data, dict):
                 break
+            total_count = data.get("total_count")
+            if isinstance(total_count, int) and not isinstance(total_count, bool) and total_count >= 0:
+                if api_total_count is None:
+                    api_total_count = total_count
+                else:
+                    api_total_count = max(api_total_count, total_count)
             page_runs = data.get("workflow_runs")
             if not isinstance(page_runs, list) or not page_runs:
                 break
             runs.extend(item for item in page_runs if isinstance(item, dict))
-            total_count = data.get("total_count")
             if len(page_runs) < 100 or (isinstance(total_count, int) and len(runs) >= total_count):
                 break
-        return runs
+        reported_total = max(api_total_count, len(runs)) if api_total_count is not None else len(runs)
+        return runs, reported_total
 
     def fetch_open_pull_requests(
         self,
@@ -5240,6 +5269,22 @@ def format_refresh_credential_readiness(
     return lines
 
 
+def _unpack_workflow_runs_by_status(
+    result: Any,
+) -> tuple[list[dict[str, Any]], int]:
+    """Normalize ``fetch_workflow_runs_by_status`` output to ``(sampled_runs, total_count)``."""
+    if isinstance(result, tuple) and len(result) == 2:
+        raw_runs, raw_total = result
+        runs = [item for item in raw_runs if isinstance(item, dict)] if isinstance(raw_runs, list) else []
+        if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
+            return runs, max(raw_total, len(runs))
+        return runs, len(runs)
+    if isinstance(result, list):
+        runs = [item for item in result if isinstance(item, dict)]
+        return runs, len(runs)
+    return [], 0
+
+
 def collect_dynamic_queue_telemetry(
     client: Any,
     *,
@@ -5250,8 +5295,12 @@ def collect_dynamic_queue_telemetry(
         return None
     threshold = max(0, int(warning_threshold))
     try:
-        queued_runs = client.fetch_workflow_runs_by_status("queued")
-        in_progress_runs = client.fetch_workflow_runs_by_status("in_progress")
+        queued_runs, total_queued = _unpack_workflow_runs_by_status(
+            client.fetch_workflow_runs_by_status("queued")
+        )
+        in_progress_runs, total_in_progress = _unpack_workflow_runs_by_status(
+            client.fetch_workflow_runs_by_status("in_progress")
+        )
     except Exception as exc:
         print(
             f"[audit_open_prs] warning: dynamic queue telemetry lookup failed (failing open): {exc}",
@@ -5285,14 +5334,16 @@ def collect_dynamic_queue_telemetry(
             dynamic_in_progress += 1
 
     return DynamicQueueTelemetry(
-        total_queued=len(queued_runs),
+        total_queued=total_queued,
         dynamic_queued=dynamic_queued,
-        total_in_progress=len(in_progress_runs),
+        total_in_progress=total_in_progress,
         dynamic_in_progress=dynamic_in_progress,
         dynamic_queued_by_path=tuple(
             sorted(queued_by_path.items(), key=lambda pair: (-pair[1], pair[0]))
         ),
         warning_threshold=threshold,
+        sampled_queued=len(queued_runs),
+        sampled_in_progress=len(in_progress_runs),
     )
 
 
@@ -5309,11 +5360,29 @@ def format_dynamic_queue_telemetry(telemetry: DynamicQueueTelemetry) -> list[str
         return lines
 
     status_label = "WARNING (queue saturated)" if telemetry.queue_saturated else "OK"
+    if telemetry.queued_truncated:
+        queued_line = (
+            f"- **Queued runs**: **{telemetry.dynamic_queued}** `dynamic/*` sampled "
+            f"(from **{telemetry.sampled_queued}** of **{telemetry.total_queued}** total; truncated)"
+        )
+    else:
+        queued_line = (
+            f"- **Queued runs**: **{telemetry.dynamic_queued}** `dynamic/*` of **{telemetry.total_queued}** total"
+        )
+    if telemetry.in_progress_truncated:
+        in_progress_line = (
+            f"- **In-progress runs**: **{telemetry.dynamic_in_progress}** `dynamic/*` sampled "
+            f"(from **{telemetry.sampled_in_progress}** of **{telemetry.total_in_progress}** total; truncated)"
+        )
+    else:
+        in_progress_line = (
+            f"- **In-progress runs**: **{telemetry.dynamic_in_progress}** `dynamic/*` of **{telemetry.total_in_progress}** total"
+        )
     lines.extend(
         [
             f"- **Status**: `{status_label}` (warning threshold: `> {telemetry.warning_threshold}` queued `dynamic/*` runs)",
-            f"- **Queued runs**: **{telemetry.dynamic_queued}** `dynamic/*` of **{telemetry.total_queued}** total",
-            f"- **In-progress runs**: **{telemetry.dynamic_in_progress}** `dynamic/*` of **{telemetry.total_in_progress}** total",
+            queued_line,
+            in_progress_line,
         ]
     )
     if telemetry.dynamic_queued_by_path:
@@ -5321,7 +5390,12 @@ def format_dynamic_queue_telemetry(telemetry: DynamicQueueTelemetry) -> list[str
             f"`{_sanitize_markdown_cell(path)}`: {count}"
             for path, count in telemetry.dynamic_queued_by_path
         )
-        lines.append(f"- **Queued `dynamic/*` breakdown**: {breakdown}")
+        if telemetry.queued_truncated:
+            lines.append(
+                f"- **Queued `dynamic/*` breakdown (sampled from {telemetry.sampled_queued} of {telemetry.total_queued} queued runs)**: {breakdown}"
+            )
+        else:
+            lines.append(f"- **Queued `dynamic/*` breakdown**: {breakdown}")
     if telemetry.queue_saturated:
         lines.extend(
             [

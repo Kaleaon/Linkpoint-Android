@@ -77,6 +77,10 @@ class ObjectDropSessionLifecycleTest {
                     loaded = setOf(rootId, cofId),
                 )
 
+                // Wait for RecordingSim's initial AvatarAppearance (with its AttachmentData block)
+                // before seeding attachment objects so the initial login transition finalizes immediately.
+                val _ = session.authoritativeSelfHoverHeight.first { it != null }
+
                 // Seed avatar + worn linkset (root + child prim).
                 sim.inject(
                     Outgoing(
@@ -479,6 +483,8 @@ class ObjectDropSessionLifecycleTest {
                                         .u32(0L)
                                         .u8(1)
                                         .vec3(0f, 0f, 0f)
+                                        // Empty AttachmentData block so attachment transition finalizes.
+                                        .u8(0)
                                         .toByteArray(),
                                     true,
                                 ),
