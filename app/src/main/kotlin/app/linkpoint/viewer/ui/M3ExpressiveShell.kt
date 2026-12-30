@@ -179,7 +179,7 @@ internal fun M3ExpressiveShell(
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
                 state.navLayout.wideItems.forEach { dest ->
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     AdaptiveM3NavigationRailItem(
                         selected = active,
                         destination = dest,

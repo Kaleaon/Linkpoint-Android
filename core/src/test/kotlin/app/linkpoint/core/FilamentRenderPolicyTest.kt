@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.FilamentSsrQualityPlan
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
+import app.linkpoint.core.scene.OffscreenPassBudgetTier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -1659,6 +1660,60 @@ class FilamentRenderPolicyTest {
     }
 
     @Test
+    fun refractionPassRedrawsImmediatelyOnFovRollAndDegenerateUpAndReusesSubEpsilonJitter() {
+        val basePose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(138f, 128f, 23f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+
+        val immediateRedrawPoses = listOf(
+            basePose.copy(fovYDegrees = 45f),
+            basePose.copy(fovYDegrees = Float.NaN),
+            basePose.copy(up = Vec3(0f, 0.04f, 1f)),
+            basePose.copy(up = Vec3(0f, 0f, 0f)),
+            basePose.copy(up = Vec3(Float.NaN, 0f, 1f)),
+            basePose.copy(up = Vec3(0f, Float.POSITIVE_INFINITY, 1f)),
+        )
+        for (pose in immediateRedrawPoses) {
+            assertTrue(
+                FilamentRenderPolicy.shouldRedrawRefractionPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = 0,
+                    previousPose = basePose,
+                    currentPose = pose,
+                    moderateLoad = true,
+                ),
+            )
+        }
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose.copy(up = Vec3(Float.NaN, 0f, 1f)),
+                currentPose = basePose,
+                moderateLoad = true,
+            ),
+        )
+
+        // Sub-epsilon up jitter (1 - dot ~= 5e-5 < 4e-4) keeps stationary reuse.
+        val subEpsilonUpPose = basePose.copy(up = Vec3(0f, 0.01f, 1f))
+        assertFalse(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = FilamentRenderPolicy.REFRACTION_MAX_STALE_FRAMES - 1,
+                previousPose = basePose,
+                currentPose = subEpsilonUpPose,
+                moderateLoad = false,
+            ),
+        )
+    }
+
+    @Test
     fun particleDepthCompatibilityRejectsProjectionRollAndSnapBeforeCadence() {
         val base = CameraPose(
             eye = Vec3(0f, 0f, 0f),
@@ -3240,6 +3295,73 @@ class FilamentRenderPolicyTest {
             FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
                 shadowDetail = 3,
                 deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveGodRaysSampleCount scales taps across DeviceTier, thermal pressure, and budget tier`() {
+        assertEquals(
+            12,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            8,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.STANDARD,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            8,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = true,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            8,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.BALANCED,
+            ),
+        )
+        assertEquals(
+            6,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = true,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            6,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.CONSERVE,
+            ),
+        )
+        assertEquals(
+            6,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
             ),
         )
     }

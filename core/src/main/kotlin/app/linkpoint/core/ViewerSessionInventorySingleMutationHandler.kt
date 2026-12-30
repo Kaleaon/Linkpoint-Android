@@ -555,6 +555,7 @@ internal fun ViewerSession.shareInventoryItemImpl(itemId: UUID, recipientId: UUI
     require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
     require(!state.isItemInCurrentOutfit(item)) { "Items in Current Outfit cannot be shared directly." }
     if (!item.canOwnerCopy) {
+        requireItemNotInProtectedFolder(item, actionDescription = "shared", state = state)
         requireItemNotActivelyWorn(item.id, item, WornItemBlockedAction.SHARE)
         requireRlvaShareItemAllowed(item.id, item)
     }

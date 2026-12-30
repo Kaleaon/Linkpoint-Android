@@ -134,6 +134,34 @@ object UiSourceRootManifest {
     /** List all `.kt` files across all manifest `ui_kotlin_source_roots`. */
     fun listUiKotlinFiles(repoRoot: File = resolveRepoRoot()): List<Pair<String, File>> = listKotlinFiles(resolveUiDirs(repoRoot))
 
+    /**
+     * List all `.kt` files across [roots] as `(repoRelativePath, file)` pairs sorted
+     * deterministically by root order and repo-relative path, preventing cross-module key
+     * collisions when two modules contain files with the same relative path under their UI root.
+     */
+    fun listRepoRelativeKotlinFiles(
+        repoRoot: File,
+        roots: List<File>,
+    ): List<Pair<String, File>> {
+        val canonicalRepoRoot = repoRoot.canonicalFile
+        val result = mutableListOf<Pair<String, File>>()
+        val seen = HashSet<String>()
+        for (root in roots) {
+            if (!root.isDirectory) continue
+            root.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.canonicalFile.relativeTo(canonicalRepoRoot).invariantSeparatorsPath }
+                .forEach { file ->
+                    val canonicalFile = file.canonicalFile
+                    if (seen.add(canonicalFile.path)) {
+                        val repoRelPath = canonicalFile.relativeTo(canonicalRepoRoot).invariantSeparatorsPath
+                        result += repoRelPath to file
+                    }
+                }
+        }
+        return result
+    }
+
     /** Find [relativePath] under any directory in [roots], or return `null` if absent. */
     fun findFileInRoots(relativePath: String, roots: List<File>): File? = roots.firstNotNullOfOrNull { root ->
         File(root, relativePath).takeIf { it.isFile }

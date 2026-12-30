@@ -19,13 +19,15 @@ import java.util.UUID
 
 /**
  * Resolve and validate [item] before rezzing or restoring it to world.
- * [isPendingNoCopyRez] is only consulted when all earlier checks pass and the resolved item
- * is no-copy, matching the handler's previous short-circuit order.
+ * When [rlvaGuard] is provided, no-copy items inside RLVa-locked `#RLV` folders are blocked before
+ * [isPendingNoCopyRez] is consulted. [isPendingNoCopyRez] is only consulted when all earlier checks
+ * pass and the resolved item is no-copy, matching the handler's previous short-circuit order.
  */
 internal fun validateRezInventoryItem(
     item: InventoryItem,
     canRez: Boolean,
     inventory: InventoryState,
+    rlvaGuard: InventoryRlvaGuard? = null,
     isPendingNoCopyRez: (UUID) -> Boolean,
 ): RezItemValidation {
     if (!canRez) {
@@ -65,6 +67,19 @@ internal fun validateRezInventoryItem(
             result = OutfitActionResult.Failed(msg),
             errorMessage = msg,
             typedReason = SessionNoticeReason.RezLinkOpenOriginalFolderFirst(item.name),
+        )
+    }
+    val rlvaDecision = rlvaGuard?.canRezItem(
+        inv = inventory,
+        itemId = resolved.id,
+        item = resolved,
+    )
+    if (rlvaDecision is InventoryRlvaGuard.Decision.Blocked) {
+        return RezItemValidation.Invalid(
+            result = OutfitActionResult.BlockedByRlva(rlvaDecision.reason),
+            errorMessage = rlvaDecision.reason,
+            typedReason = rlvaDecision.typedReason,
+            emitNoticeInResult = true,
         )
     }
     if (!resolved.canOwnerCopy && isPendingNoCopyRez(resolved.id)) {

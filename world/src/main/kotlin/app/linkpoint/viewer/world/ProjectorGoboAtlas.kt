@@ -560,15 +560,28 @@ internal fun selectLitExtShaderPathImpl(
     extTwoPassMaterialReady: Boolean = extMaterialReady,
     extProbeTwoPassMaterialReady: Boolean = extProbeMaterialReady,
     extProjTwoPassMaterialReady: Boolean = extProjMaterialReady,
+    supportsFeatureLevel2: Boolean = false,
+    hasLocalProbe: Boolean = false,
+    extFl2MaterialReady: Boolean = false,
+    extFl2TwoPassMaterialReady: Boolean = extFl2MaterialReady,
 ): String {
     if (!hasExtendedTexture) return baseShaderPath
+    val needsFl2 = supportsFeatureLevel2 && (
+        (hasAnisotropyTexture && (hasActiveProjector || hasLocalProbe)) ||
+            (hasActiveProjector && hasLocalProbe)
+        )
     if (baseShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS) {
-        val useTwoPassProj = !hasAnisotropyTexture && hasActiveProjector && extProjTwoPassMaterialReady
-        val useSinglePassProj = !useTwoPassProj && !hasAnisotropyTexture && hasActiveProjector && extProjMaterialReady
+        val useTwoPassFl2 = needsFl2 && extFl2TwoPassMaterialReady
+        val useSinglePassFl2 = needsFl2 && !useTwoPassFl2 && extFl2MaterialReady
+        val useFl2 = useTwoPassFl2 || useSinglePassFl2
+        val useTwoPassProj = !useFl2 && !hasAnisotropyTexture && hasActiveProjector && extProjTwoPassMaterialReady
+        val useSinglePassProj = !useFl2 && !useTwoPassProj && !hasAnisotropyTexture && hasActiveProjector && extProjMaterialReady
         val useProj = useTwoPassProj || useSinglePassProj
-        val useTwoPassProbe = !useProj && !hasAnisotropyTexture && extProbeTwoPassMaterialReady
-        val useSinglePassProbe = !useProj && !useTwoPassProbe && !hasAnisotropyTexture && extProbeMaterialReady
+        val useTwoPassProbe = !useFl2 && !useProj && !hasAnisotropyTexture && extProbeTwoPassMaterialReady
+        val useSinglePassProbe = !useFl2 && !useProj && !useTwoPassProbe && !hasAnisotropyTexture && extProbeMaterialReady
         return when {
+            useTwoPassFl2 -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS
+            useSinglePassFl2 -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND
             useTwoPassProj -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS
             useSinglePassProj -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND
             useTwoPassProbe -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS
@@ -578,23 +591,27 @@ internal fun selectLitExtShaderPathImpl(
             else -> baseShaderPath
         }
     }
-    val useProjVariant = !hasAnisotropyTexture && hasActiveProjector && extProjMaterialReady
-    val useProbeVariant = !useProjVariant && !hasAnisotropyTexture && extProbeMaterialReady
-    if (!useProjVariant && !useProbeVariant && !extMaterialReady) return baseShaderPath
+    val useFl2Variant = needsFl2 && extFl2MaterialReady
+    val useProjVariant = !useFl2Variant && !hasAnisotropyTexture && hasActiveProjector && extProjMaterialReady
+    val useProbeVariant = !useFl2Variant && !useProjVariant && !hasAnisotropyTexture && extProbeMaterialReady
+    if (!useFl2Variant && !useProjVariant && !useProbeVariant && !extMaterialReady) return baseShaderPath
     return when (baseShaderPath) {
         "prim_lit" -> when {
+            useFl2Variant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2
             useProjVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ
             useProbeVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE
             else -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT
         }
 
         "prim_lit_mask" -> when {
+            useFl2Variant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK
             useProjVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK
             useProbeVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK
             else -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK
         }
 
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND -> when {
+            useFl2Variant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND
             useProjVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND
             useProbeVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND
             else -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND
@@ -636,55 +653,74 @@ internal fun isBlendShaderPathImpl(path: String): Boolean = path == WorldRenderO
     path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS ||
     path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND ||
     path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS ||
+    path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND ||
+    path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS ||
     path == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_HIGHLIGHT
 
 internal fun Materials.selectExtShaderPath(
     baseShaderPath: String,
     hasExtendedTexture: Boolean,
     hasAnisotropyTexture: Boolean,
-): String = when (baseShaderPath) {
-    "prim_lit" -> WorldRenderOptimization.selectLitExtShaderPath(
-        baseShaderPath = baseShaderPath,
-        hasExtendedTexture = hasExtendedTexture,
-        extMaterialReady = isPrimLitExtReady,
-        hasAnisotropyTexture = hasAnisotropyTexture,
-        extProbeMaterialReady = isPrimLitExtProbeReady,
-        hasActiveProjector = hasActiveProjector,
-        extProjMaterialReady = isPrimLitExtProjReady,
-    )
+    hasLocalProbe: Boolean = false,
+): String {
+    val fl2Supported = supportsFeatureLevel2()
+    return when (baseShaderPath) {
+        "prim_lit" -> WorldRenderOptimization.selectLitExtShaderPath(
+            baseShaderPath = baseShaderPath,
+            hasExtendedTexture = hasExtendedTexture,
+            extMaterialReady = isPrimLitExtReady,
+            hasAnisotropyTexture = hasAnisotropyTexture,
+            extProbeMaterialReady = isPrimLitExtProbeReady,
+            hasActiveProjector = hasActiveProjector,
+            extProjMaterialReady = isPrimLitExtProjReady,
+            supportsFeatureLevel2 = fl2Supported,
+            hasLocalProbe = hasLocalProbe,
+            extFl2MaterialReady = isPrimLitExtFl2Ready,
+        )
 
-    "prim_lit_mask" -> WorldRenderOptimization.selectLitExtShaderPath(
-        baseShaderPath = baseShaderPath,
-        hasExtendedTexture = hasExtendedTexture,
-        extMaterialReady = isPrimLitExtMaskReady,
-        hasAnisotropyTexture = hasAnisotropyTexture,
-        extProbeMaterialReady = isPrimLitExtProbeMaskReady,
-        hasActiveProjector = hasActiveProjector,
-        extProjMaterialReady = isPrimLitExtProjMaskReady,
-    )
+        "prim_lit_mask" -> WorldRenderOptimization.selectLitExtShaderPath(
+            baseShaderPath = baseShaderPath,
+            hasExtendedTexture = hasExtendedTexture,
+            extMaterialReady = isPrimLitExtMaskReady,
+            hasAnisotropyTexture = hasAnisotropyTexture,
+            extProbeMaterialReady = isPrimLitExtProbeMaskReady,
+            hasActiveProjector = hasActiveProjector,
+            extProjMaterialReady = isPrimLitExtProjMaskReady,
+            supportsFeatureLevel2 = fl2Supported,
+            hasLocalProbe = hasLocalProbe,
+            extFl2MaterialReady = isPrimLitExtFl2MaskReady,
+        )
 
-    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS -> WorldRenderOptimization.selectLitExtShaderPath(
-        baseShaderPath = baseShaderPath,
-        hasExtendedTexture = hasExtendedTexture,
-        extMaterialReady = isPrimLitExtBlendReady,
-        hasAnisotropyTexture = hasAnisotropyTexture,
-        extProbeMaterialReady = isPrimLitExtProbeBlendReady,
-        hasActiveProjector = hasActiveProjector,
-        extProjMaterialReady = isPrimLitExtProjBlendReady,
-        extTwoPassMaterialReady = isPrimLitExtBlend2PassReady,
-        extProbeTwoPassMaterialReady = isPrimLitExtProbeBlend2PassReady,
-        extProjTwoPassMaterialReady = isPrimLitExtProjBlend2PassReady,
-    )
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS -> WorldRenderOptimization.selectLitExtShaderPath(
+            baseShaderPath = baseShaderPath,
+            hasExtendedTexture = hasExtendedTexture,
+            extMaterialReady = isPrimLitExtBlendReady,
+            hasAnisotropyTexture = hasAnisotropyTexture,
+            extProbeMaterialReady = isPrimLitExtProbeBlendReady,
+            hasActiveProjector = hasActiveProjector,
+            extProjMaterialReady = isPrimLitExtProjBlendReady,
+            extTwoPassMaterialReady = isPrimLitExtBlend2PassReady,
+            extProbeTwoPassMaterialReady = isPrimLitExtProbeBlend2PassReady,
+            extProjTwoPassMaterialReady = isPrimLitExtProjBlend2PassReady,
+            supportsFeatureLevel2 = fl2Supported,
+            hasLocalProbe = hasLocalProbe,
+            extFl2MaterialReady = isPrimLitExtFl2BlendReady,
+            extFl2TwoPassMaterialReady = isPrimLitExtFl2Blend2PassReady,
+        )
 
-    else -> WorldRenderOptimization.selectLitExtShaderPath(
-        baseShaderPath = baseShaderPath,
-        hasExtendedTexture = hasExtendedTexture,
-        extMaterialReady = isPrimLitExtBlendReady,
-        hasAnisotropyTexture = hasAnisotropyTexture,
-        extProbeMaterialReady = isPrimLitExtProbeBlendReady,
-        hasActiveProjector = hasActiveProjector,
-        extProjMaterialReady = isPrimLitExtProjBlendReady,
-    )
+        else -> WorldRenderOptimization.selectLitExtShaderPath(
+            baseShaderPath = baseShaderPath,
+            hasExtendedTexture = hasExtendedTexture,
+            extMaterialReady = isPrimLitExtBlendReady,
+            hasAnisotropyTexture = hasAnisotropyTexture,
+            extProbeMaterialReady = isPrimLitExtProbeBlendReady,
+            hasActiveProjector = hasActiveProjector,
+            extProjMaterialReady = isPrimLitExtProjBlendReady,
+            supportsFeatureLevel2 = fl2Supported,
+            hasLocalProbe = hasLocalProbe,
+            extFl2MaterialReady = isPrimLitExtFl2BlendReady,
+        )
+    }
 }
 
 /** True when at least one spotlight projector is currently bound. */
@@ -716,6 +752,18 @@ internal val Materials.isPrimLitExtProjBlendReady: Boolean
 
 internal val Materials.isPrimLitExtProjBlend2PassReady: Boolean
     get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS] != null
+
+internal val Materials.isPrimLitExtFl2Ready: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2] != null
+
+internal val Materials.isPrimLitExtFl2MaskReady: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK] != null
+
+internal val Materials.isPrimLitExtFl2BlendReady: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND] != null
+
+internal val Materials.isPrimLitExtFl2Blend2PassReady: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS] != null
 
 /** Lazily loads the single-pass GPU gobo atlas blit material (`projector_gobo_blit`). */
 internal fun Materials.ensureProjectorGoboBlitMaterial(): Material? = ensureLazyProjectorMaterial(ProjectorGoboAtlas.MATERIAL_PROJECTOR_GOBO_BLIT)

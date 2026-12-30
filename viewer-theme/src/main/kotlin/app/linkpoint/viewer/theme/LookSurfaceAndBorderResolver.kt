@@ -48,6 +48,57 @@ data class ResolvedSurfaceAndBorderTokens(
 /** Canonical 8dp two-corner asymmetric chamfer cut size for [LayoutPacks.CYBERPUNK]. */
 val CYBERPUNK_CHAMFER_CUT_SIZE: Dp = 8.dp
 
+/** Semantic surface roles for resolving pack-specific chamfer cut sizes. */
+enum class ChamferSurfaceRole {
+    CARD,
+    TILE,
+    FEED,
+    PANEL,
+    BADGE,
+}
+
+/**
+ * Resolves the canonical chamfer cut size for [layout] and [role] so clip shapes and
+ * chamfer corner-tick decorations share a single source of truth.
+ *
+ * - [LayoutPacks.CYBERPUNK] resolves to [CYBERPUNK_CHAMFER_CUT_SIZE] (`8.dp`) for
+ *   [ChamferSurfaceRole.CARD], [ChamferSurfaceRole.TILE], [ChamferSurfaceRole.FEED],
+ *   and [ChamferSurfaceRole.PANEL], and `4.dp` (`layout.cornerSmall.coerceAtLeast(4.dp)`)
+ *   for [ChamferSurfaceRole.BADGE].
+ * - Sibling [CardStyle.CHAMFER] packs such as [LayoutPacks.STARGATE] preserve their symmetric
+ *   four-corner cut sizes (`4.dp` badge, `5.dp` tile, `6.dp` card/feed, `8.dp` panel).
+ */
+fun resolveChamferCutSize(
+    layout: LayoutPack,
+    role: ChamferSurfaceRole,
+): Dp = when (role) {
+    ChamferSurfaceRole.CARD -> if (layout.key == LayoutPacks.CYBERPUNK.key) {
+        CYBERPUNK_CHAMFER_CUT_SIZE
+    } else {
+        layout.cornerMedium.coerceAtLeast(6.dp)
+    }
+
+    ChamferSurfaceRole.TILE -> if (layout.key == LayoutPacks.CYBERPUNK.key) {
+        CYBERPUNK_CHAMFER_CUT_SIZE
+    } else {
+        5.dp
+    }
+
+    ChamferSurfaceRole.FEED -> if (layout.key == LayoutPacks.CYBERPUNK.key) {
+        CYBERPUNK_CHAMFER_CUT_SIZE
+    } else {
+        6.dp
+    }
+
+    ChamferSurfaceRole.PANEL -> if (layout.key == LayoutPacks.CYBERPUNK.key) {
+        CYBERPUNK_CHAMFER_CUT_SIZE
+    } else {
+        8.dp
+    }
+
+    ChamferSurfaceRole.BADGE -> layout.cornerSmall.coerceAtLeast(4.dp)
+}
+
 /**
  * Builds the canonical two-corner asymmetric chamfer shape for [LayoutPacks.CYBERPUNK]
  * (`topEnd` and `bottomStart` cut at [cutSize], `topStart` and `bottomEnd` sharp `0.dp`).
@@ -69,10 +120,27 @@ fun resolveChamferShape(
     layout: LayoutPack,
     cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
     symmetricCutSize: Dp = cyberpunkCutSize,
-): CutCornerShape = if (layout.key == LayoutPacks.CYBERPUNK.key) {
-    cyberpunkChamferShape(cyberpunkCutSize)
-} else {
-    CutCornerShape(symmetricCutSize)
+): CutCornerShape = when (layout.chamferMode) {
+    ChamferMode.ASYMMETRIC_TWO_CORNER -> cyberpunkChamferShape(cyberpunkCutSize)
+
+    ChamferMode.SYMMETRIC_FOUR_CORNER,
+    ChamferMode.NONE,
+    -> CutCornerShape(symmetricCutSize)
+}
+
+/**
+ * Resolves the role-specific chamfer [CutCornerShape] for [layout] using [resolveChamferCutSize].
+ */
+fun resolveChamferShape(
+    layout: LayoutPack,
+    role: ChamferSurfaceRole,
+): CutCornerShape {
+    val cutSize = resolveChamferCutSize(layout = layout, role = role)
+    return resolveChamferShape(
+        layout = layout,
+        cyberpunkCutSize = cutSize,
+        symmetricCutSize = cutSize,
+    )
 }
 
 fun applyPaletteOverlayIfEnabled(
@@ -111,8 +179,7 @@ fun resolveSurfaceAndBorderTokens(
 
         CardStyle.CHAMFER -> resolveChamferShape(
             layout = layout,
-            cyberpunkCutSize = CYBERPUNK_CHAMFER_CUT_SIZE,
-            symmetricCutSize = 5.dp,
+            role = ChamferSurfaceRole.TILE,
         )
 
         CardStyle.CAP -> RoundedCornerShape(layout.cornerMedium)
@@ -133,8 +200,7 @@ fun resolveSurfaceAndBorderTokens(
 
         CardStyle.CHAMFER -> resolveChamferShape(
             layout = layout,
-            cyberpunkCutSize = CYBERPUNK_CHAMFER_CUT_SIZE,
-            symmetricCutSize = 6.dp,
+            role = ChamferSurfaceRole.FEED,
         )
 
         CardStyle.CAP -> lcarsTokens.feedCardShape
@@ -245,6 +311,7 @@ fun resolveSurfaceAndBorderTokens(
     val chromeProfile = resolveChromeProfile(layout)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
+    val isAquaPorcelain = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val glossCardSurface = if (isGloss) {
         ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight)
@@ -266,6 +333,39 @@ fun resolveSurfaceAndBorderTokens(
     } else {
         emptyList()
     }
+    val aquaPorcelainCardIsLight = ColorContrast.isLightSurface(cardContrastSurface)
+    val aquaPorcelainCardHighlight = ColorContrast.aquaPorcelainHighlightFor(
+        colorScheme = colorScheme,
+        isLightBackdrop = aquaPorcelainCardIsLight,
+        specularHighlight = extra.specularHighlight,
+    )
+    val aquaPorcelainBorderEnvelope = if (isAquaPorcelain) {
+        val cardBases = buildList {
+            add(cardContrastSurface.copy(alpha = 1f))
+            add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+            if (panelSurface.alpha < 1f) {
+                add(ColorContrast.compositeOver(panelSurface, ColorContrast.BLACK))
+                add(ColorContrast.compositeOver(panelSurface, ColorContrast.WHITE))
+            } else {
+                add(panelSurface.copy(alpha = 1f))
+            }
+        }.distinct()
+        cardBases.flatMap { base ->
+            val isLightBackdrop = ColorContrast.isLightSurface(base)
+            ColorContrast.aquaPorcelainCompositeEnvelope(
+                base = base,
+                highlight = ColorContrast.aquaPorcelainHighlightFor(
+                    colorScheme = colorScheme,
+                    isLightBackdrop = isLightBackdrop,
+                    specularHighlight = extra.specularHighlight,
+                ),
+                shadow = colorScheme.scrim,
+                isLightBackdrop = isLightBackdrop,
+            )
+        }.distinct()
+    } else {
+        emptyList()
+    }
     val cardContentColor = when {
         isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
@@ -278,6 +378,16 @@ fun resolveSurfaceAndBorderTokens(
             highlight = glossHighlight,
             preferred = colorScheme.onSurface,
             alternate = colorScheme.onBackground,
+            minRatio = textFloor,
+        )
+
+        isAquaPorcelain -> ColorContrast.bestOnAquaPorcelainColor(
+            base = cardContrastSurface,
+            highlight = aquaPorcelainCardHighlight,
+            shadow = colorScheme.scrim,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            isLightBackdrop = aquaPorcelainCardIsLight,
             minRatio = textFloor,
         )
 
@@ -312,6 +422,12 @@ fun resolveSurfaceAndBorderTokens(
             rawBorderColor,
             cardContrastSurface,
             glossCardSurface,
+            chromeFloor,
+        )
+
+        isAquaPorcelain -> ColorContrast.ensureMinContrastAgainstAll(
+            rawBorderColor,
+            aquaPorcelainBorderEnvelope,
             chromeFloor,
         )
 
@@ -877,8 +993,7 @@ fun resolveCardShape(layout: LayoutPack): Shape = when (layout.look.card) {
 
     CardStyle.CHAMFER -> resolveChamferShape(
         layout = layout,
-        cyberpunkCutSize = CYBERPUNK_CHAMFER_CUT_SIZE,
-        symmetricCutSize = layout.cornerMedium.coerceAtLeast(6.dp),
+        role = ChamferSurfaceRole.CARD,
     )
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
@@ -900,8 +1015,7 @@ fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
 
     CardStyle.CHAMFER -> resolveChamferShape(
         layout = layout,
-        cyberpunkCutSize = CYBERPUNK_CHAMFER_CUT_SIZE,
-        symmetricCutSize = 8.dp,
+        role = ChamferSurfaceRole.PANEL,
     )
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
@@ -1041,7 +1155,14 @@ fun resolveInputShape(layout: LayoutPack): Shape = when (layout.look.card) {
 
     CardStyle.CAP -> LcarsChromeTokens.Default.inputShape
 
-    CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+    CardStyle.CHAMFER -> {
+        val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+        resolveChamferShape(
+            layout = layout,
+            cyberpunkCutSize = cutSize,
+            symmetricCutSize = cutSize,
+        )
+    }
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
@@ -1060,7 +1181,14 @@ fun resolveTrackShape(layout: LayoutPack): Shape = when (layout.look.card) {
 
     CardStyle.CAP, CardStyle.TONAL -> LookResolver.PILL_CORNER_SHAPE
 
-    CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+    CardStyle.CHAMFER -> {
+        val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+        resolveChamferShape(
+            layout = layout,
+            cyberpunkCutSize = cutSize,
+            symmetricCutSize = cutSize,
+        )
+    }
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 

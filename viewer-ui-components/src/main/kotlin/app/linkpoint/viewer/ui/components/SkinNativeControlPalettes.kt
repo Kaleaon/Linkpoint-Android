@@ -269,6 +269,8 @@ fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp = if (thum
 
 fun resolveRoundedSliderTrackStrokeWidth(resolved: ResolvedLook): Dp = if (resolved.highContrast) resolved.controlBorderWidth else 1.dp
 
+fun resolveXmbControlBorderWidth(resolved: ResolvedLook): Dp = if (resolved.highContrast) resolved.controlBorderWidth else 1.5.dp
+
 data class LcarsCheckboxColors(val boxFill: Color, val checkTint: Color, val border: Color = boxFill)
 
 fun resolveLcarsCheckboxColors(
@@ -302,7 +304,13 @@ fun resolveLcarsCheckboxColors(
         return enabledColors
     }
     val parentEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
-    val mutedFill = resolveLcarsDisabledFill(enabledColors.boxFill, parentEnvelope.first(), stateTokens.disabledAlpha)
+    val mutedFill = resolveLcarsDisabledFill(
+        enabledFill = enabledColors.boxFill,
+        cardSurfaceOpaque = parentEnvelope.first(),
+        disabledAlpha = stateTokens.disabledAlpha,
+        parentSurfaceEnvelope = parentEnvelope,
+        highContrast = look.highContrast,
+    )
     return LcarsCheckboxColors(
         boxFill = mutedFill,
         checkTint = resolveLcarsDisabledForeground(
@@ -355,9 +363,42 @@ private fun resolveLcarsDisabledFill(
     enabledFill: Color,
     cardSurfaceOpaque: Color,
     disabledAlpha: Float,
+    parentSurfaceEnvelope: List<Color> = emptyList(),
+    highContrast: Boolean = false,
 ): Color {
     val enabledFillOpaque = lcarsOpaqueOverSurface(enabledFill, cardSurfaceOpaque)
-    return ColorContrast.blend(cardSurfaceOpaque, enabledFillOpaque, disabledAlpha)
+    val baseMutedFill = ColorContrast.blend(cardSurfaceOpaque, enabledFillOpaque, disabledAlpha)
+    if (!highContrast || parentSurfaceEnvelope.isEmpty()) {
+        return baseMutedFill
+    }
+    val minRatio = ColorContrast.chromeFloor(highContrast)
+    fun borderFeasible(candidateFill: Color): Boolean {
+        val backgrounds = listOf(candidateFill) + parentSurfaceEnvelope
+        return backgrounds.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= minRatio } ||
+            backgrounds.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= minRatio }
+    }
+    if (borderFeasible(baseMutedFill)) {
+        return baseMutedFill
+    }
+    val whiteClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= minRatio }
+    val blackClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= minRatio }
+    val fallbackAnchor = when {
+        whiteClearsParents -> ColorContrast.BLACK
+        blackClearsParents -> ColorContrast.WHITE
+        else -> ColorContrast.BLACK
+    }
+    val clampTarget = if (borderFeasible(cardSurfaceOpaque)) cardSurfaceOpaque else fallbackAnchor
+    if (!borderFeasible(clampTarget)) {
+        return baseMutedFill
+    }
+    var lo = 0f
+    var hi = 1f
+    repeat(16) {
+        val mid = (lo + hi) * 0.5f
+        val candidate = ColorContrast.blend(baseMutedFill, clampTarget, mid)
+        if (borderFeasible(candidate)) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(baseMutedFill, clampTarget, hi)
 }
 
 private fun resolveLcarsDisabledForeground(
@@ -410,7 +451,13 @@ fun resolveLcarsSwitchColors(
         )
     }
     val parentEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
-    val mutedFill = resolveLcarsDisabledFill(enabledFill, parentEnvelope.first(), stateTokens.disabledAlpha)
+    val mutedFill = resolveLcarsDisabledFill(
+        enabledFill = enabledFill,
+        cardSurfaceOpaque = parentEnvelope.first(),
+        disabledAlpha = stateTokens.disabledAlpha,
+        parentSurfaceEnvelope = parentEnvelope,
+        highContrast = look.highContrast,
+    )
     return LcarsSwitchColors(
         trackFill = mutedFill,
         border = resolveLcarsDisabledBorder(
@@ -451,7 +498,13 @@ fun resolveLcarsRadioColors(
         )
     }
     val parentEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
-    val mutedFill = resolveLcarsDisabledFill(enabledFill, parentEnvelope.first(), stateTokens.disabledAlpha)
+    val mutedFill = resolveLcarsDisabledFill(
+        enabledFill = enabledFill,
+        cardSurfaceOpaque = parentEnvelope.first(),
+        disabledAlpha = stateTokens.disabledAlpha,
+        parentSurfaceEnvelope = parentEnvelope,
+        highContrast = look.highContrast,
+    )
     return LcarsRadioColors(
         ringFill = mutedFill,
         border = resolveLcarsDisabledBorder(
@@ -501,19 +554,26 @@ fun resolveLcarsSliderColors(
     enabled: Boolean = true,
     highContrast: Boolean = look.highContrast,
 ): LcarsSliderColors {
+    val surfaceEnvelope = lcarsSliderSurfaceEnvelope(look, colorScheme)
+    val cardSurfaceOpaque = surfaceEnvelope.first()
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val enabledUnfilledFillOpaque = lcarsOpaqueOverSurface(trackFill, cardSurfaceOpaque)
+    val enabledOutlineOpaque = lcarsOpaqueOverSurface(trackOutline, cardSurfaceOpaque)
+    val enabledUnfilledOutline = ColorContrast.ensureMinContrastAgainstAll(
+        fg = enabledOutlineOpaque,
+        backgrounds = listOf(enabledUnfilledFillOpaque) + surfaceEnvelope,
+        minRatio = chromeFloor,
+    )
     val enabledColors = LcarsSliderColors(
         thumbFill = colorScheme.primary,
         thumbBorder = colorScheme.background,
         filledSegmentFill = colorScheme.primary,
         unfilledSegmentFill = trackFill,
-        unfilledSegmentOutline = trackOutline,
+        unfilledSegmentOutline = enabledUnfilledOutline,
     )
     if (enabled) {
         return enabledColors
     }
-    val surfaceEnvelope = lcarsSliderSurfaceEnvelope(look, colorScheme)
-    val cardSurfaceOpaque = surfaceEnvelope.first()
-    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val disabledAlpha = stateTokens.disabledAlpha
 
     val mutedUnfilledFill = resolveLcarsDisabledFill(
@@ -521,7 +581,6 @@ fun resolveLcarsSliderColors(
         cardSurfaceOpaque = cardSurfaceOpaque,
         disabledAlpha = disabledAlpha,
     )
-    val enabledOutlineOpaque = lcarsOpaqueOverSurface(trackOutline, cardSurfaceOpaque)
     val mutedOutlineSeed = ColorContrast.blend(cardSurfaceOpaque, enabledOutlineOpaque, disabledAlpha)
     val disabledUnfilledOutline = ColorContrast.ensureMinContrastAgainstAll(
         fg = mutedOutlineSeed,
