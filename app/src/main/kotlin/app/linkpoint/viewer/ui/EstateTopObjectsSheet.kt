@@ -34,6 +34,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -131,6 +133,8 @@ object EstateTopObjectsState {
     }
 }
 
+internal fun estateTopObjectsCompactMinBodyHeight(fontScale: Float): Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 260.dp * fontScale.coerceAtLeast(1.0f)
+
 /**
  * Dedicated modal bottom sheet for inspecting estate Top Scripts and Top Colliders (`LandStatRequest` /
  * `LandStatReply`) with mode switching, filtering, sorting, 3D beacon toggling, local teleport, and
@@ -188,7 +192,7 @@ fun EstateTopObjectsSheet(
         },
         modifier = Modifier.testTag("estate_top_objects_sheet"),
         scrollableBody = false,
-        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 260.dp,
+        compactMinBodyHeight = estateTopObjectsCompactMinBodyHeight(currentEffectiveFontScale()),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         EstateTopObjectsContent(

@@ -43,6 +43,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -460,7 +461,11 @@ internal fun GroupDetailView(
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val canSetGroup = rememberRlvaCanSetGroup(host)
                 val showBulkMembersBar = activeTab == GroupDetailTab.MEMBERS && selectionMode && canBulkTriage
-                val foldBottomActionsIntoList = !showBulkMembersBar && shouldFoldGroupDetailBottomActionsIntoList(maxHeight)
+                val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1.0f)
+                val foldBottomActionsIntoList = !showBulkMembersBar &&
+                    shouldFoldGroupDetailBottomActionsIntoList(maxHeight, effectiveFontScale)
+                val foldTabsIntoList = foldBottomActionsIntoList &&
+                    shouldFoldGroupDetailTabsIntoList(maxHeight, effectiveFontScale)
                 val bottomActionsBar: @Composable () -> Unit = {
                     ThemedHorizontalDivider()
                     AdaptiveCompactActionRow(
@@ -647,37 +652,42 @@ internal fun GroupDetailView(
                         SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
                         SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
                     )
-                    ThemedSegmentedSubViewBar(
-                        entries = groupDetailTabs,
-                        selectedId = activeTab.name.lowercase(),
-                        onSelect = { selectedId ->
-                            GroupDetailTab.entries
-                                .firstOrNull { it.name.equals(selectedId, ignoreCase = true) }
-                                ?.let { activeTab = it }
-                        },
-                        hideOnLcars = false,
-                        scrollable = true,
-                        labelProvider = { entry ->
-                            when (entry.id) {
-                                "overview" -> stringResource(R.string.group_tab_overview)
-                                "notices" -> stringResource(R.string.group_tab_notices)
-                                "members" -> stringResource(R.string.group_tab_members)
-                                "roles" -> stringResource(R.string.group_tab_roles)
-                                "bans" -> stringResource(R.string.group_tab_bans)
-                                else -> stringResource(R.string.group_tab_land_and_money)
-                            }
-                        },
-                        testTagProvider = { entry ->
-                            when (entry.id) {
-                                "overview" -> "group_tab_overview"
-                                "notices" -> "group_tab_notices"
-                                "members" -> "group_tab_members"
-                                "roles" -> "group_tab_roles"
-                                "bans" -> "group_tab_bans"
-                                else -> "group_tab_land_and_money"
-                            }
-                        },
-                    )
+                    val groupDetailTabBar: @Composable () -> Unit = {
+                        ThemedSegmentedSubViewBar(
+                            entries = groupDetailTabs,
+                            selectedId = activeTab.name.lowercase(),
+                            onSelect = { selectedId ->
+                                GroupDetailTab.entries
+                                    .firstOrNull { it.name.equals(selectedId, ignoreCase = true) }
+                                    ?.let { activeTab = it }
+                            },
+                            hideOnLcars = false,
+                            scrollable = true,
+                            labelProvider = { entry ->
+                                when (entry.id) {
+                                    "overview" -> stringResource(R.string.group_tab_overview)
+                                    "notices" -> stringResource(R.string.group_tab_notices)
+                                    "members" -> stringResource(R.string.group_tab_members)
+                                    "roles" -> stringResource(R.string.group_tab_roles)
+                                    "bans" -> stringResource(R.string.group_tab_bans)
+                                    else -> stringResource(R.string.group_tab_land_and_money)
+                                }
+                            },
+                            testTagProvider = { entry ->
+                                when (entry.id) {
+                                    "overview" -> "group_tab_overview"
+                                    "notices" -> "group_tab_notices"
+                                    "members" -> "group_tab_members"
+                                    "roles" -> "group_tab_roles"
+                                    "bans" -> "group_tab_bans"
+                                    else -> "group_tab_land_and_money"
+                                }
+                            },
+                        )
+                    }
+                    if (!foldTabsIntoList) {
+                        groupDetailTabBar()
+                    }
 
                     LazyColumn(
                         modifier = Modifier
@@ -691,6 +701,11 @@ internal fun GroupDetailView(
                         },
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
+                        if (foldTabsIntoList) {
+                            item(key = "group_detail_tabs_header") {
+                                groupDetailTabBar()
+                            }
+                        }
                         when (activeTab) {
                             GroupDetailTab.OVERVIEW -> groupDetailOverviewItems(
                                 host = host, current = current, profile = profile,

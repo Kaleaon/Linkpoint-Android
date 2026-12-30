@@ -43,6 +43,7 @@ val TEXTURE_CONSOLE_SEARCH_STACK_MIN_WIDTH: Dp = 400.dp
 val COMPACT_DEBUG_ROW_VALUE_STACK_MIN_WIDTH: Dp = 360.dp
 val COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT: Dp = 280.dp
 val COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT: Dp = 280.dp
+val COMPACT_GROUP_DETAIL_TABS_FOLD_MIN_HEIGHT: Dp = 200.dp
 val COMPACT_DESTINATIONS_SCROLL_MIN_HEIGHT: Dp = 460.dp
 val COMPACT_SCRIPT_EDITOR_BODY_SCROLL_MIN_HEIGHT: Dp = 280.dp
 val COMPACT_SCRIPT_CONSOLE_UNIFIED_SCROLL_MIN_HEIGHT: Dp = 600.dp
@@ -578,10 +579,31 @@ fun shouldFoldChatTopChromeIntoTranscript(
 }
 
 /**
- * Returns `true` when group detail bottom actions should fold into the scrolling list in very
- * short containers (`< 280.dp`).
+ * Returns `true` when group detail bottom actions should fold into the scrolling list in short
+ * containers. The 280.dp threshold scales with [effectiveFontScale] (never below its 1.0x value)
+ * so large text scales on narrow/keypad phones fold the bottom bar before crushing the primary
+ * list viewport below 72.dp.
  */
-fun shouldFoldGroupDetailBottomActionsIntoList(availableHeight: Dp): Boolean = availableHeight < COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT
+fun shouldFoldGroupDetailBottomActionsIntoList(
+    availableHeight: Dp,
+    effectiveFontScale: Float = 1.0f,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1.0f) else 1.0f
+    return availableHeight < COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT * safeScale
+}
+
+/**
+ * Returns `true` when group detail sub-view tabs should also fold into the scrolling list on
+ * ultra-short containers or large text scales so the pinned tab strip does not crush the list
+ * viewport below 72.dp.
+ */
+fun shouldFoldGroupDetailTabsIntoList(
+    availableHeight: Dp,
+    effectiveFontScale: Float = 1.0f,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1.0f) else 1.0f
+    return availableHeight < COMPACT_GROUP_DETAIL_TABS_FOLD_MIN_HEIGHT * safeScale
+}
 
 /**
  * Returns `true` when Destinations Guide should manage its own vertical scroll because the

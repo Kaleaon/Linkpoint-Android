@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -188,11 +189,27 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 } else {
                                     baseHorizontalPad
                                 }
+                                val actionClusterHeightDp = if (actionClusterHeightPx > 0) {
+                                    with(LocalDensity.current) { actionClusterHeightPx.toDp() }
+                                } else {
+                                    actionChipMinHeight
+                                }
+                                val collidesWithTopEnd = bottomSlots.camFlyHorizontalAlignment == Alignment.End &&
+                                    !showMovementPadForMode &&
+                                    protectedTopEndBounds.width > 0f &&
+                                    protectedTopEndBounds.bottom > 0f &&
+                                    (maxHeight - hudBottomClearance - actionClusterHeightDp).value < protectedTopEndBounds.bottom
+                                val topEndOverlapClearance = if (collidesWithTopEnd) {
+                                    (maxWidth.value - protectedTopEndBounds.left).coerceAtLeast(0f).dp +
+                                        LocalLinkpointDensity.current.listSpacing
+                                } else {
+                                    0.dp
+                                }
                                 val endPad = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
                                     if (isBookConstrained) {
-                                        maxOf(baseHorizontalPad, sideToolbarEndClearance)
+                                        maxOf(baseHorizontalPad, sideToolbarEndClearance, topEndOverlapClearance)
                                     } else {
-                                        maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance)
+                                        maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance, topEndOverlapClearance)
                                     }
                                 } else {
                                     baseHorizontalPad

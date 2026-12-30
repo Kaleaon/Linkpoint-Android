@@ -145,6 +145,7 @@ import app.linkpoint.viewer.lens.VisualLensSourceKind
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
@@ -422,7 +423,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     closeTestTag = "estate_top_objects_close_btn",
                     modifier = Modifier.testTag("estate_top_objects_sheet"),
                     scrollableBody = false,
-                    compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 260.dp,
+                    compactMinBodyHeight = estateTopObjectsCompactMinBodyHeight(currentEffectiveFontScale()),
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 ) {
                     EstateTopObjectsContent(

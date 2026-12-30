@@ -955,8 +955,7 @@ internal fun ShellHeaderRow(
         }
     }
     val baseCompactMinHeight = minOf(SHELL_COMPACT_HEADER_MIN_HEIGHT, minHeight)
-    val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
-        .coerceAtLeast(scaledTitleLineHeightDp)
+    val compactMinHeight = maxOf(baseCompactMinHeight, scaledTitleLineHeightDp)
     val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
         .coerceAtLeast(compactMinHeight)
     val subscreenHeader = state.subscreenHeader

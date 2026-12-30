@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -469,9 +470,13 @@ internal fun ProfileExtrasDialog(
         }
 
         val hasUnsavedChanges = state.hasUnsavedChanges()
-        val profileBodyHeaderReserve = 136.dp +
-            (if (!isConnected) 56.dp else 0.dp) +
-            (if (statusText != null) 64.dp else 0.dp)
+        val fontScale = currentEffectiveFontScale().coerceAtLeast(1.0f)
+        val wrappedQuickActionsReserve = if (fontScale > 1.0f) 48.dp * fontScale else 0.dp
+        val profileBodyHeaderReserve = (
+            136.dp +
+                (if (!isConnected) 56.dp else 0.dp) +
+                (if (statusText != null) 64.dp else 0.dp)
+            ) * fontScale + wrappedQuickActionsReserve
 
         ThemedDialog(
             title = resolvedTitle,

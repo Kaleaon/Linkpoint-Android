@@ -1311,13 +1311,17 @@ fun ThemedToolPanel(
                     compactMinBodyHeight = compactMinBodyHeight,
                     compactBodyHeaderReserve = compactBodyHeaderReserve,
                 )
+                val effectiveBodyPadding = bodyPaddingOverride ?: style.bodyPadding
+                val bodyVerticalPaddingPx = with(LocalDensity.current) {
+                    (effectiveBodyPadding.calculateTopPadding() + effectiveBodyPadding.calculateBottomPadding()).roundToPx()
+                }
                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
                 val shouldUnpinChrome = compactHeightScrollAdaptive &&
                     effectiveShowBody &&
                     constraints.hasBoundedHeight &&
                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
-                    (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                    (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx - bodyVerticalPaddingPx) < minBodyHeightPx
                 val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
                 CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides shouldUnpinChrome) {
                     renderAdaptiveLayout(
