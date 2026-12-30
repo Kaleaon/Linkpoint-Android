@@ -236,8 +236,9 @@ class MirrorCacheAndTierShaderUnloadTest {
     }
 
     @Test
-    fun `each of the nineteen disabled optional Material handles stays alive while referenced and is destroyed once zero references remain`() {
-        assertEquals(19, Materials.TIER_DISABLEABLE_MATERIAL_NAMES.size)
+    fun `each disabled optional Material handle stays alive while referenced and is destroyed once zero references remain`() {
+        val totalDisableable = Materials.TIER_DISABLEABLE_MATERIAL_NAMES.size
+        assertEquals(20, totalDisableable)
         val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
         for (name in Materials.TIER_DISABLEABLE_MATERIAL_NAMES) {
             assertFalse("$name must be disabled on CONSTRAINED", constrainedPolicy.isMaterialEnabled(name))
@@ -301,9 +302,9 @@ class MirrorCacheAndTierShaderUnloadTest {
             )
         }
 
-        // Pass 1: every one of the 19 materials still has either an active MaterialInstance or an active defaultInstance.
+        // Pass 1: every tier-disableable material still has either an active MaterialInstance or an active defaultInstance.
         assertEquals(0, runReclaimPass())
-        assertEquals(19, retiredMaterials.size)
+        assertEquals(totalDisableable, retiredMaterials.size)
         assertTrue(destroyedMaterials.isEmpty())
 
         // Pass 2: detach 4 materials (aurora_sky, god_rays, water_lit, probe_ggx_prefilter) -> only those 4 destroy.
@@ -318,20 +319,21 @@ class MirrorCacheAndTierShaderUnloadTest {
         }
         activeHandles.remove(probeMat.defaultInstanceHandle)
 
-        assertEquals(4, runReclaimPass())
-        assertEquals(15, retiredMaterials.size)
+        val remainingAfterSingleOwners = totalDisableable - singleOwnerNames.size
+        assertEquals(singleOwnerNames.size, runReclaimPass())
+        assertEquals(remainingAfterSingleOwners, retiredMaterials.size)
         assertEquals(singleOwnerNames.toSet(), destroyedMaterials.toSet())
 
-        // Pass 3: detach the remaining 15 shared-cache materials -> all 19 are now destroyed.
+        // Pass 3: detach the remaining shared-cache materials -> all tier-disableable materials are now destroyed.
         activeHandles.clear()
-        assertEquals(15, runReclaimPass())
+        assertEquals(remainingAfterSingleOwners, runReclaimPass())
         assertEquals(0, retiredMaterials.size)
         assertEquals(0, retiredInstances.size)
         assertEquals(Materials.TIER_DISABLEABLE_MATERIAL_NAMES.toSet(), destroyedMaterials.toSet())
     }
 
     @Test
-    fun `CONSTRAINED downgrade resolves all nine disabled instanced tint materials including six extended PBR variants and reclaims them once unreferenced`() {
+    fun `CONSTRAINED downgrade resolves all disabled instanced tint materials including extended PBR and FL2 variants and reclaims them once unreferenced`() {
         val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
         val disabledNames = Materials.TIER_DISABLEABLE_MATERIAL_NAMES
             .filterNot(constrainedPolicy::isMaterialEnabled)
@@ -344,20 +346,23 @@ class MirrorCacheAndTierShaderUnloadTest {
             Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
         )
-        assertEquals(9, disabledInstancedNames.size)
+        assertEquals(11, disabledInstancedNames.size)
         assertEquals(expectedInstancedNames, disabledInstancedNames)
 
-        // Non-downgraded tiers disable nothing, and individual extended PBR base names include their projector instanced variants.
+        // Non-downgraded tiers disable nothing, and individual extended PBR base names include their projector and FL2 instanced variants.
         assertTrue(resolveDisabledInstancedTintMaterialNames(emptySet()).isEmpty())
         assertEquals(
             setOf(
                 Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
             ),
             resolveDisabledInstancedTintMaterialNames(setOf(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT)),
         )
@@ -365,6 +370,7 @@ class MirrorCacheAndTierShaderUnloadTest {
             setOf(
                 Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
             ),
             resolveDisabledInstancedTintMaterialNames(setOf(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK)),
         )
@@ -412,14 +418,14 @@ class MirrorCacheAndTierShaderUnloadTest {
             )
         }
 
-        // While instanced MaterialInstances remain bound on the downgrade frame, none of the 9 Materials are destroyed.
+        // While instanced MaterialInstances remain bound on the downgrade frame, none of the disabled Materials are destroyed.
         assertEquals(0, runReclaimPass())
-        assertEquals(9, retiredMaterials.size)
+        assertEquals(expectedInstancedNames.size, retiredMaterials.size)
         assertTrue(destroyedMaterials.isEmpty())
 
-        // Once zero live or retired MaterialInstances reference them, all 9 Materials are destroyed.
+        // Once zero live or retired MaterialInstances reference them, all disabled Materials are destroyed.
         activeHandles.clear()
-        assertEquals(9, runReclaimPass())
+        assertEquals(expectedInstancedNames.size, runReclaimPass())
         assertEquals(0, retiredMaterials.size)
         assertEquals(0, retiredInstances.size)
         assertEquals(expectedInstancedNames, destroyedMaterials.toSet())

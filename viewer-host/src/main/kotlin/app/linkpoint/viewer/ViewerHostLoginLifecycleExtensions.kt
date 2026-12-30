@@ -568,6 +568,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     pendingRoutineTrigger.value = null
     pendingEepEditorSettingsItem.value = null
     pendingOpenEepEditor.value = false
+    clearSessionTransientSkyState()
     pendingOpenLinkManager.value = null
     lastCapturedSnapshot.value = null
     groupInspectorJob?.cancel()
@@ -648,6 +649,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     sleepTimer.cancel()
     parcelAudio.clearReconnectMediaContinuity()
     clearSessionTransientStateImpl(userInitiated = true)
+    ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()
     scheduleAppSearchClearAccount(signedOutScope)
     if (includeCompanions) {
