@@ -58,6 +58,7 @@
     "ClassicWin95Shell.kt",
     "ClassicWinampShell.kt",
     "DesktopChrome.kt",
+    "DesktopTaskbar.kt",
     "components/DesktopChromeControls.kt",
     "components/ParcelAudioBar.kt",
     "components/ThemedToolChrome.kt"
@@ -132,6 +133,7 @@
   ],
   "desktop_chrome_adaptive_height_files": [
     "DesktopChrome.kt",
+    "DesktopTaskbar.kt",
     "LcarsSplitFrameSections.kt",
     "RootLcarsShell.kt",
     "ShellBookBottomDockChrome.kt",
