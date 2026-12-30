@@ -588,6 +588,13 @@ fun panelChromeStyle(
         bodyPadding = PaddingValues(bodyPad),
         bodySpacing = bodyGap,
         bodyContentColor = bodyContentColor,
+    ).withMacAquaChromeColors(
+        navChrome = pack.navChrome,
+        resolved = resolved,
+        colorScheme = colorScheme,
+        effectivePanelSurface = effectivePanelSurface,
+        isBeveled = isBeveled,
+        glassEnabled = glassEnabled,
     )
 }
 
