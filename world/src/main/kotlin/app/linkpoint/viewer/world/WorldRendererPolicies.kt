@@ -277,6 +277,8 @@ object StaticInstancingPolicy {
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2 ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
         shaderPath == "prim" ||
         shaderPath == "prim_mask" ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND ||

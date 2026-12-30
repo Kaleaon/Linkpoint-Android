@@ -724,10 +724,9 @@ internal fun Materials.selectExtShaderPath(
     baseShaderPath: String,
     hasExtendedTexture: Boolean,
     hasAnisotropyTexture: Boolean,
-    localProbeId: Long = 0L,
+    hasLocalProbe: Boolean = false,
 ): String {
     val fl2Supported = supportsFeatureLevel2()
-    val hasLocalProbe = localProbeId != 0L
     return when (baseShaderPath) {
         "prim_lit" -> WorldRenderOptimization.selectLitExtShaderPath(
             baseShaderPath = baseShaderPath,

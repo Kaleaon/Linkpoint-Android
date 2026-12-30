@@ -905,7 +905,7 @@ class GlesWorldRenderer(
     internal val lightColorIntBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
     internal val colorUniformBuf = FloatArray(4)
     internal val emissiveUniformBuf = FloatArray(3)
-    internal val bucketBoundTextures = IntArray(6) { -1 }
+    internal val bucketBoundTextures = IntArray(7) { -1 }
 
     internal val sharedTexturePooledListener: (UUID, app.linkpoint.viewer.world.shared.SharedTextureEntry) -> Unit = {
             id,
