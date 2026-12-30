@@ -51,6 +51,7 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
@@ -84,6 +85,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -93,9 +96,6 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
 const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"

@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -31,10 +32,9 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.world.DressingRoomLightingPreset
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.world.DressingRoomLightingPreset
 
 private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
     DressingRoomLightingPreset.SOFT_STUDIO -> ViewerResourceBridge.stringResByName("offline_dressing_room_light_soft_studio", "Soft Studio")

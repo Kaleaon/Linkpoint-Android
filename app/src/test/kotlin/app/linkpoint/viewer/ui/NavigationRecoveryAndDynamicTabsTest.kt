@@ -140,8 +140,33 @@ class NavigationRecoveryAndDynamicTabsTest {
             resolveHiddenPrimaryDestinationsForSection(MoreSection.WORLD_AND_ASSETS, hiddenPrimary),
         )
         assertEquals(
-            listOf(NavDestination.CHAT, NavDestination.FRIENDS),
+            listOf(NavDestination.CHAT, NavDestination.FRIENDS, NavDestination.RADAR),
             resolveHiddenPrimaryDestinationsForSection(MoreSection.SOCIAL_AND_GRID, hiddenPrimary),
+        )
+    }
+
+    @Test
+    fun moreHubDynamicResolution_surfacesRadarWhenFriendsSwappedAndDeduplicatesWhenRadarVisible() {
+        val defaultVisible = NavDestination.COMPACT_ITEMS
+        assertTrue(resolveHiddenPrimaryDestinationsForSection(MoreSection.SOCIAL_AND_GRID, defaultVisible).isEmpty())
+
+        val friendsSwappedForGroups = NavDestination.resolveCompactItems(NavDestination.FRIENDS)
+        assertEquals(
+            listOf(NavDestination.FRIENDS, NavDestination.RADAR),
+            resolveHiddenPrimaryDestinationsForSection(MoreSection.SOCIAL_AND_GRID, friendsSwappedForGroups),
+        )
+        assertTrue(
+            resolveHiddenPrimaryDestinationsForSection(MoreSection.WORLD_AND_ASSETS, friendsSwappedForGroups).isEmpty(),
+        )
+
+        val radarVisibleFriendsHidden = listOf(
+            NavDestination.WORLD,
+            NavDestination.MORE,
+            NavDestination.RADAR,
+        )
+        assertEquals(
+            listOf(NavDestination.CHAT, NavDestination.FRIENDS),
+            resolveHiddenPrimaryDestinationsForSection(MoreSection.SOCIAL_AND_GRID, radarVisibleFriendsHidden),
         )
     }
 }

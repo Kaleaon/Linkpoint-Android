@@ -605,6 +605,7 @@ class NavigationRecoveryComposeRobolectricTest {
             "more_item_nav_map",
             "more_item_nav_chat",
             "more_item_nav_people",
+            "more_item_nav_radar",
         )
 
         var showFallbackMore by mutableStateOf(false)

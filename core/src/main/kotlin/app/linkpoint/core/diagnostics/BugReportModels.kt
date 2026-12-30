@@ -306,7 +306,7 @@ object BugReportSanitizer {
      * SIG11 on every device share one fingerprint (identical to the synthetic seed report, so real
      * crashes commented on the synthetic-seeded issue). When there are no JVM frames, fold a
      * normalized trace head into the seed instead: signal + fault-address class, top native
-     * backtrace frames (library basename + symbol, addresses/offsets stripped), abort/cause lines.
+     * backtrace frames (library basename + symbol, addresses/offsets stripped), abort/cause/reason lines.
      * Same crash on another device → same fingerprint; different top frame → different.
      */
     fun fingerprint(
@@ -347,6 +347,20 @@ object BugReportSanitizer {
     private val faultAddrRegex = Regex("""(?i)fault addr\s+(0x[0-9a-fA-F]+|\S+)""")
     private val hexRegex = Regex("""0x[0-9a-fA-F]+""")
     private val offsetRegex = Regex("""\+\d+$""")
+    private val buildIdRegex = Regex("""\b[0-9a-fA-F]{16,}\b""")
+    private val standaloneNumberRegex = Regex("""\b\d+\b""")
+
+    /**
+     * Normalize an abort/cause/reason line for fingerprinting: strip hex
+     * addresses, per-device build-id hashes, and standalone counts (e.g.
+     * CommandBufferAgeCounter in-flight ages) so the same panic groups
+     * across devices and occurrences.
+     */
+    private fun normalizeNativeCauseLine(line: String): String =
+        standaloneNumberRegex.replace(
+            buildIdRegex.replace(hexRegex.replace(line, "0x#"), "#"),
+            "#",
+        ).replace(Regex("""\s+"""), " ").trim().take(160)
 
     /** Normalized, device-stable head of a native/tombstone/exit-info trace; "" if none found. */
     internal fun nativeTraceHead(stackTrace: String): String {
@@ -376,21 +390,33 @@ object BugReportSanitizer {
             parts += if (symbol.isEmpty()) lib else "$lib:$symbol"
             frames++
         }
+        // Abort/cause lines are the most specific part of a stackless trace.
+        // Binary-tombstone string extraction surfaces Filament panics as
+        // "terminating due to uncaught exception of type ..." + "reason: ..."
+        // (issue #5786: avatar_silhouette MNT|DEP|SKN variant). Without
+        // these, distinct SIGABRTs on one device collide on the generic
+        // libc/libart library head below, while the same crash splits
+        // across devices on build-id hashes in those library lines.
+        var causeLines = 0
         for (line in stackTrace.lineSequence()) {
+            if (causeLines >= 2) break
             val t = line.trim()
-            if (t.startsWith("Abort message:") || t.startsWith("Cause:")) {
-                parts += hexRegex.replace(t, "0x#").take(120)
-                break
+            if (
+                t.startsWith("Abort message:") || t.startsWith("Cause:") ||
+                t.startsWith("terminating due to") || t.startsWith("reason:")
+            ) {
+                parts += normalizeNativeCauseLine(t)
+                causeLines++
             }
         }
         // Binary-tombstone string extraction: no structured frames, but the
         // extracted lines still name libraries/symbols. Use the first few
-        // library-bearing lines, addresses stripped.
+        // library-bearing lines, addresses and build-id hashes stripped.
         if (frames == 0 && parts.size <= 2) {
             val libLines = stackTrace.lineSequence()
                 .map { it.trim() }
                 .filter { it.contains(".so") && !it.startsWith("ApplicationExitInfo") }
-                .map { hexRegex.replace(it.substringAfterLast('/'), "0x#").take(100) }
+                .map { buildIdRegex.replace(hexRegex.replace(it.substringAfterLast('/'), "0x#"), "#").take(100) }
                 .take(3)
                 .toList()
             parts += libLines

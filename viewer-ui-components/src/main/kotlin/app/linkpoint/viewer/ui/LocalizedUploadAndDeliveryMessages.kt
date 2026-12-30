@@ -11,10 +11,10 @@ import app.linkpoint.core.inventory.DirectDeliveryError
 import app.linkpoint.core.inventory.DirectDeliveryHttpException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
-import app.linkpoint.viewer.ui.components.LocaleFormatters
-import java.util.Locale
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import java.util.Locale
 
 private fun LinkBulkOperationError.toSpec(unknownFolderLabel: String): LocalizedStringSpec {
     val folderLabel = folderName?.trim()?.takeIf { it.isNotEmpty() }

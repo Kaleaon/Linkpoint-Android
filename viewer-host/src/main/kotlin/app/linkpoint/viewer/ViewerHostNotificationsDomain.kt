@@ -388,7 +388,7 @@ internal class ViewerHostNotificationsDomainImpl(
     internal val safeArrivalOverrideController = SafeArrivalOverrideController(
         onStateChanged = { state ->
             with(host) {
-                val effectiveDraw = state.effectiveDrawDistanceMeters(drawDistanceMeters.value)
+                val effectiveDraw = resolveEffectiveDrawDistanceMeters()
                 session.updateDrawDistance(effectiveDraw)
                 currentActiveWorldRenderEngine()?.let { engine ->
                     engine.setSafeArrivalOverrideActive(state.active)

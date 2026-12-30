@@ -1904,6 +1904,11 @@
     <string name="settings_graphics_preset_ultra">Ultra</string>
     <string name="settings_graphics_progressive_avatar_summary">Streams your avatar, nearby residents, and worn attachments ahead of world scenery</string>
     <string name="settings_graphics_progressive_avatar_title">Progressive Avatar Load-In</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">Step Interval</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">Time between each draw distance doubling step (5s–30s)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$ds</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">Start at 32m on login or teleport and double toward target draw distance</string>
+    <string name="settings_graphics_progressive_draw_distance_title">Progressive Draw Distance</string>
     <string name="settings_graphics_section_aurora_shaders">Aurora Atmosphere &amp; Shaders</string>
     <string name="settings_graphics_section_custom">Custom Graphics Settings</string>
     <string name="settings_graphics_section_quality_speed">Quality and Speed (Low to Ultra)</string>
