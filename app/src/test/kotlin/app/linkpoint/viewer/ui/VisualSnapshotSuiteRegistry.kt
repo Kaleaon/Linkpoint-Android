@@ -100,20 +100,51 @@ object VisualSnapshotSuiteRegistry {
 }
 
 /**
- * Shared snapshot-capture and layout-invariant assertion helper adopted by all 16
+ * Shared snapshot-capture and layout-invariant assertion helper adopted by all registered
  * `*VisualSnapshotTest.kt` suites.
  *
  * Wraps `captureRoboImage`, [LayoutInvariantChecker.collectSurfaceViolations], and
  * [LayoutInvariantBaseline.evaluate] with the canonical 1% perceptual diff threshold
- * (`changeThreshold = 0.01f`).
+ * (`changeThreshold = 0.01f`) for phone/tablet viewports and the strict 0.2% perceptual diff
+ * threshold (`changeThreshold = 0.002f`) for desktop viewports (`>= 1440dp` wide).
  */
 object VisualSnapshotTestSupport {
 
-    val DEFAULT_SNAPSHOT_OPTIONS: RoborazziOptions = RoborazziOptions(
-        compareOptions = RoborazziOptions.CompareOptions(
-            changeThreshold = 0.01f,
-        ),
+    const val DESKTOP_SNAPSHOT_MIN_WIDTH_DP: Float = 1440f
+    const val DEFAULT_CHANGE_THRESHOLD: Float = 0.01f
+    const val DESKTOP_CHANGE_THRESHOLD: Float = 0.002f
+
+    val DEFAULT_COMPARE_OPTIONS: RoborazziOptions.CompareOptions = RoborazziOptions.CompareOptions(
+        changeThreshold = DEFAULT_CHANGE_THRESHOLD,
     )
+
+    val DESKTOP_COMPARE_OPTIONS: RoborazziOptions.CompareOptions = RoborazziOptions.CompareOptions(
+        changeThreshold = DESKTOP_CHANGE_THRESHOLD,
+    )
+
+    val DEFAULT_SNAPSHOT_OPTIONS: RoborazziOptions by lazy {
+        RoborazziOptions(
+            compareOptions = DEFAULT_COMPARE_OPTIONS,
+        )
+    }
+
+    val DESKTOP_SNAPSHOT_OPTIONS: RoborazziOptions by lazy {
+        RoborazziOptions(
+            compareOptions = DESKTOP_COMPARE_OPTIONS,
+        )
+    }
+
+    fun defaultCompareOptionsForViewport(viewportWidthDp: Float): RoborazziOptions.CompareOptions = if (viewportWidthDp >= DESKTOP_SNAPSHOT_MIN_WIDTH_DP) {
+        DESKTOP_COMPARE_OPTIONS
+    } else {
+        DEFAULT_COMPARE_OPTIONS
+    }
+
+    fun defaultSnapshotOptionsForViewport(viewportWidthDp: Float): RoborazziOptions = if (viewportWidthDp >= DESKTOP_SNAPSHOT_MIN_WIDTH_DP) {
+        DESKTOP_SNAPSHOT_OPTIONS
+    } else {
+        DEFAULT_SNAPSHOT_OPTIONS
+    }
 
     /**
      * Runs one snapshot capture. When [collectFailures] is non-null, a Roborazzi
@@ -167,13 +198,14 @@ object VisualSnapshotTestSupport {
         hingeBoundsPx: HingeBoundsPx? = null,
         layoutDirection: LayoutDirection? = null,
         interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
-        roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
+        roborazziOptions: RoborazziOptions? = null,
         baselineEntries: Set<String> = LayoutInvariantBaseline.loadEntries(),
         collectFailures: MutableList<String>? = null,
     ) {
         val configuration = ApplicationProvider.getApplicationContext<Context>().resources.configuration
         val resolvedWidthDp = viewportWidthDp ?: configuration.screenWidthDp.toFloat()
         val resolvedHeightDp = viewportHeightDp ?: configuration.screenHeightDp.toFloat()
+        val resolvedRoborazziOptions = roborazziOptions ?: defaultSnapshotOptionsForViewport(resolvedWidthDp)
         val resolvedFontScale = fontScale ?: configuration.fontScale.takeIf { it > 0f } ?: 1.0f
         val resolvedDirection = layoutDirection ?: if (configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
             LayoutDirection.Rtl
@@ -196,16 +228,16 @@ object VisualSnapshotTestSupport {
             when {
                 filePath != null -> captureTarget.captureRoboImage(
                     filePath = filePath,
-                    roborazziOptions = roborazziOptions,
+                    roborazziOptions = resolvedRoborazziOptions,
                 )
 
                 file != null -> captureTarget.captureRoboImage(
                     file = file,
-                    roborazziOptions = roborazziOptions,
+                    roborazziOptions = resolvedRoborazziOptions,
                 )
 
                 else -> captureTarget.captureRoboImage(
-                    roborazziOptions = roborazziOptions,
+                    roborazziOptions = resolvedRoborazziOptions,
                 )
             }
         }
