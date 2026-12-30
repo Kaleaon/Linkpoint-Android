@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.Choreographer
 import android.view.Surface
 import android.view.TextureView
+import androidx.core.graphics.scale
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
@@ -1370,7 +1371,7 @@ internal fun executeBoundedDressingRoomTextureCapture(
         return
     }
     val scaled = runCatching {
-        Bitmap.createScaledBitmap(captured, copyWidth, copyHeight, true)
+        captured.scale(copyWidth, copyHeight, true)
     }.getOrNull()
     if (scaled == null) {
         captured.recycle()

@@ -390,6 +390,9 @@ class GlobAndClassificationTest(unittest.TestCase):
         excluded_unit_test_paths = (
             "tools/ci/test_sensitive_paths.py",
             "tools/ci/test_check_kotlin_source_invariants.py",
+            "tools/opensim/test_install_libgdiplus.py",
+            "tools/opensim/test_live.py",
+            "tools/opensim/test_live_harness.py",
             "build-logic/src/test/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPluginTest.kt",
             "core/src/test/kotlin/app/linkpoint/core/mcp/McpLocalServerTest.kt",
             "core/src/test/kotlin/app/linkpoint/core/RlvaSessionSecurityGatesTest.kt",
@@ -407,6 +410,9 @@ class GlobAndClassificationTest(unittest.TestCase):
 
         still_protected_paths = (
             "tools/ci/sensitive_paths.py",
+            "tools/opensim/live.py",
+            "tools/opensim/install_libgdiplus.sh",
+            "tools/opensim/report_junit.py",
             "build-logic/build.gradle.kts",
             "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
@@ -436,6 +442,17 @@ class GlobAndClassificationTest(unittest.TestCase):
         self.assertTrue(mixed_result["sensitive"])
         self.assertEqual(mixed_result["sensitive_categories"], ["security"])
         self.assertFalse(mixed_result["automerge_eligible"])
+
+        mixed_opensim_result = sp.classify_sensitive_paths(
+            [
+                "tools/opensim/test_live_harness.py",
+                "tools/opensim/live.py",
+            ],
+            policy=policy,
+        )
+        self.assertTrue(mixed_opensim_result["sensitive"])
+        self.assertEqual(mixed_opensim_result["sensitive_categories"], ["security"])
+        self.assertFalse(mixed_opensim_result["automerge_eligible"])
 
     def test_plain_dict_policy_defaults_to_no_exclusions(self) -> None:
         plain_policy: dict[str, list[str]] = {

@@ -147,6 +147,7 @@ class EffectBufferTierScalingAndTrimTest {
         val packer = GlesParticleBatchPacker(
             maxParticles = caps.maxParticles,
             maxBeacons = caps.maxBeacons,
+            maxBlips = 0,
         )
         assertEquals(273, packer.maxQuads)
         assertEquals(48_048, packer.vertexBufferCapacityBytes)
