@@ -586,6 +586,22 @@ object QuickPrefsCatalog {
             ),
         ),
         catalogEntry(
+            prefKey = Prefs.KEY_SHOW_SELECTION_BEAM,
+            titleRes = R.string.world_quick_prefs_pointat_show_beam_title,
+            control = simpleToggle(
+                read = { host -> host.showSelectionBeam.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setShowSelectionBeam(v) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = Prefs.KEY_POINTAT_PRIVATE_TARGET,
+            titleRes = R.string.world_quick_prefs_pointat_private_title,
+            control = simpleToggle(
+                read = { host -> host.privatePointAtTarget.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setPrivatePointAtTarget(v) },
+            ),
+        ),
+        catalogEntry(
             prefKey = Prefs.KEY_COMPACT_DENSITY_ENABLED,
             titleRes = R.string.world_quick_prefs_catalog_item_compact_density,
             control = simpleToggle(

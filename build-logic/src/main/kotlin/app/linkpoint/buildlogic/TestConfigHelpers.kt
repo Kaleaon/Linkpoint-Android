@@ -1033,6 +1033,15 @@ fun configureTestWorkerIsolation(
     maxMetaspaceSize: String = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
 ) {
     test.forkEvery = forkEvery
+    val filteredArgs =
+        test.jvmArgs
+            .orEmpty()
+            .filterNot { arg ->
+                arg.startsWith("-XX:MaxMetaspaceSize=") ||
+                    arg == "-XX:+UseG1GC" ||
+                    arg.startsWith("-XX:SoftRefLRUPolicyMSPerMB=")
+            }
+    test.jvmArgs = filteredArgs
     test.jvmArgs(
         "-XX:MaxMetaspaceSize=$maxMetaspaceSize",
         "-XX:+UseG1GC",

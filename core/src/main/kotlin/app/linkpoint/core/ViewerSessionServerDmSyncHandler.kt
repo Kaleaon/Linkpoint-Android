@@ -699,16 +699,85 @@ internal fun ViewerSession.sendFriendRequestImpl(toId: UUID, message: String = "
 
 /** Offer [toId] a teleport to where we are. */
 internal fun ViewerSession.offerTeleportImpl(toId: UUID, message: String = "Join me") {
+    val _ = offerTeleportResultImpl(toId, message)
+}
+
+/**
+ * Offer [toId] a teleport to where we are and return a typed [SessionActionResult] distinguishing
+ * dispatched `StartLure` packets from RLVa `@showloc`, `@startim`, or `@sendim` blocks.
+ */
+internal fun ViewerSession.offerTeleportResultImpl(
+    toId: UUID,
+    message: String = "Join me",
+    peerName: String? = null,
+): SessionActionResult {
     requireConnected()
     require(toId != agentId) { "You cannot offer a teleport to yourself" }
+    val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
+        ?: names[toId]?.takeIf { it.isNotBlank() }
+        ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
+    val isLinden = !resolvedPeer.isNullOrBlank() && MuteListCodec.isLinden(resolvedPeer)
+    if (!isLinden && !rlva.canShowLocation()) {
+        val reason = "Teleport lures are restricted by RLVa"
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                reason,
+                typedReason = SessionNoticeReason.RlvaTeleportLureRestricted,
+            ),
+        )
+        return SessionActionResult.BlockedByRlva(
+            reason = reason,
+            typedReason = SessionNoticeReason.RlvaTeleportLureRestricted,
+        )
+    }
+    if (!RlvaImGate.checkStartImOrNotice(this, toId, resolvedPeer)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Instant messages are restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
+    if (!RlvaImGate.checkSendImOrNotice(this, toId, resolvedPeer)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Instant messages are restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
     circuit!!.send(Messages.startLure(agentId, sessionId, toId, message.trim()))
     system("Teleport offer sent")
+    return SessionActionResult.Executed
 }
 
 /** Ask [toId] to offer us a teleport (`IM_TELEPORT_REQUEST`, dialog = 26). */
 internal fun ViewerSession.requestTeleportImpl(toId: UUID, message: String = "Could you send me a teleport?") {
+    val _ = requestTeleportResultImpl(toId, message)
+}
+
+/**
+ * Ask [toId] to offer us a teleport (`IM_TELEPORT_REQUEST`, dialog = 26) and return a typed
+ * [SessionActionResult] distinguishing dispatched packets from RLVa `@startim` or `@sendim` blocks.
+ */
+internal fun ViewerSession.requestTeleportResultImpl(
+    toId: UUID,
+    message: String = "Could you send me a teleport?",
+    peerName: String? = null,
+): SessionActionResult {
     requireConnected()
     require(toId != agentId) { "You cannot request a teleport from yourself" }
+    val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
+        ?: names[toId]?.takeIf { it.isNotBlank() }
+        ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
+    if (!RlvaImGate.checkStartImOrNotice(this, toId, resolvedPeer)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Instant messages are restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
+    if (!RlvaImGate.checkSendImOrNotice(this, toId, resolvedPeer)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Instant messages are restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
     circuit!!.send(
         Messages.instantMessage(
             agentId = agentId,
@@ -721,6 +790,7 @@ internal fun ViewerSession.requestTeleportImpl(toId: UUID, message: String = "Co
         ),
     )
     system("Teleport request sent")
+    return SessionActionResult.Executed
 }
 
 /** Terminate friendship with [friendId] (`TerminateFriendship`, Low 300). */

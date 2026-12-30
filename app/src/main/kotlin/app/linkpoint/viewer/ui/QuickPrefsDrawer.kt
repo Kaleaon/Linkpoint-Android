@@ -900,6 +900,7 @@ fun QuickPrefsDrawer(
                                 } +
                                     (if (renderDebugFilter.showWireframe) 1 else 0) +
                                     (if (renderDebugFilter.showPhysicsShapes) 1 else 0) +
+                                    (if (renderDebugFilter.showObjectUpdates) 1 else 0) +
                                     (if (renderDebugFilter.highlightTransparent) 1 else 0) +
                                     renderDebugFilter.activeRenderMetadataCount
                                 ThemedAccordionSection(
@@ -936,6 +937,18 @@ fun QuickPrefsDrawer(
                                             unit = SliderValueUnit.METERS,
                                             valueFormatter = { "${it.roundToInt()} m" },
                                             sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
+                                        )
+                                    }
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.world_show_object_updates_title),
+                                        summary = stringResource(R.string.world_show_object_updates_summary),
+                                        checked = renderDebugFilter.showObjectUpdates,
+                                        onCheckedChange = host::setShowObjectUpdates,
+                                        modifier = Modifier.testTag("quick_prefs_show_object_updates"),
+                                    )
+                                    if (renderDebugFilter.showObjectUpdates) {
+                                        ObjectUpdatesLegendRow(
+                                            modifier = Modifier.testTag("quick_prefs_object_updates_legend"),
                                         )
                                     }
                                     ThemedSwitchRow(
@@ -1281,7 +1294,23 @@ private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
     val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
+    val privatePointAtTarget by host.privatePointAtTarget.collectAsStateWithLifecycle()
 
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_pointat_show_beam_title),
+        summary = stringResource(R.string.world_quick_prefs_pointat_show_beam_summary),
+        checked = showSelectionBeam,
+        onCheckedChange = host::setShowSelectionBeam,
+        modifier = Modifier.testTag("quick_prefs_pointat_show_beam"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_pointat_private_title),
+        summary = stringResource(R.string.world_quick_prefs_pointat_private_summary),
+        checked = privatePointAtTarget,
+        onCheckedChange = host::setPrivatePointAtTarget,
+        modifier = Modifier.testTag("quick_prefs_pointat_private"),
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
         summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),

@@ -144,7 +144,12 @@ private fun SkinRadioIndicatorContent(
 
         RadioControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(5.dp)
-            val stargateRadioColors = resolveStargateRadioColors(cs, stateTokens, selected)
+            val stargateRadioColors = resolveStargateRadioColors(
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                selected = selected,
+                chromeFloor = resolved.chromeFloor,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)

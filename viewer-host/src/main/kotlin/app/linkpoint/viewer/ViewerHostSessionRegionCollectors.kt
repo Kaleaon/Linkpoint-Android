@@ -53,6 +53,7 @@ import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
 import app.linkpoint.viewer.data.voicePttEnabled
 import app.linkpoint.viewer.data.voicePttToggleMode
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
@@ -922,6 +923,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     flushPendingInboundActionsOnConnect()
                     val _ = flushOutboundChatQueueOnConnect()
                     loadPendingOutboxOnConnect(accountKey)
+                    val _ = scope.launch(Dispatchers.IO) {
+                        ViewerHostBridge.processDueScheduledGroupNotices(app)
+                    }
                     chatHydrationJob?.cancel()
                     session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
                     if (selfId != null) {
