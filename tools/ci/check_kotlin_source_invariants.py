@@ -1263,17 +1263,6 @@ def collect_library_model_classes(
     return immutable_models, mutable_or_array_classes
 
 
-def collect_world_model_classes(
-    world_dir: Path,
-    source_rel_path: Path = WORLD_MAIN_KOTLIN_REL_PATH,
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Scan a non-Compose library Kotlin source tree (default: world/src/main/kotlin).
-
-    Backward-compatible wrapper around ``collect_library_model_classes()``.
-    """
-    return collect_library_model_classes(world_dir, source_rel_path)
-
-
 def _is_function_type(type_expr: str) -> bool:
     """Return True if type_expr is a Kotlin function type (e.g. `(T) -> Unit` or `((T) -> R)?`)."""
     stripped = type_expr.strip()
