@@ -1647,7 +1647,7 @@ class AutoBugReporter(
                 telemetryLines = snap.telemetryLines.map { BugReportSanitizer.sanitize(it) }.take(20),
                 userNotes = cleanNotes,
                 status = BugReportStatus.PENDING,
-                reviewed = severity == BugReportSeverity.USER_FEEDBACK,
+                reviewed = false,
                 sceneReportMarkdown = sceneReportMarkdown,
                 sceneReportJson = sceneReportJson,
                 sceneObjectCount = sceneObjectCount,

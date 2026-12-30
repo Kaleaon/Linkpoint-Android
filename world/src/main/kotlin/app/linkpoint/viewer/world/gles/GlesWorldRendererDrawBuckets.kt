@@ -169,6 +169,7 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
     isLitProg: Boolean,
     tex: GlesTextureCache,
     uploadModel: Boolean,
+    cameraPos: FloatArray? = null,
     refractColorTexId: Int = 0,
 ) {
     val glTexId = if (item.textureGlId != 0) item.textureGlId else tex.whiteTextureId
@@ -595,7 +596,21 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
     val uvTransformLoc = prog.uUvTransformLoc
     val uvRotLoc = prog.uUvRotLoc
     if (item.textureAnim != null) {
-        evaluateDrawItemUv(item, elapsedSeconds, uvAnimScratch, nowNanos = currentAnimNowNanos)
+        val camX = if (cameraPos != null && cameraPos.size >= 3) cameraPos[0] else Float.NaN
+        val camY = if (cameraPos != null && cameraPos.size >= 3) cameraPos[1] else Float.NaN
+        val camZ = if (cameraPos != null && cameraPos.size >= 3) cameraPos[2] else Float.NaN
+        evaluateDrawItemUv(
+            item = item,
+            elapsedSeconds = elapsedSeconds,
+            outUv = uvAnimScratch,
+            nowNanos = currentAnimNowNanos,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            frameIndex = currentTexAnimFrameIndex,
+            stepDivisor = currentTexAnimStepDivisor,
+            maxDistanceMeters = currentMaxTexAnimDistanceMeters,
+        )
         val repU = uvAnimScratch[DRAW_UV_REPEAT_U]
         val repV = uvAnimScratch[DRAW_UV_REPEAT_V]
         val offU = uvAnimScratch[DRAW_UV_OFFSET_U]
@@ -791,6 +806,7 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
         isLitProg = isLitProg,
         tex = tex,
         uploadModel = true,
+        cameraPos = cameraPos,
         refractColorTexId = refractColorTexId,
     )
     drawGlesItemWithCullPolicy(
@@ -890,6 +906,7 @@ internal fun GlesWorldRenderer.drawBucket(
                     isLitProg = isLitProg,
                     tex = tex,
                     uploadModel = false,
+                    cameraPos = cameraPos,
                 )
                 val uploaded = uniformBuffers.uploadInstances(batchItems)
                 if (uploaded == batch.instanceCount && GlesGeometryBuilder.drawMeshInstanced(rep.mesh, uploaded, wireframe = wireframe)) {

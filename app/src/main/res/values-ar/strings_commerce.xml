@@ -624,7 +624,7 @@
     <string name="commerce_wishlist_pinned_feedback">تم تثبيت %1$s (%2$s) في قائمة الأمنيات</string>
     <string name="commerce_wishlist_planned_total">المخطط: %1$s</string>
     <string name="commerce_wishlist_price_less">أقل بـ %1$s</string>
-    <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_price_more">&#x2066;+%1$s&#x2069;</string>
     <string name="commerce_wishlist_remove_item_cd">إزالة %1$s من قائمة الأمنيات</string>
     <string name="commerce_wishlist_teleport_cd">الانتقال إلى %1$s</string>
     <string name="commerce_wishlist_teleport_unavailable">تعذر الانتقال إلى %1$s — لا يوجد موقع متجر صالح.</string>

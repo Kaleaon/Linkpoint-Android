@@ -29,8 +29,19 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class OfflineColladaExportDecodeCapsTest {
 
-    private fun encodeSolidJ2k(width: Int, height: Int, levels: Int = 0): ByteArray {
-        val pixels = ByteArray(width * height * 3) { 0x80.toByte() }
+    // Sculpt RGB represents positions. A constant texture collapses every triangle.
+    private fun sculptPixels(width: Int, height: Int, channels: Int): ByteArray = ByteArray(width * height * channels) { index ->
+        val pixel = index / channels
+        when (index % channels) {
+            0 -> (255 * (pixel % width) / (width - 1)).toByte()
+            1 -> (255 * (pixel / width) / (height - 1)).toByte()
+            2 -> 128.toByte()
+            else -> 255.toByte()
+        }
+    }
+
+    private fun encodeSculptJ2k(width: Int, height: Int, levels: Int = 0): ByteArray {
+        val pixels = sculptPixels(width, height, 3)
         return J2kEncoder.encodeCodestream(
             pixels = pixels,
             width = width,
@@ -108,7 +119,7 @@ class OfflineColladaExportDecodeCapsTest {
     @Test
     fun exportEnforcesMaxSculptSourcePixelsAndDownsamplesSculptsToAtMost64Px() {
         // 128x128 with levels = 0 forces post-decode downsampling via TextureOps.downsampleToMaxDimension.
-        val sculpt128Dwt0 = encodeSolidJ2k(width = 128, height = 128, levels = 0)
+        val sculpt128Dwt0 = encodeSculptJ2k(width = 128, height = 128, levels = 0)
         val sculptId = UUID.randomUUID()
         val prim = sculptPrim(localId = 2001L, assetId = sculptId)
         val provider: (UUID) -> ByteArray? = { id -> if (id == sculptId) sculpt128Dwt0 else null }
@@ -144,7 +155,7 @@ class OfflineColladaExportDecodeCapsTest {
         )
 
         // Verify J2kDecoder telemetry records <= 64x64 decoded pixels when DWT levels exist.
-        val sculpt256Dwt2 = encodeSolidJ2k(width = 256, height = 256, levels = 2)
+        val sculpt256Dwt2 = encodeSculptJ2k(width = 256, height = 256, levels = 2)
         val decodedWithDiscard = J2kDecoder.decode(
             bytes = sculpt256Dwt2,
             discardLevels = app.linkpoint.core.image.J2kHeader.discardLevelsFor(
@@ -164,7 +175,7 @@ class OfflineColladaExportDecodeCapsTest {
     fun exportBoundsDecodedSculptCacheWithLruEvictionAcrossManyUniqueSculpts() {
         // Within the cache cap (2 unique sculpts), repeated references hit the LRU cache (1 provider call).
         val cachedHitCalls = AtomicInteger(0)
-        val tinySculpt = J2kImage(width = 16, height = 16, components = 4, data = ByteArray(16 * 16 * 4))
+        val tinySculpt = J2kImage(width = 16, height = 16, components = 4, data = sculptPixels(16, 16, 4))
         val smallA = UUID.randomUUID()
         val smallB = UUID.randomUUID()
         val smallOut = ByteArrayOutputStream()
@@ -218,7 +229,7 @@ class OfflineColladaExportDecodeCapsTest {
         val cacheDir = Files.createTempDirectory("collada_sculpt_lru_").toFile()
         try {
             val byteCappedFirstCalls = AtomicInteger(0)
-            val sculpt64 = J2kImage(width = 64, height = 64, components = 4, data = ByteArray(64 * 64 * 4))
+            val sculpt64 = J2kImage(width = 64, height = 64, components = 4, data = sculptPixels(64, 64, 4))
             val idA = UUID.randomUUID()
             val idB = UUID.randomUUID()
             val staged = OfflineColladaExportHelper.stageExportToCacheFile(

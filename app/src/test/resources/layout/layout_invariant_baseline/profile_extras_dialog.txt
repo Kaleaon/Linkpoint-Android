@@ -3,7 +3,3 @@ profile_extras_dialog|overlay_catalog_font_scale_2.0x|collapsed_node|tag='profil
 profile_extras_dialog|overlay_catalog_font_scale_2.0x|collapsed_node|text='Close'
 profile_extras_dialog|overlay_catalog_font_scale_2.0x|collapsed_node|text='Report Abuse'
 profile_extras_dialog|overlay_catalog_font_scale_2.0x|sibling_overlap|tag='profile_block_btn' <-> tag='profile_share_btn'
-profile_extras_dialog|overlay_catalog_phone_320dp|collapsed_node|tag='profile_close_btn'
-profile_extras_dialog|overlay_catalog_phone_320dp|collapsed_node|text='Close'
-profile_extras_dialog|overlay_catalog_phone_320dp|sibling_overlap|tag='profile_offer_tp_btn' <-> tag='profile_report_abuse_btn'
-profile_extras_dialog|overlay_catalog_phone_320dp|sibling_overlap|tag='profile_report_abuse_btn' <-> tag='profile_share_btn'

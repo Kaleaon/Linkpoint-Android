@@ -471,7 +471,8 @@ internal fun ProfileExtrasDialog(
         val hasUnsavedChanges = state.hasUnsavedChanges()
         val profileBodyHeaderReserve = 136.dp +
             (if (!isConnected) 56.dp else 0.dp) +
-            (if (statusText != null) 64.dp else 0.dp)
+            (if (statusText != null) 64.dp else 0.dp) +
+            (if (!isOwnProfile && showSocialQuickActions) 340.dp else 64.dp)
 
         ThemedDialog(
             title = resolvedTitle,

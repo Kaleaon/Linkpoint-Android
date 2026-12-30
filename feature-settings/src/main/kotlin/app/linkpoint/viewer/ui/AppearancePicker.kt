@@ -417,7 +417,7 @@ fun AppearanceBottomSheet(
         paneTitleText = sheetTitle,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = if (activeTab == ThemeStudioTab.CUSTOMIZE) 280.dp else 120.dp,
+        compactBodyHeaderReserve = if (activeTab == ThemeStudioTab.CUSTOMIZE) 320.dp else 120.dp,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
@@ -855,8 +855,8 @@ private fun AppearanceStudioTwoPaneTab(
     twoColumnRowTag: String,
     previewPaneTag: String,
     listTag: String,
-    unifiedScroll: Boolean = false,
     modifier: Modifier = Modifier,
+    unifiedScroll: Boolean = false,
     previewContent: @Composable (Modifier) -> Unit,
     packsContent: @Composable (Modifier) -> Unit,
 ) {
