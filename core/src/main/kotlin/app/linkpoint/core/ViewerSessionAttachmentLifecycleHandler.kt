@@ -134,13 +134,10 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
         )
     }
     val basePt = attachmentPt and 0x7F
-    // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
-    // additive form; it masks the point itself.
     val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
         itemId = sourceItemId,
         targetId = targetId,
-        attachmentPt = attachmentPt,
-        add = add,
+        intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = basePt, add = add),
     )
     if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
         _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
@@ -667,7 +664,15 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
             "Detached $detachedCount $itemWord"
         }
     system(detail)
-    return OutfitActionResult.Success(itemCount = detachedCount, detail = detail)
+    val detachedLocalIds = sceneLocalIdsToDetach.toSet()
+    val detachedItemIds = (detachedTargetIds + tempSceneItemIds)
+        .filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+    return OutfitActionResult.Success(
+        itemCount = detachedCount,
+        detail = detail,
+        detachedLocalIds = detachedLocalIds,
+        detachedItemIds = detachedItemIds,
+    )
 }
 
 /**
@@ -686,13 +691,10 @@ internal fun ViewerSession.attachWorldObjectImpl(
     val basePt = attachmentPt and 0x7F
     val worldObj = target.obj
     val targetLocalId = target.localId
-    // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
-    // additive form; it masks the point itself.
     val attachDecision = attachmentRlvaGate.canAttachWorldObject(
         localId = targetLocalId,
         worldObj = worldObj,
-        attachmentPt = attachmentPt,
-        add = add,
+        intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = basePt, add = add),
     )
     if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
         _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))

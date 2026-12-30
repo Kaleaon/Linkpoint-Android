@@ -7,9 +7,12 @@ import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.data.InventoryItemTagEntry
+import app.linkpoint.viewer.data.InventorySmartCollection
+import app.linkpoint.viewer.data.InventorySmartCollectionFilterSpec
 import app.linkpoint.viewer.data.InventorySmartCollectionStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -368,5 +371,253 @@ class InventorySmartCollectionFilterTest {
             itemTags = tags,
         )
         assertTrue(missQueryVisible.folders.isEmpty())
+    }
+
+    @Test
+    fun matchesLiveState_exactMatchAndDivergenceOnEveryField() {
+        val baseFilter = InventoryFilterState(
+            tab = InventoryTab.ALL,
+            assetFilter = InventoryAssetFilter.CLOTHING,
+            permissionFilters = setOf(InventoryPermissionFilter.TRANSFERABLE),
+            includeTrash = false,
+            demosOnly = true,
+            dateFilter = InventoryDateFilter(
+                sinceLogoff = false,
+                direction = InventoryDateDirection.NEWER_THAN,
+                hoursAgo = 0,
+                daysAgo = 7,
+            ),
+            linkFilter = InventoryLinkFilter.HIDE_LINKS,
+            emptyFolderVisibility = EmptyFolderVisibility.HIDE_EMPTY,
+            tagFilter = "Roleplay",
+            colorLabelFilter = InventoryColorLabel.BLUE,
+        )
+        val baseTypes = setOf(InventoryActionLogic.ASSET_OBJECT)
+        val baseSort = InventorySortOrder.NEWEST_FIRST
+        val spec = toSmartCollectionFilterSpec(
+            filterState = baseFilter,
+            selectedAssetTypes = baseTypes,
+            sortOrder = baseSort,
+        )
+
+        // Exact match (including case-insensitive tag normalization and whitespace-only query)
+        assertTrue(
+            spec.matchesLiveState(
+                filterState = baseFilter.copy(tagFilter = " roleplay "),
+                selectedAssetTypes = baseTypes,
+                sortOrder = baseSort,
+                filterQuery = "   ",
+                recentWindow = RecentTimeWindow.LAST_7D,
+                baselineRecentWindow = null,
+            ),
+        )
+
+        // Divergence on tab
+        assertFalse(
+            spec.matchesLiveState(
+                filterState = baseFilter.copy(tab = InventoryTab.LIBRARY),
+                selectedAssetTypes = baseTypes,
+                sortOrder = baseSort,
+            ),
+        )
+
+        // Divergence on filterQuery
+        assertFalse(
+            spec.matchesLiveState(
+                filterState = baseFilter,
+                selectedAssetTypes = baseTypes,
+                sortOrder = baseSort,
+                filterQuery = "jacket",
+            ),
+        )
+
+        // Divergence on sortOrder
+        assertFalse(
+            spec.matchesLiveState(
+                filterState = baseFilter,
+                selectedAssetTypes = baseTypes,
+                sortOrder = InventorySortOrder.NAME_ASC,
+            ),
+        )
+
+        // Divergence on demosOnly
+        assertFalse(
+            spec.matchesLiveState(
+                filterState = baseFilter.copy(demosOnly = false),
+                selectedAssetTypes = baseTypes,
+                sortOrder = baseSort,
+            ),
+        )
+
+        // Divergence on selectedAssetTypes
+        assertFalse(
+            spec.matchesLiveState(
+                filterState = baseFilter,
+                selectedAssetTypes = emptySet(),
+                sortOrder = baseSort,
+            ),
+        )
+
+        // Divergence on emptyFolderVisibility
+        assertFalse(
+            spec.matchesLiveState(
+                filterState = baseFilter.copy(emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW),
+                selectedAssetTypes = baseTypes,
+                sortOrder = baseSort,
+            ),
+        )
+
+        // Divergence on assetFilter, permissionFilters, includeTrash, dateFilter, linkFilter, tagFilter, colorLabelFilter
+        assertFalse(spec.matchesLiveState(baseFilter.copy(assetFilter = InventoryAssetFilter.ALL), baseTypes, baseSort))
+        assertFalse(spec.matchesLiveState(baseFilter.copy(permissionFilters = emptySet()), baseTypes, baseSort))
+        assertFalse(spec.matchesLiveState(baseFilter.copy(includeTrash = true), baseTypes, baseSort))
+        assertFalse(spec.matchesLiveState(baseFilter.copy(dateFilter = baseFilter.dateFilter.copy(daysAgo = 14)), baseTypes, baseSort))
+        assertFalse(spec.matchesLiveState(baseFilter.copy(linkFilter = InventoryLinkFilter.SHOW_LINKS), baseTypes, baseSort))
+        assertFalse(spec.matchesLiveState(baseFilter.copy(tagFilter = "gala"), baseTypes, baseSort))
+        assertFalse(spec.matchesLiveState(baseFilter.copy(colorLabelFilter = InventoryColorLabel.RED), baseTypes, baseSort))
+    }
+
+    @Test
+    fun matchesLiveState_recentWindowCheckedOnlyOnRecentTab() {
+        val recentFilter = InventoryFilterState(tab = InventoryTab.RECENT, demosOnly = true)
+        val recentSpec = toSmartCollectionFilterSpec(
+            filterState = recentFilter,
+            selectedAssetTypes = emptySet(),
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+        )
+
+        assertTrue(
+            recentSpec.matchesLiveState(
+                filterState = recentFilter,
+                selectedAssetTypes = emptySet(),
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+                recentWindow = RecentTimeWindow.LAST_7D,
+                baselineRecentWindow = RecentTimeWindow.LAST_7D,
+            ),
+        )
+        assertFalse(
+            recentSpec.matchesLiveState(
+                filterState = recentFilter,
+                selectedAssetTypes = emptySet(),
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+                recentWindow = RecentTimeWindow.LAST_24H,
+                baselineRecentWindow = RecentTimeWindow.LAST_7D,
+            ),
+        )
+
+        val allFilter = InventoryFilterState(tab = InventoryTab.ALL, demosOnly = true)
+        val allSpec = toSmartCollectionFilterSpec(
+            filterState = allFilter,
+            selectedAssetTypes = emptySet(),
+            sortOrder = InventorySortOrder.NAME_ASC,
+        )
+        assertTrue(
+            allSpec.matchesLiveState(
+                filterState = allFilter,
+                selectedAssetTypes = emptySet(),
+                sortOrder = InventorySortOrder.NAME_ASC,
+                recentWindow = RecentTimeWindow.LAST_24H,
+                baselineRecentWindow = RecentTimeWindow.LAST_7D,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveEffectiveActiveSmartCollectionId_disambiguatesDuplicatePresets() {
+        val sharedSpec = InventorySmartCollectionFilterSpec(
+            demosOnly = true,
+            sortOrder = InventorySmartCollectionFilterSpec.DEFAULT_SORT_ORDER,
+        )
+        val presetA = InventorySmartCollection(id = "user_preset_a", name = "Demos A", filterSpec = sharedSpec)
+        val presetB = InventorySmartCollection(id = "user_preset_b", name = "Demos B", filterSpec = sharedSpec)
+        val presets = listOf(presetA, presetB)
+        val liveFilter = InventoryFilterState(tab = InventoryTab.ALL, demosOnly = true)
+
+        assertEquals(
+            "user_preset_b",
+            resolveEffectiveActiveSmartCollectionId(
+                candidatePresetId = "user_preset_b",
+                presets = presets,
+                filterState = liveFilter,
+                selectedAssetTypes = emptySet(),
+                sortOrder = InventorySortOrder.NAME_ASC,
+            ),
+        )
+        assertNull(
+            resolveEffectiveActiveSmartCollectionId(
+                candidatePresetId = null,
+                presets = presets,
+                filterState = liveFilter,
+                selectedAssetTypes = emptySet(),
+                sortOrder = InventorySortOrder.NAME_ASC,
+            ),
+        )
+        assertNull(
+            resolveEffectiveActiveSmartCollectionId(
+                candidatePresetId = "user_preset_b",
+                presets = presets,
+                filterState = liveFilter,
+                selectedAssetTypes = emptySet(),
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+            ),
+        )
+        assertNull(
+            resolveEffectiveActiveSmartCollectionId(
+                candidatePresetId = "deleted_preset",
+                presets = presets,
+                filterState = liveFilter,
+                selectedAssetTypes = emptySet(),
+                sortOrder = InventorySortOrder.NAME_ASC,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveTabSwitchSortOrder_preservesPresetSortOnlyForMatchingOneShotTarget() {
+        // Preset targeting ALL with NEWEST_FIRST preserves NEWEST_FIRST on the preset-triggered switch
+        assertEquals(
+            InventorySortOrder.NEWEST_FIRST,
+            resolveTabSwitchSortOrder(
+                activeTab = InventoryTab.ALL,
+                currentSortOrder = InventorySortOrder.NEWEST_FIRST,
+                pendingPresetTabTarget = InventoryTab.ALL,
+            ),
+        )
+
+        // Manual tab switches without a pending target always reset to tab defaults
+        assertEquals(
+            InventorySortOrder.NAME_ASC,
+            resolveTabSwitchSortOrder(
+                activeTab = InventoryTab.LIBRARY,
+                currentSortOrder = InventorySortOrder.NEWEST_FIRST,
+                pendingPresetTabTarget = null,
+            ),
+        )
+        assertEquals(
+            InventorySortOrder.NEWEST_FIRST,
+            resolveTabSwitchSortOrder(
+                activeTab = InventoryTab.RECENT,
+                currentSortOrder = InventorySortOrder.NAME_ASC,
+                pendingPresetTabTarget = null,
+            ),
+        )
+        assertEquals(
+            InventorySortOrder.NAME_ASC,
+            resolveTabSwitchSortOrder(
+                activeTab = InventoryTab.ALL,
+                currentSortOrder = InventorySortOrder.NEWEST_FIRST,
+                pendingPresetTabTarget = null,
+            ),
+        )
+
+        // Mismatched pending target does not suppress destination tab default reset
+        assertEquals(
+            InventorySortOrder.NAME_ASC,
+            resolveTabSwitchSortOrder(
+                activeTab = InventoryTab.LIBRARY,
+                currentSortOrder = InventorySortOrder.NEWEST_FIRST,
+                pendingPresetTabTarget = InventoryTab.ALL,
+            ),
+        )
     }
 }
