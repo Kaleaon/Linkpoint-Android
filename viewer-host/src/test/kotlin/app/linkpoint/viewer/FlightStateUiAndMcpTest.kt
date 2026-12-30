@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.LoginResult
@@ -19,6 +20,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -34,6 +36,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * `host.session.isFlying` / `host.session.setFlying` with no composable-local `fly` state.
  */
 class FlightStateUiAndMcpTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class MinimalLoopbackSim : AutoCloseable {
         val agent: UUID = UUID.randomUUID()

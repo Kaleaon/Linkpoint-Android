@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
@@ -67,6 +68,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class DocumentAudioReaderComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

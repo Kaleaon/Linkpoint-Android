@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.UiSourceRootManifest
 import java.io.File
 
 /**
@@ -38,17 +39,11 @@ object FlowActionRowLabelStarvationGuardrailScanner {
     fun resolveRepoRoot(): File = TabletLayoutCoverageScanner.resolveRepoRoot()
 
     fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
-        val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
-        require(uiDir.isDirectory) { "Missing UI source directory: ${uiDir.absolutePath}" }
-
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(uiDir).invariantSeparatorsPath }
-            .forEach { file ->
-                val relName = file.relativeTo(uiDir).invariantSeparatorsPath
-                violations += scanUiSource(relName, file.readText())
-            }
+        for ((relName, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+            violations += scanUiSource(relName, file.readText())
+        }
         return ScanReport(violations = violations)
     }
 
