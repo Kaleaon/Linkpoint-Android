@@ -108,6 +108,9 @@ object SceneDiagnosticsFormatter {
                     skipFrameSpuriousCount = pt.skipFrameSpuriousCount,
                     skipFrameDisplayStuffedCount = pt.skipFrameDisplayStuffedCount,
                     skipFrameReclaimMemoryCount = pt.skipFrameReclaimMemoryCount,
+                    pboStagingBytes = pt.pboStagingBytes.coerceAtLeast(0L),
+                    pboUploadCount = pt.pboUploadCount.coerceAtLeast(0L),
+                    pboCpuFallbackCount = pt.pboCpuFallbackCount.coerceAtLeast(0L),
                 )
             },
             frameTelemetry = snapshot.frameTelemetry?.let { ft ->
@@ -217,15 +220,24 @@ object SceneDiagnosticsFormatter {
                     misses = f.misses,
                     coalescedJoins = f.coalescedJoins,
                     httpErrors = f.httpErrors,
+                    httpErrors429 = f.httpErrors429,
+                    httpErrors5xx = f.httpErrors5xx,
+                    httpErrors4xx = f.httpErrors4xx,
+                    httpTimeouts = f.httpTimeouts,
+                    httpRetries = f.httpRetries,
                     windowHttpErrorRate = cleanFloat(f.windowHttpErrorRate).coerceIn(0f, 1f),
                     activeHttpRequests = f.activeHttpRequests,
                     pending = f.pending,
                     decodeCount = f.decodeCount,
                     decodeAvgMs = cleanFloat(f.decodeAvgMs),
+                    decodeP50Ms = cleanFloat(f.decodeP50Ms),
+                    decodeP95Ms = cleanFloat(f.decodeP95Ms),
                     decodeMaxMs = cleanFloat(f.decodeMaxMs),
                     decodeLastMs = cleanFloat(f.decodeLastMs),
                     httpFetchCount = f.httpFetchCount,
                     httpFetchAvgMs = cleanFloat(f.httpFetchAvgMs),
+                    httpFetchP50Ms = cleanFloat(f.httpFetchP50Ms),
+                    httpFetchP95Ms = cleanFloat(f.httpFetchP95Ms),
                     httpFetchMaxMs = cleanFloat(f.httpFetchMaxMs),
                     httpFetchLastMs = cleanFloat(f.httpFetchLastMs),
                     httpBytesIn = f.httpBytesIn.coerceAtLeast(0L),
@@ -244,6 +256,11 @@ object SceneDiagnosticsFormatter {
                     totalMisses = at.totalMisses,
                     totalCoalescedJoins = at.totalCoalescedJoins,
                     totalHttpErrors = at.totalHttpErrors,
+                    totalHttpErrors429 = at.totalHttpErrors429,
+                    totalHttpErrors5xx = at.totalHttpErrors5xx,
+                    totalHttpErrors4xx = at.totalHttpErrors4xx,
+                    totalHttpTimeouts = at.totalHttpTimeouts,
+                    totalHttpRetries = at.totalHttpRetries,
                     totalHttpBytesIn = at.totalHttpBytesIn.coerceAtLeast(0L),
                     totalHttpInKbps = cleanFloat(at.totalHttpInKbps).coerceAtLeast(0f),
                     ramHitRate = at.ramHitRate?.let(::cleanFloat),
@@ -432,6 +449,10 @@ object SceneDiagnosticsFormatter {
                     "- **Skip Frame Hints:** idle=`${pt.skipFrameIdleCount}`, spurious=`${pt.skipFrameSpuriousCount}`, " +
                         "displayStuffed=`${pt.skipFrameDisplayStuffedCount}`, reclaimMemory=`${pt.skipFrameReclaimMemoryCount}`",
                 )
+                appendLine(
+                    "- **GLES PBO Staging:** stagingBytes=`${pt.pboStagingBytes.coerceAtLeast(0L)}`, " +
+                        "uploads=`${pt.pboUploadCount.coerceAtLeast(0L)}`, cpuFallbacks=`${pt.pboCpuFallbackCount.coerceAtLeast(0L)}`",
+                )
             }
             if (snapshot.frameTelemetry != null || snapshot.uiFrameTelemetry != null) {
                 appendLine()
@@ -525,19 +546,19 @@ object SceneDiagnosticsFormatter {
                         "- **Cache & HTTP:** ramHits=`${at.totalRamHits}` ($ramPct), diskHits=`${at.totalDiskHits}` ($diskPct), " +
                             "misses=`${at.totalMisses}`, coalescedJoins=`${at.totalCoalescedJoins}` " +
                             "(tex=${at.textures.coalescedJoins}, mesh=${at.meshes.coalescedJoins}, mat=${at.materials.coalescedJoins}, sculpt=${at.sculpts.coalescedJoins}), " +
-                            "httpErrors=`${at.totalHttpErrors}` (windowErrRate=`${f2(at.windowHttpErrorRate * 100f)}%`), activeHttp=`${at.totalActiveHttp}`",
+                            "httpErrors=`${at.totalHttpErrors}` (429=${at.totalHttpErrors429}, 5xx=${at.totalHttpErrors5xx}, 4xx=${at.totalHttpErrors4xx}, timeouts=${at.totalHttpTimeouts}, retries=${at.totalHttpRetries}, windowErrRate=`${f2(at.windowHttpErrorRate * 100f)}%`), activeHttp=`${at.totalActiveHttp}`",
                     )
                     appendLine(
-                        "- **Decode Latency:** tex=`avg ${f2(at.textures.decodeAvgMs)} ms / max ${f2(at.textures.decodeMaxMs)} ms` (n=${at.textures.decodeCount}), " +
-                            "mesh=`avg ${f2(at.meshes.decodeAvgMs)} ms / max ${f2(at.meshes.decodeMaxMs)} ms` (n=${at.meshes.decodeCount}), " +
-                            "mat=`avg ${f2(at.materials.decodeAvgMs)} ms / max ${f2(at.materials.decodeMaxMs)} ms` (n=${at.materials.decodeCount}), " +
-                            "sculpt=`avg ${f2(at.sculpts.decodeAvgMs)} ms / max ${f2(at.sculpts.decodeMaxMs)} ms` (n=${at.sculpts.decodeCount})",
+                        "- **Decode Latency:** tex=`avg ${f2(at.textures.decodeAvgMs)} ms / max ${f2(at.textures.decodeMaxMs)} ms` (n=${at.textures.decodeCount}) [p50 ${f2(at.textures.decodeP50Ms)} ms / p95 ${f2(at.textures.decodeP95Ms)} ms], " +
+                            "mesh=`avg ${f2(at.meshes.decodeAvgMs)} ms / max ${f2(at.meshes.decodeMaxMs)} ms` (n=${at.meshes.decodeCount}) [p50 ${f2(at.meshes.decodeP50Ms)} ms / p95 ${f2(at.meshes.decodeP95Ms)} ms], " +
+                            "mat=`avg ${f2(at.materials.decodeAvgMs)} ms / max ${f2(at.materials.decodeMaxMs)} ms` (n=${at.materials.decodeCount}) [p50 ${f2(at.materials.decodeP50Ms)} ms / p95 ${f2(at.materials.decodeP95Ms)} ms], " +
+                            "sculpt=`avg ${f2(at.sculpts.decodeAvgMs)} ms / max ${f2(at.sculpts.decodeMaxMs)} ms` (n=${at.sculpts.decodeCount}) [p50 ${f2(at.sculpts.decodeP50Ms)} ms / p95 ${f2(at.sculpts.decodeP95Ms)} ms]",
                     )
                     appendLine(
-                        "- **HTTP Fetch Latency:** tex=`avg ${f2(at.textures.httpFetchAvgMs)} ms / max ${f2(at.textures.httpFetchMaxMs)} ms / last ${f2(at.textures.httpFetchLastMs)} ms` (n=${at.textures.httpFetchCount}), " +
-                            "mesh=`avg ${f2(at.meshes.httpFetchAvgMs)} ms / max ${f2(at.meshes.httpFetchMaxMs)} ms / last ${f2(at.meshes.httpFetchLastMs)} ms` (n=${at.meshes.httpFetchCount}), " +
-                            "mat=`avg ${f2(at.materials.httpFetchAvgMs)} ms / max ${f2(at.materials.httpFetchMaxMs)} ms / last ${f2(at.materials.httpFetchLastMs)} ms` (n=${at.materials.httpFetchCount}), " +
-                            "sculpt=`avg ${f2(at.sculpts.httpFetchAvgMs)} ms / max ${f2(at.sculpts.httpFetchMaxMs)} ms / last ${f2(at.sculpts.httpFetchLastMs)} ms` (n=${at.sculpts.httpFetchCount})",
+                        "- **HTTP Fetch Latency:** tex=`avg ${f2(at.textures.httpFetchAvgMs)} ms / max ${f2(at.textures.httpFetchMaxMs)} ms / last ${f2(at.textures.httpFetchLastMs)} ms` (n=${at.textures.httpFetchCount}) [p50 ${f2(at.textures.httpFetchP50Ms)} ms / p95 ${f2(at.textures.httpFetchP95Ms)} ms], " +
+                            "mesh=`avg ${f2(at.meshes.httpFetchAvgMs)} ms / max ${f2(at.meshes.httpFetchMaxMs)} ms / last ${f2(at.meshes.httpFetchLastMs)} ms` (n=${at.meshes.httpFetchCount}) [p50 ${f2(at.meshes.httpFetchP50Ms)} ms / p95 ${f2(at.meshes.httpFetchP95Ms)} ms], " +
+                            "mat=`avg ${f2(at.materials.httpFetchAvgMs)} ms / max ${f2(at.materials.httpFetchMaxMs)} ms / last ${f2(at.materials.httpFetchLastMs)} ms` (n=${at.materials.httpFetchCount}) [p50 ${f2(at.materials.httpFetchP50Ms)} ms / p95 ${f2(at.materials.httpFetchP95Ms)} ms], " +
+                            "sculpt=`avg ${f2(at.sculpts.httpFetchAvgMs)} ms / max ${f2(at.sculpts.httpFetchMaxMs)} ms / last ${f2(at.sculpts.httpFetchLastMs)} ms` (n=${at.sculpts.httpFetchCount}) [p50 ${f2(at.sculpts.httpFetchP50Ms)} ms / p95 ${f2(at.sculpts.httpFetchP95Ms)} ms]",
                     )
                     appendLine(
                         "- **HTTP Asset Bandwidth:** total=`${f2(at.totalHttpInKbps)} kbps` (`${at.totalHttpBytesIn}` bytes) · " +
