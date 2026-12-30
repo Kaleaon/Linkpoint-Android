@@ -527,6 +527,20 @@ object WorldRenderOptimization {
         drawDistanceScale: Float,
     ): Float = resolveEffectiveDrawDistanceMetersImpl(userDrawDistanceMeters = userDrawDistanceMeters, drawDistanceScale = drawDistanceScale)
 
+    /**
+     * Resolve the far plane for frustum culling, avatar skinning ceilings, and projected world
+     * labels so remote avatars beyond a governor-reduced world draw distance are not clipped.
+     */
+    fun resolveFrustumFarDistanceMeters(
+        effectiveWorldDrawDistanceMeters: Float,
+        effectiveAvatarDrawDistanceMeters: Float?,
+        marginMeters: Float = 0f,
+    ): Float = resolveFrustumFarDistanceMetersImpl(
+        effectiveWorldDrawDistanceMeters = effectiveWorldDrawDistanceMeters,
+        effectiveAvatarDrawDistanceMeters = effectiveAvatarDrawDistanceMeters,
+        marginMeters = marginMeters,
+    )
+
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
     /**

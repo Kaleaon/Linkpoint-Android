@@ -372,4 +372,68 @@ class ProjectedWorldLabelsRlvaDistanceTest {
         )
         assertEquals(setOf(farAttId), coordinator.projectedScriptErrorBadges.value.map { it.objectId }.toSet())
     }
+
+    @Test
+    fun `remote avatar nameplates project beyond governor-shrunk world draw distance up to maxAvatarDistanceMeters`() {
+        val store = SceneStore()
+        val selfId = UUID(22L, 1L)
+        val midAvId = UUID(22L, 2L)
+        val beyondAvId = UUID(22L, 3L)
+        val farWorldPrimId = UUID(22L, 4L)
+
+        // Camera at (0, 0, 2.5) looking along +X; world label cap / shrunk world draw = 64m, avatar draw = 108.8m.
+        val selfAv = SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(5f, 0f, 2f), scale = Vec3(0.5f, 0.5f, 1.8f))
+        val midAv = SimObject(localId = 2L, fullId = midAvId, pcode = PCode.AVATAR, position = Vec3(85f, 0f, 2f), scale = Vec3(0.5f, 0.5f, 1.8f))
+        val beyondAv = SimObject(localId = 3L, fullId = beyondAvId, pcode = PCode.AVATAR, position = Vec3(115f, 0f, 2f), scale = Vec3(0.5f, 0.5f, 1.8f))
+        val farWorldPrim = SimObject(
+            localId = 4L,
+            fullId = farWorldPrimId,
+            pcode = PCode.PRIM,
+            position = Vec3(85f, 1f, 2f),
+            text = "Far World Sign",
+            textColor = SimObject.DEFAULT_TEXT_COLOR,
+        )
+        store.putForTest(selfAv)
+        store.putForTest(midAv)
+        store.putForTest(beyondAv)
+        store.putForTest(farWorldPrim)
+
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val shrunkWorldDraw = 64f
+        val protectAvatarsDraw = 108.8f
+        val expandedFarPlane = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+            effectiveWorldDrawDistanceMeters = shrunkWorldDraw,
+            effectiveAvatarDrawDistanceMeters = protectAvatarsDraw,
+        )
+
+        val labels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = { id ->
+                when (id) {
+                    midAvId -> "Mid Resident"
+                    beyondAvId -> "Beyond Resident"
+                    else -> null
+                }
+            },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = expandedFarPlane,
+            selfLocalId = selfAv.localId,
+            width = 1080,
+            height = 2400,
+            nowNanos = 1_000_000_000L,
+            showHoverText = true,
+            showAvatarNameplates = true,
+            allowAvatarNames = true,
+            maxDistanceMeters = shrunkWorldDraw,
+            maxAvatarDistanceMeters = protectAvatarsDraw,
+        )
+
+        val labelIds = labels.map { it.localId }.toSet()
+        assertTrue("Remote avatar nameplate at 85m is displayed beyond 64m world draw distance", midAv.localId in labelIds)
+        assertTrue("Remote avatar beyond 108.8m is culled", beyondAv.localId !in labelIds)
+        assertTrue("World prim hover text at 85m is still culled past 64m world draw distance", farWorldPrim.localId !in labelIds)
+    }
 }

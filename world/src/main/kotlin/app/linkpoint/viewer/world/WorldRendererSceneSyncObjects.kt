@@ -111,11 +111,15 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val avatarQuality = resolveAvatarQualityPolicy(budget)
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
+            val skinDrawDist = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+                effectiveWorldDrawDistanceMeters = drawDist,
+                effectiveAvatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            )
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
                 deviceTier = deviceTier,
                 budgetTier = budget.tier,
                 batterySaverEnabled = effectiveBatterySaver,
-                drawDistanceMeters = drawDist,
+                drawDistanceMeters = skinDrawDist,
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
             )

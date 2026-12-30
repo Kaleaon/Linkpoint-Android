@@ -189,13 +189,17 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     val activeCubemapPose = activeFrameCubemapToken.pose
     val activePose = activeCubemapPose ?: pose
     val drawDistForCull = effectiveDrawDistanceMeters()
+    val frustumFarDist = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+        effectiveWorldDrawDistanceMeters = drawDistForCull,
+        effectiveAvatarDrawDistanceMeters = resolveAvatarQualityPolicy().effectiveAvatarDrawDistanceMeters,
+    )
     frustumCuller =
         if (activeCubemapPose != null) {
             occlusionViewProjValid = false
             CubemapCaptureCoordinator.buildCubemapFrustumCuller(
                 cubemapPose = activeCubemapPose,
                 near = CAMERA_NEAR,
-                far = drawDistForCull,
+                far = frustumFarDist,
             )
         } else if (stereoEyesForFrame != null) {
             occlusionViewProjValid = false
@@ -207,7 +211,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
                 rightEye = rightEye.copy(fovYDegrees = fovDegrees),
                 stereoAspect = stereoAspect,
                 near = CAMERA_NEAR,
-                far = drawDistForCull,
+                far = frustumFarDist,
             )
         } else {
             val safeAspect = aspect.coerceAtLeast(0.1f)
@@ -216,14 +220,14 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
                 pose = monoPose,
                 aspect = safeAspect,
                 near = CAMERA_NEAR,
-                far = drawDistForCull,
+                far = frustumFarDist,
                 outMatrix = occlusionViewProj,
             )
             FrustumCuller.fromCamera(
                 pose = monoPose,
                 aspect = safeAspect,
                 near = CAMERA_NEAR,
-                far = drawDistForCull,
+                far = frustumFarDist,
             )
         }
 
@@ -543,7 +547,13 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
 
     val frameAvatarQuality = resolveAvatarQualityPolicy()
     val frameIsolatedLocalId = renderDebugFilter.isolatedLocalId
-    val frameSkinDistances = if (!frozen) resolveAvatarSkinDistances() else null
+    val frameSkinDistances = if (!frozen) {
+        resolveAvatarSkinDistances(
+            avatarDrawDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
+        )
+    } else {
+        null
+    }
     if (frameSkinDistances != null) {
         val avatarPoseStartNs = System.nanoTime()
         val effectiveMaxArc = effectiveMaxAvatarComplexity()
@@ -708,6 +718,10 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     }
     val labelsStartNs = System.nanoTime()
     val labelEffectsBudget = resolveEffectsBudget()
+    val labelFarPlane = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+        effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        effectiveAvatarDrawDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
+    )
     lastSelfAvatarLocalId = selfAv?.localId
     glesTraceSection("Linkpoint.ProjectedLabels") {
         projectedLabels.update(
@@ -715,7 +729,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             pose = pose,
             fovDegrees = fovDegrees,
             nearPlane = CAMERA_NEAR,
-            farPlane = effectiveDrawDistanceMeters(),
+            farPlane = labelFarPlane,
             selfLocalId = selfAv?.localId,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
