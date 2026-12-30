@@ -2150,6 +2150,12 @@
     <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Справочная оценка (~%1$d LI) превышает целевой бюджет (%2$d LI) на %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Отмена</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Создание отменено. Сохранён %1$d прим. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Создание отменено. Сохранено %1$d прима. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Создание отменено. Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Создание отменено. Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Создание отменено. В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
         <item quantity="few">Создание отменено. В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
@@ -2263,6 +2269,12 @@
         <item quantity="other">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Ошибка создания (%2$s). Сохранён %1$d прим. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Ошибка создания (%2$s). Сохранено %1$d прима. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Ошибка создания (%2$s). Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Ошибка создания (%2$s). Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
         <item quantity="few">Ошибка создания (%2$s). В мире уже создано %1$d прима.</item>
@@ -2288,6 +2300,12 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Соединение разорвано перед загрузкой PBR-материала %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Отключено перед загрузкой текстуры %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Соединение потеряно во время создания.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Соединение потеряно (%2$s). Сохранён %1$d прим. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Соединение потеряно (%2$s). Сохранено %1$d прима. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Соединение потеряно (%2$s). Сохранено %1$d примов. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Соединение потеряно (%2$s). Сохранено %1$d примов. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Соединение потеряно (%2$s). В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
         <item quantity="few">Соединение потеряно (%2$s). В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
@@ -2362,6 +2380,7 @@
         <item quantity="many">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
         <item quantity="other">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Продолжить создание</string>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_external_import">Идентификатор импортированного проекта</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>

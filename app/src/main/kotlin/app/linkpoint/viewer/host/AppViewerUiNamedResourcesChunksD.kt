@@ -277,6 +277,7 @@ internal fun resolveStringResChunk22(name: String): Int = when (name) {
     "world_build_rez_studio_plan_quote_error" -> R.string.world_build_rez_studio_plan_quote_error
     "world_build_rez_studio_plan_quote_total" -> R.string.world_build_rez_studio_plan_quote_total
     "world_build_rez_studio_plan_quoting" -> R.string.world_build_rez_studio_plan_quoting
+    "world_build_rez_studio_plan_resume_button" -> R.string.world_build_rez_studio_plan_resume_button
     "world_build_rez_studio_plan_rez_button" -> R.string.world_build_rez_studio_plan_rez_button
     "world_build_rez_studio_plan_section_external_import" -> R.string.world_build_rez_studio_plan_section_external_import
     "world_build_rez_studio_plan_section_plan" -> R.string.world_build_rez_studio_plan_section_plan

@@ -194,6 +194,7 @@ internal object AppViewerUiNamedResources {
         "world_build_array_status_undone" -> R.plurals.world_build_array_status_undone
         "world_build_rez_studio_plan_blocker_in_place_update_approval" -> R.plurals.world_build_rez_studio_plan_blocker_in_place_update_approval
         "world_build_rez_studio_plan_blocker_upload_fee_quote" -> R.plurals.world_build_rez_studio_plan_blocker_upload_fee_quote
+        "world_build_rez_studio_plan_cancelled_resumable_summary" -> R.plurals.world_build_rez_studio_plan_cancelled_resumable_summary
         "world_build_rez_studio_plan_cancelled_summary" -> R.plurals.world_build_rez_studio_plan_cancelled_summary
         "world_build_rez_studio_plan_compat_hover_text" -> R.plurals.world_build_rez_studio_plan_compat_hover_text
         "world_build_rez_studio_plan_compat_missing_legacy_mat_cap" -> R.plurals.world_build_rez_studio_plan_compat_missing_legacy_mat_cap
@@ -210,9 +211,11 @@ internal object AppViewerUiNamedResources {
         "world_build_rez_studio_plan_completed_untracked" -> R.plurals.world_build_rez_studio_plan_completed_untracked
         "world_build_rez_studio_plan_conflict_summary" -> R.plurals.world_build_rez_studio_plan_conflict_summary
         "world_build_rez_studio_plan_failed_missing_asset_payload" -> R.plurals.world_build_rez_studio_plan_failed_missing_asset_payload
+        "world_build_rez_studio_plan_failed_resumable_summary" -> R.plurals.world_build_rez_studio_plan_failed_resumable_summary
         "world_build_rez_studio_plan_failed_summary" -> R.plurals.world_build_rez_studio_plan_failed_summary
         "world_build_rez_studio_plan_interrupted_after_prims" -> R.plurals.world_build_rez_studio_plan_interrupted_after_prims
         "world_build_rez_studio_plan_interrupted_before_linking" -> R.plurals.world_build_rez_studio_plan_interrupted_before_linking
+        "world_build_rez_studio_plan_interrupted_resumable_summary" -> R.plurals.world_build_rez_studio_plan_interrupted_resumable_summary
         "world_build_rez_studio_plan_interrupted_summary" -> R.plurals.world_build_rez_studio_plan_interrupted_summary
         "world_build_rez_studio_plan_local_texture_count" -> R.plurals.world_build_rez_studio_plan_local_texture_count
         "world_build_rez_studio_plan_parse_prim_limit_exceeded" -> R.plurals.world_build_rez_studio_plan_parse_prim_limit_exceeded

@@ -1904,6 +1904,9 @@
     <string name="world_build_rez_studio_plan_budget_label">目標予算: %1$d LI (残り %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">参考推定値 (~%1$d LI) が目標予算 (%2$d LI) を %3$d LI 超過しています。</string>
     <string name="world_build_rez_studio_plan_cancel_button">キャンセル</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="other">Rezをキャンセルしました。%1$d 個のプリムが保存されています。「Rezを再開」をタップすると、プリムやアップロード料金を重複させずに続行できます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">Rezをキャンセルしました。すでに %1$d 個のプリムがインワールドにRezされています。再試行する前に部分的なプリムを削除してください。</item>
     </plurals>
@@ -1969,6 +1972,9 @@
         <item quantity="other">アップロードやプリム作成の前にRezを停止しました。参照されている同梱アセットのデータが%1$d件不足しています。アセットを含めてプランを再エクスポートするか、同梱アセットのアップロードをオフにしてください。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">「%1$s」に対するシミュレーターの ObjectUpdate 待機がタイムアウトしました。</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="other">Rezに失敗しました（%2$s）。%1$d 個のプリムが保存されています。「Rezを再開」をタップすると、プリムやアップロード料金を重複させずに続行できます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">Rezに失敗しました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。</item>
     </plurals>
@@ -1985,6 +1991,9 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">PBR マテリアルのアップロード（%1$d / %2$d）の前に切断されました。</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">テクスチャのアップロード（%1$d / %2$d）の前に切断されました。</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Rez中に接続が失われました。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="other">接続が切れました（%2$s）。%1$d 個のプリムが保存されています。再接続してから「Rezを再開」をタップすると、プリムやアップロード料金を重複させずに続行できます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">接続が切断されました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。再試行する前に部分的なプリムを削除してください。</item>
     </plurals>
@@ -2035,6 +2044,7 @@
     <plurals name="world_build_rez_studio_plan_removed_prims_count">
         <item quantity="other">前回の同期以降、このプランから %1$d 個のプリムが削除されました。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Rezを再開</string>
     <string name="world_build_rez_studio_plan_rez_button">プランをRez</string>
     <string name="world_build_rez_studio_plan_section_external_import">インポートされたプロジェクトID</string>
     <string name="world_build_rez_studio_plan_section_plan">選択中のプラン</string>

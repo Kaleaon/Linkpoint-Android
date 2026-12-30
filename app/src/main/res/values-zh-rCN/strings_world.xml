@@ -1904,6 +1904,9 @@
     <string name="world_build_rez_studio_plan_budget_label">目标预算：%1$d LI（剩余 %2$d）</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">参考估算（~%1$d LI）超出目标预算（%2$d LI）%3$d LI。</string>
     <string name="world_build_rez_studio_plan_cancel_button">取消</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="other">已取消生成。已保存 %1$d 个图元。点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">已取消生成。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -1969,6 +1972,9 @@
         <item quantity="other">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="other">生成失败（%2$s）。已保存 %1$d 个图元。点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
     </plurals>
@@ -1985,6 +1991,9 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">在上传第 %1$d/%2$d 个 PBR 材质前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">在上传第 %1$d/%2$d 张纹理前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">生成期间连接丢失。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="other">连接已断开（%2$s）。已保存 %1$d 个图元。重新连接后点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">连接中断（%2$s）。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -2035,6 +2044,7 @@
     <plurals name="world_build_rez_studio_plan_removed_prims_count">
         <item quantity="other">自上次同步以来，已从此计划中移除 %1$d 个图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">继续生成</string>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
     <string name="world_build_rez_studio_plan_section_external_import">导入的项目标识</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>

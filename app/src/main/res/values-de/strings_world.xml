@@ -1986,6 +1986,10 @@
     <string name="world_build_rez_studio_plan_budget_label">Zielbudget: %1$d LI (%2$d frei)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Unverbindliche Schätzung (~%1$d LI) überschreitet das Zielbudget (%2$d LI) um %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Abbrechen</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Rezzen abgebrochen. %1$d Prim gespeichert. Tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+        <item quantity="other">Rezzen abgebrochen. %1$d Prims gespeichert. Tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzen abgebrochen. %1$d Prim wurde bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
         <item quantity="other">Rezzen abgebrochen. %1$d Prims wurden bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
@@ -2067,6 +2071,10 @@
         <item quantity="other">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Datensätze fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim gespeichert. Tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+        <item quantity="other">Rezzen fehlgeschlagen (%2$s). %1$d Prims gespeichert. Tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt.</item>
         <item quantity="other">Rezzen fehlgeschlagen (%2$s). %1$d Prims wurden bereits in der Welt gerezzt.</item>
@@ -2086,6 +2094,10 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Verbindung vor PBR-Material-Upload %1$d von %2$d getrennt.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Verbindung vor Textur-Upload %1$d von %2$d getrennt.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Verbindung während des Rezzens verloren.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Verbindung verloren (%2$s). %1$d Prim gespeichert. Verbinde dich neu und tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+        <item quantity="other">Verbindung verloren (%2$s). %1$d Prims gespeichert. Verbinde dich neu und tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Verbindung unterbrochen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
         <item quantity="other">Verbindung unterbrochen (%2$s). %1$d Prims wurden bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
@@ -2144,6 +2156,7 @@
         <item quantity="one">%1$d Prim wurde seit der letzten Synchronisation aus diesem Plan entfernt.</item>
         <item quantity="other">%1$d Prims wurden seit der letzten Synchronisation aus diesem Plan entfernt.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Rezzen fortsetzen</string>
     <string name="world_build_rez_studio_plan_rez_button">Plan rezzen</string>
     <string name="world_build_rez_studio_plan_section_external_import">Importierte Projektidentität</string>
     <string name="world_build_rez_studio_plan_section_plan">Ausgewählter Plan</string>
