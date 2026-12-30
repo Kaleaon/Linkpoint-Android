@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.RegionWorldStore
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.MeshFace
@@ -21,10 +22,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class MultiRegionRenderTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun handleOf(gridX: Int, gridY: Int): Long = (gridX.toLong() * 256L shl 32) or (gridY.toLong() * 256L)
 
     private fun filledHeightmap(heightFn: (x: Int, y: Int) -> Float): Heightmap {

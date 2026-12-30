@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitFirst
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.liveIoTestDispatcher
@@ -42,6 +43,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -62,6 +64,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostServerDmIncrementalMergeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class LocalUdpSim(
         val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555"),

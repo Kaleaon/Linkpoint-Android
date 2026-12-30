@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.SlurlParser
@@ -464,8 +465,14 @@ object ShoppingWishlistReducer {
  */
 open class ShoppingWishlistStore(
     private val storageDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val lock = Any()
 
@@ -490,14 +497,24 @@ open class ShoppingWishlistStore(
             if (!parentDir.isDirectory && !parentDir.mkdirs()) return
             val tmp = File(parentDir, "${target.name}$TMP_SUFFIX")
             val encoded = encode(snapshot)
-            val _ = runCatching {
+            val wrote = runCatching {
                 tmp.writeText(encoded, Charsets.UTF_8)
                 if (!tmp.renameTo(target)) {
                     target.writeText(encoded, Charsets.UTF_8)
                     val _ = tmp.delete()
                 }
-            }.onFailure {
+                true
+            }.getOrElse {
                 val _ = tmp.delete()
+                false
+            }
+            if (wrote) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = storageDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = parentDir,
+                    allowProtectedEviction = false,
+                )
             }
         }
     }
@@ -552,6 +569,26 @@ open class ShoppingWishlistStore(
     /** Total bytes occupied by all persisted shopping wishlist files across canonical and fallback locations. */
     fun totalBytesOnDisk(): Long = synchronized(lock) {
         perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account wishlists first and protecting [activeAccountScope] until inactive scopes
+     * are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = storageDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::dirForAccount),
+                allowProtectedFallback = true,
+            )
+        }
     }
 
     internal fun dirForAccount(accountScope: String): File? {
@@ -617,6 +654,7 @@ open class ShoppingWishlistStore(
         const val WISHLIST_FILENAME = "wishlist.json"
         private const val TMP_SUFFIX = ".tmp"
         const val CURRENT_SCHEMA_VERSION: Int = 1
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
 
         internal fun accountDirName(accountScope: String): String {
             val digest = MessageDigest.getInstance("SHA-256")
