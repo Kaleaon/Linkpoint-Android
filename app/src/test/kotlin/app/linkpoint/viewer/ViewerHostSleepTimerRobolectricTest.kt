@@ -1,6 +1,10 @@
 package app.linkpoint.viewer
 
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.AutoReconnectController
+import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.audio.AudioSettings
@@ -14,13 +18,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostSleepTimerRobolectricTest {
@@ -117,5 +125,83 @@ class ViewerHostSleepTimerRobolectricTest {
         } finally {
             host.close()
         }
+    }
+
+    @Test
+    fun pauseAndDisconnectExpiryCancelsActiveAutoReconnectWhileDisconnected() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(context)
+        try {
+            assertEquals(ConnectionState.DISCONNECTED, host.session.state.value)
+            setUserWantsConnected(host, true)
+            val controller = autoReconnectController(host)
+            val reconnectAttempts = AtomicInteger(0)
+            val started = controller.start(
+                shouldContinue = { getUserWantsConnected(host) },
+                attemptReconnect = {
+                    reconnectAttempts.incrementAndGet()
+                    ReconnectAttemptResult.RETRY
+                },
+            )
+            assertTrue("Expected autoReconnectController to start", started)
+            runBlocking {
+                withTimeout(5_000L) {
+                    val _ = host.autoReconnectState.first { it.isActive }
+                }
+            }
+            assertTrue(controller.isActive)
+
+            invokeHandleSleepTimerExpired(host, SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT)
+
+            assertFalse("userWantsConnected must be cleared on PAUSE_AND_DISCONNECT expiry", getUserWantsConnected(host))
+            assertEquals(
+                "AutoReconnectController must transition to Idle on PAUSE_AND_DISCONNECT expiry",
+                AutoReconnectState.Idle,
+                host.autoReconnectState.value,
+            )
+            assertFalse("AutoReconnectController must no longer be active", controller.isActive)
+            val attemptsAfterExpiry = reconnectAttempts.get()
+            runBlocking {
+                kotlinx.coroutines.delay(150L)
+            }
+            assertEquals(
+                "No further auto-reconnect attempts may run after PAUSE_AND_DISCONNECT expiry",
+                attemptsAfterExpiry,
+                reconnectAttempts.get(),
+            )
+        } finally {
+            host.close()
+        }
+    }
+
+    private fun autoReconnectController(host: ViewerHost): AutoReconnectController {
+        val field = ViewerHost::class.java.getDeclaredField("autoReconnectController")
+        field.isAccessible = true
+        return field.get(host) as AutoReconnectController
+    }
+
+    private fun getUserWantsConnected(host: ViewerHost): Boolean {
+        val getter = ViewerHost::class.java.declaredMethods.first {
+            it.name.startsWith("getUserWantsConnected") && it.parameterCount == 0
+        }.apply { isAccessible = true }
+        return getter.invoke(host) as Boolean
+    }
+
+    private fun setUserWantsConnected(host: ViewerHost, value: Boolean) {
+        val setter = ViewerHost::class.java.declaredMethods.first {
+            it.name.startsWith("setUserWantsConnected") && it.parameterCount == 1
+        }.apply { isAccessible = true }
+        val _ = setter.invoke(host, value)
+    }
+
+    private fun invokeHandleSleepTimerExpired(host: ViewerHost, action: SleepTimerPostFadeAction) {
+        val domainField = ViewerHost::class.java.getDeclaredField("audioVoiceDomain")
+        domainField.isAccessible = true
+        val domain = domainField.get(host)!!
+        val method = domain.javaClass.declaredMethods.first {
+            it.name.startsWith("handleSleepTimerExpired") &&
+                it.parameterTypes.contentEquals(arrayOf(SleepTimerPostFadeAction::class.java))
+        }.apply { isAccessible = true }
+        val _ = method.invoke(domain, action)
     }
 }

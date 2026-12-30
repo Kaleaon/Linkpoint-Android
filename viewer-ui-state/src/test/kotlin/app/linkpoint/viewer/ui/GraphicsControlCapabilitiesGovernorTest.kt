@@ -2,11 +2,14 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.BudgetTier
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -110,5 +113,72 @@ class GraphicsControlCapabilitiesGovernorTest {
         assertEquals(BudgetTier.CONSERVE, batteryCap.governorBudgetTier)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryCap.governorBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryCap.sliderGovernorBadgeKey(isScaledDown = true))
+    }
+
+    @Test
+    fun `adaptiveExposureEnabled matches shared core policy across all power thermal tier and backend combinations`() {
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 0,
+        )
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+        val backends = listOf(filamentStatus, gles3Status, gles2Status)
+        for (status in backends) {
+            val es3Supported = !(status.activeBackend == RenderEngineBackend.OPENGL_ES && status.detectedGlesMajor < 3)
+            for (tier in DeviceTier.entries) {
+                val tierPolicy = RenderTierPolicy.forTier(tier)
+                for (batterySaver in listOf(false, true)) {
+                    for (thermalProtection in listOf(false, true)) {
+                        val cap = resolveGraphicsControlCapabilities(
+                            status = status,
+                            deviceTier = tier,
+                            batterySaverEnabled = batterySaver,
+                            thermalProtectionActive = thermalProtection,
+                        )
+                        val expected = FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
+                            requestedEnabled = true,
+                            es3Supported = es3Supported,
+                            batterySaverEnabled = batterySaver,
+                            thermalThrottling = thermalProtection,
+                            capOptionalPostFx = tierPolicy.capOptionalPostFx,
+                            allowOptionalPostFx = true,
+                        )
+                        assertEquals(
+                            "Mismatch for backend=${status.activeBackend} es=${status.detectedGlesMajor} tier=$tier battery=$batterySaver thermal=$thermalProtection",
+                            expected,
+                            cap.adaptiveExposureEnabled,
+                        )
+                        assertEquals(expected, cap.effectiveAdaptiveExposureChecked(rawEnabled = true))
+                        assertFalse(cap.effectiveAdaptiveExposureChecked(rawEnabled = false))
+                    }
+                }
+            }
+        }
+
+        // Verify badge and summary precedence remain intact.
+        val es2Cap = resolveGraphicsControlCapabilities(
+            status = gles2Status,
+            deviceTier = DeviceTier.HIGH_END,
+            batterySaverEnabled = true,
+            thermalProtectionActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, es2Cap.adaptiveExposureBadgeKey)
+        assertEquals(AdaptiveExposureSummaryKey.UNSUPPORTED_ES2, es2Cap.adaptiveExposureSummaryKey(rawEnabled = true))
+
+        val constrainedCap = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedCap.adaptiveExposureBadgeKey)
+        assertEquals(AdaptiveExposureSummaryKey.CONSTRAINED_TIER, constrainedCap.adaptiveExposureSummaryKey(rawEnabled = true))
     }
 }

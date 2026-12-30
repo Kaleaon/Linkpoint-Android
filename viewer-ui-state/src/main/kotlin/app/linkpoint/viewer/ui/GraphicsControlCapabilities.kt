@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -576,7 +577,14 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
-    val adaptiveExposureEnabled = !backend.isGles2Only && optionalPostFxEnabled
+    val adaptiveExposureEnabled = FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
+        requestedEnabled = true,
+        es3Supported = !backend.isGles2Only,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalProtectionActive,
+        capOptionalPostFx = tierPolicy.capOptionalPostFx,
+        allowOptionalPostFx = true,
+    )
     val adaptiveExposureBadgeKey = if (backend.isGles2Only) {
         GraphicsCapabilityBadgeKey.ES_3_0_PLUS
     } else {

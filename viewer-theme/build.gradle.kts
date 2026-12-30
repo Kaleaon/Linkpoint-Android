@@ -33,8 +33,5 @@ dependencies {
             testImplementation(testFixtures(project(":core")))
         }
         testImplementation(libs.junit)
-        testImplementation(libs.robolectric)
-        testImplementation(libs.androidx.test.core.ktx)
-        testImplementation(libs.androidx.test.ext.junit)
     }
 }

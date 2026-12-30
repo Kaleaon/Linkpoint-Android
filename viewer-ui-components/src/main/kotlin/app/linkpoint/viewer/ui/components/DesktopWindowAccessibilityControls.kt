@@ -74,11 +74,10 @@ fun stepDesktopFloaterRect(
         widthDp = rect.widthDp + deltaWidthDp,
         heightDp = rect.heightDp + deltaHeightDp,
     )
-    val isHeightResize = deltaHeightDp != 0
     return LayoutPackStateController.enforceFloaterRect(
         rect = next,
         viewport = viewport,
-        shaded = shaded && !isHeightResize,
+        shaded = shaded,
         headerHeightDp = headerHeightDp,
     )
 }

@@ -29,6 +29,7 @@ import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
+import app.linkpoint.viewer.world.shared.ProjectedPointAtBeam
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
@@ -50,6 +51,9 @@ private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptEr
 
 private val DefaultEmptyLookAtCrosshairsState: StateFlow<List<ProjectedLookAtCrosshair>> =
     MutableStateFlow<List<ProjectedLookAtCrosshair>>(emptyList()).asStateFlow()
+
+private val DefaultEmptyPointAtBeamsState: StateFlow<List<ProjectedPointAtBeam>> =
+    MutableStateFlow<List<ProjectedPointAtBeam>>(emptyList()).asStateFlow()
 
 private val DefaultInactiveGizmoState: StateFlow<ProjectedGizmoState> =
     MutableStateFlow(ProjectedGizmoState.INACTIVE).asStateFlow()
@@ -306,6 +310,9 @@ interface WorldRenderEngine :
     var showLookAtLines: Boolean
         get() = false
         set(_) {}
+    var showSelectionBeam: Boolean
+        get() = true
+        set(_) {}
     var showChatBubbleLabels: Boolean
     var allowChatBubbleLabels: Boolean
     var showObjectChatBubbleLabels: Boolean
@@ -340,6 +347,8 @@ interface WorldRenderEngine :
         get() = DefaultEmptyScriptErrorBadgesState
     val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>>
         get() = DefaultEmptyLookAtCrosshairsState
+    val projectedPointAtBeams: StateFlow<List<ProjectedPointAtBeam>>
+        get() = DefaultEmptyPointAtBeamsState
     val projectedGizmoState: StateFlow<ProjectedGizmoState>
         get() = DefaultInactiveGizmoState
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>
