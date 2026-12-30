@@ -19,6 +19,22 @@ internal fun shouldEmitFloaterHeaderDivider(headerStyle: DesktopHeaderStyle): Bo
     headerStyle != DesktopHeaderStyle.LCARS_ELBOW
 
 /**
+ * Resolves the bottom rule stroke width for [DesktopHeaderStyle.RULE] floater titlebars.
+ * Preserves `2.dp` active and `1.dp` inactive strokes in standard mode, and scales to `3.dp`
+ * active and `2.dp` inactive strokes in High Contrast mode so active indicators stay thicker
+ * than `2.dp` High Contrast structural hairlines.
+ */
+internal fun resolveRuleHeaderStrokeWidth(
+    isActive: Boolean,
+    highContrast: Boolean = false,
+): Dp = when {
+    highContrast && isActive -> 3.dp
+    highContrast -> 2.dp
+    isActive -> 2.dp
+    else -> 1.dp
+}
+
+/**
  * Resolves the bottom rule stroke width for [DesktopHeaderStyle.TERMINAL_BAR] floater titlebars.
  * Returns `0.dp` when [shaded] is `true` so the titlebar rule does not overlap the outer bottom
  * frame border, and matches [ResolvedFloaterChrome.borderWidth] (at least `1.dp`, scaling to

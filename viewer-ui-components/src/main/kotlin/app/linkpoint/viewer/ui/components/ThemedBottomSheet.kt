@@ -1194,9 +1194,9 @@ private fun ThemedBottomSheetImpl(
                 val sheetView = LocalView.current
                 val imeVisible = rememberImeVisible()
                 ThemedDockedSheetSurface(
-                    // ui-audio-primitive: modal sheet primitive dispatches transition close audio via currentHandleDismissRequest
                     modifier = params.surfaceModifier
                         .onFocusChanged { panelHasFocus = it.hasFocus }
+                        // ui-audio-primitive: modal sheet primitive dispatches transition close audio via currentHandleDismissRequest
                         .onPreviewKeyEvent { keyEvent ->
                             if (
                                 currentSoftKeyRegistry?.dispatchComposeKeyEvent(

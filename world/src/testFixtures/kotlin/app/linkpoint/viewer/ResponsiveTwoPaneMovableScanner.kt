@@ -303,7 +303,7 @@ object ResponsiveTwoPaneMovableScanner {
      * responsive branches, and missing explicit `layoutKey` arguments on movable two-pane containers.
      */
     fun scanUiSource(fileName: String, source: String): List<String> {
-        if (fileName in EXCLUDED_INFRA_FILES) return emptyList()
+        if (fileName.substringAfterLast('/') in EXCLUDED_INFRA_FILES) return emptyList()
         val code = stripComments(source)
         val violations = mutableListOf<String>()
         val layoutTrailingRanges = findMovableTwoPaneLayoutTrailingLambdaRanges(code)
@@ -489,7 +489,7 @@ object ResponsiveTwoPaneMovableScanner {
      * usage that does not delegate header folding to `MovableFoldableHeaderList`.
      */
     fun scanFoldableSearchHeaderSource(fileName: String, source: String): List<String> {
-        if (fileName in EXCLUDED_INFRA_FILES) return emptyList()
+        if (fileName.substringAfterLast('/') in EXCLUDED_INFRA_FILES) return emptyList()
         val code = stripComments(source)
         if (!FOLD_SEARCH_HEADER_CALL_RE.containsMatchIn(code)) return emptyList()
         return if (FOLDABLE_HEADER_CONTAINER_RE.containsMatchIn(code)) {
@@ -527,10 +527,10 @@ object ResponsiveTwoPaneMovableScanner {
         val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val violations = mutableListOf<String>()
 
-        for ((_, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+        for ((repoRelPath, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)) {
             val source = file.readText()
-            violations += scanUiSource(file.name, source)
-            violations += scanFoldableSearchHeaderSource(file.name, source)
+            violations += scanUiSource(repoRelPath, source)
+            violations += scanFoldableSearchHeaderSource(repoRelPath, source)
             if (file.name == "Root.kt" || file.name == "RootDestinationRouting.kt") {
                 violations += scanRootLoginSplit(source)
             }

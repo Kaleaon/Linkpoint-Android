@@ -1123,6 +1123,10 @@
         <item quantity="many">%1$,d mensajes</item>
         <item quantity="other">%1$,d mensajes</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">No se pudo borrar el historial: %1$s</string>
+    <string name="settings_clear_history_error_load">No se pudieron cargar los recuentos del historial: %1$s</string>
+    <string name="settings_clear_history_error_partial">No se pudo borrar %1$s; inténtalo de nuevo.</string>
+    <string name="settings_clear_history_retry">Reintentar</string>
     <string name="settings_clear_history_scope_active">Grid activo (%1$s)</string>
     <string name="settings_clear_history_scope_all">Todos los grids</string>
     <string name="settings_clear_history_sheet_subtitle">Las cachés de texturas y mallas 3D permanecen intactas.</string>
@@ -1751,6 +1755,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Distancia de dibujo de avatares</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Igualar mundo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distancia de avatares remotos y sus adjuntos sin reducir la distancia de dibujo del mundo. Tu propio avatar siempre permanece visible.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distancia de dibujado del mundo, el regulador de fotogramas o RLVa limitan actualmente la distancia activa de avatares remotos.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 metros</string>
     <string name="settings_graphics_avatar_lod_label">Detalle de malla de avatar (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Igualar mundo</string>
@@ -1790,6 +1795,7 @@
     <string name="settings_graphics_badge_governor_balanced">Regulador: Equilibrado</string>
     <string name="settings_graphics_badge_governor_conserve">Regulador: Ahorro</string>
     <string name="settings_graphics_badge_hardware_limit">Límite de hardware</string>
+    <string name="settings_graphics_badge_high_end_tier">Nivel de gama alta</string>
     <string name="settings_graphics_badge_thermal_limit">Límite térmico</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Ahorro de batería (30 FPS)"</string>

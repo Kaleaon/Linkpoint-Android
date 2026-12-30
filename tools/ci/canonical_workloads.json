@@ -100,6 +100,31 @@
       "bomAppearanceMode": "none",
       "terseUpdateIntervalMs": 500,
       "harnessDeltaNotes": "OpenSim provisions 2 baseline accounts across 3 adjacent regions (Test Isle, Neighbour Isle, Churn Isle) while loopback runs 1 local agent across 3 regions with 28 region-disjoint textures and 29 root prims per region."
+    },
+    {
+      "id": "heavy-combined",
+      "description": "Combined heavy-scene region with 1024px textures, glTF PBR materials, sculpts, linksets, Animesh, BoM wearables, and 10 remote avatars exceeding non-impostor caps",
+      "regionCount": 1,
+      "rootPrimCount": 120,
+      "totalPrimCount": 144,
+      "linksetCount": 12,
+      "primsPerLinkset": 3,
+      "meshCount": 40,
+      "rootMeshCount": 28,
+      "staticMeshVariantCount": 4,
+      "riggedMeshVariantCount": 4,
+      "sculptCount": 12,
+      "pbrMaterialCount": 8,
+      "textureBudgetPerRegion": 24,
+      "textureDimensions": [256, 512, 1024],
+      "animeshCount": 8,
+      "particleEmitterCount": 8,
+      "remoteAvatarCount": 10,
+      "opensimAccountCount": 11,
+      "bomWearableCount": 4,
+      "bomAppearanceMode": "wearable_baked_visual_params",
+      "terseUpdateIntervalMs": 500,
+      "harnessDeltaNotes": "Both harnesses populate 11 total avatars (1 local + 10 remote, exceeding RenderTierPolicy.CONSTRAINED_MAX_NON_IMPOSTOR_AVATARS=8) alongside 120 root objects (144 total prims: 12 3-prim linksets with 1 mesh child each, 28 standalone meshes including 8 rigged Animesh, 12 sculpts, 68 prims), 8 glTF PBR materials, 4 BoM wearables, and 24 textures spanning 256px, 512px, and 1024px."
     }
   ]
 }
