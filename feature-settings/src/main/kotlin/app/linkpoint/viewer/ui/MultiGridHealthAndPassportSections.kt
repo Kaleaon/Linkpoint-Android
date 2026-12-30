@@ -15,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +63,7 @@ fun isHypergridPassportEligible(
     return true
 }
 
-internal fun gridHealthBadgeTone(status: GridHealthStatus?): StatusBadgeTone = when (status) {
+fun gridHealthBadgeTone(status: GridHealthStatus?): StatusBadgeTone = when (status) {
     GridHealthStatus.ONLINE -> StatusBadgeTone.POSITIVE
     GridHealthStatus.DEGRADED -> StatusBadgeTone.WARNING
     GridHealthStatus.UNREACHABLE -> StatusBadgeTone.ERROR
@@ -72,15 +71,14 @@ internal fun gridHealthBadgeTone(status: GridHealthStatus?): StatusBadgeTone = w
 }
 
 @Composable
-@ReadOnlyComposable
-internal fun gridHealthStatusLabel(status: GridHealthStatus?): String = when (status) {
+fun gridHealthStatusLabel(status: GridHealthStatus?): String = when (status) {
     GridHealthStatus.ONLINE -> viewerStringResource("shell_help_grid_health_online", "Online")
     GridHealthStatus.DEGRADED -> viewerStringResource("shell_help_grid_health_degraded", "Degraded")
     GridHealthStatus.UNREACHABLE -> viewerStringResource("shell_help_grid_health_offline", "Offline")
     GridHealthStatus.LOCAL, null -> viewerStringResource("shell_help_grid_health_unknown", "Checking")
 }
 
-internal fun gridHealthStatusIcon(status: GridHealthStatus?): ImageVector = when (status) {
+fun gridHealthStatusIcon(status: GridHealthStatus?): ImageVector = when (status) {
     GridHealthStatus.ONLINE -> LinkpointIcons.Status.Confirm
     GridHealthStatus.DEGRADED -> LinkpointIcons.Status.WarningAmber
     GridHealthStatus.UNREACHABLE -> LinkpointIcons.Status.OfflineDisconnected
@@ -88,7 +86,7 @@ internal fun gridHealthStatusIcon(status: GridHealthStatus?): ImageVector = when
 }
 
 @Composable
-internal fun LoginGridHealthDot(
+fun LoginGridHealthDot(
     result: GridHealthProbeResult?,
     modifier: Modifier = Modifier,
 ) {
@@ -442,7 +440,10 @@ fun HypergridPassportPanel(
 
     if (showResetConfirm) {
         ThemedDialog(
-            title = viewerStringResource("shell_help_hypergrid_passport_reset_confirm_title", "Reset Hypergrid Passport?"),
+            title = viewerStringResource(
+                "shell_help_hypergrid_passport_reset_confirm_title",
+                "Reset Hypergrid Passport?",
+            ),
             onDismissRequest = { showResetConfirm = false },
             modifier = Modifier.testTag("help_hypergrid_passport_reset_dialog"),
             dismissButton = {

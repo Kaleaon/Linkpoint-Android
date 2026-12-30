@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -202,6 +203,38 @@ object LayoutInvariantChecker {
         val isOverlayOptOutNode: Boolean,
     )
 
+    /**
+     * Resolves the topmost (foreground) [isDialog] interaction when one or more dialogs are open,
+     * falling back to `composeRule.onRoot(...)` when no dialog is present.
+     */
+    fun resolveTopmostDialogOrRootInteraction(
+        composeRule: ComposeContentTestRule,
+        useUnmergedTree: Boolean = false,
+    ): SemanticsNodeInteraction {
+        val dialogs = composeRule.onAllNodes(isDialog(), useUnmergedTree = useUnmergedTree).fetchSemanticsNodes()
+        return if (dialogs.isNotEmpty()) {
+            composeRule.onAllNodes(isDialog(), useUnmergedTree = useUnmergedTree)[dialogs.lastIndex]
+        } else {
+            composeRule.onRoot(useUnmergedTree = useUnmergedTree)
+        }
+    }
+
+    /**
+     * Resolves the topmost (foreground) [isDialog] semantics node when one or more dialogs are
+     * open, falling back to `composeRule.onRoot(...)` when no dialog is present.
+     */
+    fun resolveTopmostDialogOrRootNode(
+        composeRule: ComposeContentTestRule,
+        useUnmergedTree: Boolean = true,
+    ): SemanticsNode {
+        val dialogs = composeRule.onAllNodes(isDialog(), useUnmergedTree = useUnmergedTree).fetchSemanticsNodes()
+        return if (dialogs.isNotEmpty()) {
+            dialogs.last()
+        } else {
+            composeRule.onRoot(useUnmergedTree = useUnmergedTree).fetchSemanticsNode()
+        }
+    }
+
     fun collectSurfaceViolations(
         composeRule: ComposeContentTestRule,
         surfaceId: String,
@@ -240,17 +273,10 @@ object LayoutInvariantChecker {
             )
         }
 
-        val targetRootNode = rootNode ?: run {
-            val dialogs = if (useDialogRootIfPresent) {
-                composeRule.onAllNodes(isDialog(), useUnmergedTree = true).fetchSemanticsNodes()
-            } else {
-                emptyList()
-            }
-            if (dialogs.isNotEmpty()) {
-                dialogs.first()
-            } else {
-                composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
-            }
+        val targetRootNode = rootNode ?: if (useDialogRootIfPresent) {
+            resolveTopmostDialogOrRootNode(composeRule, useUnmergedTree = true)
+        } else {
+            composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
         }
 
         val pxPerDp = composeRule.density.density.takeIf { it > 0f } ?: 1f
@@ -655,16 +681,8 @@ object LayoutInvariantChecker {
                 .onFirst()
                 .getUnclippedBoundsInRoot()
         } else {
-            val dialogNodes = composeRule.onAllNodes(isDialog(), useUnmergedTree = true).fetchSemanticsNodes()
-            if (dialogNodes.isNotEmpty()) {
-                dialogNodes.first() to composeRule
-                    .onAllNodes(isDialog(), useUnmergedTree = true)
-                    .onFirst()
-                    .getUnclippedBoundsInRoot()
-            } else {
-                composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode() to
-                    composeRule.onRoot(useUnmergedTree = true).getUnclippedBoundsInRoot()
-            }
+            val rootInteraction = resolveTopmostDialogOrRootInteraction(composeRule, useUnmergedTree = true)
+            rootInteraction.fetchSemanticsNode() to rootInteraction.getUnclippedBoundsInRoot()
         }
         val pxPerDp = if (rootBounds.width.value > 0f && rootNode.size.width > 0) {
             rootNode.size.width / rootBounds.width.value

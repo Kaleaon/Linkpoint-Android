@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
@@ -38,16 +37,20 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.RlvaTrustPreset
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 enum class HudOverlayCornerStyle {
     CHAMFER,
@@ -218,6 +221,98 @@ fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
     }
 }
 
+private val ObjectUpdateLegendTerseColor = Color(0xFF3B82F6) // guardrail-allow-hardcoded-color: matches 3D Object Update Terse blip
+private val ObjectUpdateLegendFullColor = Color(0xFFEF4444) // guardrail-allow-hardcoded-color: matches 3D Object Update Full blip
+private val ObjectUpdateLegendKillColor = Color(0xFF22C55E) // guardrail-allow-hardcoded-color: matches 3D Object Update Kill blip
+private val ObjectUpdateLegendMaterialColor = Color(0xFF06B6D4) // guardrail-allow-hardcoded-color: matches 3D Object Update Material blip
+
+@Composable
+fun ObjectUpdatesLegendRow(modifier: Modifier = Modifier) {
+    val look = LocalLinkpointLook.current
+    val swatchShape = look.swatchShape
+    val density = look.densityTokens
+    val entries = listOf(
+        Triple(ObjectUpdateLegendTerseColor, viewerStringResource("world_object_updates_legend_terse", "Terse"), "terse"),
+        Triple(ObjectUpdateLegendFullColor, viewerStringResource("world_object_updates_legend_full", "Full"), "full"),
+        Triple(ObjectUpdateLegendKillColor, viewerStringResource("world_object_updates_legend_kill", "Kill"), "kill"),
+        Triple(ObjectUpdateLegendMaterialColor, viewerStringResource("world_object_updates_legend_material", "Material"), "material"),
+    )
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ) {
+        for ((swatchColor, label, tagSuffix) in entries) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                modifier = Modifier.testTag("object_updates_legend_$tagSuffix"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(swatchShape)
+                        .background(swatchColor),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ObjectUpdatesCompactLegendPill(modifier: Modifier = Modifier) {
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val cs = MaterialTheme.colorScheme
+    val entries = listOf(
+        Triple(ObjectUpdateLegendTerseColor, viewerStringResource("world_object_updates_legend_terse", "Terse"), "terse"),
+        Triple(ObjectUpdateLegendFullColor, viewerStringResource("world_object_updates_legend_full", "Full"), "full"),
+        Triple(ObjectUpdateLegendKillColor, viewerStringResource("world_object_updates_legend_kill", "Kill"), "kill"),
+        Triple(ObjectUpdateLegendMaterialColor, viewerStringResource("world_object_updates_legend_material", "Material"), "material"),
+    )
+    ThemedSurface(
+        modifier = modifier,
+        shape = look.chipShape,
+        containerColor = cs.hudOverlaySurface(look),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            for ((swatchColor, label, tagSuffix) in entries) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    modifier = Modifier.testTag("world_object_updates_pill_$tagSuffix"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(look.swatchShape)
+                            .background(swatchColor),
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * Scope for [FocusableHorizontalStrip] providing [stripFocusableItem] so each focusable child
  * automatically scrolls into the horizontal viewport when it (or any descendant) gains focus.
@@ -277,4 +372,3 @@ fun app.linkpoint.core.tools.PresenceStatus.icon(): androidx.compose.ui.graphics
     app.linkpoint.core.tools.PresenceStatus.AWAY -> app.linkpoint.viewer.theme.LinkpointIcons.Status.PresenceAway
     app.linkpoint.core.tools.PresenceStatus.BUSY -> app.linkpoint.viewer.theme.LinkpointIcons.Status.DoNotDisturb
 }
-

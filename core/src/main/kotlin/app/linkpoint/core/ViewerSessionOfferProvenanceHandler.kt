@@ -260,7 +260,14 @@ internal fun ViewerSession.acceptOfferResultImpl(offer: PendingOffer): SessionAc
                     typedReason = SessionNoticeReason.RlvaTeleportRequestRestricted,
                 )
             }
-            offerTeleport(offer.fromId, "Here is a teleport to my location")
+            val lureResult = offerTeleportResultImpl(
+                offer.fromId,
+                "Here is a teleport to my location",
+                peerName = offer.fromName,
+            )
+            if (lureResult !is SessionActionResult.Executed) {
+                return lureResult
+            }
         }
 
         is PendingOffer.Friend -> {

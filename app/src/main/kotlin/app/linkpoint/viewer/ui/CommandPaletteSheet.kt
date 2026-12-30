@@ -39,11 +39,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -859,6 +861,31 @@ internal fun CommandPaletteSheetContent(
         }
     }
 
+    val latestHeaderContent by rememberUpdatedState(headerContent)
+    val movableHeaderContent = remember {
+        movableContentOf<ColumnScope> { scope ->
+            with(scope) { latestHeaderContent() }
+        }
+    }
+    val latestEmptyResultsContent by rememberUpdatedState(emptyResultsContent)
+    val movableEmptyResultsContent = remember {
+        movableContentOf { latestEmptyResultsContent() }
+    }
+    val latestBestMatchSectionContent by rememberUpdatedState(bestMatchSectionContent)
+    val movableBestMatchSectionContent = remember {
+        movableContentOf<CommandPaletteMatch> { topMatch ->
+            latestBestMatchSectionContent(topMatch)
+        }
+    }
+    val latestRecentSectionContent by rememberUpdatedState(recentSectionContent)
+    val movableRecentSectionContent = remember {
+        movableContentOf { latestRecentSectionContent() }
+    }
+    val latestRoutinesGroupContent by rememberUpdatedState(routinesGroupContent)
+    val movableRoutinesGroupContent = remember {
+        movableContentOf { latestRoutinesGroupContent() }
+    }
+
     if (unifiedScroll) {
         Column(
             modifier = modifier
@@ -866,9 +893,9 @@ internal fun CommandPaletteSheetContent(
                 .padding(horizontal = density.sectionSpacing)
                 .testTag("command_palette_content"),
         ) {
-            headerContent()
+            movableHeaderContent(this)
             if (matches.isEmpty()) {
-                emptyResultsContent()
+                movableEmptyResultsContent()
             } else {
                 Column(
                     modifier = Modifier
@@ -879,18 +906,18 @@ internal fun CommandPaletteSheetContent(
                 ) {
                     if (bestMatch != null) {
                         key("best_match_${bestMatch.entry.id}") {
-                            bestMatchSectionContent(bestMatch)
+                            movableBestMatchSectionContent(bestMatch)
                         }
                     }
                     if (recentMatches.isNotEmpty()) {
-                        recentSectionContent()
+                        movableRecentSectionContent()
                     }
                     if (routineMatches.isNotEmpty()) {
                         SectionHeading(
                             text = stringResource(R.string.world_command_palette_section_quick_routines),
                             color = cs.onSurfaceVariant,
                         )
-                        routinesGroupContent()
+                        movableRoutinesGroupContent()
                     }
                     if (actionMatches.isNotEmpty()) {
                         SectionHeading(
@@ -911,11 +938,11 @@ internal fun CommandPaletteSheetContent(
             modifier = modifier.testTag("command_palette_content"),
             maxHeight = 620.dp,
             horizontalPadding = density.sectionSpacing,
-            header = headerContent,
+            header = { movableHeaderContent(this) },
             body = { listModifier ->
                 // Scrollable Command Results
                 if (matches.isEmpty()) {
-                    emptyResultsContent()
+                    movableEmptyResultsContent()
                 } else {
                     val listState = rememberLazyListState()
                     LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
@@ -929,12 +956,12 @@ internal fun CommandPaletteSheetContent(
                     ) {
                         if (bestMatch != null) {
                             item(key = "best_match_${bestMatch.entry.id}") {
-                                bestMatchSectionContent(bestMatch)
+                                movableBestMatchSectionContent(bestMatch)
                             }
                         }
                         if (recentMatches.isNotEmpty()) {
                             item(key = "recent_section") {
-                                recentSectionContent()
+                                movableRecentSectionContent()
                             }
                         }
                         if (routineMatches.isNotEmpty()) {
@@ -945,7 +972,7 @@ internal fun CommandPaletteSheetContent(
                                 )
                             }
                             item(key = "routines_group") {
-                                routinesGroupContent()
+                                movableRoutinesGroupContent()
                             }
                         }
                         if (actionMatches.isNotEmpty()) {
@@ -1746,5 +1773,3 @@ private fun iconForEntry(entry: CommandPaletteEntry): ImageVector = when (entry.
         CommandPaletteCategory.SETTINGS, CommandPaletteCategory.ALL -> LinkpointIcons.System.Sliders
     }
 }
-
-

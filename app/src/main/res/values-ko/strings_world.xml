@@ -2096,6 +2096,8 @@
     <string name="world_build_studio_apply_texture_material">텍스처 및 재질 적용</string>
     <string name="world_build_studio_apply_transform">Transform 적용</string>
     <string name="world_build_studio_base_material_load_failed">기본 머티리얼 애셋을 불러오지 못했습니다.</string>
+    <string name="world_build_studio_beam_off">빔 끄기</string>
+    <string name="world_build_studio_beam_on">빔 켜기</string>
     <string name="world_build_studio_blank">퀵메뉴</string>
     <string name="world_build_studio_blank_texture_name">빈 텍스처</string>
     <string name="world_build_studio_box_select">박스 선택</string>
@@ -4254,6 +4256,10 @@
     <string name="world_object_trait_particles">파티클</string>
     <string name="world_object_trait_root">루트</string>
     <string name="world_object_trait_shared_media">공유 미디어</string>
+    <string name="world_object_updates_legend_full">전체</string>
+    <string name="world_object_updates_legend_kill">제거</string>
+    <string name="world_object_updates_legend_material">재질</string>
+    <string name="world_object_updates_legend_terse">간략</string>
     <string name="world_object_weights_download">다운로드</string>
     <string name="world_object_weights_error">오브젝트 가중치를 불러오지 못했습니다 (%1$s).</string>
     <string name="world_object_weights_land_impact">랜드 임팩트</string>
@@ -4995,6 +5001,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">최대 아바타 복잡도</string>
     <string name="world_quick_prefs_panel_title">빠른 설정</string>
     <string name="world_quick_prefs_parcel_section">토지 및 구획</string>
+    <string name="world_quick_prefs_pointat_private_summary">주변 주민에게 선택 빔 숨기기</string>
+    <string name="world_quick_prefs_pointat_private_title">선택 대상 힌트 전송 안 함</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">오브젝트 편집 시 선택 빔 표시</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">선택 빔 표시</string>
     <string name="world_quick_prefs_presence_auto_response">자동 응답</string>
     <string name="world_quick_prefs_privacy_section">개인정보 보호</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">화면 녹화 중 자동으로 활성화됩니다</string>
@@ -5201,6 +5211,8 @@
     <string name="world_shared_media_url_placeholder">미디어 URL 입력</string>
     <string name="world_shared_media_video_cd">공유 미디어 동영상 플레이어</string>
     <string name="world_shared_media_webview_cd">공유 미디어 웹 페이지</string>
+    <string name="world_show_object_updates_summary">간략, 전체, 제거 및 재질 업데이트에 상승하는 3D 블립을 표시합니다</string>
+    <string name="world_show_object_updates_title">오브젝트 업데이트 표시</string>
     <string name="world_slider_milestone_cd">기준점 %1$s</string>
     <string name="world_snapshot_360_capturing">큐브맵 6면 캡처 중…</string>
     <string name="world_snapshot_360_interrupted">360° 캡처가 중단되었습니다</string>
