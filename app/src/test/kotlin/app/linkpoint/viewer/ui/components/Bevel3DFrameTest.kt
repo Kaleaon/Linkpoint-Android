@@ -1506,6 +1506,221 @@ class Bevel3DFrameTest {
         )
     }
 
+    @Test
+    fun circularSunkenBevelMatchesResolveBevel3DColorsOnDarkAndLightPalettes() {
+        val cases = listOf(
+            "winamp_classic" to "circular_bevel_winamp",
+            "retro_os" to "circular_bevel_retro_os",
+        )
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                Column {
+                    for ((paletteKey, tag) in cases) {
+                        val palette = Palettes.byKey(paletteKey)
+                        LinkpointTheme(palette = palette) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .circularSunkenBevel(thickness = 2.dp)
+                                    .testTag(tag),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((paletteKey, tag) in cases) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette)
+            val lp = buildLinkpointExtraColors(palette)
+            val resolved = resolveBevel3DColors(
+                isLight = lp.isLight,
+                specularHighlight = lp.specularHighlight,
+                surfaceBright = cs.surfaceBright,
+                scrim = cs.scrim,
+            )
+            val surface = cs.surface
+            val expectedOuterDark = resolved.outerDark.compositeOver(surface)
+            val expectedOuterLight = resolved.outerLight.compositeOver(surface)
+            val expectedInnerDark = resolved.innerDark.compositeOver(surface)
+            val expectedInnerLight = resolved.innerLight.compositeOver(surface)
+
+            val bitmap = captureNodeBitmap(rootView, tag)
+            assertEquals("Expected 96px diameter at Density(2f)", 96, bitmap.width)
+            assertEquals("Expected 96px diameter at Density(2f)", 96, bitmap.height)
+            val cx = bitmap.width / 2
+            val h = bitmap.height
+
+            // At Density(2f), thickness=2.dp clamps to stroke=3px (outer=[0..3], inner=[3.45..6.45]).
+            assertColorClose(
+                "$paletteKey outer top-left arc matches resolveBevel3DColors.outerDark",
+                expectedOuterDark,
+                bitmap.pixelColor(cx, 1),
+            )
+            assertColorClose(
+                "$paletteKey outer bottom-right arc matches resolveBevel3DColors.outerLight",
+                expectedOuterLight,
+                bitmap.pixelColor(cx, h - 2),
+            )
+            assertColorClose(
+                "$paletteKey inner top-left arc matches resolveBevel3DColors.innerDark",
+                expectedInnerDark,
+                bitmap.pixelColor(cx, 5),
+            )
+            assertColorClose(
+                "$paletteKey inner bottom-right arc matches resolveBevel3DColors.innerLight",
+                expectedInnerLight,
+                bitmap.pixelColor(cx, h - 6),
+            )
+
+            if (paletteKey == "winamp_classic") {
+                assertFalse("Expected winamp_classic to be a dark palette", lp.isLight)
+                val legacyBrightOuter = lp.specularHighlight.copy(alpha = 0.72f).compositeOver(surface)
+                val legacyDarkOuter = cs.scrim.copy(alpha = 0.58f).compositeOver(surface)
+                assertTrue(
+                    "winamp_classic circular bottom-right highlight must be softer than legacy 0.72f specular",
+                    ColorContrast.relativeLuminance(bitmap.pixelColor(cx, h - 2)) <
+                        ColorContrast.relativeLuminance(legacyBrightOuter) - 0.15,
+                )
+                assertTrue(
+                    "winamp_classic circular top-left shadow must be deeper than legacy 0.58f scrim",
+                    ColorContrast.relativeLuminance(bitmap.pixelColor(cx, 1)) <
+                        ColorContrast.relativeLuminance(legacyDarkOuter),
+                )
+            } else {
+                assertTrue("Expected retro_os to be a light palette", lp.isLight)
+                assertColorClose(
+                    "retro_os preserves light-mode 0.72f specular outer arc",
+                    lp.specularHighlight.copy(alpha = 0.72f).compositeOver(surface),
+                    bitmap.pixelColor(cx, h - 2),
+                )
+                assertColorClose(
+                    "retro_os preserves light-mode 0.58f scrim outer arc",
+                    cs.scrim.copy(alpha = 0.58f).compositeOver(surface),
+                    bitmap.pixelColor(cx, 1),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun circularSunkenBevelSupportsRaisedPolarityAndExplicitOverrides() {
+        val customLight = Color(0xFF11AA22)
+        val customDark = Color(0xFF223344)
+        val customInnerLight = Color(0xFF55BB66)
+        val customInnerDark = Color(0xFF334455)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                Column {
+                    LinkpointTheme(palette = Palettes.byKey("winamp_classic")) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .circularSunkenBevel(thickness = 2.dp, sunken = false)
+                                .testTag("circular_raised_winamp"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .circularSunkenBevel(
+                                    thickness = 2.dp,
+                                    lightEdge = customLight,
+                                    darkEdge = customDark,
+                                    innerLight = customInnerLight,
+                                    innerDark = customInnerDark,
+                                )
+                                .testTag("circular_override_winamp"),
+                        )
+                    }
+                    LinkpointTheme(palette = Palettes.byKey("retro_os")) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .circularSunkenBevel(
+                                    thickness = 2.dp,
+                                    lightEdge = customLight,
+                                    darkEdge = customDark,
+                                    innerLight = customInnerLight,
+                                    innerDark = customInnerDark,
+                                )
+                                .testTag("circular_override_retro_os"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Verify sunken = false polarity inversion on winamp_classic.
+        val winampPalette = Palettes.byKey("winamp_classic")
+        val winampCs = buildLinkpointColorScheme(winampPalette)
+        val winampLp = buildLinkpointExtraColors(winampPalette)
+        val winampResolved = resolveBevel3DColors(
+            isLight = winampLp.isLight,
+            specularHighlight = winampLp.specularHighlight,
+            surfaceBright = winampCs.surfaceBright,
+            scrim = winampCs.scrim,
+        )
+        val raisedBitmap = captureNodeBitmap(rootView, "circular_raised_winamp")
+        val cx = raisedBitmap.width / 2
+        val h = raisedBitmap.height
+        assertColorClose(
+            "Raised circular bevel outer top-left arc uses outerLight",
+            winampResolved.outerLight.compositeOver(winampCs.surface),
+            raisedBitmap.pixelColor(cx, 1),
+        )
+        assertColorClose(
+            "Raised circular bevel outer bottom-right arc uses outerDark",
+            winampResolved.outerDark.compositeOver(winampCs.surface),
+            raisedBitmap.pixelColor(cx, h - 2),
+        )
+        assertColorClose(
+            "Raised circular bevel inner top-left arc uses innerLight",
+            winampResolved.innerLight.compositeOver(winampCs.surface),
+            raisedBitmap.pixelColor(cx, 5),
+        )
+        assertColorClose(
+            "Raised circular bevel inner bottom-right arc uses innerDark",
+            winampResolved.innerDark.compositeOver(winampCs.surface),
+            raisedBitmap.pixelColor(cx, h - 6),
+        )
+
+        // Verify explicit caller overrides take precedence in both dark and light palettes.
+        for ((paletteKey, tag) in listOf("winamp_classic" to "circular_override_winamp", "retro_os" to "circular_override_retro_os")) {
+            val bitmap = captureNodeBitmap(rootView, tag)
+            assertColorClose(
+                "$paletteKey explicit darkEdge override applies to outer top-left arc",
+                customDark,
+                bitmap.pixelColor(cx, 1),
+            )
+            assertColorClose(
+                "$paletteKey explicit lightEdge override applies to outer bottom-right arc",
+                customLight,
+                bitmap.pixelColor(cx, h - 2),
+            )
+            assertColorClose(
+                "$paletteKey explicit innerDark override applies to inner top-left arc",
+                customInnerDark,
+                bitmap.pixelColor(cx, 5),
+            )
+            assertColorClose(
+                "$paletteKey explicit innerLight override applies to inner bottom-right arc",
+                customInnerLight,
+                bitmap.pixelColor(cx, h - 6),
+            )
+        }
+    }
+
     private fun collectPorcelainModifierStrings(root: SemanticsNode): List<String> {
         val visitedLayoutInfos = LinkedHashSet<androidx.compose.ui.layout.LayoutInfo>()
         val rootLayoutInfo = root.layoutInfo

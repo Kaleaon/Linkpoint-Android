@@ -9718,6 +9718,51 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1, viewportFocusReturns)
     }
 
+    @Test
+    fun artDecoDesktopBars_renderGildedRuleDividersOnlyForRuleRailPack() {
+        var currentPack by mutableStateOf(LayoutPacks.RULE_RAIL)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = currentPack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Art Deco Desktop Body")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertIsDisplayed()
+
+        val nonArtDecoPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LCARS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        for (pack in nonArtDecoPacks) {
+            composeRule.runOnUiThread { currentPack = pack }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertDoesNotExist()
+        }
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

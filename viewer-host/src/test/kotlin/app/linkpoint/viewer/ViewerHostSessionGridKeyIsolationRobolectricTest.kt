@@ -7,6 +7,9 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridHealthProbeResult
+import app.linkpoint.core.login.GridHealthStatus
+import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -15,14 +18,18 @@ import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.tools.ResolvedFavoriteLandmark
 import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.addCustomGrid
 import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
 import app.linkpoint.viewer.data.saveCustomGrids
+import app.linkpoint.viewer.data.updateCustomGrid
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
 import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
 import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
 import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -443,5 +450,126 @@ class ViewerHostSessionGridKeyIsolationRobolectricTest {
                 targetResidentName = "Alice Resident",
             ),
         )
+    }
+
+    private fun fakeProbeResult(grid: Grid, latencyMs: Long = 42L): GridHealthProbeResult = GridHealthProbeResult(
+        gridKey = grid.key,
+        gridLabel = grid.label,
+        status = GridHealthStatus.ONLINE,
+        latencyMs = latencyMs,
+        info = GridLiveInfo(gridName = grid.label),
+        probedAtMs = System.currentTimeMillis(),
+    )
+
+    private fun cachedHealthProbe(host: ViewerHost, grid: Grid): GridHealthProbeResult? {
+        val domainField = ViewerHost::class.java.getDeclaredField("accountGridDomain")
+        domainField.isAccessible = true
+        val domain = domainField.get(host) as ViewerHostAccountGridDomainImpl
+        return domain.gridHealthProbeCache.getFresh(grid)
+    }
+
+    @Test
+    fun deleteCustomGrid_prunesGridHealthSnapshotsAndForcesFreshProbeWhenReaddedWithinTtl() = runBlocking {
+        val host = createHost("delete_custom_grid_health_invalidation")
+        val probedCounts = mutableMapOf<String, Int>()
+        host.gridHealthProberOverride = { grids ->
+            grids.associate { grid ->
+                probedCounts[grid.key] = (probedCounts[grid.key] ?: 0) + 1
+                grid.key to fakeProbeResult(grid, latencyMs = 10L * (probedCounts[grid.key] ?: 1))
+            }
+        }
+
+        val initial = host.probeAllSavedOnlineGrids(forceRefresh = false)
+        assertTrue(initial.containsKey(customGrid.key))
+        assertTrue(host.gridHealthSnapshots.value.containsKey(customGrid.key))
+        assertEquals(1, probedCounts[customGrid.key])
+
+        // Second probe within 60s hits cache without re-probing.
+        val _ = host.probeAllSavedOnlineGrids(forceRefresh = false)
+        assertEquals(1, probedCounts[customGrid.key])
+
+        // Deleting the custom grid immediately prunes snapshots and invalidates the cache.
+        host.deleteCustomGrid(customGrid.key)
+        assertFalse(host.gridHealthSnapshots.value.containsKey(customGrid.key))
+        assertNull(cachedHealthProbe(host, customGrid))
+        withTimeout(5_000L) {
+            host.awaitGridCacheIdle()
+        }
+
+        // Re-adding the same grid within the 60s TTL must force a fresh probe.
+        host.customGrids.value = host.prefs.addCustomGrid(customGrid)
+        val afterReadd = host.probeAllSavedOnlineGrids(forceRefresh = false)
+        assertTrue(afterReadd.containsKey(customGrid.key))
+        assertEquals(2, probedCounts[customGrid.key])
+        assertEquals(20L, host.gridHealthSnapshots.value[customGrid.key]?.latencyMs)
+    }
+
+    @Test
+    fun finishCustomGridUpdate_prunesGridHealthSnapshotsAndForcesFreshProbeWithinTtl() = runBlocking {
+        val host = createHost("update_custom_grid_health_invalidation")
+        val probedCounts = mutableMapOf<String, Int>()
+        host.gridHealthProberOverride = { grids ->
+            grids.associate { grid ->
+                probedCounts[grid.key] = (probedCounts[grid.key] ?: 0) + 1
+                grid.key to fakeProbeResult(grid, latencyMs = 15L * (probedCounts[grid.key] ?: 1))
+            }
+        }
+
+        val _ = host.probeAllSavedOnlineGrids(forceRefresh = false)
+        assertTrue(host.gridHealthSnapshots.value.containsKey(customGrid.key))
+        assertEquals(1, probedCounts[customGrid.key])
+
+        val updatedGrid = customGrid.copy(label = "Custom Isolation Grid Renamed")
+        val updatedList = host.prefs.updateCustomGrid(customGrid.key, updatedGrid)
+        val _ = host.finishCustomGridUpdate(
+            existingGrid = customGrid,
+            updatedGrid = updatedGrid,
+            updatedList = updatedList,
+        )
+
+        assertFalse(host.gridHealthSnapshots.value.containsKey(customGrid.key))
+        assertNull(cachedHealthProbe(host, customGrid))
+        assertNull(cachedHealthProbe(host, updatedGrid))
+
+        val afterUpdate = host.probeAllSavedOnlineGrids(forceRefresh = false)
+        assertTrue(afterUpdate.containsKey(updatedGrid.key))
+        assertEquals(2, probedCounts[updatedGrid.key])
+        assertEquals(30L, host.gridHealthSnapshots.value[updatedGrid.key]?.latencyMs)
+    }
+
+    @Test
+    fun deleteCustomGrid_midInFlightHealthProbeDoesNotRepopulateDeletedGrid() = runBlocking {
+        val host = createHost("delete_custom_grid_mid_probe")
+        val probeStarted = CompletableDeferred<Unit>()
+        val releaseProbe = CompletableDeferred<Unit>()
+        host.gridHealthProberOverride = { grids ->
+            val _ = probeStarted.complete(Unit)
+            releaseProbe.await()
+            grids.associate { grid ->
+                grid.key to fakeProbeResult(grid)
+            }
+        }
+
+        val probeDeferred = async {
+            host.probeAllSavedOnlineGrids(forceRefresh = true)
+        }
+        withTimeout(5_000L) {
+            probeStarted.await()
+        }
+
+        host.deleteCustomGrid(customGrid.key)
+        val _ = releaseProbe.complete(Unit)
+
+        val published = withTimeout(5_000L) {
+            probeDeferred.await()
+        }
+        withTimeout(5_000L) {
+            host.awaitGridCacheIdle()
+        }
+
+        assertFalse(published.containsKey(customGrid.key))
+        assertFalse(host.gridHealthSnapshots.value.containsKey(customGrid.key))
+        assertNull(cachedHealthProbe(host, customGrid))
+        assertTrue(host.gridHealthSnapshots.value.containsKey(Grid.AGNI.key))
     }
 }

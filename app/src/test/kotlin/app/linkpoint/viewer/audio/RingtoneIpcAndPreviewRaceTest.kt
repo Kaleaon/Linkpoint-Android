@@ -54,6 +54,7 @@ import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.data.restoreSettingsRollback
 import app.linkpoint.viewer.resetDebugSetting
 import app.linkpoint.viewer.restoreDebugSettingRollback
+import app.linkpoint.viewer.setNotifyLindenSales
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
@@ -512,17 +513,18 @@ class RingtoneIpcAndPreviewRaceTest {
     }
 
     @Test
-    fun notificationsSettingsPanelCountsAllTwelveCategoriesAndTracksVoiceAndUpdateToggles() {
+    fun notificationsSettingsPanelCountsAllFourteenCategoriesAndTracksVoiceAndUpdateToggles() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val host = createHost("notifications_panel_twelve_channels_test")
 
-        // Enable all 13 notification categories explicitly.
+        // Enable all 14 notification categories explicitly.
         host.setNotifyPrivateIm(true)
         host.setNotifyVipFriendIm(true)
         host.setNotifyGroupChat(true)
         host.setNotifyLocalChat(true)
         host.setNotifyInventoryOffers(true)
+        host.setNotifyLindenSales(true)
         host.setNotifyWorldAlerts(true)
         host.setNotifyRadarAlerts(true)
         host.setKeywordAlertsEnabled(true)
@@ -542,23 +544,23 @@ class RingtoneIpcAndPreviewRaceTest {
         }
 
         val _ = composeRule.onNodeWithTag("settings_notifications_panel").assertExists()
-        val _ = composeRule.onNodeWithText("13 of 13 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("14 of 14 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyIncomingVoiceCalls(false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("12 of 13 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("13 of 14 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyMissedVoiceCalls(false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("11 of 13 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("12 of 14 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyAppUpdates(false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("10 of 13 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("11 of 14 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyAppUpdates(true) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("11 of 13 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("12 of 14 channels active", substring = true).assertExists()
         host.scope.cancel()
     }
 

@@ -1,8 +1,12 @@
 package app.linkpoint.viewer
 
+import android.app.Application
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.os.Build
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.ReconnectRestoreWatermark
@@ -44,6 +48,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
@@ -943,18 +949,6 @@ class BackgroundNotificationManagerTest {
         assertFalse(mainActivity.contains("ChatNotificationDeepLink"))
         assertFalse(mainActivity.contains("handleChatNotificationDeepLink"))
 
-        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
-        assertTrue(viewerHost.contains("val backgroundNotifications = BackgroundNotificationManager("))
-        assertTrue(viewerHost.contains("backgroundNotifications.start()"))
-        assertTrue(viewerHost.contains("backgroundNotifications.onAppForegrounded()"))
-        assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))
-        assertTrue(viewerHost.contains("chatTabTarget.value = (++chatNavSeq) to 0"))
-        assertTrue(viewerHost.contains("groupNoticeTarget.value = groupId"))
-        assertTrue(viewerHost.contains("startGroupNoticeChatLogging()"))
-        assertFalse(viewerHost.contains("BackgroundChatNotificationManager"))
-        assertFalse(viewerHost.contains("chatNotifications"))
-        assertFalse(viewerHost.contains("handleChatNotificationDeepLink"))
-
         val root = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(root.contains("host.chatTabTarget.collectAsState"))
 
@@ -1281,14 +1275,6 @@ class BackgroundNotificationManagerTest {
         assertTrue(mainActivity.contains("NotificationDeepLink.parseFromIntent"))
         assertTrue(mainActivity.contains("host.handleNotificationDeepLink"))
         assertFalse(mainActivity.contains("viewer.notifications"))
-
-        val viewerHost = listOf("ViewerHost", "wireSessionAndRegionCollectors").joinToString("\n") {
-            KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = it)
-        }
-        assertTrue(viewerHost.contains("backgroundNotifications.start()"))
-        assertTrue(viewerHost.contains("backgroundNotifications::onIncomingGroupNotice"))
-        assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))
-        assertFalse(viewerHost.contains("viewer.notifications"))
     }
 
     @Test
@@ -3770,5 +3756,102 @@ class BackgroundNotificationManagerTest {
         assertNull(poster.latestSummary)
         assertTrue(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID in poster.cancelledIds)
         assertFalse(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID in poster.cancelledIds)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class BackgroundNotificationViewerHostWiringTest {
+
+    @Test
+    fun `ViewerHost wires createViewerHostBackgroundNotifications, group notice forwarding, and primary notification cancellation`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("bg_notif_wiring_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+        try {
+            // 1. Deep-link wiring routes local chat and group notices through ViewerHost state flows.
+            val groupId = UUID.randomUUID()
+            host.handleNotificationDeepLink(NotificationDeepLink(NotificationDestination.LOCAL_CHAT))
+            assertEquals(0, host.chatTabTarget.value?.second)
+
+            host.handleNotificationDeepLink(
+                NotificationDeepLink(
+                    destination = NotificationDestination.GROUP_CHAT,
+                    targetId = groupId,
+                    showNotices = true,
+                ),
+            )
+            assertEquals(groupId, host.groupNoticeTarget.value)
+
+            // 2. BackgroundNotificationManager conversation store tracks primary group notice notifications
+            // and honors foreground suppression via ViewerHost.onActivityStarted/onActivityStopped.
+            host.onActivityStarted()
+            val notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Alice",
+                subject = "Build Night",
+                body = "Starts at 7 PM SLT",
+                timestampMs = 1_700_000_000_000L,
+            )
+            host.backgroundNotifications.onIncomingGroupNotice(notice)
+            assertTrue(
+                "Foreground app state must suppress incoming group notice background notifications",
+                host.backgroundNotifications.store.activeConversations().isEmpty(),
+            )
+
+            host.onActivityStopped()
+            val appended = host.backgroundNotifications.store.appendMessage(
+                conversationKey = "group:$groupId",
+                baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
+                deliveryChannel = BackgroundNotificationChannel.GROUP_CHAT,
+                title = notice.groupName,
+                lineText = "${notice.senderName}: ${notice.subject}",
+                timestampMs = notice.timestampMs,
+                deepLink = NotificationDeepLink(
+                    destination = NotificationDestination.GROUP_CHAT,
+                    targetId = groupId,
+                    displayName = notice.groupName,
+                    showNotices = true,
+                ),
+                entryKey = "notice:${notice.id}",
+                countAsUnread = true,
+            )
+            assertNotNull("Expected primary group notice conversation to be tracked", appended)
+            assertTrue(
+                "Primary group notice must be tracked in host.backgroundNotifications.store",
+                host.backgroundNotifications.store.activeConversations().isNotEmpty(),
+            )
+
+            // 3. ViewerHost.logout() delegates to clearSessionNotifications (ViewerHostLoginLifecycleExtensions),
+            // resetting notificationPresentation and cancelling primary background notifications.
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = "alert-${UUID.randomUUID()}",
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    category = NotificationCategory.ALERTS,
+                    title = "Notice",
+                    body = "Session alert",
+                    timestampMs = 1_000L,
+                    status = NotificationStatus.UNREAD,
+                ),
+            )
+            assertTrue(host.notificationPresentation.activeAlertToasts.value.isNotEmpty())
+
+            host.logout()
+            kotlinx.coroutines.runBlocking { host.backgroundNotifications.awaitPendingIpc() }
+
+            assertTrue(
+                "logout/clearSessionNotifications must reset notificationPresentation",
+                host.notificationPresentation.activeAlertToasts.value.isEmpty(),
+            )
+            assertTrue(
+                "logout/clearSessionNotifications must cancel primary background notifications",
+                host.backgroundNotifications.store.activeConversations().isEmpty(),
+            )
+        } finally {
+            host.close()
+        }
     }
 }

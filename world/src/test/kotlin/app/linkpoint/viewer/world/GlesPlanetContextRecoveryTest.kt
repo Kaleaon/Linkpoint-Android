@@ -1141,7 +1141,8 @@ class GlesPlanetContextRecoveryTest {
             renderer.surfaceDestroyed(holder1)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-            assertEquals(listOf(3), glOps.deletedBuffers.map { it.indexCount })
+            // Aggressive trim deletes the recreatable avatar buffers (24 indices).
+            assertEquals(listOf(24), glOps.deletedBuffers.map { it.indexCount })
             assertFalse(glContext.hasWindowSurface)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertEquals(1, glOps.deletedBuffers.size)

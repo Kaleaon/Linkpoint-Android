@@ -10,6 +10,23 @@ import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
@@ -29,6 +46,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.diagnostics.BugReportExporter
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -51,6 +73,9 @@ import java.util.UUID
 class SystemDialogAndCsubTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     private fun readUiSymbol(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
 
@@ -1696,6 +1721,197 @@ class SystemDialogAndCsubTest {
             listOf("SyntheticSettingsScreen.kt"),
             violations,
         )
+    }
+
+    private fun categoryHeaderLayout(): TextLayoutResult {
+        val node = composeRule.onNodeWithTag("system_dialog_category_label", useUnmergedTree = true)
+        val _ = node.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue("Expected GetTextLayoutResult on category label", action.action?.invoke(layouts) == true)
+        assertTrue("Expected non-empty TextLayoutResult on category label", layouts.isNotEmpty())
+        return layouts.first()
+    }
+
+    @Test
+    fun `system dialog sheet container defaults to primary chrome, 18dp icon, 0_2em tracking, and preserves accent override`() {
+        val defaultPack = LayoutPacks.DEFAULT
+        val brutalistPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BRUTALIST }
+        var activePack by mutableStateOf(defaultPack)
+        var accentOverride by mutableStateOf<Color?>(null)
+        var expectedPrimary = Color.Unspecified
+        var expectedSecondary = Color.Unspecified
+        var expectedTertiary = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                expectedPrimary = MaterialTheme.colorScheme.primary
+                expectedSecondary = MaterialTheme.colorScheme.secondary
+                expectedTertiary = MaterialTheme.colorScheme.tertiary
+                SystemDialogSheetContainer(
+                    categoryLabel = "Scripted Object",
+                    icon = LinkpointIcons.System.DebugConsole,
+                    queueSize = 1,
+                    onClose = {},
+                    accentColorOverride = accentOverride,
+                ) {}
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Test palette must distinguish primary and secondary", expectedPrimary != expectedSecondary)
+        val defaultLayout = categoryHeaderLayout()
+        assertEquals("Default category label must use cs.primary", expectedPrimary, defaultLayout.layoutInput.style.color)
+        assertEquals("Default category label must use 0.2.em tracking", 0.2.em, defaultLayout.layoutInput.style.letterSpacing)
+        val iconBounds = composeRule.onNodeWithTag("system_dialog_category_icon", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("Header icon width must be 18.dp (got ${iconBounds.width})", iconBounds.width in 17.5.dp..18.5.dp)
+        assertTrue("Header icon height must be 18.dp (got ${iconBounds.height})", iconBounds.height in 17.5.dp..18.5.dp)
+
+        accentOverride = expectedTertiary
+        composeRule.waitForIdle()
+        assertEquals("Explicit accentColorOverride must be preserved", expectedTertiary, categoryHeaderLayout().layoutInput.style.color)
+
+        accentOverride = null
+        activePack = brutalistPack
+        composeRule.waitForIdle()
+        val brutalistLayout = categoryHeaderLayout()
+        assertEquals("Brutalist category label must use cs.primary", expectedPrimary, brutalistLayout.layoutInput.style.color)
+        assertEquals("Brutalist category label must preserve 0.sp tracking", 0.sp, brutalistLayout.layoutInput.style.letterSpacing)
+    }
+
+    @Test
+    fun `system dialog metadata box renders when non-blank and hides when blank`() {
+        var metaText by mutableStateOf("   ")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                SystemDialogMetadataBox(text = metaText)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("system_dialog_metadata_box").assertDoesNotExist()
+
+        metaText = "object: Sunset Lamp · owner: Kit Sandalwood"
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("system_dialog_metadata_box").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("object: Sunset Lamp · owner: Kit Sandalwood").assertIsDisplayed()
+    }
+
+    @Test
+    fun `restart, alert, offer, permission, and script sheets use primary chrome and conditional metadata box`() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        var sheetKind by mutableStateOf("restart")
+        var scriptOwner by mutableStateOf("Kit Sandalwood")
+        var expectedPrimary = Color.Unspecified
+        var expectedSecondary = Color.Unspecified
+        val expId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                expectedPrimary = MaterialTheme.colorScheme.primary
+                expectedSecondary = MaterialTheme.colorScheme.secondary
+                when (sheetKind) {
+                    "restart" -> RegionRestartSheetContent(
+                        record = alertRecord(id = "r1", body = "Region will restart in 2 minutes."),
+                        restartState = null,
+                        landmarks = emptyList(),
+                        isConnected = true,
+                        reconnectingNotice = null,
+                        queueSize = 1,
+                        onTeleportToLandmark = {},
+                        onTeleportHome = {},
+                        onStay = {},
+                        onDismiss = {},
+                    )
+
+                    "alert_non_modal" -> SimulatorAlertSheetContent(
+                        record = alertRecord(id = "a1", body = "Parcel stream updated.").copy(modal = false),
+                        queueSize = 1,
+                        onDismiss = {},
+                    )
+
+                    "offer_inventory" -> OfferSheetContent(
+                        host = host,
+                        offer = PendingOffer.InventoryOffer(
+                            id = UUID.randomUUID(),
+                            fromName = "Shop Bot",
+                            text = "Sunset Lamp",
+                            fromId = UUID.randomUUID(),
+                            assetType = 6,
+                        ),
+                        queueSize = 1,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        reconnectingNotice = null,
+                        onDisconnected = {},
+                    )
+
+                    "script_perm" -> ScriptPermissionSheetContent(
+                        host = host,
+                        prompt = ScriptPermissionPrompt(
+                            taskId = UUID.randomUUID(),
+                            itemId = UUID.randomUUID(),
+                            objectName = "Dance Ball",
+                            objectOwner = "Owner Name",
+                            questions = ScriptPermissionPrompt.PERM_TRIGGER_ANIMATION,
+                        ),
+                        queueSize = 1,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        reconnectingNotice = null,
+                        onDisconnected = {},
+                    )
+
+                    "exp_perm" -> ExperiencePermissionSheetContent(
+                        host = host,
+                        prompt = ExperiencePermissionPrompt(
+                            experienceId = expId,
+                            objectName = "Portal Pad",
+                            experienceName = "Welcome Hub",
+                            ownerName = "Governor Linden",
+                        ),
+                        queueSize = 1,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        reconnectingNotice = null,
+                        onDisconnected = {},
+                    )
+
+                    "script_dialog" -> ScriptDialogSheetContent(
+                        host = host,
+                        dialog = ScriptDialog(
+                            objectId = UUID.randomUUID(),
+                            objectName = "Vendor",
+                            ownerName = scriptOwner,
+                            message = "Touch a swatch.",
+                            channel = -142,
+                            imageId = UUID(0, 0),
+                            buttons = listOf("Brass"),
+                        ),
+                        queueSize = 1,
+                        isConnected = true,
+                        disconnectedMsg = "Disconnected",
+                        reconnectingNotice = null,
+                        onDisconnected = {},
+                    )
+                }
+            }
+        }
+
+        for (kind in listOf("restart", "alert_non_modal", "offer_inventory", "script_perm", "exp_perm", "script_dialog")) {
+            sheetKind = kind
+            composeRule.waitForIdle()
+            val headerColor = categoryHeaderLayout().layoutInput.style.color
+            assertEquals("$kind must use cs.primary accent chrome", expectedPrimary, headerColor)
+            assertTrue("$kind must not fall back to cs.secondary", headerColor != expectedSecondary)
+            if (kind in setOf("offer_inventory", "script_perm", "exp_perm", "script_dialog")) {
+                val _ = composeRule.onNodeWithTag("system_dialog_metadata_box").assertIsDisplayed()
+            }
+        }
+
+        scriptOwner = ""
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("system_dialog_metadata_box").assertDoesNotExist()
     }
 
     companion object {
