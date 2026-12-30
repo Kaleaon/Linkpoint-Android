@@ -4,6 +4,7 @@ import android.os.Build
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.*
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.*
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -1149,6 +1150,54 @@ internal inline fun trimArCorePassthroughResources(
         destroySceneLayer()
     }
     return shouldDestroyLayer
+}
+
+/**
+ * Returns true when any 3D parcel overlay layer (property lines, land ownership tints, or
+ * ban-line fences) is enabled via either direct renderer toggles or [RenderDebugFilter].
+ */
+internal fun isParcelOverlayActive(
+    showPropertyLines: Boolean,
+    showLandOwners: Boolean,
+    banLineMode: BanLineMode,
+    filter: RenderDebugFilter,
+): Boolean = showPropertyLines ||
+    filter.showPropertyLines ||
+    showLandOwners ||
+    filter.showLandOwners ||
+    banLineMode != BanLineMode.HIDE ||
+    filter.banLineMode != BanLineMode.HIDE
+
+/**
+ * Returns true when a memory trim should release parcel overlay GPU buffers and invalidate
+ * overlay sync/cache keys.
+ *
+ * Always releases on stopped trims, [MemoryTrimTier.AGGRESSIVE] trims, or whenever no parcel
+ * overlay layer is active, while keeping visibly active foreground overlays resident during
+ * [MemoryTrimTier.MODERATE] and [MemoryTrimTier.NORMAL] trims to avoid same-frame rebuild churn.
+ */
+internal fun shouldClearParcelOverlayOnTrim(
+    tier: MemoryTrimTier,
+    fromStoppedHandler: Boolean,
+    parcelOverlayActive: Boolean,
+): Boolean = fromStoppedHandler || tier.isAggressive || !parcelOverlayActive
+
+/**
+ * Pure-Kotlin memory-trim coordinator for parcel overlay GPU resources shared by Filament
+ * (`WorldRendererDiagnosticsDelegate.drainPendingTrim`) and OpenGL ES
+ * (`GlesWorldRendererLifecycle.drainPendingTrim`).
+ */
+internal inline fun trimParcelOverlayResources(
+    tier: MemoryTrimTier,
+    fromStoppedHandler: Boolean,
+    parcelOverlayActive: Boolean,
+    clearOverlay: () -> Unit,
+): Boolean {
+    if (!shouldClearParcelOverlayOnTrim(tier, fromStoppedHandler, parcelOverlayActive)) {
+        return false
+    }
+    clearOverlay()
+    return true
 }
 
 /**

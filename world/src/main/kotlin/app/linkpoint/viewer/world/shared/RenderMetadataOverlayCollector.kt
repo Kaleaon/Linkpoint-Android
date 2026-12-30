@@ -90,6 +90,28 @@ object RenderMetadataOverlayCollector {
     const val DEFAULT_MAX_PROBES: Int = 24
     const val DEFAULT_MAX_METADATA_LABELS: Int = 24
 
+    /**
+     * Exact segment count emitted per avatar by [emitAvatarJoints] (3 pivot-cross segments per
+     * non-collision skeleton joint plus 1 bone segment per non-root skeleton joint = 531 for
+     * [AvatarRig.JOINTS]'s 133 skeleton joints).
+     */
+    internal val AVATAR_JOINT_SEGMENTS_PER_AVATAR: Int = run {
+        var segments = 0
+        for (i in AvatarRig.JOINTS.indices) {
+            if (AvatarRig.isCollisionVolume(i)) continue
+            segments += 3
+            val parentIdx = AvatarRig.parentIndex(i)
+            if (parentIdx >= 0 && !AvatarRig.isCollisionVolume(parentIdx)) {
+                segments += 1
+            }
+        }
+        segments
+    }
+
+    @Volatile
+    internal var lastAvatarJointBufferReallocations: Int = 0
+        private set
+
     private const val RING_SEGMENTS: Int = 16
     private const val JOINT_PIVOT_HALF_SIZE: Float = 0.035f
     private const val LIGHT_CENTER_HALF_SIZE: Float = 0.18f
@@ -155,9 +177,11 @@ object RenderMetadataOverlayCollector {
         val distSq: Float,
     )
 
-    private class SegmentBuffer(initialSegments: Int = 64) {
+    internal class SegmentBuffer(initialSegments: Int = 64) {
         private var data = FloatArray(max(16, initialSegments) * 6)
         var segmentCount: Int = 0
+            private set
+        var reallocationCount: Int = 0
             private set
 
         fun add(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float) {
@@ -169,6 +193,7 @@ object RenderMetadataOverlayCollector {
             val needed = (segmentCount + 1) * 6
             if (needed > data.size) {
                 data = data.copyOf(max(needed, data.size * 2))
+                reallocationCount++
             }
             val off = segmentCount * 6
             data[off] = x0
@@ -197,12 +222,13 @@ object RenderMetadataOverlayCollector {
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         meshFacesProvider: (SimObject) -> List<MeshFace>? = { null },
         lastRaycast: RenderMetadataRaycastSample? = null,
-        maxObjects: Int = DEFAULT_MAX_OBJECTS,
-        maxNormalSamplesPerObject: Int = DEFAULT_MAX_NORMAL_SAMPLES_PER_OBJECT,
-        maxTotalNormalNeedles: Int = DEFAULT_MAX_TOTAL_NORMAL_NEEDLES,
-        maxAvatars: Int = DEFAULT_MAX_AVATARS,
-        maxLights: Int = DEFAULT_MAX_LIGHTS,
-        maxProbes: Int = DEFAULT_MAX_PROBES,
+        budget: RenderMetadataOverlayBudget = RenderMetadataOverlayBudget.STANDARD,
+        maxObjects: Int = budget.maxObjects,
+        maxNormalSamplesPerObject: Int = budget.maxNormalSamplesPerObject,
+        maxTotalNormalNeedles: Int = budget.maxTotalNormalNeedles,
+        maxAvatars: Int = budget.maxAvatars,
+        maxLights: Int = budget.maxLights,
+        maxProbes: Int = budget.maxProbes,
     ): RenderMetadataOverlayFramePlan {
         val geoMask = effectiveMask and RenderMetadataOverlay.GEOMETRY_3D_MASK
         if (geoMask == 0 || !maxRangeMeters.isFinite() || maxRangeMeters <= 0f) {
@@ -257,7 +283,7 @@ object RenderMetadataOverlayCollector {
         if ((wantJoints || wantCollisionSkeleton) && maxAvatars > 0) {
             val avatars = collectNearestAvatars(scene, cameraPos, maxRangeSq, maxAvatars)
             collectedAvatars = avatars.size
-            val jointBuf = if (wantJoints) SegmentBuffer(avatars.size * 160) else null
+            val jointBuf = if (wantJoints) SegmentBuffer(avatars.size * AVATAR_JOINT_SEGMENTS_PER_AVATAR) else null
             val collBuf = if (wantCollisionSkeleton) SegmentBuffer(avatars.size * 26 * 12) else null
             for (entry in avatars) {
                 val pose = avatarPoseProvider(entry.obj.localId) ?: continue
@@ -270,6 +296,9 @@ object RenderMetadataOverlayCollector {
                 if (collBuf != null) {
                     emitCollisionSkeleton(collBuf, entry.worldPos, entry.worldRot, pose)
                 }
+            }
+            if (jointBuf != null) {
+                lastAvatarJointBufferReallocations = jointBuf.reallocationCount
             }
             jointBuf?.toBatch(RenderMetadataOverlay.AVATAR_JOINTS, COLOR_AVATAR_JOINT)?.let { batches.add(it) }
             collBuf?.toBatch(RenderMetadataOverlay.COLLISION_SKELETON, COLOR_COLLISION_SKELETON)?.let { batches.add(it) }

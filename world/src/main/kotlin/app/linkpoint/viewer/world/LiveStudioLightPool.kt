@@ -5,6 +5,8 @@ import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.StudioLightSlot
 import app.linkpoint.core.scene.StudioLightState
+import app.linkpoint.viewer.world.shared.SharedStudioLightBudgetPartitioner
+import app.linkpoint.viewer.world.shared.StudioLightBudgetPartition
 
 internal const val CONSTRAINED_POWER_STUDIO_LIGHT_CAP = 1
 internal const val CONSTRAINED_DEVICE_STUDIO_LIGHT_CAP = 2
@@ -34,13 +36,9 @@ internal fun allowedFilamentStudioLightCount(
 
 /**
  * Canonical slot priority order when Filament studio lights are trimmed below 3 slots:
- * Key first, then Rim, then Fill (matching GLES studio light prioritization).
+ * Key first, then Rim, then Fill (shared with GLES via [SharedStudioLightBudgetPartitioner]).
  */
-internal fun filamentStudioLightPriority(slot: StudioLightSlot): Int = when (slot) {
-    StudioLightSlot.KEY -> 0
-    StudioLightSlot.RIM -> 1
-    StudioLightSlot.FILL -> 2
-}
+internal fun filamentStudioLightPriority(slot: StudioLightSlot): Int = SharedStudioLightBudgetPartitioner.slotPriority(slot)
 
 /**
  * Order resolved studio lights in canonical priority order (`Key`, `Rim`, `Fill`) and
@@ -49,13 +47,30 @@ internal fun filamentStudioLightPriority(slot: StudioLightSlot): Int = when (slo
 internal fun prioritizeFilamentStudioLights(
     studioLights: List<ResolvedStudioLight>,
     maxAllowedLights: Int,
-): List<ResolvedStudioLight> {
-    if (maxAllowedLights <= 0 || studioLights.isEmpty()) return emptyList()
-    val limit = minOf(StudioLightState.MAX_SLOTS, maxAllowedLights)
-    return studioLights
-        .sortedBy { filamentStudioLightPriority(it.slot) }
-        .take(limit)
-}
+): List<ResolvedStudioLight> = SharedStudioLightBudgetPartitioner.prioritize(
+    resolvedStudioLights = studioLights,
+    maxLights = maxAllowedLights,
+)
+
+/**
+ * Partition [maxFilamentLocalLights] between Filament studio portrait lights and world prim local
+ * lights using [SharedStudioLightBudgetPartitioner], respecting Filament's device-tier and power
+ * caps ([allowedFilamentStudioLightCount]).
+ */
+internal fun partitionFilamentStudioLights(
+    resolvedStudioLights: List<ResolvedStudioLight>,
+    maxFilamentLocalLights: Int,
+    powerPolicy: FilamentPowerLoadPolicy,
+    deviceTier: DeviceTier,
+): StudioLightBudgetPartition = SharedStudioLightBudgetPartitioner.partition(
+    resolvedStudioLights = resolvedStudioLights,
+    maxLocalLights = maxFilamentLocalLights,
+    maxStudioLights = allowedFilamentStudioLightCount(
+        maxFilamentLocalLights = maxFilamentLocalLights,
+        powerPolicy = powerPolicy,
+        deviceTier = deviceTier,
+    ),
+)
 
 /**
  * Pure-Kotlin 3-slot entity pool synchronizer for live Filament studio point lights.

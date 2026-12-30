@@ -483,6 +483,21 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         }
         val triplanarFadeStart = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeStartMeters else 0f
         val triplanarFadeEnd = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeEndMeters else 0f
+        val regionSnapshots = app.linkpoint.viewer.world.TerrainEdgeStitcher.buildRegionSnapshots(
+            rootHandle = region.handle,
+            rootRegion = region,
+            rootHeightmap = session.heightmap,
+            neighbors = session.worldRegions.neighborEntries(excludeHandle = region.handle),
+        )
+        val rootNeighbors = app.linkpoint.viewer.world.TerrainEdgeStitcher.resolveAdjacentHeights(
+            targetHandle = region.handle,
+            targetSizeX = region.regionSizeX,
+            targetSizeY = region.regionSizeY,
+            candidates = regionSnapshots,
+        )
+        val rootScaleX = (region.regionSizeX.coerceAtLeast(256f)) / 256f
+        val rootScaleY = (region.regionSizeY.coerceAtLeast(256f)) / 256f
+        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
         envPasses?.updateTerrain(
             session.heightmap,
             region.terrain,
@@ -501,10 +516,28 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             camX = camPos[0],
             camY = camPos[1],
             camZ = camPos[2],
-            effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
+            effectiveLodFactor = effectiveLod,
             budgetTier = currentBudget.tier,
             minStep = minTerrainStep,
             rlvaCameraTextureOverride = rlvaCameraTextureOverride,
+            offsetX = 0f,
+            offsetY = 0f,
+            scaleX = rootScaleX,
+            scaleY = rootScaleY,
+            neighbors = rootNeighbors,
+        )
+        envPasses?.updateNeighborTerrains(
+            rootRegion = region,
+            rootHeightmap = session.heightmap,
+            worldRegions = session.worldRegions,
+            nowNanos = nowNanos,
+            camX = camPos[0],
+            camY = camPos[1],
+            camZ = camPos[2],
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
+            effectiveLodFactor = effectiveLod,
+            budgetTier = currentBudget.tier,
+            maxChunksPerFrame = maxTerrainChunksPerFrame,
         )
     }
 
@@ -1217,6 +1250,17 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         updateObjectTransform(d, o, c.pos, c.rot, ownerAv, attachRoot, nowNanos = nowNanos)
     }
 
+    if (syncNeighborObjects(
+            nowNanos = nowNanos,
+            camVec = camVec,
+            drawDist = drawDist,
+            filter = filter,
+            derenderedIds = derenderedIds,
+        )
+    ) {
+        drawSetMutated = true
+    }
+
     val toRemove = ArrayList<Long>()
     for ((localId, d) in drawn.entries) {
         if (localId !in keep) {
@@ -1517,20 +1561,21 @@ internal fun GlesWorldRenderer.syncLights(
     // Filament renderer (same spherical orbit, Kelvin + RGB gel mixing, and
     // thermal cap). Prioritizes Key, Rim, then Fill when maxLights < 3, and
     // emits nothing (and claims no thermal cap) when maxLights == 0.
-    val resolvedStudioLights = if (maxLights > 0) {
-        prioritizeGlesStudioLights(
-            studioLights = StudioLight.resolveAll(
+    val studioPartition = if (maxLights > 0) {
+        app.linkpoint.viewer.world.shared.SharedStudioLightBudgetPartitioner.partition(
+            resolvedStudioLights = StudioLight.resolveAll(
                 state = studioState,
                 eye = pose.eye,
                 target = pose.center,
                 up = pose.up,
                 thermalThrottling = thermalThrottling,
             ),
-            maxLights = maxLights,
+            maxLocalLights = maxLights,
         )
     } else {
-        emptyList()
+        app.linkpoint.viewer.world.shared.StudioLightBudgetPartition.EMPTY
     }
+    val resolvedStudioLights = studioPartition.keptStudioLights
     _studioLightThermalCapActive.value = resolvedStudioLights.any { it.thermallyCapped }
     val texCache = textures
     val resolvedProjectors =
@@ -1592,7 +1637,7 @@ internal fun GlesWorldRenderer.syncLights(
         LocalLightBudgeter.selectTopLights(
             candidates = candidates,
             cameraPos = eye,
-            maxLights = (maxLights - resolvedStudioLights.size).coerceAtLeast(0),
+            maxLights = studioPartition.remainingWorldLocalLights,
             maxRangeMeters = effectsBudget.maxLightRangeMeters,
             idOf = { it.first },
             posOf = { Vec3(it.second.x, it.second.y, it.second.z) },

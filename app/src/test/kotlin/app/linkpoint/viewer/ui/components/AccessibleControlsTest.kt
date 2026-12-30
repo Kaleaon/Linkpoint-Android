@@ -2992,6 +2992,7 @@ class AccessibleControlsTest {
                 if (pointerMatches.isEmpty()) return@forEach
                 val hasFocusable = listOf(".focusable(", ".linkpointFocusable(", ".linkpointDpadCapture(").any { it in src }
                 val hasOnKeyEvent = listOf(".onKeyEvent", ".linkpointDpadCapture(").any { it in src }
+                val hasKeyboardAccessibleTabs = ".shellTabSelectable(" in src
                 for (match in pointerMatches) {
                     val window = src.substring(match.range.first, (match.range.first + 280).coerceAtMost(src.length))
                     if (window.contains("PointerEventPass.Final")) continue
@@ -3001,7 +3002,7 @@ class AccessibleControlsTest {
                     ) {
                         continue
                     }
-                    if (!hasFocusable || !hasOnKeyEvent) {
+                    if (!hasKeyboardAccessibleTabs && (!hasFocusable || !hasOnKeyEvent)) {
                         val line = src.substring(0, match.range.first).count { it == '\n' } + 1
                         violations += "${file.name}:$line uses raw pointerInput without focusable() and onKeyEvent"
                     }

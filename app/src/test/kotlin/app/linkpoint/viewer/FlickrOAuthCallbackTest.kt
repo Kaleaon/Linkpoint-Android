@@ -4,10 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.FlickrConsumerCredentials
 import app.linkpoint.core.net.FlickrOAuthToken
 import app.linkpoint.core.net.FlickrRequestToken
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.data.FlickrAccountStore
+import app.linkpoint.viewer.net.OkHttpViewerHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -15,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -247,5 +252,73 @@ class FlickrOAuthCallbackTest {
             assertEquals("@RecreatedUser", FlickrAccountStore.loadAccount(prefs)?.displayHandle())
             assertNull(FlickrAccountStore.loadPendingRequestToken(prefs))
         }
+    }
+
+    @Test
+    fun coldStartCompleterUsesInjectedHttpAndHostPublicHttpSharesBoundedPool() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val publicHttp = host.publicHttp as OkHttpViewerHttp
+        assertNotNull(host.sharedHttpConnectionPool)
+        assertSame(host.sharedHttpConnectionPool, publicHttp.activeConnectionPool)
+        val blocked = runCatching { publicHttp.get("http://127.0.0.1:8080/flickr") }.exceptionOrNull()
+        assertTrue("host.publicHttp must enforce PUBLIC_ONLY, got $blocked", blocked is EndpointBlockedException)
+
+        val prefs = host.prefs
+        val nowMs = 1_700_000_000_000L
+        FlickrAccountStore.savePendingRequestToken(
+            prefs = prefs,
+            requestToken = FlickrRequestToken(
+                token = "injected-req-tok",
+                tokenSecret = "injected-req-sec",
+                authorizeUrl = "https://www.flickr.com/services/oauth/authorize?oauth_token=injected-req-tok&perms=write",
+            ),
+            nowMs = nowMs,
+        )
+        val httpCalls = AtomicInteger(0)
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(
+                    status = 200,
+                    body = "oauth_token=inj-acc&oauth_token_secret=inj-sec&username=InjectedUser&user_nsid=777%40N00"
+                        .toByteArray(Charsets.UTF_8),
+                )
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(
+                    status = 200,
+                    body = "oauth_token=inj-acc&oauth_token_secret=inj-sec&username=InjectedUser&user_nsid=777%40N00"
+                        .toByteArray(Charsets.UTF_8),
+                )
+            }
+        }
+
+        val result = FlickrOAuthColdStartCompleter.complete(
+            prefs = prefs,
+            callback = FlickrOAuthCallback(oauthToken = "injected-req-tok", oauthVerifier = "555-666"),
+            http = fakeHttp,
+            buildConsumerCredentials = FlickrConsumerCredentials("test-key", "test-secret"),
+            ioDispatcher = Dispatchers.Unconfined,
+            nowMs = nowMs + 1_000L,
+        )
+
+        assertTrue("Expected Connected, got $result", result is FlickrOAuthColdStartResult.Connected)
+        assertEquals(1, httpCalls.get())
+        assertEquals("@InjectedUser", FlickrAccountStore.loadAccount(prefs)?.displayHandle())
     }
 }

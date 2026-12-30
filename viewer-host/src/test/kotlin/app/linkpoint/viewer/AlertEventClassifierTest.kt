@@ -22,6 +22,9 @@ import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.GroupNotificationDecision
+import app.linkpoint.viewer.data.GroupNotificationDecisionKind
+import app.linkpoint.viewer.data.GroupNotificationSuppressionReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -120,10 +123,10 @@ class AlertEventClassifierTest {
                 timestampMs = 2_000L,
             ),
         )
-        assertEquals(UiSoundEffect.GROUP_NOTICE, notice.soundEffect)
-        assertEquals(UiSoundCategory.IM_AND_GROUPS, notice.soundCategory)
-        assertEquals(AlertBackgroundChannel.GROUP_CHAT, notice.backgroundChannel)
-        assertEquals(groupId, notice.senderId)
+        assertEquals(UiSoundEffect.GROUP_NOTICE, notice?.soundEffect)
+        assertEquals(UiSoundCategory.IM_AND_GROUPS, notice?.soundCategory)
+        assertEquals(AlertBackgroundChannel.GROUP_CHAT, notice?.backgroundChannel)
+        assertEquals(groupId, notice?.senderId)
     }
 
     @Test
@@ -638,5 +641,105 @@ class AlertEventClassifierTest {
         assertFalse(classification.bypassSystemDnd)
         assertEquals(AlertPriority.HIGH, classification.priority)
         assertEquals(UiSoundCooldownBucket.ALERT, classification.cooldownBucket)
+    }
+
+    @Test
+    fun `classifyGroupNotice escalates critical policy decision, suppresses non-immediate decisions, and supports keyword matcher fallback`() {
+        val groupId = UUID.randomUUID()
+        val notice = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders",
+            senderName = "Officer",
+            subject = "Urgent Deploy",
+            body = "Region restart in 5 minutes",
+            timestampMs = 1_000L,
+        )
+
+        val critical = AlertEventClassifier.classifyGroupNotice(
+            notice = notice,
+            policyDecision = GroupNotificationDecision(
+                kind = GroupNotificationDecisionKind.ALLOW_CRITICAL,
+                reason = GroupNotificationSuppressionReason.NONE,
+                matchedPositiveKeyword = true,
+            ),
+        )
+        assertNotNull(critical)
+        assertEquals(UiSoundEffect.KEYWORD_ALERT, critical?.soundEffect)
+        assertEquals(AlertBackgroundChannel.KEYWORD_ALERTS, critical?.backgroundChannel)
+        assertEquals(AlertPriority.CRITICAL, critical?.priority)
+        assertEquals(UiSoundCooldownBucket.KEYWORD_ALERT, critical?.cooldownBucket)
+        assertEquals(groupId, critical?.senderId)
+
+        val routine = AlertEventClassifier.classifyGroupNotice(
+            notice = notice,
+            policyDecision = GroupNotificationDecision(
+                kind = GroupNotificationDecisionKind.ALLOW_IMMEDIATE,
+                reason = GroupNotificationSuppressionReason.NONE,
+            ),
+        )
+        assertNotNull(routine)
+        assertEquals(UiSoundEffect.GROUP_NOTICE, routine?.soundEffect)
+        assertEquals(AlertBackgroundChannel.GROUP_CHAT, routine?.backgroundChannel)
+        assertEquals(AlertPriority.NORMAL, routine?.priority)
+        assertEquals(UiSoundCooldownBucket.IM_AND_GROUPS, routine?.cooldownBucket)
+        assertEquals(groupId, routine?.senderId)
+
+        assertNull(
+            AlertEventClassifier.classifyGroupNotice(
+                notice = notice,
+                policyDecision = GroupNotificationDecision(
+                    kind = GroupNotificationDecisionKind.SUPPRESS,
+                    reason = GroupNotificationSuppressionReason.NEGATIVE_KEYWORD,
+                ),
+            ),
+        )
+        assertNull(
+            AlertEventClassifier.classifyGroupNotice(
+                notice = notice,
+                policyDecision = GroupNotificationDecision(
+                    kind = GroupNotificationDecisionKind.BATCH_DIGEST,
+                    reason = GroupNotificationSuppressionReason.BATCHED_DIGEST,
+                ),
+            ),
+        )
+
+        // Fallback keywordMatcher without policyDecision escalates positive matches and suppresses negative keywords.
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "deploy",
+                rawNegativeKeywords = "raffle",
+                includeAvatarName = false,
+                wholeWordsOnly = true,
+                watchLocalChat = false,
+                watchPrivateIm = false,
+                watchGroupChat = true,
+            ),
+        )
+        val matcherEscalated = AlertEventClassifier.classifyGroupNotice(
+            notice = notice,
+            keywordMatcher = matcher,
+        )
+        assertEquals(UiSoundEffect.KEYWORD_ALERT, matcherEscalated?.soundEffect)
+        assertEquals(AlertBackgroundChannel.KEYWORD_ALERTS, matcherEscalated?.backgroundChannel)
+        assertEquals(AlertPriority.CRITICAL, matcherEscalated?.priority)
+        assertEquals(UiSoundCooldownBucket.KEYWORD_ALERT, matcherEscalated?.cooldownBucket)
+
+        assertNull(
+            AlertEventClassifier.classifyGroupNotice(
+                notice = notice.copy(body = "deploy raffle promo"),
+                keywordMatcher = matcher,
+            ),
+        )
+
+        val matcherRoutine = AlertEventClassifier.classifyGroupNotice(
+            notice = notice.copy(subject = "Weekly Meeting", body = "Starts at 5pm"),
+            keywordMatcher = matcher,
+        )
+        assertEquals(UiSoundEffect.GROUP_NOTICE, matcherRoutine?.soundEffect)
+        assertEquals(AlertBackgroundChannel.GROUP_CHAT, matcherRoutine?.backgroundChannel)
+        assertEquals(AlertPriority.NORMAL, matcherRoutine?.priority)
+        assertEquals(UiSoundCooldownBucket.IM_AND_GROUPS, matcherRoutine?.cooldownBucket)
     }
 }

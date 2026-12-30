@@ -2611,6 +2611,85 @@ class FilamentRenderPolicyTest {
     }
 
     @Test
+    fun `resolveVignette enforces deviceTier, capOptionalPostFx, and powerPolicy while preserving clamped geometry`() {
+        val standardEnabled = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.65f,
+            roundness = 0.4f,
+            feather = 0.25f,
+            deviceTier = DeviceTier.STANDARD,
+            capOptionalPostFx = false,
+            powerPolicy = FilamentPowerLoadPolicy(),
+        )
+        assertTrue(standardEnabled.enabled)
+        assertEquals(0.65f, standardEnabled.midPoint, 1e-5f)
+        assertEquals(0.4f, standardEnabled.roundness, 1e-5f)
+        assertEquals(0.25f, standardEnabled.feather, 1e-5f)
+
+        val highEndEnabled = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.65f,
+            roundness = 0.4f,
+            feather = 0.25f,
+            deviceTier = DeviceTier.HIGH_END,
+            capOptionalPostFx = false,
+            powerPolicy = FilamentPowerLoadPolicy(),
+        )
+        assertTrue(highEndEnabled.enabled)
+
+        val constrained = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 1.5f,
+            roundness = -0.2f,
+            feather = 0.01f,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse("CONSTRAINED tier must disable vignette", constrained.enabled)
+        assertEquals(1.0f, constrained.midPoint, 1e-5f)
+        assertEquals(0.0f, constrained.roundness, 1e-5f)
+        assertEquals(0.05f, constrained.feather, 1e-5f)
+
+        val capped = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.6f,
+            roundness = 0.35f,
+            feather = 0.3f,
+            deviceTier = DeviceTier.HIGH_END,
+            capOptionalPostFx = true,
+        )
+        assertFalse("capOptionalPostFx must disable vignette", capped.enabled)
+        assertEquals(0.6f, capped.midPoint, 1e-5f)
+        assertEquals(0.35f, capped.roundness, 1e-5f)
+        assertEquals(0.3f, capped.feather, 1e-5f)
+
+        val batterySaver = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.6f,
+            roundness = 0.35f,
+            feather = 0.3f,
+            deviceTier = DeviceTier.HIGH_END,
+            powerPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true),
+        )
+        assertFalse("Battery Saver power policy must disable vignette", batterySaver.enabled)
+        assertEquals(0.6f, batterySaver.midPoint, 1e-5f)
+        assertEquals(0.35f, batterySaver.roundness, 1e-5f)
+        assertEquals(0.3f, batterySaver.feather, 1e-5f)
+
+        val thermalThrottled = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.6f,
+            roundness = 0.35f,
+            feather = 0.3f,
+            deviceTier = DeviceTier.HIGH_END,
+            powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+        )
+        assertFalse("Thermal throttling power policy must disable vignette", thermalThrottled.enabled)
+        assertEquals(0.6f, thermalThrottled.midPoint, 1e-5f)
+        assertEquals(0.35f, thermalThrottled.roundness, 1e-5f)
+        assertEquals(0.3f, thermalThrottled.feather, 1e-5f)
+    }
+
+    @Test
     fun `resolveViewQuality and resolveTaaQuality apply preset-tiered TAA policy with FSR sharpening exclusion and throttle step-downs`() {
         // Presets 0..3 (Low..Mid-High) do not enable TAA by default.
         for (preset in 0..3) {

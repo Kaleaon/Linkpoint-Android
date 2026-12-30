@@ -1153,6 +1153,12 @@ fun InventoryScreen(
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                         showOutfitNotice = ::showOutfitNotice,
                         showOutfitError = ::showOutfitError,
+                        otherPaneTarget = otherPaneTarget,
+                        isTargetForOtherPane = isTargetForOtherPane,
+                        currentFolderDisplayName = currentFolderDisplayName,
+                        onMoveSelectionToOtherPane = actionRunners::moveSelectionToOtherPane,
+                        onCopySelectionToOtherPane = actionRunners::copySelectionToOtherPane,
+                        onLinkSelectionToOtherPane = actionRunners::linkSelectionToOtherPane,
                     )
                 } else {
                     ClassicInventoryBody(

@@ -63,9 +63,9 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -562,8 +562,9 @@ internal fun OutfitsWornSubView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .audioClickable(
+                            .themedAudioClickable(
                                 role = Role.Button,
+                                shape = MaterialTheme.shapes.small,
                                 onClickLabel = stringResource(if (diagnosticsExpanded) R.string.outfits_diagnostics_collapse_cd else R.string.outfits_diagnostics_expand_cd),
                             ) { diagnosticsExpanded = !diagnosticsExpanded }
                             .linkpointExpandableState(

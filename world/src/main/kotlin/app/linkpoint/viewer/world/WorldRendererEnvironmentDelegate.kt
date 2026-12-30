@@ -902,14 +902,17 @@ internal class WorldRendererEnvironmentDelegate(
      * non-shadow-casting Filament point lights (Key, Fill, Rim) positioned in spherical
      * coordinates around the subject focus, resolved by [StudioLight] with RGB gel
      * mixing and thermal intensity capping. Entities are local render state only — never
-     * sent to the grid — and inactive slots are destroyed cleanly.
+     * sent to the grid — and inactive or budget-trimmed slots are destroyed cleanly.
+     *
+     * Returns the remaining local-light budget (`maxFilamentLocalLights - activeStudioLightCount`,
+     * clamped to `>= 0`) for world prim local lights on this frame.
      */
     fun syncStudioLight(
         state: StudioLightState,
         pose: CameraPose,
         maxFilamentLocalLights: Int,
         powerPolicy: FilamentPowerLoadPolicy,
-    ) {
+    ): Int {
         with(host) {
             val maxAllowedLights = allowedFilamentStudioLightCount(
                 maxFilamentLocalLights = maxFilamentLocalLights,
@@ -917,22 +920,25 @@ internal class WorldRendererEnvironmentDelegate(
                 deviceTier = deviceTier,
             )
             val resolved = if (maxAllowedLights > 0) {
-                prioritizeFilamentStudioLights(
-                    studioLights = StudioLight.resolveAll(
-                        state = state,
-                        eye = pose.eye,
-                        target = pose.center,
-                        up = pose.up,
-                        thermalThrottling = powerPolicy.thermalThrottling,
-                    ),
-                    maxAllowedLights = maxAllowedLights,
+                StudioLight.resolveAll(
+                    state = state,
+                    eye = pose.eye,
+                    target = pose.center,
+                    up = pose.up,
+                    thermalThrottling = powerPolicy.thermalThrottling,
                 )
             } else {
                 emptyList()
             }
+            val partition = partitionFilamentStudioLights(
+                resolvedStudioLights = resolved,
+                maxFilamentLocalLights = maxFilamentLocalLights,
+                powerPolicy = powerPolicy,
+                deviceTier = deviceTier,
+            )
             _studioLightThermalCapActive.value = syncStudioLightPool(
                 pool = studioLightEntities,
-                resolvedLights = resolved,
+                resolvedLights = partition.keptStudioLights,
                 createLight = { light ->
                     val entity = EntityManager.get().create()
                     LightManager.Builder(LightManager.Type.POINT)
@@ -961,6 +967,7 @@ internal class WorldRendererEnvironmentDelegate(
                     EntityManager.get().destroy(entity)
                 },
             )
+            return partition.remainingWorldLocalLights
         }
     }
 
@@ -1123,7 +1130,20 @@ internal class WorldRendererEnvironmentDelegate(
                 postProcessingSupported = postProcessingSupported,
                 cubemapCaptureActive = cubemapCaptureActive,
             ).requiresPostProcessing
-            val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
+            val vignettePlan = FilamentRenderPolicy.resolveVignette(
+                enabled = grade.vignetteEnabled && !cubemapCaptureActive,
+                midPoint = grade.vignetteMidPoint,
+                roundness = grade.vignetteRoundness,
+                feather = grade.vignetteFeather,
+                deviceTier = deviceTier,
+                capOptionalPostFx = capOptionalPostFx || cubemapCaptureActive,
+                powerPolicy = powerPolicy,
+            )
+            val gradeRequiresPost =
+                grade.colorGradingActive ||
+                    (grade.dofEnabled && !capOptionalPostFx && !cubemapCaptureActive) ||
+                    vignettePlan.enabled
+            val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || gradeRequiresPost || qualityRequiresPost
             val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
                 requestedEnabled = grade.dofEnabled && postRequiredByPasses && !cubemapCaptureActive,
                 deviceTier = deviceTier,
@@ -1131,12 +1151,6 @@ internal class WorldRendererEnvironmentDelegate(
                 capOptionalPostFx = capOptionalPostFx || cubemapCaptureActive,
                 powerPolicy = powerPolicy,
                 cocScale = grade.dofCocScale,
-            )
-            val vignettePlan = FilamentRenderPolicy.resolveVignette(
-                enabled = grade.vignetteEnabled && !cubemapCaptureActive,
-                midPoint = grade.vignetteMidPoint,
-                roundness = grade.vignetteRoundness,
-                feather = grade.vignetteFeather,
             )
             val pendingUltraPromotion =
                 appliedColorGradingKey != null &&
@@ -1322,6 +1336,7 @@ internal class WorldRendererEnvironmentDelegate(
                 filamentViewRequiresPostProcessing = filamentViewRequiresPost,
                 linearOutputRequiresSrgbEncode = true,
                 postProcessingSupported = postProcessingSupported,
+                vignetteEnabled = vignettePlan.enabled,
             )
             if (appliedPostProcessingEnabled != targetPostProcessingEnabled) {
                 view.isPostProcessingEnabled = targetPostProcessingEnabled

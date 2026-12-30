@@ -4,6 +4,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.StudioLightSlot
 import app.linkpoint.core.scene.StudioLightState
+import app.linkpoint.viewer.world.shared.SharedStudioLightBudgetPartitioner
 
 /**
  * Map a resolved client-only studio light onto the GLES point-light
@@ -29,11 +30,7 @@ internal fun glesStudioLightUniform(resolved: ResolvedStudioLight): GlesLightUni
  * Priority order for GLES studio light slots when the device's point-light
  * budget (`maxLights`) is smaller than 3: Key first, then Rim, then Fill.
  */
-internal fun glesStudioLightPriority(slot: StudioLightSlot): Int = when (slot) {
-    StudioLightSlot.KEY -> 0
-    StudioLightSlot.RIM -> 1
-    StudioLightSlot.FILL -> 2
-}
+internal fun glesStudioLightPriority(slot: StudioLightSlot): Int = SharedStudioLightBudgetPartitioner.slotPriority(slot)
 
 /**
  * Order resolved studio lights in GLES priority order (`Key`, `Rim`, `Fill`) and
@@ -42,13 +39,10 @@ internal fun glesStudioLightPriority(slot: StudioLightSlot): Int = when (slot) {
 internal fun prioritizeGlesStudioLights(
     studioLights: List<ResolvedStudioLight>,
     maxLights: Int,
-): List<ResolvedStudioLight> {
-    if (maxLights <= 0 || studioLights.isEmpty()) return emptyList()
-    val limit = minOf(StudioLightState.MAX_SLOTS, maxLights)
-    return studioLights
-        .sortedBy { glesStudioLightPriority(it.slot) }
-        .take(limit)
-}
+): List<ResolvedStudioLight> = SharedStudioLightBudgetPartitioner.prioritize(
+    resolvedStudioLights = studioLights,
+    maxLights = maxLights,
+)
 
 /**
  * Merge up to three studio lights into the budgeted prim-light selection.
@@ -63,10 +57,13 @@ internal fun mergeGlesStudioLight(
     maxLights: Int,
 ): List<GlesLightUniform> {
     if (maxLights <= 0) return emptyList()
-    val prioritized = prioritizeGlesStudioLights(studioLights, maxLights)
-    if (prioritized.isEmpty()) return selected.take(maxLights)
-    val studioUniforms = prioritized.map { glesStudioLightUniform(it) }
-    val remaining = (maxLights - studioUniforms.size).coerceAtLeast(0)
+    val partition = SharedStudioLightBudgetPartitioner.partition(
+        resolvedStudioLights = studioLights,
+        maxLocalLights = maxLights,
+    )
+    if (partition.keptStudioLights.isEmpty()) return selected.take(maxLights)
+    val studioUniforms = partition.keptStudioLights.map { glesStudioLightUniform(it) }
+    val remaining = partition.remainingWorldLocalLights
     return if (remaining == 0) studioUniforms else studioUniforms + selected.take(remaining)
 }
 

@@ -68,6 +68,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     maxRequests: Int = DEFAULT_MAX_REQUESTS,
     private val connectionPool: ConnectionPool? = null,
     private val proxyConfigProvider: () -> ProxyConfig = { ProxyConfig.DISABLED },
+    dispatcher: Dispatcher? = null,
 ) : Http {
     init {
         require(connectWriteTimeoutCapMs > 0) {
@@ -81,7 +82,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         }
     }
 
-    val dispatcher: Dispatcher = Dispatcher().apply {
+    val dispatcher: Dispatcher = dispatcher ?: Dispatcher().apply {
         this.maxRequests = maxRequests
         this.maxRequestsPerHost = maxRequestsPerHost
     }
@@ -175,7 +176,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     }
 
     private val policyClient: OkHttpClient = baseClient.newBuilder()
-        .dispatcher(dispatcher)
+        .dispatcher(this.dispatcher)
         .apply {
             if (connectionPool != null) {
                 val _ = connectionPool(connectionPool)

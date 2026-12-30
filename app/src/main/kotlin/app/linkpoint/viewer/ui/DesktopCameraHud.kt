@@ -245,6 +245,7 @@ internal fun DesktopCameraHud(
                         minHeight = buttonMinSize,
                         chromeTestTag = "desktop_camera_hud_close_orb",
                         sound = UiInteractionSound.DRAWER_CLOSE,
+                        glyph = MacAquaTrafficLightGlyph.CLOSE,
                     )
                 }
                 if (lcarsSweepColors != null) {
