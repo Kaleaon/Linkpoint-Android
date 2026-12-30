@@ -110,6 +110,7 @@ import app.linkpoint.viewer.data.notifyMcpApprovals
 import app.linkpoint.viewer.data.notifyMissedVoiceCalls
 import app.linkpoint.viewer.data.notifyPrivateIm
 import app.linkpoint.viewer.data.notifyRadarAlerts
+import app.linkpoint.viewer.data.notifyScheduledGroupNotices
 import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.data.performanceMonitorEnabled
@@ -427,6 +428,7 @@ class ViewerHostSettingsBackupController(
         host.notifyRadarAlerts.value = prefs.notifyRadarAlerts
         host.notifyMcpApprovals.value = prefs.notifyMcpApprovals
         host.notifyEventReminders.value = prefs.notifyEventReminders
+        host.notifyScheduledGroupNotices.value = prefs.notifyScheduledGroupNotices
         host.radarAlertChatRange.value = prefs.radarAlertChatRange
         host.radarAlertDrawDistance.value = prefs.radarAlertDrawDistance
         host.radarAlertRegion.value = prefs.radarAlertRegion

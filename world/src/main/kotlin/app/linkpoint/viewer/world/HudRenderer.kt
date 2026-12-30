@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -97,6 +98,7 @@ class HudRenderer(
     private val hudCamera: Camera = engine.createCamera(hudCameraEntity)
     private val slots = LinkedHashMap<Long, HudSlot>()
     private val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    private var texAnimFrameCounter = 0L
     private val angularTransformScratch = FloatArray(7)
     private val angularMatrixScratch = FloatArray(16)
     private var aspect = 1f
@@ -373,8 +375,10 @@ class HudRenderer(
         elapsedSeconds: Float,
         rm: RenderableManager,
         nowNanos: Long = 0L,
+        stepDivisor: Int = SharedTextureAnimPolicy.HUD_FULL_STEP_DIVISOR,
     ) {
         if (destroyed || slots.isEmpty() || !host.canShowHuds()) return
+        val frameIndex = texAnimFrameCounter++
         for (slot in slots.values) {
             val animIds = slot.texAnimMemberIds
             if (animIds.isEmpty()) continue
@@ -405,6 +409,8 @@ class HudRenderer(
                         }.isSuccess
                     }
                 },
+                frameIndex = frameIndex,
+                stepDivisor = stepDivisor,
             )
         }
     }

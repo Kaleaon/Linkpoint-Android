@@ -13,16 +13,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TitleCard
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCommand
@@ -30,6 +30,16 @@ import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.wear.R
 import kotlinx.coroutines.CancellationException
+
+@Composable
+private fun wearOfferKindLabel(kind: WearOfferKind): String = when (kind) {
+    WearOfferKind.LURE -> stringResource(R.string.wear_offer_kind_lure)
+    WearOfferKind.FRIEND -> stringResource(R.string.wear_offer_kind_friend)
+    WearOfferKind.INVENTORY -> stringResource(R.string.wear_offer_kind_inventory)
+    WearOfferKind.GROUP_INVITE -> stringResource(R.string.wear_offer_kind_group)
+    WearOfferKind.TELEPORT_REQUEST -> stringResource(R.string.wear_offer_kind_tp_request)
+    WearOfferKind.CONFERENCE_INVITE -> stringResource(R.string.wear_offer_kind_conference)
+}
 
 @Composable
 internal fun WearOffersScreen(
@@ -68,7 +78,7 @@ internal fun WearOffersScreen(
                 Text(
                     text = stringResource(R.string.wear_offers_title),
                     color = palette.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -112,33 +122,22 @@ internal fun WearOffersScreen(
         } else {
             norm.offers.forEach { offer ->
                 item(key = "offer_card_${offer.id}") {
-                    val kindLabel = when (offer.kind) {
-                        WearOfferKind.LURE -> stringResource(R.string.wear_offer_kind_lure)
-                        WearOfferKind.FRIEND -> stringResource(R.string.wear_offer_kind_friend)
-                        WearOfferKind.INVENTORY -> stringResource(R.string.wear_offer_kind_inventory)
-                        WearOfferKind.GROUP_INVITE -> stringResource(R.string.wear_offer_kind_group)
-                        WearOfferKind.TELEPORT_REQUEST -> stringResource(R.string.wear_offer_kind_tp_request)
-                        WearOfferKind.CONFERENCE_INVITE -> stringResource(R.string.wear_offer_kind_conference)
-                    }
+                    val kindLabel = wearOfferKindLabel(offer.kind)
                     val badgeColor = if (offer.requiresAcceptConfirmation) {
                         palette.away
                     } else {
                         palette.online
                     }
-                    TitleCard(
-                        onClick = {},
-                        enabled = false,
-                        colors = CardDefaults.cardColors(
-                            containerColor = palette.cardSurface,
-                            contentColor = palette.textSecondary,
-                            titleColor = palette.textPrimary,
-                            timeColor = badgeColor,
-                        ),
+                    WearInfoCard(
+                        containerColor = palette.cardSurface,
+                        contentColor = palette.textSecondary,
+                        titleColor = palette.textPrimary,
+                        timeColor = badgeColor,
                         transformation = SurfaceTransformation(transformationSpec),
                         title = {
                             Text(
                                 text = isolateWearDynamicName(offer.fromName),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
@@ -146,7 +145,7 @@ internal fun WearOffersScreen(
                             Text(
                                 text = kindLabel,
                                 color = badgeColor,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
@@ -160,14 +159,14 @@ internal fun WearOffersScreen(
                             Text(
                                 text = stringResource(R.string.wear_offers_fee_linden, offer.membershipFee),
                                 color = palette.away,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         } else if (detailLabel != null) {
                             Text(
                                 text = isolateWearDynamicName(detailLabel),
                                 color = palette.textPrimary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -182,6 +181,18 @@ internal fun WearOffersScreen(
                 }
 
                 item(key = "offer_actions_${offer.id}") {
+                    val kindLabel = wearOfferKindLabel(offer.kind)
+                    val senderName = isolateWearDynamicName(offer.fromName)
+                    val acceptDescription = stringResource(
+                        R.string.wear_offer_accept_cd,
+                        kindLabel,
+                        senderName,
+                    )
+                    val declineDescription = stringResource(
+                        R.string.wear_offer_decline_cd,
+                        kindLabel,
+                        senderName,
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -211,12 +222,13 @@ internal fun WearOffersScreen(
                             label = {
                                 Text(
                                     text = stringResource(R.string.wear_action_accept),
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .semantics { contentDescription = acceptDescription }
                                 .testTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}${offer.id}"),
                         )
                         WearAudioCompactButton(
@@ -237,12 +249,13 @@ internal fun WearOffersScreen(
                             label = {
                                 Text(
                                     text = stringResource(R.string.wear_action_decline),
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .semantics { contentDescription = declineDescription }
                                 .testTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}${offer.id}"),
                         )
                     }
@@ -259,7 +272,7 @@ internal fun WearOffersScreen(
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
@@ -340,7 +353,7 @@ internal fun WearOffersScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_accept),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -357,7 +370,7 @@ internal fun WearOffersScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_cancel),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },

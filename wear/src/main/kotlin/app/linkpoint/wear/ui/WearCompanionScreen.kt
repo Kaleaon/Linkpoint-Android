@@ -17,6 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavController
@@ -45,7 +48,6 @@ import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.wear.R
 import app.linkpoint.wear.data.WearCommandResult
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class WearDestination {
@@ -85,7 +87,9 @@ object WearCompanionTestTags {
     const val IM_LIST = "wear_im_list"
     const val IM_EMPTY_TEXT = "wear_im_empty_text"
     const val IM_THREAD_PREFIX = "wear_im_thread_"
+    const val IM_THREAD_PREVIEW_CARD = "wear_im_thread_preview_card"
     const val IM_DICTATE_CHIP = "wear_im_dictate_chip"
+    const val IM_DICTATE_UNAVAILABLE_TEXT = "wear_im_dictate_unavailable_text"
     const val IM_CANNED_CHIP_PREFIX = "wear_im_canned_"
 
     const val RADAR_LIST = "wear_radar_list"
@@ -180,10 +184,11 @@ internal fun WearCommandFeedbackBanner(
                 text = stringResource(R.string.wear_command_sending),
                 color = palette.textSecondary,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = modifier
                     .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite }
                     .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
             )
         }
@@ -193,10 +198,11 @@ internal fun WearCommandFeedbackBanner(
                 text = stringResource(R.string.wear_command_sent),
                 color = palette.online,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = modifier
                     .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite }
                     .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
             )
         }
@@ -221,19 +227,20 @@ internal fun WearCommandFeedbackBanner(
                 label = {
                     Text(
                         text = errorText,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
                 secondaryLabel = {
                     Text(
                         text = stringResource(R.string.wear_command_tap_to_retry),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
                 modifier = modifier
                     .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Assertive }
                     .testTag(WearCompanionTestTags.COMMAND_RETRY_CHIP),
             )
         }
@@ -269,6 +276,8 @@ fun WearCompanionScreen(
     val latestPerformAudio by rememberUpdatedState(performAudio)
     val latestLocalUiAudioMuted by rememberUpdatedState(localUiAudioMuted)
     val latestOnToggleLocalUiAudioMuted by rememberUpdatedState(onToggleLocalUiAudioMuted)
+    val latestRoutines by rememberUpdatedState(routines)
+    val latestCameraStatus by rememberUpdatedState(cameraStatus)
     var appliedInitialDestination by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val emitFeedback = rememberWearFeedback()
@@ -337,11 +346,15 @@ fun WearCompanionScreen(
         }
     }
 
-    LaunchedEffect(commandFeedback) {
-        if (commandFeedback is WearCommandFeedback.Sent) {
-            delay(SENT_FEEDBACK_DURATION_MS)
-            commandFeedback = null
-        }
+    WearAccessibleAutoDismissEffect(
+        key = commandFeedback,
+        active = commandFeedback is WearCommandFeedback.Sent,
+        baseTimeoutMs = SENT_FEEDBACK_DURATION_MS,
+        containsIcons = false,
+        containsText = true,
+        containsControls = false,
+    ) {
+        commandFeedback = null
     }
 
     val feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)? =
@@ -378,7 +391,7 @@ fun WearCompanionScreen(
                             norm = norm,
                             unreadIms = unreadIms,
                             nearbyRadar = nearbyRadar,
-                            routines = routines,
+                            routines = latestRoutines,
                             pendingOffers = pendingOffers,
                             savedOutfits = savedOutfits,
                             listState = listState,
@@ -449,7 +462,7 @@ fun WearCompanionScreen(
                 composable(WearDestination.ROUTINES.toRoute()) {
                     WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearRoutinesScreen(
-                            routinesSnapshot = routines,
+                            routinesSnapshot = latestRoutines,
                             listState = listState,
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
@@ -463,7 +476,7 @@ fun WearCompanionScreen(
                 composable(WearDestination.CAMERA.toRoute()) {
                     WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearCameraScreen(
-                            cameraStatus = cameraStatus,
+                            cameraStatus = latestCameraStatus,
                             listState = listState,
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
@@ -543,7 +556,7 @@ fun WearCompanionScreen(
                         label = {
                             Text(
                                 text = stringResource(R.string.wear_action_confirm_tp),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
@@ -560,7 +573,7 @@ fun WearCompanionScreen(
                         label = {
                             Text(
                                 text = stringResource(R.string.wear_action_cancel),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },

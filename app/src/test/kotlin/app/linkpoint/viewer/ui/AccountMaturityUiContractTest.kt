@@ -129,9 +129,7 @@ class AccountMaturityUiContractTest {
 
     @Test
     fun settingsTeleportAndGridSearchWireMaturityControlsAndRecovery() {
-        val settingsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
-            "\n" +
-            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val settingsSrc = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
         assertTrue(settingsSrc.contains("SETTINGS_MATURITY_PANEL_KEY"))
         assertTrue(settingsSrc.contains("AccountMaturitySettingsPanel"))
         assertTrue(settingsSrc.contains("ThemedToolPanel("))

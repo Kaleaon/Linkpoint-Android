@@ -5,6 +5,7 @@ import android.opengl.Matrix
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphereFrame
+import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CategoryBeacon
@@ -181,6 +182,10 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         thermalThrottling = isThermalThrottling,
         deviceTier = deviceTier,
     )
+    val frameEffectsBudget = resolveEffectsBudget()
+    currentTexAnimFrameIndex = texAnimFrameCounter++
+    currentTexAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor
+    currentMaxTexAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters
     val shadowRenderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null
     val mainShadowOpaqueItems = reflectionCulling.filterMainOpaque(buckets.opaque)
     env.renderSunShadowMap(
@@ -211,6 +216,12 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         structuralVersion = session.scene.structuralVersion,
         hasDynamicSceneMotion = sunShadowSceneMotionDirty,
         counters = frameCounters,
+        cameraPosX = lastCameraPose.eye.x,
+        cameraPosY = lastCameraPose.eye.y,
+        cameraPosZ = lastCameraPose.eye.z,
+        textureAnimFrameIndex = currentTexAnimFrameIndex,
+        textureAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters,
     )
     if (env.shadowRedrawnThisFrame || !env.shadowActiveThisFrame) {
         sunShadowSceneMotionDirty = false
@@ -257,6 +268,12 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         structuralVersion = session.scene.structuralVersion,
         hasDynamicSceneMotion = projectorShadowSceneMotionDirty,
         counters = frameCounters,
+        cameraPosX = lastCameraPose.eye.x,
+        cameraPosY = lastCameraPose.eye.y,
+        cameraPosZ = lastCameraPose.eye.z,
+        textureAnimFrameIndex = currentTexAnimFrameIndex,
+        textureAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters,
     )
     if (env.projectorShadowRedrawnThisFrame || !env.projectorShadowActiveThisFrame) {
         projectorShadowSceneMotionDirty = false
@@ -270,7 +287,6 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     )
 
     val cubemap = activeFrameCubemapToken.pose
-    val frameEffectsBudget = resolveEffectsBudget()
     val frameBeaconCuller = if (cubemap != null) null else frustumCuller
     val frameBeaconPose = cubemap ?: lastCameraPose
     val frameCategoryBeacons =
@@ -739,6 +755,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                     mediaFrameCreated = hudMediaFrameCreatedThisFrame,
                     allowStreamPoll = hudStreamPollAllowed,
                     counters = frameCounters,
+                    hudTextureAnimStepDivisor = frameEffectsBudget.hudTextureAnimStepDivisor,
                 ) == true
             }
             frameUiPhaseNs += (System.nanoTime() - hudDrawStartNs).coerceAtLeast(0L)
@@ -1292,6 +1309,13 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                         )
                         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
+                            val mirrorWaterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
+                                deviceTier = deviceTier,
+                                presetLevel = currentGraphicsPreset().level,
+                                batterySaverEnabled = effectiveBatterySaver,
+                                thermalThrottling = isThermalThrottling,
+                                conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                            )
                             env.drawWater(
                                 lib[GlesShaderProgramId.WATER],
                                 mirrorPass.mirrorViewProjMat,
@@ -1315,6 +1339,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 regionDisplacers = waterPrimRenderer.regionDisplacerCuts(lighting.waterHeight),
                                 counters = frameCounters,
                                 underwaterCameraZ = viewCamPos[2],
+                                waterPrimEffectsEnabled = mirrorWaterPrimEffectsEnabled,
                             )
                         }
                         if (mirrorTransparent.isNotEmpty()) {
@@ -1491,6 +1516,13 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             }
         }
         val activeWaterCuller = if (cubemapPoseOverride != null) null else frustumCuller
+        val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
+            deviceTier = deviceTier,
+            presetLevel = currentGraphicsPreset().level,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = isThermalThrottling,
+            conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
         env.drawWater(
             lib[GlesShaderProgramId.WATER],
             viewProjMat,
@@ -1513,6 +1545,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             planarReflectionMaxLod = if (canRunPlanarReflection) waterReflectionPass?.maxLod ?: 0f else 0f,
             regionDisplacers = waterPrimRenderer.regionDisplacerCuts(lighting.waterHeight),
             counters = frameCounters,
+            waterPrimEffectsEnabled = waterPrimEffectsEnabled,
         )
         waterPrimRenderer.collectWallDrawItems(
             tex.whiteTextureId,

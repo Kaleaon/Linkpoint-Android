@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import java.util.UUID
 import kotlin.math.cos
@@ -319,7 +320,30 @@ data class GlesDrawItem<T>(
      * reflection, and local reflection probe passes.
      */
     val reflectionOnly: Boolean = false,
-)
+) {
+    /**
+     * Last evaluated animated UV transform and precomputed `cos`/`sin` rotation for skipped
+     * cadence frames. Stored outside the primary constructor so `data class` equality, `hashCode`,
+     * and `copy()` semantics remain unchanged with zero per-item heap allocation.
+     */
+    @Transient
+    internal var cachedAnimRepeatU: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimRepeatV: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimOffsetU: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimOffsetV: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimCosRot: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimSinRot: Float = Float.NaN
+}
 
 /**
  * Computes squared distance from camera `([camX], [camY], [camZ])` to the active sort center of
@@ -427,18 +451,57 @@ internal fun resolveFaceTextureAnim(
 /**
  * Evaluates draw-time UV uniforms `[repeatU, repeatV, offsetU, offsetV, cosRot, sinRot]` for
  * [item] at [elapsedSeconds] into [outUv] (length >= [DRAW_UV_SCRATCH_SIZE]) without allocating.
+ *
+ * When camera coordinates and a finite [maxDistanceMeters] are provided, animated faces beyond
+ * `maxDistanceMeters + worldBoundingRadius` (measured via [computeGlesDrawItemDistSq]) fall back
+ * to their static base UVs. Within range, when [stepDivisor] > 1, off-cadence frames reuse the
+ * item's cached animated UV transform and `cos`/`sin` without re-running `evaluateUv` or trig.
  */
 internal fun <T> evaluateDrawItemUv(
     item: GlesDrawItem<T>,
     elapsedSeconds: Float,
     outUv: FloatArray,
     nowNanos: Long = 0L,
+    camX: Float = Float.NaN,
+    camY: Float = Float.NaN,
+    camZ: Float = Float.NaN,
+    frameIndex: Long = 0L,
+    stepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+    maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
 ) {
     require(outUv.size >= DRAW_UV_SCRATCH_SIZE) {
         "outUv array must have length >= $DRAW_UV_SCRATCH_SIZE, got ${outUv.size}"
     }
     val anim = item.textureAnim
     if (anim != null) {
+        if (maxDistanceMeters.isFinite() && camX.isFinite() && camY.isFinite() && camZ.isFinite()) {
+            val distSq = computeGlesDrawItemDistSq(item, camX, camY, camZ)
+            if (!SharedTextureAnimPolicy.isWithinDistanceSq(
+                    distSq = distSq,
+                    boundingRadius = item.worldBoundingRadius,
+                    maxDistanceMeters = maxDistanceMeters,
+                )
+            ) {
+                item.cachedAnimRepeatU = Float.NaN
+                outUv[DRAW_UV_REPEAT_U] = item.repeatU
+                outUv[DRAW_UV_REPEAT_V] = item.repeatV
+                outUv[DRAW_UV_OFFSET_U] = item.offsetU
+                outUv[DRAW_UV_OFFSET_V] = item.offsetV
+                outUv[DRAW_UV_COS_ROT] = item.cosRot
+                outUv[DRAW_UV_SIN_ROT] = item.sinRot
+                return
+            }
+        }
+        val hasCache = !item.cachedAnimRepeatU.isNaN()
+        if (stepDivisor > 1 && hasCache && !SharedTextureAnimPolicy.shouldStepOnFrame(item.localId, frameIndex, stepDivisor)) {
+            outUv[DRAW_UV_REPEAT_U] = item.cachedAnimRepeatU
+            outUv[DRAW_UV_REPEAT_V] = item.cachedAnimRepeatV
+            outUv[DRAW_UV_OFFSET_U] = item.cachedAnimOffsetU
+            outUv[DRAW_UV_OFFSET_V] = item.cachedAnimOffsetV
+            outUv[DRAW_UV_COS_ROT] = item.cachedAnimCosRot
+            outUv[DRAW_UV_SIN_ROT] = item.cachedAnimSinRot
+            return
+        }
         val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
             startNanos = item.textureAnimStartNanos,
             nowNanos = nowNanos,
@@ -455,8 +518,16 @@ internal fun <T> evaluateDrawItemUv(
             out = outUv,
         )
         val rot = outUv[TextureAnimParams.UV_ROTATION]
-        outUv[DRAW_UV_COS_ROT] = cos(rot)
-        outUv[DRAW_UV_SIN_ROT] = sin(rot)
+        val cosRot = cos(rot)
+        val sinRot = sin(rot)
+        outUv[DRAW_UV_COS_ROT] = cosRot
+        outUv[DRAW_UV_SIN_ROT] = sinRot
+        item.cachedAnimRepeatU = outUv[DRAW_UV_REPEAT_U]
+        item.cachedAnimRepeatV = outUv[DRAW_UV_REPEAT_V]
+        item.cachedAnimOffsetU = outUv[DRAW_UV_OFFSET_U]
+        item.cachedAnimOffsetV = outUv[DRAW_UV_OFFSET_V]
+        item.cachedAnimCosRot = cosRot
+        item.cachedAnimSinRot = sinRot
     } else {
         outUv[DRAW_UV_REPEAT_U] = item.repeatU
         outUv[DRAW_UV_REPEAT_V] = item.repeatV

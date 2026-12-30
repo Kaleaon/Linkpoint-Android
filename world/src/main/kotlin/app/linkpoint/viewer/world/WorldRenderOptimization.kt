@@ -436,6 +436,26 @@ object WorldRenderOptimization {
     )
 
     /**
+     * Resolve deterministic terrain triplanar fade distances `(fadeStartMeters, fadeEndMeters)`
+     * from [enabled] and [deviceTier] without consulting `basePresetLevel`.
+     */
+    fun resolveTerrainTriplanarFadeBounds(
+        enabled: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Pair<Float, Float> {
+        if (!enabled) return 0f to 0f
+        return when (deviceTier) {
+            DeviceTier.HIGH_END ->
+                GraphicsPreset.ULTRA.terrainTriplanarFadeStartMeters to GraphicsPreset.ULTRA.terrainTriplanarFadeEndMeters
+
+            DeviceTier.STANDARD ->
+                GraphicsPreset.HIGH.terrainTriplanarFadeStartMeters to GraphicsPreset.HIGH.terrainTriplanarFadeEndMeters
+
+            DeviceTier.CONSTRAINED -> 0f to 0f
+        }
+    }
+
+    /**
      * Resolve the cloud shading tier (`uCloudQuality` in `materials/clouds.mat`) from the active
      * [presetLevel], [deviceTier], [batterySaverEnabled], [thermalThrottling], [gpuOverloaded],
      * and [postProcessingSupported] flags.

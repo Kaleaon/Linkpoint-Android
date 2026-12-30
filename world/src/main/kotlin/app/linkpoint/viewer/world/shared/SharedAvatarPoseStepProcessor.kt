@@ -22,23 +22,46 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
     ownAvatarId: UUID? = null,
     maxAvatarDistanceMeters: Float? = null,
     isolatedLocalId: Long? = null,
+    visibilityFilter: AvatarVisibilityFilter? = null,
 ) {
     val attachRoot = scene.attachmentRoot(o)
     val ownerAvatar = attachRoot?.let { scene.get(it.parentId) }?.takeIf { it.isAvatar }
     val isWorldAnimesh = ownerAvatar == null
+    val effectiveFilter = visibilityFilter ?: AvatarVisibilityFilter(
+        renderFriendsOnly = false,
+        friendAvatarIds = friendAvatarIds,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+        isolatedLocalId = isolatedLocalId,
+        ownAvatarId = ownAvatarId,
+    )
+    val hiddenByVisibilityFilter = !isWorldAnimesh &&
+        !effectiveFilter.isWornAttachmentVisible(
+            objLocalId = o.localId,
+            attachRootLocalId = attachRoot.localId,
+            attachmentPoint = attachRoot.attachmentPoint,
+            ownerAvatar = ownerAvatar,
+            ownerDistanceSq = null,
+        )
+    if (hiddenByVisibilityFilter) {
+        animeshStates[o.localId]?.wasHiddenByVisibilityFilter = true
+        return
+    }
     val effectiveCrowdFrozen = isWorldAnimesh && crowdFrozen
     val pos = ownerAvatar?.let { scene.interpolatedWorldTransform(it, nowNanos)?.first }
         ?: scene.interpolatedWorldTransform(o, nowNanos)?.first
         ?: o.position
-    val isOwnerSelf = ownerAvatar != null && ownAvatarId != null && ownerAvatar.fullId == ownAvatarId
-    val isOwnerIsolated = ownerAvatar != null && isolatedLocalId != null &&
-        (ownerAvatar.localId == isolatedLocalId || o.localId == isolatedLocalId)
+    val isOwnerSelf = ownerAvatar != null && effectiveFilter.isSelfAvatar(ownerAvatar)
+    val isOwnerIsolated = ownerAvatar != null && effectiveFilter.isAttachmentIsolated(
+        objLocalId = o.localId,
+        attachRootLocalId = attachRoot.localId,
+        ownerLocalId = ownerAvatar.localId,
+    )
     val effectiveMaxSkinDistanceMeters = if (isWorldAnimesh) {
         maxSkinDistanceMeters
     } else {
         resolveEffectiveAvatarMaxSkinDistanceMeters(
             maxSkinDistanceMeters = maxSkinDistanceMeters,
-            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
             isAvatarDistanceExempt = isOwnerSelf || isOwnerIsolated,
         )
     }
@@ -106,6 +129,8 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
             cachedAnimationEpoch = animEpoch,
         )
     } else {
+        val revealedFromVisibilityFilter = st.wasHiddenByVisibilityFilter
+        st.wasHiddenByVisibilityFilter = false
         st.isWorldAnimesh = isWorldAnimesh
         val unfrozen = st.wasCrowdFrozen && !effectiveCrowdFrozen
         st.wasCrowdFrozen = effectiveCrowdFrozen
@@ -141,9 +166,9 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
             secondaryPassOnly = !inMainFrustum,
         )
         val shouldRecompute = if (ownerJellyDolled) {
-            reenteredFrustum || reenteredSkinRange || nowNanos - st.lastSkinNanos >= cadence
+            reenteredFrustum || reenteredSkinRange || revealedFromVisibilityFilter || nowNanos - st.lastSkinNanos >= cadence
         } else {
-            reenteredFrustum || reenteredSkinRange || unJellyDolled || unfrozen ||
+            reenteredFrustum || reenteredSkinRange || revealedFromVisibilityFilter || unJellyDolled || unfrozen ||
                 st.overridesDirty || animChanged || nowNanos - st.lastSkinNanos >= cadence
         }
         if (shouldRecompute) {
@@ -206,15 +231,37 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
     secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
     maxAvatarDistanceMeters: Float? = null,
     isolatedLocalId: Long? = null,
+    visibilityFilter: AvatarVisibilityFilter? = null,
 ) {
+    val effectiveFilter = visibilityFilter ?: AvatarVisibilityFilter(
+        renderFriendsOnly = false,
+        friendAvatarIds = friendAvatarIds,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+        isolatedLocalId = isolatedLocalId,
+        ownAvatarId = ownAvatarId,
+    )
+    val existing = states[o.localId]
+    if (effectiveFilter.isHiddenByFriendsOnly(o, scene)) {
+        if (existing != null) {
+            existing.wasHiddenByVisibilityFilter = true
+            existing.vertexMorphEligible = false
+            if (existing.wasPhysicsActive) {
+                existing.physicsSolver.reset()
+                existing.poseWorkspace.clearPhysicsOffsets()
+                existing.wasPhysicsActive = false
+                existing.lastPhysicsStepNanos = Long.MIN_VALUE
+            }
+        }
+        return
+    }
     val rawWt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
     val appState = scene.avatarAppearance(o.fullId)
-    val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
-    val isIsolated = isolatedLocalId != null && o.localId == isolatedLocalId
+    val isSelf = effectiveFilter.isSelfAvatar(o)
+    val isIsolated = effectiveFilter.isAvatarOrAttachmentIsolated(o.localId, scene)
     val (pos, rot) = applySpatialOffset(o.fullId, rawWt.first, rawWt.second, isSelf = isSelf)
     val effectiveMaxSkinDistanceMeters = resolveEffectiveAvatarMaxSkinDistanceMeters(
         maxSkinDistanceMeters = maxSkinDistanceMeters,
-        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+        maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
         isAvatarDistanceExempt = isSelf || isIsolated,
     )
     val maxSkinDistSq = effectiveMaxSkinDistanceMeters * effectiveMaxSkinDistanceMeters
@@ -249,7 +296,6 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
     val isVisibleInAnyPass = inMainFrustum || inSecondaryPass
     val secondaryPassOnly = !isSelf && !inMainFrustum && inSecondaryPass
 
-    val existing = states[o.localId]
     if (existing == null) {
         val attachments = precomputedAttachments ?: scene.bodyAttachmentsOf(o.localId)
         val hasMeshAttachments = hasAnyMeshAttachment(attachments)
@@ -479,6 +525,8 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             cachedAnimationEpoch = animEpoch,
         )
     } else {
+        val revealedFromVisibilityFilter = existing.wasHiddenByVisibilityFilter
+        existing.wasHiddenByVisibilityFilter = false
         val wasJellyDolled = existing.jellyDolled
         val readyDirty = (readyAttachmentIds != null && readyAttachmentsVersion < 0L) ||
             effectiveReadyVer != existing.cachedReadyAttachmentsVersion
@@ -790,6 +838,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
         val voiceLipSyncDirty = voiceLipSyncVer != existing.cachedVoiceLipSyncVersion &&
             (voiceOverrideForAvatar != null || existing.hadVoiceLipSyncOverride)
         val shouldRecompute = reenteredFrustum || reenteredSkinRange || unJellyDolled ||
+            revealedFromVisibilityFilter ||
             motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged ||
             rotChangedOnSlope || existing.overridesDirty || poserOverridesDirty ||
             avatarPoserDirty || selfLiveFaceDirty || voiceLipSyncDirty ||
@@ -801,7 +850,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             existing.cachedPhysicsSettingsVersion = physicsVer
             existing.cachedAnimationEpoch = animEpoch
             if (physicsActive) {
-                if (reenteredFrustum || reenteredSkinRange || unJellyDolled || !existing.wasPhysicsActive) {
+                if (reenteredFrustum || reenteredSkinRange || unJellyDolled || revealedFromVisibilityFilter || !existing.wasPhysicsActive) {
                     existing.physicsSolver.reset()
                     existing.lastPhysicsStepNanos = Long.MIN_VALUE
                 }

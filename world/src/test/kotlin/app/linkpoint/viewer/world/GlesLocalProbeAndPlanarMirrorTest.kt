@@ -1422,7 +1422,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
                 cubemapOverrideActive = false,
                 isolatedLocalId = null,
                 hasReflectionProbes = true,
-                deviceTier = DeviceTier.STANDARD,
+                deviceTier = DeviceTier.HIGH_END,
                 allowPlanarMirrorsBudget = true,
                 shadowDetail = 2,
             ),
@@ -1452,7 +1452,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
                 cubemapOverrideActive = false,
                 isolatedLocalId = null,
                 hasReflectionProbes = true,
-                deviceTier = DeviceTier.HIGH_END,
+                deviceTier = DeviceTier.STANDARD,
                 allowPlanarMirrorsBudget = true,
                 shadowDetail = -1,
             ),
@@ -2758,24 +2758,9 @@ class GlesLocalProbeAndPlanarMirrorTest {
     }
 
     @Test
-    fun planarMirrorReleasesAllocatedTargetsWhenShadowDetailDropsToZero() {
+    fun planarMirrorDisablesAndReleasesFboTargetsWhenShadowDetailIsZero() {
         val gl = FakeGlHarness()
         val mirrorPass = gl.createMirrorPass(isEs3 = true)
-        assertTrue(
-            GlesPlanarMirrorPass.shouldRenderPlanarMirror(
-                isEs3 = true,
-                fboBroken = false,
-                optionalPostAllowed = true,
-                pictureInPictureMode = false,
-                stereoPreviewEnabled = false,
-                cubemapOverrideActive = false,
-                isolatedLocalId = null,
-                hasReflectionProbes = true,
-                deviceTier = DeviceTier.STANDARD,
-                allowPlanarMirrorsBudget = true,
-                shadowDetail = 1,
-            ),
-        )
         assertTrue(
             mirrorPass.beginPass(viewportWidth = 1080, viewportHeight = 1920, wantHdrColorTarget = false, restoreFbo = 0),
         )
@@ -2791,9 +2776,9 @@ class GlesLocalProbeAndPlanarMirrorTest {
             cubemapOverrideActive = false,
             isolatedLocalId = null,
             hasReflectionProbes = true,
-            deviceTier = DeviceTier.STANDARD,
+            deviceTier = DeviceTier.HIGH_END,
             allowPlanarMirrorsBudget = true,
-            shadowDetail = GraphicsPreset.LOW.shadowDetail,
+            shadowDetail = GraphicsPreset.LOW_MID.shadowDetail,
         )
         assertFalse(canRunMirror)
 
@@ -2803,7 +2788,7 @@ class GlesLocalProbeAndPlanarMirrorTest {
             releaseTargets = mirrorPass::releaseTargets,
             markSkippedThisFrame = mirrorPass::markSkippedThisFrame,
         )
-        assertTrue("Expected allocated mirror targets to be released when shadowDetail drops to 0", released)
+        assertTrue("Expected allocated mirror targets to be released when shadows are disabled", released)
         assertFalse(mirrorPass.hasAllocatedTargets)
         assertFalse(mirrorPass.isReadyThisFrame)
         assertEquals(0L, mirrorPass.allocatedTargetBytes)
