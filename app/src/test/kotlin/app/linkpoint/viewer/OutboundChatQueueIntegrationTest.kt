@@ -7,11 +7,20 @@ import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.QueuedChatStatus
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.addPendingGridStoragePurge
+import app.linkpoint.viewer.data.loadPendingGridStoragePurges
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -20,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.LooperMode
 import java.util.UUID
 
 /**
@@ -82,50 +92,6 @@ class OutboundChatQueueIntegrationTest {
                 RegexOption.DOT_MATCHES_ALL,
             ).containsMatchIn(hostSrc),
         )
-        // Scope this structural contract to the grid-switch method; unrelated
-        // transition preparations (e.g. cancelling pending Lookbook writes) may
-        // legitimately appear between the same-grid guard and the queue clear.
-        val switchBody = Regex(
-            pattern = """internal suspend fun ViewerHost\.switchActiveGridCacheLocked\(.*?(?=\ninternal fun ViewerHost\.clearInMemoryAssetCaches\()""",
-            option = RegexOption.DOT_MATCHES_ALL,
-        ).find(hostSrc)?.value
-        assertNotNull("ViewerHost must expose the grid-switch body", switchBody)
-        assertTrue(
-            "ViewerHost must preserve the same-grid queue and clear outbound chat and session notifications before switching cache",
-            gridSwitchOrderingIsValid(switchBody!!),
-        )
-        assertTrue(
-            "ViewerHost must wire sessionScopeProvider into BackgroundNotificationManager",
-            hostSrc.contains("sessionScopeProvider = ::activeDirectReplySessionScope"),
-        )
-    }
-
-    private val gridSwitchOrderTokens = listOf(
-        "if (targetKey == caches.activeGridKey()) {\n        activeGridCacheKey.value = targetKey\n        return\n    }",
-        "\n    outboundChatQueue.clear()",
-        "\n    clearSessionNotifications()",
-        "\n    withStreamingCacheResetLocked(",
-    )
-
-    private fun gridSwitchOrderingIsValid(body: String): Boolean {
-        // Compare the earliest occurrence of each step. An existential ordered
-        // match can ignore an earlier destructive action and match a duplicate.
-        val positions = gridSwitchOrderTokens.map { token ->
-            Regex(Regex.escape(token)).find(body)?.range?.first ?: -1
-        }
-        return positions.all { it >= 0 } && positions.zipWithNext().all { (first, second) -> first < second }
-    }
-
-    @Test
-    fun gridSwitchOrderingRejectsEarlyDestructiveActionsEvenWhenLaterDuplicatesRemain() {
-        val validBody = gridSwitchOrderTokens.joinToString("\n")
-        assertTrue(gridSwitchOrderingIsValid(validBody))
-        for (prematureAction in gridSwitchOrderTokens.drop(1)) {
-            assertFalse(
-                "An early $prematureAction must fail even with a later duplicate",
-                gridSwitchOrderingIsValid("$prematureAction\n$validBody"),
-            )
-        }
     }
 
     @Test
@@ -384,7 +350,106 @@ class OutboundChatQueueReconnectBehaviorTest {
                 failedEntry.failureReason,
             )
         } finally {
-            host.scope.cancel()
+            host.close()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readSessionScopeProvider(host: ViewerHost): () -> ChatSessionScope? {
+        val posterField = host.backgroundNotifications.javaClass.getDeclaredField("poster").apply {
+            isAccessible = true
+        }
+        val poster = checkNotNull(posterField.get(host.backgroundNotifications))
+        val field = poster.javaClass.getDeclaredField("sessionScopeProvider").apply {
+            isAccessible = true
+        }
+        return checkNotNull(field.get(poster)) as () -> ChatSessionScope?
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun switchActiveGridCacheLockedPreservesQueueOnSameGridDrainsPurgesAndClearsOnCrossGrid() = runBlocking {
+        withTimeout(10_000L) {
+            val host = createHost("grid_switch_locked")
+            val agentId = UUID.randomUUID()
+            val peerId = UUID.randomUUID()
+            try {
+                val initialGrid = Grid.AGNI
+                val initialKey = GridCacheKey.fromGrid(initialGrid)
+                val targetGrid = Grid.ADITI
+                val targetKey = GridCacheKey.fromGrid(targetGrid)
+                assertEquals(initialKey, host.caches.activeGridKey())
+
+                // Queue an outbound IM while reconnecting on the active grid.
+                host.prefs.gridKey = initialGrid.key
+                setAgentId(host, agentId)
+                sessionStateFlow(host).value = ConnectionState.CONNECTED
+                assertEquals(
+                    "BackgroundNotificationManager sessionScopeProvider must delegate to activeDirectReplySessionScope",
+                    ChatSessionScope(initialGrid.key, agentId),
+                    readSessionScopeProvider(host)(),
+                )
+                host.session.cancelConnection(preserveReconnectState = true)
+                sessionStateFlow(host).value = ConnectionState.RECONNECTING
+                val queued = host.enqueuePrivateIm(peerId, "Alice", "Hold across same-grid switch")
+                assertNotNull("Expected queued outbound IM before grid switch", queued)
+                assertEquals(1, host.outboundChatQueue.pendingMessages.value.size)
+
+                // Seed a stale pending grid storage purge key not in use by any preset/custom grid.
+                val stalePurgeKey = "stale_purge_${UUID.randomUUID()}"
+                host.prefs.addPendingGridStoragePurge(stalePurgeKey)
+                assertTrue(stalePurgeKey in host.prefs.loadPendingGridStoragePurges())
+
+                // Same-grid switch with drainPendingPurges = false keeps both queued chat and pending purge.
+                host.switchActiveGridCache(initialGrid, drainPendingPurges = false)
+                assertEquals(initialKey, host.activeGridCacheKey.value)
+                assertEquals(1, host.outboundChatQueue.pendingMessages.value.size)
+                assertTrue(
+                    "Same-grid switch with drainPendingPurges=false must not drain pending purges",
+                    stalePurgeKey in host.prefs.loadPendingGridStoragePurges(),
+                )
+
+                // Same-grid switch with drainPendingPurges = true keeps queued chat AND drains pending purges.
+                host.switchActiveGridCache(initialGrid, drainPendingPurges = true)
+                assertEquals(initialKey, host.activeGridCacheKey.value)
+                assertEquals(
+                    "Same-grid switch must preserve queued outbound chat",
+                    1,
+                    host.outboundChatQueue.pendingMessages.value.size,
+                )
+                assertFalse(
+                    "Same-grid switch with drainPendingPurges=true must drain pending grid storage purges",
+                    stalePurgeKey in host.prefs.loadPendingGridStoragePurges(),
+                )
+
+                // Seed a session notification toast and switch to a different grid: queue and notifications must clear.
+                host.notificationPresentation.onLiveNotification(
+                    NotificationRecord(
+                        id = "toast-${UUID.randomUUID()}",
+                        kind = NotificationKind.SIMULATOR_ALERT,
+                        category = NotificationCategory.ALERTS,
+                        title = "Grid Alert",
+                        body = "Before cross-grid switch",
+                        timestampMs = 1_000L,
+                        status = NotificationStatus.UNREAD,
+                    ),
+                )
+                assertTrue(host.notificationPresentation.activeAlertToasts.value.isNotEmpty())
+
+                host.switchActiveGridCache(targetGrid, drainPendingPurges = true)
+                assertEquals(targetKey, host.caches.activeGridKey())
+                assertEquals(targetKey, host.activeGridCacheKey.value)
+                assertTrue(
+                    "Cross-grid switch must clear queued outbound chat",
+                    host.outboundChatQueue.pendingMessages.value.isEmpty(),
+                )
+                assertTrue(
+                    "Cross-grid switch must clear session notifications",
+                    host.notificationPresentation.activeAlertToasts.value.isEmpty(),
+                )
+            } finally {
+                host.close()
+            }
         }
     }
 }

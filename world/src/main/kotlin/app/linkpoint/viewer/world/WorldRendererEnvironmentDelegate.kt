@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.view.Surface
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.env.AuroraAtmosphereFrame
@@ -13,6 +14,19 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
+
+internal fun resolveFilamentAdaptiveExposureEnabled(
+    requestedEnabled: Boolean,
+    deviceTier: DeviceTier,
+    powerPolicy: FilamentPowerLoadPolicy,
+): Boolean = FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
+    requestedEnabled = requestedEnabled,
+    es3Supported = true,
+    batterySaverEnabled = powerPolicy.batterySaverEnabled,
+    thermalThrottling = powerPolicy.thermalThrottling,
+    capOptionalPostFx = RenderTierPolicy.forTier(deviceTier).capOptionalPostFx,
+    allowOptionalPostFx = powerPolicy.allowOptionalPostFx,
+)
 
 internal class WorldRendererEnvironmentDelegate(
     private val host: WorldRenderer,
@@ -212,6 +226,7 @@ internal class WorldRendererEnvironmentDelegate(
             // fresh flat-colour one) and the legacy ambient/directional lighting stands
             // alone; on rebuilds on the next sync, because both managers reset their
             // fingerprints on teardown. The transition runs here, on the render thread.
+            val envPowerPolicy = currentPowerLoadPolicy()
             if (!currentDynamicSkyIbl) {
                 // Water reflection env (design §6, W-3): unbind the cubemap from both water
                 // renderers BEFORE ReflectionsManager.uninstall destroys the old cubemap texture.
@@ -242,7 +257,6 @@ internal class WorldRendererEnvironmentDelegate(
                 // cubemap skybox installs. Pause new background cubemap rebuilds and 7-mip uploads
                 // under Battery Saver, GPU overload, thermal throttling, or CONSERVE mode while
                 // keeping the last installed cubemap and skybox bound.
-                val envPowerPolicy = currentPowerLoadPolicy()
                 if (envPowerPolicy.allowDynamicIblRebuilds &&
                     reflections.update(
                         engine,
@@ -293,15 +307,16 @@ internal class WorldRendererEnvironmentDelegate(
             // dynamic adaptive exposure directly on the Filament Camera so lighting
             // transitions never rebuild the 3D ColorGrading LUT.
             lighting.ambient = tintedAmbient
+            val effectiveAdaptiveExposure = resolveEffectiveAdaptiveExposure(envPowerPolicy)
             adaptiveExposureEv = updateAdaptiveExposureForSky(
                 adaptiveExposure,
-                adaptiveExposureEnabled,
+                effectiveAdaptiveExposure,
                 lighting,
                 interiorDt,
                 sample.sky,
                 cinematicLook,
             )
-            syncCameraExposure()
+            syncCameraExposure(envPowerPolicy)
             materials.relight(lighting)
             materials.refog(lighting)
             // Analytic amblit term (design §6, E-6 remainder, session 262): the
@@ -889,15 +904,32 @@ internal class WorldRendererEnvironmentDelegate(
      * mixing and thermal intensity capping. Entities are local render state only — never
      * sent to the grid — and inactive slots are destroyed cleanly.
      */
-    fun syncStudioLight(state: StudioLightState, pose: CameraPose) {
+    fun syncStudioLight(
+        state: StudioLightState,
+        pose: CameraPose,
+        maxFilamentLocalLights: Int,
+        powerPolicy: FilamentPowerLoadPolicy,
+    ) {
         with(host) {
-            val resolved = StudioLight.resolveAll(
-                state = state,
-                eye = pose.eye,
-                target = pose.center,
-                up = pose.up,
-                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            val maxAllowedLights = allowedFilamentStudioLightCount(
+                maxFilamentLocalLights = maxFilamentLocalLights,
+                powerPolicy = powerPolicy,
+                deviceTier = deviceTier,
             )
+            val resolved = if (maxAllowedLights > 0) {
+                prioritizeFilamentStudioLights(
+                    studioLights = StudioLight.resolveAll(
+                        state = state,
+                        eye = pose.eye,
+                        target = pose.center,
+                        up = pose.up,
+                        thermalThrottling = powerPolicy.thermalThrottling,
+                    ),
+                    maxAllowedLights = maxAllowedLights,
+                )
+            } else {
+                emptyList()
+            }
             _studioLightThermalCapActive.value = syncStudioLightPool(
                 pool = studioLightEntities,
                 resolvedLights = resolved,
@@ -932,13 +964,28 @@ internal class WorldRendererEnvironmentDelegate(
         }
     }
 
+    internal fun resolveEffectiveAdaptiveExposure(
+        powerPolicy: FilamentPowerLoadPolicy = host.currentPowerLoadPolicy(),
+    ): Boolean = resolveFilamentAdaptiveExposureEnabled(
+        requestedEnabled = host.adaptiveExposureEnabled,
+        deviceTier = host.deviceTier,
+        powerPolicy = powerPolicy,
+    )
+
     /** Synchronize Filament camera exposure via [applyCameraExposureForSky]. */
-    fun syncCameraExposure() {
+    fun syncCameraExposure(
+        powerPolicy: FilamentPowerLoadPolicy = host.currentPowerLoadPolicy(),
+    ) {
         with(host) {
+            val effectiveAdaptiveExposure = resolveEffectiveAdaptiveExposure(powerPolicy)
+            if (!effectiveAdaptiveExposure) {
+                adaptiveExposure.reset()
+                adaptiveExposureEv = 0f
+            }
             appliedCameraExposurePlan = applyCameraExposureForSky(
                 camera,
                 appliedCameraExposurePlan,
-                adaptiveExposureEnabled,
+                effectiveAdaptiveExposure,
                 adaptiveExposureEv,
                 appliedDofEnabled,
                 cinematicLook,
@@ -1011,10 +1058,10 @@ internal class WorldRendererEnvironmentDelegate(
      */
     fun syncGlow() {
         with(host) {
-            syncCameraExposure()
+            val powerPolicy = currentPowerLoadPolicy()
+            syncCameraExposure(powerPolicy)
             val cubemapCaptureActive = cubemapPoseOverride != null
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-            val powerPolicy = currentPowerLoadPolicy()
             val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
             val grade = CinematicLook.resolveForSky(cinematicLook, latestEnvSample.sky)
             val comparison = cinematicLookComparison.sanitized()
@@ -1169,7 +1216,7 @@ internal class WorldRendererEnvironmentDelegate(
                 appliedDofEnabled = dof.enabled
                 appliedDofPlan = dofPlan
                 appliedDofInitialized = true
-                syncCameraExposure()
+                syncCameraExposure(powerPolicy)
                 if (dof.enabled) {
                     appliedDofFocusDistanceMeters = effectiveFocusDistance
                     _liveDofFocusDistanceMeters.value = effectiveFocusDistance

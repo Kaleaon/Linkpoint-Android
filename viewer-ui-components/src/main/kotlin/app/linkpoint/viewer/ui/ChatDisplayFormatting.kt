@@ -61,17 +61,6 @@ fun rememberFriendIds(host: ViewerHost): Set<UUID> {
 }
 
 /**
- * Classifies a chat message into its [ChatColorSource] bucket:
- * 1. System messages -> [ChatColorSource.SYSTEM]
- * 2. `llOwnerSay` (`chatType == 8`) -> [ChatColorSource.OWNER_SAY]
- * 3. Object chat / object IM -> [ChatColorSource.OBJECTS]
- * 4. Outgoing self messages -> [ChatColorSource.OWN]
- * 5. Group chat -> [ChatColorSource.GROUP]
- * 6. IM / conference chat -> [ChatColorSource.IM]
- * 7. Incoming local chat from a friend -> [ChatColorSource.FRIENDS]
- * 8. All other incoming local chat -> [ChatColorSource.OTHERS]
- */
-/**
  * Resolves an optional custom ARGB chat text color against [surface], clamping lightness
  * through [ColorContrast.ensureMinContrast] with [ColorContrast.textFloor] (`4.5:1` AA or
  * `7.0:1` high-contrast). Returns `null` when [colorArgb] is `null` or invalid.
@@ -186,7 +175,7 @@ fun TextStyle.scaledBy(
  */
 @Composable
 @ReadOnlyComposable
-internal fun TextStyle.scaledBy(
+fun TextStyle.scaledBy(
     chatFontSize: ChatFontSize,
     dyslexiaReadingModeEnabled: Boolean = LocalDyslexiaReadingModeEnabled.current,
 ): TextStyle = scaledBy(

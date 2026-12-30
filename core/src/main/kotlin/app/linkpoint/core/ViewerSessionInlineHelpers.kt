@@ -93,7 +93,12 @@ internal fun ViewerSession.createAppearanceBakeCoordinator(): AppearanceBakeCoor
         }
     },
     awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
-    onCancelLegacyBake = { legacyBakeTracker.clearAndTakeJob()?.cancel() },
+    onCancelLegacyBake = {
+        val previous = legacyBakeTracker.clearAndTakeJob()
+        val wasActive = previous?.isActive == true
+        previous?.cancel()
+        wasActive
+    },
     onInvalidateLegacyBakeCache = { regionGeneration ->
         invalidateLegacyBakeCache(regionGeneration = regionGeneration, cancelPendingWaits = true)
     },
