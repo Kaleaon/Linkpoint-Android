@@ -75,6 +75,9 @@ class ShellErgonomicsAndA11yContractTest {
 
     private fun rootShellSources(): String = listOf(
         "Root.kt",
+        "RootMainEffects.kt",
+        "RootMainActiveContent.kt",
+        "RootMainShellHost.kt",
         "RootNavigationEffects.kt",
         "RootModalAndOverlayHosts.kt",
         "RootDestinationRouting.kt",
@@ -1447,6 +1450,9 @@ class ShellErgonomicsAndA11yContractTest {
     fun everyShellRenderingCompactRailHeader_wiresMergedHeaderChromeBudget() {
         val shellFiles = listOf(
             "Root.kt",
+            "RootMainEffects.kt",
+            "RootMainActiveContent.kt",
+            "RootMainShellHost.kt",
             "RootNavigationEffects.kt",
             "RootModalAndOverlayHosts.kt",
             "RootDestinationRouting.kt",
