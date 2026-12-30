@@ -24,12 +24,15 @@ import app.linkpoint.viewer.search.AppSearchNamespaces
 import app.linkpoint.viewer.search.AppSearchSessionBackend
 import app.linkpoint.viewer.search.AppSearchStorageKind
 import app.linkpoint.viewer.search.LandmarkIndexEntry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +72,7 @@ class ViewerHostClearHistoryRobolectricTest {
     private class RecordingWebViewBackend(
         private val multiProfile: Boolean = true,
         private val existingProfiles: MutableList<String> = mutableListOf(),
+        private val onClearProfile: ((String) -> Unit)? = null,
     ) : WebViewProfileBackend {
         val clearedProfiles = mutableListOf<String>()
         val deletedProfiles = mutableListOf<String>()
@@ -81,6 +85,7 @@ class ViewerHostClearHistoryRobolectricTest {
         override fun getAllProfileNames(): List<String> = existingProfiles.toList()
 
         override fun clearProfileData(profileName: String) {
+            onClearProfile?.invoke(profileName)
             val _ = clearedProfiles.add(profileName)
         }
 
@@ -97,7 +102,10 @@ class ViewerHostClearHistoryRobolectricTest {
         override fun clearWebViewHttpCache(webView: WebView) = Unit
     }
 
-    private class FakeAppSearchBackend : AppSearchSessionBackend {
+    private class FakeAppSearchBackend(
+        var failRemoveByNamespaces: Boolean = false,
+        var failRemoveAll: Boolean = false,
+    ) : AppSearchSessionBackend {
         override val storageKind: AppSearchStorageKind = AppSearchStorageKind.LOCAL
         val docsByNamespace = LinkedHashMap<String, LinkedHashSet<String>>()
 
@@ -114,12 +122,18 @@ class ViewerHostClearHistoryRobolectricTest {
         }
 
         override suspend fun removeByNamespaces(namespaces: List<String>) {
+            if (failRemoveByNamespaces) {
+                throw IllegalStateException("Simulated AppSearch removeByNamespaces failure")
+            }
             for (ns in namespaces) {
                 val _ = docsByNamespace.remove(ns)
             }
         }
 
         override suspend fun removeAll() {
+            if (failRemoveAll) {
+                throw IllegalStateException("Simulated AppSearch removeAll failure")
+            }
             docsByNamespace.clear()
         }
 
@@ -332,6 +346,137 @@ class ViewerHostClearHistoryRobolectricTest {
                 AppSearchNamespaces.landmarkNamespace(scopeActive).startsWith("landmark_"),
                 true,
             )
+            assertTrue(result.failedCategories.isEmpty())
+        }
+    }
+
+    @Test
+    fun clearSelectedHistoryRecordsAppSearchFalseReturnInFailedCategoriesAndContinues() = runBlocking {
+        withTimeout(15_000L) {
+            val host = createHost("appsearch_false_return")
+            val activeKey = GridCacheKey.sanitize(host.activeGridCacheKey.value)
+
+            val fakeSearch = FakeAppSearchBackend(
+                failRemoveByNamespaces = true,
+                failRemoveAll = true,
+            )
+            host.appSearchIndexManager = AppSearchIndexManager(
+                context = ApplicationProvider.getApplicationContext(),
+                backendFactory = { fakeSearch },
+            )
+            val scopeActive = "${activeKey}_${"a".repeat(64)}"
+            val _ = host.appSearchIndexManager.syncLandmarks(
+                accountScope = scopeActive,
+                landmarks = listOf(LandmarkIndexEntry("lm-1", "Home", "Ahern", 128, 128, 25)),
+            )
+            assertEquals(1, host.appSearchIndexManager.indexedDocumentCount(activeKey))
+
+            val activeTp = listOf(
+                TeleportHistoryEntry(regionName = "Ahern", regionHandle = 1L, x = 128f, y = 128f, z = 25f, timestampMs = 1_000L),
+            )
+            host.prefs.saveRecentTeleportLocations(host.prefs.gridKey, activeTp)
+            host.recentTeleportLocations.value = activeTp
+
+            val activeGridResult = host.clearSelectedHistory(
+                ClearHistoryRequest(
+                    scope = ClearHistoryScope.ACTIVE_GRID,
+                    categories = setOf(
+                        ClearHistoryCategory.TELEPORT_HISTORY,
+                        ClearHistoryCategory.SYSTEM_SEARCH_INDEX,
+                    ),
+                ),
+            )
+
+            assertEquals(setOf(ClearHistoryCategory.TELEPORT_HISTORY), activeGridResult.clearedCategories)
+            assertEquals(setOf(ClearHistoryCategory.SYSTEM_SEARCH_INDEX), activeGridResult.failedCategories)
+            assertTrue(host.recentTeleportLocations.value.isEmpty())
+            assertEquals(1, host.appSearchIndexManager.indexedDocumentCount(activeKey))
+
+            val allGridsResult = host.clearSelectedHistory(
+                ClearHistoryRequest(
+                    scope = ClearHistoryScope.ALL_GRIDS,
+                    categories = setOf(ClearHistoryCategory.SYSTEM_SEARCH_INDEX),
+                ),
+            )
+
+            assertTrue(allGridsResult.clearedCategories.isEmpty())
+            assertEquals(setOf(ClearHistoryCategory.SYSTEM_SEARCH_INDEX), allGridsResult.failedCategories)
+            assertEquals(1, host.appSearchIndexManager.indexedDocumentCount(null))
+        }
+    }
+
+    @Test
+    fun clearSelectedHistoryCatchesCategoryExceptionRecordsFailureAndContinuesRemaining() = runBlocking {
+        withTimeout(15_000L) {
+            val host = createHost("category_exception_continues")
+            val activeKey = GridCacheKey.sanitize(host.activeGridCacheKey.value)
+
+            host.webViewStorage.backend = RecordingWebViewBackend(
+                multiProfile = true,
+                existingProfiles = mutableListOf("grid_$activeKey"),
+                onClearProfile = { throw IllegalStateException("WebView profile locked") },
+            )
+            val activeTp = listOf(
+                TeleportHistoryEntry(regionName = "Ahern", regionHandle = 1L, x = 128f, y = 128f, z = 25f, timestampMs = 1_000L),
+            )
+            host.prefs.saveRecentTeleportLocations(host.prefs.gridKey, activeTp)
+            host.recentTeleportLocations.value = activeTp
+            host.prefs.savePassword(activeKey, "Test Resident", "secret123")
+            host.savedPasswordCount.value = host.prefs.savedPasswordCount()
+
+            val result = host.clearSelectedHistory(
+                ClearHistoryRequest(
+                    scope = ClearHistoryScope.ACTIVE_GRID,
+                    categories = setOf(
+                        ClearHistoryCategory.TELEPORT_HISTORY,
+                        ClearHistoryCategory.WEB_MEDIA_COOKIES,
+                        ClearHistoryCategory.SAVED_PASSWORDS,
+                    ),
+                ),
+            )
+
+            assertEquals(
+                setOf(ClearHistoryCategory.TELEPORT_HISTORY, ClearHistoryCategory.SAVED_PASSWORDS),
+                result.clearedCategories,
+            )
+            assertEquals(setOf(ClearHistoryCategory.WEB_MEDIA_COOKIES), result.failedCategories)
+            assertTrue(host.recentTeleportLocations.value.isEmpty())
+            assertEquals(0, host.savedPasswordCount.value)
+        }
+    }
+
+    @Test
+    fun clearSelectedHistoryRethrowsCancellationExceptionWithoutClearingRemainingCategories() = runBlocking {
+        withTimeout(15_000L) {
+            val host = createHost("cancellation_rethrow")
+            val activeKey = GridCacheKey.sanitize(host.activeGridCacheKey.value)
+
+            host.webViewStorage.backend = RecordingWebViewBackend(
+                multiProfile = true,
+                existingProfiles = mutableListOf("grid_$activeKey"),
+                onClearProfile = { throw CancellationException("Cancelled mid-clear") },
+            )
+            host.prefs.savePassword(activeKey, "Test Resident", "secret123")
+            host.savedPasswordCount.value = host.prefs.savedPasswordCount()
+
+            var caughtCancellation = false
+            try {
+                val _ = host.clearSelectedHistory(
+                    ClearHistoryRequest(
+                        scope = ClearHistoryScope.ACTIVE_GRID,
+                        categories = setOf(
+                            ClearHistoryCategory.WEB_MEDIA_COOKIES,
+                            ClearHistoryCategory.SAVED_PASSWORDS,
+                        ),
+                    ),
+                )
+                fail("Expected CancellationException to be rethrown")
+            } catch (_: CancellationException) {
+                caughtCancellation = true
+            }
+
+            assertTrue(caughtCancellation)
+            assertFalse(host.savedPasswordCount.value == 0)
         }
     }
 }

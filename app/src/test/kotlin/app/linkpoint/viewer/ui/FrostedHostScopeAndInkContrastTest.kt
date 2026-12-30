@@ -50,6 +50,8 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -71,6 +73,7 @@ import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.FrostedSurfaceContentTheme
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -83,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedPopup
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -2402,6 +2406,149 @@ class FrostedHostScopeAndInkContrastTest {
             "PrivacyShieldScreenshotBanner body must read calibrated onSurfaceVariant inside ThemedSurface",
             rawScheme.onSurfaceVariant,
             composeRule.onNodeWithText(bannerBody).readRenderedTextColor(),
+        )
+    }
+
+    @Test
+    fun themedPopupResetsFrostedHostAndAllowsChildPanelToBecomeFrostedUnderPolished() {
+        val pack = LayoutPacks.POLISHED
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+        val rawScheme = buildLinkpointColorScheme(palette, pack)
+
+        var hostInsidePopupBeforeSurface = true
+        var hostInsidePopupPanel = false
+        var panelOnSurfaceVariant = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides true,
+                    LocalFrostedBackdropHost provides true,
+                ) {
+                    ThemedPopup(onDismissRequest = {}) {
+                        hostInsidePopupBeforeSurface = LocalFrostedBackdropHost.current
+                        val look = LocalLinkpointLook.current
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = look.panelShape,
+                            containerColor = look.panelSurface,
+                            border = null,
+                        ) {
+                            hostInsidePopupPanel = LocalFrostedBackdropHost.current
+                            panelOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+                            Text("Detached Frosted Popover")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(
+            "ThemedPopup must reset LocalFrostedBackdropHost to false even when opened inside a frosted host",
+            hostInsidePopupBeforeSurface,
+        )
+        assertTrue(
+            "Child ThemedSurface(PANEL) inside ThemedPopup must become a standalone frosted host under POLISHED",
+            hostInsidePopupPanel,
+        )
+        assertNotEquals(
+            "Standalone frosted popover panel must expose calibrated MaterialTheme.colorScheme tokens",
+            rawScheme.onSurfaceVariant,
+            panelOnSurfaceVariant,
+        )
+    }
+
+    @Test
+    fun themedPopupChildPanelStaysOpaqueWhenGlassDisabledOrNonFrostedPack() {
+        val palette = Palettes.ALL.first()
+        var glassDisabledHostInsidePanel = true
+        var nonFrostedHostInsidePanel = true
+
+        composeRule.setContent {
+            Box {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.POLISHED) {
+                    CompositionLocalProvider(
+                        LocalGlassEffectsEnabled provides false,
+                        LocalFrostedBackdropHost provides true,
+                    ) {
+                        ThemedPopup(onDismissRequest = {}) {
+                            val look = LocalLinkpointLook.current
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.PANEL,
+                                shape = look.panelShape,
+                                containerColor = look.panelSurface,
+                            ) {
+                                glassDisabledHostInsidePanel = LocalFrostedBackdropHost.current
+                                Text("Reduced Effects Popover")
+                            }
+                        }
+                    }
+                }
+                LinkpointTheme(palette = palette, layout = LayoutPacks.SWISS) {
+                    CompositionLocalProvider(
+                        LocalGlassEffectsEnabled provides true,
+                        LocalFrostedBackdropHost provides true,
+                    ) {
+                        ThemedPopup(onDismissRequest = {}) {
+                            val look = LocalLinkpointLook.current
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.PANEL,
+                                shape = look.panelShape,
+                                containerColor = look.panelSurface,
+                            ) {
+                                nonFrostedHostInsidePanel = LocalFrostedBackdropHost.current
+                                Text("Non-Frosted Popover")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(
+            "Child ThemedSurface(PANEL) inside ThemedPopup must stay opaque when LocalGlassEffectsEnabled is false",
+            glassDisabledHostInsidePanel,
+        )
+        assertFalse(
+            "Child ThemedSurface(PANEL) inside ThemedPopup must stay opaque under non-frosted packs",
+            nonFrostedHostInsidePanel,
+        )
+    }
+
+    @Test
+    fun desktopWindowGeometryPopoverCalibratesForegroundInsideFrostedParentHost() {
+        val pack = LayoutPacks.POLISHED
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+        val rawScheme = buildLinkpointColorScheme(palette, pack)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides true,
+                    LocalFrostedBackdropHost provides true,
+                ) {
+                    DesktopWindowGeometryPopover(
+                        panelId = "chat",
+                        windowTitle = "Chat",
+                        rect = LpRect(xDp = 40, yDp = 40, widthDp = 320, heightDp = 240),
+                        viewport = LpViewport(widthDp = 1280, heightDp = 800),
+                        onFocus = {},
+                        onRectChange = {},
+                        onReset = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_chat").assertIsDisplayed()
+        assertNotEquals(
+            "DesktopWindowGeometryPopover section labels must read calibrated onSurfaceVariant under POLISHED",
+            rawScheme.onSurfaceVariant,
+            composeRule.onNodeWithText("Move").readRenderedTextColor(),
         )
     }
 

@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -85,6 +86,7 @@ import app.linkpoint.viewer.ui.components.clampHeightBoundsToViewport
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.launch
@@ -393,7 +395,8 @@ fun RegionDebugConsoleSheet(
                     )
                 }
             }
-            val commandField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            val commandFocusController = remember { MovableFocusController(null) }
+            val commandField = rememberMovableSlot(focusController = commandFocusController) { fieldModifier ->
                 ThemedTextField(
                     value = commandInput,
                     onValueChange = { commandInput = it },
@@ -447,6 +450,7 @@ fun RegionDebugConsoleSheet(
                     minExpandedWidth = 380.dp,
                     collapseFontScale = 1.3f,
                 )
+                commandFocusController.onTransitionKey(useCompactTwoRowFooter)
                 if (useCompactTwoRowFooter) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),

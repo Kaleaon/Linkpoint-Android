@@ -509,6 +509,7 @@ internal fun bindGlesLitEs3MapsShadowAndProjectors(
     projectors: List<GlesActiveProjector>,
     projectorUniformBuffers: GlesProjectorUniformBuffers,
     activateTextureUnit: (Int) -> Unit,
+    refractColorTexId: Int = 0,
 ) {
     val normLoc = program.uniform("uNormalMap")
     if (normLoc >= 0) GLES20.glUniform1i(normLoc, 1)
@@ -518,8 +519,21 @@ internal fun bindGlesLitEs3MapsShadowAndProjectors(
     if (emLoc >= 0) GLES20.glUniform1i(emLoc, 3)
     val occLoc = program.uniform("uOcclusionMap")
     if (occLoc >= 0) GLES20.glUniform1i(occLoc, 8)
+    val refractLoc = program.uniform("uRefractColorTex")
+    if (refractLoc >= 0) {
+        activateTextureUnit(GlesSkyIblManager.LIT_REFRACT_COLOR_TEXTURE_UNIT)
+        GLES20.glBindTexture(
+            GLES20.GL_TEXTURE_2D,
+            if (refractColorTexId != 0) refractColorTexId else whiteTextureId,
+        )
+        GLES20.glUniform1i(refractLoc, GlesSkyIblManager.LIT_REFRACT_COLOR_TEXTURE_UNIT)
+    }
     val specLoc = program.uniform("uSpecularMap")
     if (specLoc >= 0) GLES20.glUniform1i(specLoc, 12)
+    val transThickLoc = program.uniform("uTransmissionThicknessMap")
+    if (transThickLoc >= 0) {
+        GLES20.glUniform1i(transThickLoc, GlesSkyIblManager.LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT)
+    }
     val shLoc = program.uniform("uShadowMap")
     if (shLoc >= 0) {
         activateTextureUnit(4)

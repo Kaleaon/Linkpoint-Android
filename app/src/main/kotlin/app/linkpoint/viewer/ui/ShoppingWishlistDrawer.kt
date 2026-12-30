@@ -2,13 +2,16 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -53,7 +56,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -62,7 +69,9 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -306,6 +315,10 @@ private fun ShoppingWishlistOpenDrawerHost(
     var demoPickerItem by remember { mutableStateOf<ShoppingWishlistItem?>(null) }
     var pendingTrashPlan by remember { mutableStateOf<InventoryActionLogic.DemoTrashPlan?>(null) }
     var trashPlanJob by remember { mutableStateOf<Job?>(null) }
+    var wearingDemoItemId by remember { mutableStateOf<String?>(null) }
+    var isTrashingSkipped by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    var undoSnackbarJob by remember { mutableStateOf<Job?>(null) }
 
     val budgetRollup = remember(wishlistState.items, ledgerEntries, spendGuardrails) {
         ShoppingWishlistBudgetCalculator.calculate(
@@ -339,90 +352,140 @@ private fun ShoppingWishlistOpenDrawerHost(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("shopping_wishlist_drawer"),
     ) {
-        ShoppingWishlistDrawerContent(
-            items = wishlistState.items,
-            budgetRollup = budgetRollup,
-            statusMessage = statusBanner?.message,
-            statusIsError = statusBanner?.isError == true,
-            onWearDemo = { item ->
-                val demoUuid = item.linkedDemoId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                if (demoUuid == null) {
-                    demoPickerItem = item
-                } else {
-                    scope.launch {
-                        when (
-                            val outcome = executeWishlistWearDemo(
-                                context = context,
-                                item = item,
-                                inventoryState = host.session.inventory.value,
-                                wearOutfitFolder = wearOutfitFolder,
-                                wearItem = wearItem,
-                            )
-                        ) {
-                            is WishlistWearDemoOutcome.OpenDemoPicker -> {
-                                outcome.banner?.let { statusBanner = it }
-                                demoPickerItem = item
-                            }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            ShoppingWishlistDrawerContent(
+                items = wishlistState.items,
+                budgetRollup = budgetRollup,
+                statusMessage = statusBanner?.message,
+                statusIsError = statusBanner?.isError == true,
+                wearingDemoItemId = wearingDemoItemId,
+                isTrashingSkipped = isTrashingSkipped,
+                onWearDemo = { item ->
+                    if (wearingDemoItemId != null) return@ShoppingWishlistDrawerContent
+                    val demoUuid = item.linkedDemoId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    if (demoUuid == null) {
+                        demoPickerItem = item
+                    } else {
+                        wearingDemoItemId = item.id
+                        scope.launch {
+                            try {
+                                when (
+                                    val outcome = executeWishlistWearDemo(
+                                        context = context,
+                                        item = item,
+                                        inventoryState = host.session.inventory.value,
+                                        wearOutfitFolder = wearOutfitFolder,
+                                        wearItem = wearItem,
+                                    )
+                                ) {
+                                    is WishlistWearDemoOutcome.OpenDemoPicker -> {
+                                        outcome.banner?.let { statusBanner = it }
+                                        demoPickerItem = item
+                                    }
 
-                            is WishlistWearDemoOutcome.Banner -> {
-                                statusBanner = outcome.banner
+                                    is WishlistWearDemoOutcome.Banner -> {
+                                        statusBanner = outcome.banner
+                                    }
+                                }
+                            } finally {
+                                wearingDemoItemId = null
                             }
                         }
                     }
-                }
-            },
-            onOpenDemoPicker = { item -> demoPickerItem = item },
-            onTeleport = { item ->
-                val launched = host.teleportToWishlistItem(item)
-                if (launched) {
-                    host.dismissShoppingWishlist()
-                }
-            },
-            onToggleDecision = { item, decision ->
-                controller.setDecision(item.id, decision)
-            },
-            onRemoveItem = { item ->
-                controller.removeItem(item.id)
-            },
-            onLaunchBuyTour = {
-                val tour = controller.launchBuyTour()
-                if (tour != null) {
-                    statusBanner = WishlistStatusBanner(
-                        message = context.getString(
-                            R.string.commerce_wishlist_buy_tour_started,
-                            tour.stops.size,
-                        ),
-                        isError = false,
-                    )
-                    host.dismissShoppingWishlist()
-                }
-            },
-            onRequestTrashSkipped = {
-                trashPlanJob?.cancel()
-                trashPlanJob = scope.launch {
-                    val invSnapshot = host.session.inventory.value
-                    val wornWearablesSnapshot = host.session.wornWearables.value
-                    val wornAttachmentIdsSnapshot = host.session.wornAttachmentIds.value
-                    val plan = withContext(scanDispatcher) {
-                        controller.planSkippedDemoTrash(
-                            inventoryState = invSnapshot,
-                            activeWornItemIds = invSnapshot.activeWornItemIds(
-                                wornWearables = wornWearablesSnapshot,
-                                wornAttachmentIds = wornAttachmentIdsSnapshot,
+                },
+                onOpenDemoPicker = { item ->
+                    if (wearingDemoItemId == null) {
+                        demoPickerItem = item
+                    }
+                },
+                onTeleport = { item ->
+                    val launched = host.teleportToWishlistItem(item)
+                    if (launched) {
+                        host.dismissShoppingWishlist()
+                    } else {
+                        statusBanner = WishlistStatusBanner(
+                            message = context.getString(
+                                R.string.commerce_wishlist_teleport_unavailable,
+                                item.title,
                             ),
+                            isError = true,
                         )
                     }
-                    if (plan.isEmpty) {
+                },
+                onToggleDecision = { item, decision ->
+                    controller.setDecision(item.id, decision)
+                },
+                onRemoveItem = { item ->
+                    val removedIndex = wishlistState.items.indexOfFirst { it.id == item.id }
+                    controller.removeItem(item.id)
+                    if (removedIndex >= 0) {
+                        val removedMessage = context.getString(
+                            R.string.commerce_wishlist_item_removed_undo,
+                            item.title,
+                        )
+                        val undoLabel = context.getString(R.string.shell_undo_action)
+                        undoSnackbarJob?.cancel()
+                        undoSnackbarJob = scope.launch {
+                            val _ = showUndoSnackbar(
+                                hostState = snackbarHostState,
+                                message = removedMessage,
+                                undoLabel = undoLabel,
+                            ) {
+                                controller.restoreItem(item, removedIndex)
+                            }
+                        }
+                    }
+                },
+                onLaunchBuyTour = {
+                    val tour = controller.launchBuyTour()
+                    if (tour != null) {
                         statusBanner = WishlistStatusBanner(
-                            message = context.getString(R.string.commerce_wishlist_trash_nothing_eligible),
+                            message = context.getString(
+                                R.string.commerce_wishlist_buy_tour_started,
+                                tour.stops.size,
+                            ),
                             isError = false,
                         )
+                        host.dismissShoppingWishlist()
                     } else {
-                        pendingTrashPlan = plan
+                        statusBanner = WishlistStatusBanner(
+                            message = context.getString(R.string.commerce_wishlist_buy_tour_unavailable),
+                            isError = true,
+                        )
                     }
-                }
-            },
-        )
+                },
+                onRequestTrashSkipped = {
+                    if (isTrashingSkipped) return@ShoppingWishlistDrawerContent
+                    trashPlanJob?.cancel()
+                    trashPlanJob = scope.launch {
+                        val invSnapshot = host.session.inventory.value
+                        val wornWearablesSnapshot = host.session.wornWearables.value
+                        val wornAttachmentIdsSnapshot = host.session.wornAttachmentIds.value
+                        val plan = withContext(scanDispatcher) {
+                            controller.planSkippedDemoTrash(
+                                inventoryState = invSnapshot,
+                                activeWornItemIds = invSnapshot.activeWornItemIds(
+                                    wornWearables = wornWearablesSnapshot,
+                                    wornAttachmentIds = wornAttachmentIdsSnapshot,
+                                ),
+                            )
+                        }
+                        if (plan.isEmpty) {
+                            statusBanner = WishlistStatusBanner(
+                                message = context.getString(R.string.commerce_wishlist_trash_nothing_eligible),
+                                isError = false,
+                            )
+                        } else {
+                            pendingTrashPlan = plan
+                        }
+                    }
+                },
+            )
+            LinkpointSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 
     demoPickerItem?.let { item ->
@@ -488,16 +551,23 @@ private fun ShoppingWishlistOpenDrawerHost(
             confirmButton = {
                 ThemedButton(
                     onClick = {
+                        if (isTrashingSkipped) return@ThemedButton
                         pendingTrashPlan = null
+                        isTrashingSkipped = true
                         scope.launch {
-                            statusBanner = executeWishlistBulkDemoTrash(
-                                context = context,
-                                host = host,
-                                plan = plan,
-                                trashInventoryTargetsBulk = trashInventoryTargetsBulk,
-                            )
+                            try {
+                                statusBanner = executeWishlistBulkDemoTrash(
+                                    context = context,
+                                    host = host,
+                                    plan = plan,
+                                    trashInventoryTargetsBulk = trashInventoryTargetsBulk,
+                                )
+                            } finally {
+                                isTrashingSkipped = false
+                            }
                         }
                     },
+                    enabled = !isTrashingSkipped,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -533,6 +603,8 @@ internal fun ShoppingWishlistDrawerContent(
     budgetRollup: ShoppingWishlistBudgetRollup,
     statusMessage: String? = null,
     statusIsError: Boolean = false,
+    wearingDemoItemId: String? = null,
+    isTrashingSkipped: Boolean = false,
     onWearDemo: (ShoppingWishlistItem) -> Unit,
     onOpenDemoPicker: (ShoppingWishlistItem) -> Unit,
     onTeleport: (ShoppingWishlistItem) -> Unit,
@@ -577,10 +649,10 @@ internal fun ShoppingWishlistDrawerContent(
             ShoppingWishlistBudgetCard(rollup = budgetRollup)
 
             statusMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (statusIsError) cs.error else cs.primary,
+                ThemedInlineStatusBanner(
+                    message = msg,
+                    tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+                    icon = if (statusIsError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Info,
                     modifier = Modifier.testTag("shopping_wishlist_status_banner"),
                 )
             }
@@ -682,6 +754,8 @@ internal fun ShoppingWishlistDrawerContent(
                                     onTeleport = onTeleport,
                                     onToggleDecision = onToggleDecision,
                                     onRemove = onRemoveItem,
+                                    isWearingDemo = wearingDemoItemId == compared.item.id,
+                                    demoActionEnabled = wearingDemoItemId == null,
                                     modifier = itemModifier,
                                 )
                             }
@@ -729,17 +803,27 @@ internal fun ShoppingWishlistDrawerContent(
             }
             ThemedButton(
                 onClick = onRequestTrashSkipped,
-                enabled = trashableCount > 0,
+                enabled = trashableCount > 0 && !isTrashingSkipped,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("shopping_wishlist_trash_skipped"),
             ) {
-                Text(
-                    text = stringResource(R.string.commerce_wishlist_trash_skipped, trashableCount),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (isTrashingSkipped) {
+                    LinkpointLoadingState(
+                        layout = LinkpointLoadingLayout.Inline,
+                        size = 16.dp,
+                        label = stringResource(R.string.commerce_wishlist_trashing_skipped),
+                        labelColor = LocalContentColor.current,
+                        modifier = Modifier.testTag("shopping_wishlist_trash_loading"),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.commerce_wishlist_trash_skipped, trashableCount),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

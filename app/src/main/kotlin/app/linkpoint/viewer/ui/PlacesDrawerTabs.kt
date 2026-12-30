@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
+import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -98,7 +99,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val isSearchingLandmarks = landmarkFilter.isNotBlank()
-    val filterRow: @Composable () -> Unit = {
+    val filterRow = rememberMovableHeaderSlot(transitionKey = tileView) {
         AdaptiveContentActionRow(
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             content = {

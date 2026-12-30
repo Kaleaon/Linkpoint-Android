@@ -381,7 +381,6 @@ private fun BulkQueueItemThumbnail(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val shape = MaterialTheme.shapes.small
     val borderColor = when {
         isSkipped -> cs.tertiary
         isFailed -> cs.error
@@ -395,7 +394,6 @@ private fun BulkQueueItemThumbnail(
     }
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = shape,
         containerColor = boxBg,
         border = LocalLinkpointLook.current.borderStroke(borderColor, 1.dp),
         useDefaultBorder = false,

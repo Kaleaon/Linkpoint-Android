@@ -500,7 +500,7 @@ internal fun LandmarkCard(
                                     modifier = Modifier
                                         .clip(LocalLinkpointLook.current.badgeShape)
                                         .background(contentCs.surfaceContainerLow)
-                                        .themedBorder(width = 1.dp, color = contentCs.outlineVariant, shape = MaterialTheme.shapes.extraSmall)
+                                        .themedBorder(width = 1.dp, color = contentCs.outlineVariant, shape = LocalLinkpointLook.current.badgeShape)
                                         .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp)
                                         .testTag("landmark_card_maturity_badge"),
                                 )

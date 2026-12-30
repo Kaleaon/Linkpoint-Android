@@ -164,7 +164,7 @@ fun PbrColorCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    val swatchShape = MaterialTheme.shapes.extraSmall
+                    val swatchShape = LocalLinkpointLook.current.swatchShape
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         containerColor = swatchColor,

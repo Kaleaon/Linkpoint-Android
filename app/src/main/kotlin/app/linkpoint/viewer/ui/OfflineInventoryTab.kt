@@ -977,7 +977,7 @@ internal fun OfflineNotecardReaderSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = contentCs.onSurfaceVariant,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing)) {
                     notecard.slurls.forEachIndexed { idx, dest ->
                         val landmark = OfflineCompanionHubLogic.slurlToOfflineLandmarkItem(dest)
                         val cleanGridHost = dest.gridHost?.trim()?.takeIf { it.isNotEmpty() }

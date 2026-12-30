@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -659,11 +660,23 @@ internal fun GroupMemberCard(
             }
             return
         }
+        val selectionInteractionSource = remember { MutableInteractionSource() }
+        val cardShape = LocalLinkpointLook.current.cardShape
         ThemedCard(
-            onClick = { onToggleSelect?.invoke() },
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 64.dp)
+                .themedInteractiveState(
+                    interactionSource = selectionInteractionSource,
+                    shape = cardShape,
+                )
+                .audioToggleable(
+                    value = isSelected,
+                    interactionSource = selectionInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggleSelect?.invoke() },
+                )
                 .testTag("group_member_card_$agentId"),
         ) {
             val frostedCs = MaterialTheme.colorScheme
@@ -674,10 +687,8 @@ internal fun GroupMemberCard(
             ) {
                 ThemedCheckbox(
                     checked = isSelected,
-                    onCheckedChange = { onToggleSelect?.invoke() },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("group_member_checkbox_$agentId"),
+                    onCheckedChange = null,
+                    modifier = Modifier.testTag("group_member_checkbox_$agentId"),
                 )
                 Column(
                     modifier = Modifier.weight(1f),

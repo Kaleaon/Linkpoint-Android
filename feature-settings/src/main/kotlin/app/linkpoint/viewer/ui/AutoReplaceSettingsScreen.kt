@@ -59,11 +59,13 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -71,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -212,8 +215,11 @@ fun AutoReplaceSettingsScreen(
         }
     }
 
+    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
+    val isEditorialHeader = look.look.head == HeadStyle.EDITORIAL ||
+        layout.navChrome == NavChrome.BOTTOM_EDITORIAL
 
     PredictiveBackContentHost(
         enabled = true,
@@ -230,45 +236,60 @@ fun AutoReplaceSettingsScreen(
             topBar = {
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
-                    containerColor = cs.surfaceContainer,
+                    containerColor = if (isEditorialHeader) cs.surface else cs.surfaceContainer,
                     useDefaultBorder = false,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("auto_replace_top_bar"),
                 ) {
                     val contentCs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (embeddedInModal) Modifier else Modifier.safeTopBarPadding())
-                            .defaultMinSize(minHeight = 64.dp)
-                            .padding(horizontal = densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        ThemedIconButton(
-                            onClick = onBack,
-                            playInteractionSound = !LocalModalTransitionAudioActive.current,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
-                                .testTag("auto_replace_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.Back,
-                                contentDescription = viewerStringResource("settings_auto_replace_back_cd", "Back"),
-                            )
+                    ResponsiveReadingChromeContainer {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (embeddedInModal) Modifier else Modifier.safeTopBarPadding())
+                                    .defaultMinSize(minHeight = 64.dp)
+                                    .padding(horizontal = densityTokens.listSpacing)
+                                    .testTag("auto_replace_top_bar_content"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                            ) {
+                                ThemedIconButton(
+                                    onClick = onBack,
+                                    playInteractionSound = !LocalModalTransitionAudioActive.current,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
+                                        .testTag("auto_replace_back_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.Back,
+                                        contentDescription = viewerStringResource("settings_auto_replace_back_cd", "Back"),
+                                    )
+                                }
+                                val topBarTitleStyle = if (isEditorialHeader) {
+                                    LayoutPacks.editorialMastheadTitleStyle(layout, MaterialTheme.typography)
+                                } else {
+                                    MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                                }
+                                Text(
+                                    text = viewerStringResource("settings_auto_replace_screen_title", "Auto-Replace Settings"),
+                                    style = topBarTitleStyle,
+                                    color = contentCs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics { heading() },
+                                )
+                            }
+                            if (isEditorialHeader) {
+                                ThemedHorizontalDivider(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("auto_replace_editorial_divider"),
+                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                                )
+                            }
                         }
-                        val topBarTitleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
-                            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
-                        } else {
-                            MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            text = viewerStringResource("settings_auto_replace_screen_title", "Auto-Replace Settings"),
-                            style = topBarTitleStyle,
-                            color = contentCs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() },
-                        )
                     }
                 }
             },

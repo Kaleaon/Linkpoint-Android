@@ -338,14 +338,9 @@ class WaterFogMaterialTest {
         val files = when (f.name) {
             "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
 
-            "Materials.kt" -> listOf(
-                f,
-                File(f.parentFile, "MaterialBindingLogic.kt"),
-                File(f.parentFile, "MaterialLightingAndFog.kt"),
-                File(f.parentFile, "MaterialLifecycleLogic.kt"),
-                File(f.parentFile, "MaterialsFaceInstances.kt"),
-                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
+            "Materials.kt" -> f.parentFile?.listFiles {
+                (it.name.startsWith("Materials") || it.name.startsWith("Material")) && it.name.endsWith(".kt")
+            }?.sortedBy { it.name } ?: listOf(f)
 
             else -> listOf(f)
         }

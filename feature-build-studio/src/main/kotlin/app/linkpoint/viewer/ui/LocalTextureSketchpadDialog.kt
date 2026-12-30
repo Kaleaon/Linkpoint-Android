@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -879,6 +880,7 @@ fun LocalTextureSketchpadDialog(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(LocalLinkpointLook.current.tileShape)
+                        .edgeDragGestureExclusion(enabled = pendingFinish == null && !showDiscardConfirmation)
                         .semantics {
                             contentDescription = canvasCd
                             stateDescription = canvasState

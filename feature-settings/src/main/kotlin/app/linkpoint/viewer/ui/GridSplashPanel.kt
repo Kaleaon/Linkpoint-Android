@@ -38,7 +38,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -61,12 +60,10 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -288,34 +285,23 @@ fun GridSplashPanel(
         )
 
         if (selectedDestination != null) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer,
-                useDefaultBorder = false,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            viewerStringResource("shell_grid_splash_start_destination_selected", "Start destination selected"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            selectedDestination.toDisplayLabel(),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            ThemedInlineStatusBanner(
+                title = viewerStringResource("shell_grid_splash_start_destination_selected", "Start destination selected"),
+                titleStyle = MaterialTheme.typography.labelSmall,
+                message = selectedDestination.toDisplayLabel(),
+                messageMaxLines = 1,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = null,
+                liveRegionMode = LiveRegionMode.Polite,
+                trailingAction = {
+                    ThemedButton(
+                        onClick = onClearDestination,
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(viewerStringResource("shell_bug_report_clear", "Clear"))
                     }
-                    ThemedButton(onClick = onClearDestination, variant = ThemedButtonVariant.TEXT) { Text(viewerStringResource("shell_bug_report_clear", "Clear")) }
-                }
-            }
+                },
+            )
         }
 
         when (activeTab) {
@@ -622,20 +608,12 @@ fun GridInfoDetails(
         if (!info?.activeIncidents.isNullOrEmpty()) {
             ThemedSectionTitle(viewerStringResource("shell_help_active_incidents_title", "Active Grid Notices & Incidents"))
             for (incident in info.activeIncidents) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                    useDefaultBorder = false,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val frostedCs = MaterialTheme.colorScheme
-                    Text(
-                        text = incident,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = frostedCs.onSurface,
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = incident,
+                    tone = StatusBadgeTone.ERROR,
+                    icon = LinkpointIcons.Status.Warning,
+                    liveRegionMode = LiveRegionMode.Polite,
+                )
             }
         }
 

@@ -385,12 +385,11 @@ private fun TokenSwatchTile(
     voidOverrideColor: Color? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.small
+    val shape = LocalLinkpointLook.current.tileShape
 
     ThemedSurface(
         onClick = onClick,
         role = ThemedSurfaceRole.TILE,
-        shape = shape,
         containerColor = cs.surfaceContainer,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -688,12 +687,11 @@ private fun StudioSecondaryFooterButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.small
+    val shape = LocalLinkpointLook.current.tileShape
 
     ThemedSurface(
         onClick = onClick,
         role = ThemedSurfaceRole.TILE,
-        shape = shape,
         containerColor = cs.surfaceContainer,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -857,7 +855,7 @@ fun TokenColorPickerDialog(
                 )
 
                 val normalizedCurrentHex = CustomThemeCodec.colorToHex(currentColor)
-                val swatchShape = MaterialTheme.shapes.extraSmall
+                val swatchShape = LocalLinkpointLook.current.swatchShape
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

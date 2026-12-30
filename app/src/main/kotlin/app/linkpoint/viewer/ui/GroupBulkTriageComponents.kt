@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,7 +60,11 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -183,27 +191,33 @@ internal fun GroupMembersInactivityFilterRow(
             modifier = Modifier.fillMaxWidth(),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            GroupMemberInactivityFilter.entries.forEach { filter ->
-                val labelRes = when (filter) {
-                    GroupMemberInactivityFilter.ALL -> R.string.group_members_filter_all
-                    GroupMemberInactivityFilter.OVER_30_DAYS -> R.string.group_members_filter_over_30d
-                    GroupMemberInactivityFilter.OVER_90_DAYS -> R.string.group_members_filter_over_90d
-                    GroupMemberInactivityFilter.UNKNOWN -> R.string.group_members_filter_unknown
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
+            ) {
+                GroupMemberInactivityFilter.entries.forEach { filter ->
+                    val labelRes = when (filter) {
+                        GroupMemberInactivityFilter.ALL -> R.string.group_members_filter_all
+                        GroupMemberInactivityFilter.OVER_30_DAYS -> R.string.group_members_filter_over_30d
+                        GroupMemberInactivityFilter.OVER_90_DAYS -> R.string.group_members_filter_over_90d
+                        GroupMemberInactivityFilter.UNKNOWN -> R.string.group_members_filter_unknown
+                    }
+                    val tagSuffix = when (filter) {
+                        GroupMemberInactivityFilter.ALL -> "all"
+                        GroupMemberInactivityFilter.OVER_30_DAYS -> "30d"
+                        GroupMemberInactivityFilter.OVER_90_DAYS -> "90d"
+                        GroupMemberInactivityFilter.UNKNOWN -> "unknown"
+                    }
+                    ThemedChip(
+                        selected = inactivityFilter == filter,
+                        onClick = { onInactivityFilterChange(filter) },
+                        label = { Text(stringResource(labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_members_inactivity_chip_$tagSuffix"),
+                    )
                 }
-                val tagSuffix = when (filter) {
-                    GroupMemberInactivityFilter.ALL -> "all"
-                    GroupMemberInactivityFilter.OVER_30_DAYS -> "30d"
-                    GroupMemberInactivityFilter.OVER_90_DAYS -> "90d"
-                    GroupMemberInactivityFilter.UNKNOWN -> "unknown"
-                }
-                ThemedChip(
-                    selected = inactivityFilter == filter,
-                    onClick = { onInactivityFilterChange(filter) },
-                    label = { Text(stringResource(labelRes)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_members_inactivity_chip_$tagSuffix"),
-                )
             }
 
             Box {
@@ -350,7 +364,9 @@ internal fun GroupMembersBulkActionBar(
                     color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("group_members_selected_count_label"),
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("group_members_selected_count_label"),
                 )
             },
             actions = {
@@ -576,7 +592,10 @@ internal fun BulkAssignRolesDialog(
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "group_bulk_roles_reconnecting_banner")
             }
-            ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (canAssign) {
                     ThemedChip(
                         selected = addMode,
@@ -678,90 +697,98 @@ internal fun ScheduledNoticesQueueCard(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
+            modifier = Modifier
+                .linkpointHeading()
+                .testTag("group_scheduled_notices_heading"),
         )
-        visible.forEach { notice ->
-            val statusLabel = when (notice.status) {
-                ScheduledNoticeStatus.PENDING -> stringResource(
-                    R.string.group_scheduled_notice_status_pending,
-                    formatScheduledNoticeTime(notice.scheduledAtMs),
-                )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+        ) {
+            visible.forEach { notice ->
+                val statusLabel = when (notice.status) {
+                    ScheduledNoticeStatus.PENDING -> stringResource(
+                        R.string.group_scheduled_notice_status_pending,
+                        formatScheduledNoticeTime(notice.scheduledAtMs),
+                    )
 
-                ScheduledNoticeStatus.DUE_OFFLINE -> stringResource(R.string.group_scheduled_notice_status_due_offline)
+                    ScheduledNoticeStatus.DUE_OFFLINE -> stringResource(R.string.group_scheduled_notice_status_due_offline)
 
-                ScheduledNoticeStatus.SENT -> stringResource(R.string.group_scheduled_notice_status_sent)
+                    ScheduledNoticeStatus.SENT -> stringResource(R.string.group_scheduled_notice_status_sent)
 
-                ScheduledNoticeStatus.FAILED -> notice.lastError?.let {
-                    stringResource(R.string.group_scheduled_notice_status_failed_detail, it)
-                } ?: stringResource(R.string.group_scheduled_notice_status_failed)
+                    ScheduledNoticeStatus.FAILED -> notice.lastError?.let {
+                        stringResource(R.string.group_scheduled_notice_status_failed_detail, it)
+                    } ?: stringResource(R.string.group_scheduled_notice_status_failed)
 
-                ScheduledNoticeStatus.CANCELLED -> ""
-            }
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("group_scheduled_notice_card_${notice.id}"),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ScheduledNoticeStatus.CANCELLED -> ""
+                }
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("group_scheduled_notice_card_${notice.id}"),
                 ) {
-                    Text(
-                        text = notice.subject,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = when (notice.status) {
-                            ScheduledNoticeStatus.DUE_OFFLINE, ScheduledNoticeStatus.FAILED -> contentCs.error
-                            ScheduledNoticeStatus.SENT -> contentCs.primary
-                            else -> contentCs.onSurfaceVariant
-                        },
-                    )
-                    if (!notice.attachmentName.isNullOrBlank()) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
                         Text(
-                            text = notice.attachmentName.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentCs.secondary,
+                            text = notice.subject,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    if (notice.status != ScheduledNoticeStatus.SENT) {
-                        ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
-                            ThemedButton(
-                                onClick = { onSendNow(notice) },
-                                enabled = isConnected,
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("group_scheduled_notice_send_now_${notice.id}"),
-                            ) {
-                                Text(stringResource(R.string.group_scheduled_notice_send_now))
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (notice.status) {
+                                ScheduledNoticeStatus.DUE_OFFLINE, ScheduledNoticeStatus.FAILED -> contentCs.error
+                                ScheduledNoticeStatus.SENT -> contentCs.primary
+                                else -> contentCs.onSurfaceVariant
+                            },
+                        )
+                        if (!notice.attachmentName.isNullOrBlank()) {
+                            Text(
+                                text = notice.attachmentName.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentCs.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (notice.status != ScheduledNoticeStatus.SENT) {
+                            ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
+                                ThemedButton(
+                                    onClick = { onSendNow(notice) },
+                                    enabled = isConnected,
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("group_scheduled_notice_send_now_${notice.id}"),
+                                ) {
+                                    Text(stringResource(R.string.group_scheduled_notice_send_now))
+                                }
+                                ThemedButton(
+                                    onClick = { onCancelNotice(notice) },
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("group_scheduled_notice_cancel_${notice.id}"),
+                                ) {
+                                    Text(stringResource(R.string.action_cancel))
+                                }
                             }
+                        } else {
                             ThemedButton(
                                 onClick = { onCancelNotice(notice) },
                                 variant = ThemedButtonVariant.TEXT,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("group_scheduled_notice_cancel_${notice.id}"),
+                                    .testTag("group_scheduled_notice_dismiss_${notice.id}"),
                             ) {
-                                Text(stringResource(R.string.action_cancel))
+                                Text(stringResource(R.string.action_close))
                             }
-                        }
-                    } else {
-                        ThemedButton(
-                            onClick = { onCancelNotice(notice) },
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_scheduled_notice_dismiss_${notice.id}"),
-                        ) {
-                            Text(stringResource(R.string.action_close))
                         }
                     }
                 }
@@ -831,9 +858,30 @@ internal fun GroupBanEntryCard(
     modifier: Modifier = Modifier,
 ) {
     val dateDisplay = entry.banDateIso.ifBlank { "—" }
+    val selectionInteractionSource = if (selectionMode) remember { MutableInteractionSource() } else null
+    val cardShape = LocalLinkpointLook.current.cardShape
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (selectionMode && selectionInteractionSource != null) {
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .themedInteractiveState(
+                            interactionSource = selectionInteractionSource,
+                            shape = cardShape,
+                        )
+                        .audioToggleable(
+                            value = isBanSelected,
+                            interactionSource = selectionInteractionSource,
+                            indication = LocalIndication.current,
+                            role = Role.Checkbox,
+                            onValueChange = { onToggleBanSelected(entry.agentId) },
+                        )
+                } else {
+                    Modifier
+                },
+            )
             .testTag("group_ban_row_${entry.agentId}"),
     ) {
         Row(
@@ -844,7 +892,7 @@ internal fun GroupBanEntryCard(
             if (selectionMode) {
                 ThemedCheckbox(
                     checked = isBanSelected,
-                    onCheckedChange = { onToggleBanSelected(entry.agentId) },
+                    onCheckedChange = null,
                     modifier = Modifier.testTag("group_ban_checkbox_${entry.agentId}"),
                 )
             }

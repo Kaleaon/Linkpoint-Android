@@ -120,6 +120,23 @@ internal fun reconcileDetachedSessionHuds(
     }
 }
 
+/**
+ * Selects the subset of [hudsBeforeDetach] confirmed detached by [result]'s exact detached
+ * scene local IDs and attachment item IDs.
+ */
+internal fun selectDetachedHudsFromBatchResult(
+    hudsBeforeDetach: List<HudOption>,
+    result: OutfitActionResult.Success,
+): List<HudOption> {
+    if (hudsBeforeDetach.isEmpty()) return emptyList()
+    if (result.detachedLocalIds.isEmpty() && result.detachedItemIds.isEmpty()) return emptyList()
+    return hudsBeforeDetach.filter { option ->
+        option.localId in result.detachedLocalIds ||
+            (option.attachItemId != null && option.attachItemId != ZERO_HUD_ITEM_UUID && option.attachItemId in result.detachedItemIds) ||
+            (option.fullId != null && option.fullId != ZERO_HUD_ITEM_UUID && option.fullId in result.detachedItemIds)
+    }
+}
+
 /** Per-item re-attach eligibility for a detached HUD entry. */
 internal enum class HudReattachAvailability {
     Available,
@@ -384,6 +401,9 @@ internal fun WornHudPanel(
         if (target != null && hudTapMacros.none { it.id == target.id }) {
             pendingDeleteMacro = null
         }
+    }
+    val visibleDetachedHuds = remember(detachedHuds, wornHuds) {
+        reconcileDetachedSessionHuds(detachedHuds, wornHuds)
     }
     val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (!rlvaRestrictionNotice.isNullOrBlank()) {
@@ -760,7 +780,7 @@ internal fun WornHudPanel(
             val deleteCd = stringResource(R.string.world_hud_macro_delete_cd)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
                 hudTapMacros.forEachIndexed { idx, macro ->
                     ThemedCard(
@@ -852,13 +872,13 @@ internal fun WornHudPanel(
             }
         }
 
-        if (detachedHuds.isNotEmpty()) {
+        if (visibleDetachedHuds.isNotEmpty()) {
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Text(
                 text = "${stringResource(R.string.world_hud_detached_section).uppercase(
                     LocalConfiguration.current.locales.get(0)
                         ?: LocaleFormatters.defaultLocale(),
-                )} (${detachedHuds.size})",
+                )} (${visibleDetachedHuds.size})",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurfaceVariant,
@@ -868,7 +888,7 @@ internal fun WornHudPanel(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                for (option in detachedHuds) {
+                for (option in visibleDetachedHuds) {
                     val availability = reattachAvailability(option)
                     val reattachEnabled = canMutateAttachments && availability == HudReattachAvailability.Available
                     val unavailableReason = when (availability) {

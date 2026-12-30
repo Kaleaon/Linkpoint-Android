@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -26,7 +27,9 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 const val MAX_NON_IMPOSTOR_SLIDER_MIN: Float = 0f
@@ -250,6 +253,7 @@ fun MaxNonImpostorAvatarsSliderCard(
                         BackendCapabilityBadge(
                             label = badgeLabel,
                             modifier = badgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                            mergeSemantics = true,
                         )
                     }
                 },
@@ -293,6 +297,11 @@ fun AvatarQualityBudgetControls(
     safetyCeilingActive: Boolean,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
+    avatarQuality: AvatarQualityResolution? = null,
+    requestedAvatarLodFactor: Float? = null,
+    effectiveWorldDrawDistanceMeters: Float? = null,
+    worldDrawDistanceScaledDown: Boolean = false,
+    governorBadgeLabel: String? = null,
     pbrAutoDisabledForVulkan: Boolean = false,
     pbrMaterialsBadgeKey: GraphicsCapabilityBadgeKey? = if (pbrAutoDisabledForVulkan) {
         GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2
@@ -308,12 +317,129 @@ fun AvatarQualityBudgetControls(
     val matchWorldDistLabel = viewerStringResource("settings_graphics_avatar_draw_distance_match_world", "Match World")
     val autoAttachLabel = viewerStringResource("settings_graphics_max_attachments_per_avatar_auto", "Auto (Device Tier)")
     val unlimitedAttachLabel = viewerStringResource("settings_graphics_max_attachments_per_avatar_unlimited", "Unlimited")
+    val clampedAvatarLod = RenderSettingBounds.clampAvatarLodFactor(avatarLodFactor)
+    val clampedAvatarDraw = RenderSettingBounds.clampAvatarDrawDistance(avatarDrawDistanceMeters)
     val clampedAttach = RenderSettingBounds.clampMaxAttachmentsPerAvatar(maxAttachmentsPerAvatar)
     val currentAttachLabel = if (clampedAttach in RenderSettingBounds.MIN_MAX_ATTACHMENTS_PER_AVATAR..RenderSettingBounds.MAX_MAX_ATTACHMENTS_PER_AVATAR) {
         viewerPluralStringResource("settings_graphics_max_attachments_per_avatar_count", "%1\$d attachment", "%1\$d attachments", clampedAttach, clampedAttach)
     } else {
         null
     }
+
+    // 1. Avatar Mesh Detail (LOD) active cap & badge
+    val effectiveRequestedLod = requestedAvatarLodFactor
+        ?: clampedAvatarLod.takeIf { it > RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD }
+    val lodScaledOrClamped = avatarQuality != null && (
+        avatarQuality.lodClampedBySafetyCeiling ||
+            (effectiveRequestedLod != null && avatarQuality.effectiveAvatarLodFactor < effectiveRequestedLod - 0.01f)
+        )
+    val currentLodTargetLabel = if (clampedAvatarLod <= RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) {
+        matchWorldLodLabel
+    } else {
+        "${LocaleFormatters.formatDecimal(clampedAvatarLod, decimals = 2)}x"
+    }
+    val lodEffectiveLabel = if (lodScaledOrClamped) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            currentLodTargetLabel,
+            "${LocaleFormatters.formatDecimal(avatarQuality.effectiveAvatarLodFactor, decimals = 2)}x",
+        )
+    } else {
+        null
+    }
+    val lodActiveBadgeLabel = if (lodScaledOrClamped) governorBadgeLabel else null
+
+    // 2. Avatar PBR Materials active cap & badge
+    val pbrSecondaryMapsClamped = !pbrAutoDisabledForVulkan && avatarQuality?.secondaryMapsClampedBySafetyCeiling == true
+    val pbrActiveBadgeLabel = if (pbrSecondaryMapsClamped) governorBadgeLabel else null
+    val pbrEffectiveReadout = if (pbrSecondaryMapsClamped) {
+        val currentShortLabel = if (ViewerResourceBridge.isInstalled) {
+            stringResource(avatarPbrMaterialsMode.shortLabelRes)
+        } else {
+            avatarPbrMaterialsMode.shortLabel
+        }
+        val activeShortLabel = if (ViewerResourceBridge.isInstalled) {
+            stringResource(AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabelRes)
+        } else {
+            AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabel
+        }
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            currentShortLabel,
+            activeShortLabel,
+        )
+    } else {
+        null
+    }
+
+    // 3. Avatar Draw Distance active cap & badge
+    val resolvedAvatarDraw = avatarQuality?.effectiveAvatarDrawDistanceMeters
+    val activeAvatarDrawMeters: Float? = when {
+        resolvedAvatarDraw != null -> {
+            if (clampedAvatarDraw <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD ||
+                resolvedAvatarDraw < clampedAvatarDraw - 0.5f
+            ) {
+                resolvedAvatarDraw
+            } else {
+                null
+            }
+        }
+
+        clampedAvatarDraw <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD &&
+            worldDrawDistanceScaledDown &&
+            effectiveWorldDrawDistanceMeters != null -> effectiveWorldDrawDistanceMeters
+
+        else -> null
+    }
+    val drawDistanceRestricted = activeAvatarDrawMeters != null
+    val currentDrawTargetLabel = if (clampedAvatarDraw <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
+        matchWorldDistLabel
+    } else {
+        LocaleFormatters.formatMeters(clampedAvatarDraw)
+    }
+    val drawEffectiveLabel = activeAvatarDrawMeters?.let { activeDist ->
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            currentDrawTargetLabel,
+            LocaleFormatters.formatMeters(activeDist),
+        )
+    }
+    val drawActiveBadgeLabel = if (
+        drawDistanceRestricted &&
+        governorBadgeLabel != null &&
+        worldDrawDistanceScaledDown
+    ) {
+        governorBadgeLabel
+    } else {
+        null
+    }
+
+    // 4. Max Attachments per Avatar active cap & badge
+    val currentAttachTargetLabel = when (clampedAttach) {
+        RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO -> autoAttachLabel
+        RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED -> unlimitedAttachLabel
+        else -> currentAttachLabel ?: "$clampedAttach"
+    }
+    val cappedActiveAttachments = avatarQuality?.maxAttachmentsPerAvatar?.takeIf { activeCap ->
+        activeCap in 1 until RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR && (
+            avatarQuality.attachmentsClampedBySafetyCeiling ||
+                (governorBadgeLabel != null && clampedAttach == RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO) ||
+                clampedAttach == RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED ||
+                (clampedAttach > 0 && activeCap < clampedAttach)
+            )
+    }
+    val attachEffectiveLabel = cappedActiveAttachments?.let { activeCap ->
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            currentAttachTargetLabel,
+            "$activeCap",
+        )
+    }
+    val attachActiveBadgeLabel = if (cappedActiveAttachments != null) governorBadgeLabel else null
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -330,21 +456,32 @@ fun AvatarQualityBudgetControls(
             ) {
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_avatar_lod_label", "Avatar Mesh Detail (LOD)"),
-                    summary = if (safetyCeilingActive) {
+                    summary = if (safetyCeilingActive || lodScaledOrClamped) {
                         viewerStringResource("settings_graphics_avatar_lod_summary_ceiling", "Device tier, thermal protection, or Battery Saver is currently capping active avatar mesh detail.")
                     } else {
                         viewerStringResource("settings_graphics_avatar_lod_summary", "Independent mesh LOD factor for avatar bodies and attachments (0.5x–4.0x). Lower reduces crowd geometry load without degrading world builds.")
                     },
-                    value = avatarLodFactorToSliderValue(avatarLodFactor),
+                    value = avatarLodFactorToSliderValue(clampedAvatarLod),
                     onValueChange = { onAvatarLodFactorChange(sliderValueToAvatarLodFactor(it)) },
                     valueRange = AVATAR_LOD_SLIDER_MIN..AVATAR_LOD_SLIDER_MAX,
                     unit = SliderValueUnit.MULTIPLIER,
                     valueFormatter = { sliderValue ->
                         val mapped = sliderValueToAvatarLodFactor(sliderValue)
-                        if (mapped <= RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) {
+                        if (abs(mapped - clampedAvatarLod) < 1e-3f && lodEffectiveLabel != null) {
+                            lodEffectiveLabel
+                        } else if (mapped <= RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) {
                             matchWorldLodLabel
                         } else {
                             "${LocaleFormatters.formatDecimal(mapped, decimals = 2)}x"
+                        }
+                    },
+                    titleAccessory = lodActiveBadgeLabel?.let { badgeLabel ->
+                        {
+                            BackendCapabilityBadge(
+                                label = badgeLabel,
+                                modifier = Modifier.testTag("${testTagPrefix}_avatar_lod_governor_badge"),
+                                mergeSemantics = true,
+                            )
                         }
                     },
                     sliderModifier = Modifier.testTag("${testTagPrefix}_avatar_lod_slider"),
@@ -389,12 +526,30 @@ fun AvatarQualityBudgetControls(
                         color = frostedCs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    if (pbrBadgeLabel != null) {
-                        BackendCapabilityBadge(
-                            label = pbrBadgeLabel,
-                            modifier = Modifier.testTag("${testTagPrefix}_avatar_pbr_mode_vulkan_badge"),
-                        )
+                    when {
+                        pbrBadgeLabel != null -> {
+                            BackendCapabilityBadge(
+                                label = pbrBadgeLabel,
+                                modifier = Modifier.testTag("${testTagPrefix}_avatar_pbr_mode_vulkan_badge"),
+                            )
+                        }
+
+                        pbrActiveBadgeLabel != null -> {
+                            BackendCapabilityBadge(
+                                label = pbrActiveBadgeLabel,
+                                modifier = Modifier.testTag("${testTagPrefix}_avatar_pbr_mode_governor_badge"),
+                                mergeSemantics = true,
+                            )
+                        }
                     }
+                }
+                pbrEffectiveReadout?.let { readout ->
+                    Text(
+                        text = readout,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = frostedCs.primary,
+                        modifier = Modifier.testTag("${testTagPrefix}_avatar_pbr_mode_effective_value"),
+                    )
                 }
                 Text(
                     text = when {
@@ -403,7 +558,8 @@ fun AvatarQualityBudgetControls(
                             "Auto-disabled on Vulkan drivers below 1.2 — avatar attachments use legacy Blinn-Phong materials.",
                         )
 
-                        safetyCeilingActive && (avatarPbrMaterialsMode == AvatarPbrMaterialsMode.MATCH_WORLD || avatarPbrMaterialsMode == AvatarPbrMaterialsMode.FULL) ->
+                        pbrSecondaryMapsClamped ||
+                            (safetyCeilingActive && (avatarPbrMaterialsMode == AvatarPbrMaterialsMode.MATCH_WORLD || avatarPbrMaterialsMode == AvatarPbrMaterialsMode.FULL)) ->
                             viewerStringResource("settings_graphics_avatar_pbr_mode_summary_ceiling", "Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.")
 
                         else ->
@@ -444,17 +600,32 @@ fun AvatarQualityBudgetControls(
             ) {
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_avatar_draw_distance_label", "Avatar Draw Distance"),
-                    summary = viewerStringResource("settings_graphics_avatar_draw_distance_summary", "Caps distance for remote avatars and their attachments without reducing world draw distance. Your own avatar always stays visible."),
-                    value = avatarDrawDistanceToSliderValue(avatarDrawDistanceMeters),
+                    summary = if (drawDistanceRestricted) {
+                        viewerStringResource("settings_graphics_avatar_draw_distance_summary_ceiling", "World draw distance, frame governor, or RLVa is currently capping the active remote avatar distance.")
+                    } else {
+                        viewerStringResource("settings_graphics_avatar_draw_distance_summary", "Caps distance for remote avatars and their attachments without reducing world draw distance. Your own avatar always stays visible.")
+                    },
+                    value = avatarDrawDistanceToSliderValue(clampedAvatarDraw),
                     onValueChange = { onAvatarDrawDistanceMetersChange(sliderValueToAvatarDrawDistance(it)) },
                     valueRange = AVATAR_DRAW_DISTANCE_SLIDER_MIN..AVATAR_DRAW_DISTANCE_SLIDER_MAX,
                     unit = SliderValueUnit.METERS,
                     valueFormatter = { sliderValue ->
                         val mapped = sliderValueToAvatarDrawDistance(sliderValue)
-                        if (mapped <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
+                        if (abs(mapped - clampedAvatarDraw) < 0.5f && drawEffectiveLabel != null) {
+                            drawEffectiveLabel
+                        } else if (mapped <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
                             matchWorldDistLabel
                         } else {
                             LocaleFormatters.formatMeters(mapped)
+                        }
+                    },
+                    titleAccessory = drawActiveBadgeLabel?.let { badgeLabel ->
+                        {
+                            BackendCapabilityBadge(
+                                label = badgeLabel,
+                                modifier = Modifier.testTag("${testTagPrefix}_avatar_draw_distance_governor_badge"),
+                                mergeSemantics = true,
+                            )
                         }
                     },
                     sliderModifier = Modifier.testTag("${testTagPrefix}_avatar_draw_distance_slider"),
@@ -489,7 +660,7 @@ fun AvatarQualityBudgetControls(
             ) {
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_max_attachments_per_avatar_label", "Max Attachments per Avatar"),
-                    summary = if (safetyCeilingActive && clampedAttach != RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO) {
+                    summary = if ((safetyCeilingActive || avatarQuality?.attachmentsClampedBySafetyCeiling == true) && clampedAttach != RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO) {
                         viewerStringResource("settings_graphics_max_attachments_per_avatar_summary_ceiling", "Device tier, thermal protection, or Battery Saver is currently clamping the per-avatar attachment cap.")
                     } else {
                         viewerStringResource("settings_graphics_max_attachments_per_avatar_summary", "Caps rendered body attachments per remote avatar, prioritizing rigged mesh bodies and largest items. Self avatar and always-show friends are exempt.")
@@ -499,11 +670,25 @@ fun AvatarQualityBudgetControls(
                     valueRange = MAX_ATTACHMENTS_SLIDER_MIN..MAX_ATTACHMENTS_SLIDER_MAX,
                     unit = SliderValueUnit.INTEGER,
                     valueFormatter = { sliderValue ->
-                        when (val mapped = sliderValueToMaxAttachmentsPerAvatar(sliderValue)) {
-                            RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO -> autoAttachLabel
-                            RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED -> unlimitedAttachLabel
-                            clampedAttach -> currentAttachLabel ?: "$mapped"
-                            else -> "$mapped"
+                        val mapped = sliderValueToMaxAttachmentsPerAvatar(sliderValue)
+                        if (mapped == clampedAttach && attachEffectiveLabel != null) {
+                            attachEffectiveLabel
+                        } else {
+                            when (mapped) {
+                                RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO -> autoAttachLabel
+                                RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED -> unlimitedAttachLabel
+                                clampedAttach -> currentAttachLabel ?: "$mapped"
+                                else -> "$mapped"
+                            }
+                        }
+                    },
+                    titleAccessory = attachActiveBadgeLabel?.let { badgeLabel ->
+                        {
+                            BackendCapabilityBadge(
+                                label = badgeLabel,
+                                modifier = Modifier.testTag("${testTagPrefix}_max_attachments_per_avatar_governor_badge"),
+                                mergeSemantics = true,
+                            )
                         }
                     },
                     sliderModifier = Modifier.testTag("${testTagPrefix}_max_attachments_per_avatar_slider"),

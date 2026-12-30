@@ -518,7 +518,7 @@ private fun BuildStudioMediaSummaryCard(
                         .size(40.dp)
                         .clip(LocalLinkpointLook.current.tileShape)
                         .background(contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
-                        .themedBorder(color = contentCs.themedBorderTint(contentCs.primaryContainer, alpha = 0.45f), shape = MaterialTheme.shapes.small),
+                        .themedBorder(color = contentCs.themedBorderTint(contentCs.primaryContainer, alpha = 0.45f), shape = LocalLinkpointLook.current.tileShape),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.World.PublicGlobe,

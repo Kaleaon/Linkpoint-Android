@@ -125,13 +125,14 @@ internal fun AoDanceDeckPane(
     onRemoveDance: (UUID) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val tokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val tokens = look.densityTokens
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("ao_dance_deck_pane"),
-        verticalArrangement = Arrangement.spacedBy(tokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         // 1. Live Beat Clock Card
         ThemedSurface(

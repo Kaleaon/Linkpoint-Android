@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -364,6 +365,7 @@ internal fun DocumentAudioMiniPlayerBar(
     modifier: Modifier = Modifier,
     clampToBookLeadingPane: Boolean = true,
     bookLeadingPaneWidthDpOverride: Dp? = null,
+    applyBottomSystemBarPadding: Boolean = false,
 ) {
     if (!state.isActive) return
     val cs = MaterialTheme.colorScheme
@@ -397,12 +399,19 @@ internal fun DocumentAudioMiniPlayerBar(
         stringResource(R.string.document_audio_listen_ready)
     }
 
+    val bottomSystemBarPaddingModifier = if (applyBottomSystemBarPadding) {
+        Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom)
+    } else {
+        Modifier
+    }
+
     val miniPlayerSurface: @Composable (Modifier) -> Unit = { surfaceModifier ->
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.cardShape,
             containerColor = cs.surfaceContainerHigh,
             modifier = surfaceModifier
+                .then(bottomSystemBarPaddingModifier)
                 .padding(horizontal = density.cardPadding, vertical = density.microSpacing)
                 .semantics { contentDescription = miniPlayerCd }
                 .testTag("document_audio_mini_player_bar"),

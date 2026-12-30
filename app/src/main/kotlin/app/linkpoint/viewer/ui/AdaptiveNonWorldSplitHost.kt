@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -414,15 +415,22 @@ internal fun NonWorldSplitHost(
     val isBookMode = splitMode == SplitCockpitMode.BOOK
     val isTabletopMode = splitMode == SplitCockpitMode.TABLETOP
     val isPortraitStackedMode = splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val isVerticalSplit = isTabletopMode || isPortraitStackedMode
     val useCompactSplitChrome = isBookMode || isTabletopMode || isPortraitStackedMode
     val useHeaderCollapse =
         isBookMode || isTabletopMode || isPortraitStackedMode || splitMode == SplitCockpitMode.WIDE_HORIZONTAL
     val headerCollapseAction: (() -> Unit)? =
         if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
-        if (isTabletopMode || isPortraitStackedMode) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
+        if (isVerticalSplit) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
     val imeVisible = rememberImeVisible()
     val isPortraitStackedImeActive = isPortraitStackedMode && imeVisible
+    val secondarySafeAreaEdges = when {
+        isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
+        isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
+        imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
+        else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+    }
     var primaryPaneHasFocus by remember { mutableStateOf(false) }
     var secondaryPaneHasFocus by remember { mutableStateOf(false) }
     val splitWeights = resolveNonWorldSplitWeights(
@@ -816,7 +824,8 @@ internal fun NonWorldSplitHost(
                 Box(
                     modifier = paneModifier
                         .onFocusChanged { secondaryPaneHasFocus = it.hasFocus }
-                        .testTag("non_world_split_secondary_pane"),
+                        .testTag("non_world_split_secondary_pane")
+                        .safeAreaChromePadding(secondarySafeAreaEdges),
                 ) {
                     if (isDualPaneInventoryActive) {
                         CompositionLocalProvider(
