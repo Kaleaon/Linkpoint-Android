@@ -39,14 +39,19 @@ internal fun resolveMoreSectionScreens(
  * Returns non-pinned primary [NavDestination]s (excluding [NavDestination.INVENTORY], which is
  * already represented by [MoreScreen.INVENTORY]) that are hidden from [visibleNavDestinations]
  * and should dynamically surface under [section] in the More hub.
+ *
+ * [NavDestination.RADAR] surfaces only when neither [NavDestination.RADAR] nor
+ * [NavDestination.FRIENDS] is visible, since Radar remains directly reachable under People Nearby
+ * whenever [NavDestination.FRIENDS] is visible.
  */
 internal fun resolveHiddenPrimaryDestinationsForSection(
     section: MoreSection,
     visibleNavDestinations: Collection<NavDestination> = NavDestination.COMPACT_ITEMS,
-): List<NavDestination> = NavDestination.COMPACT_ITEMS.filter { dest ->
+): List<NavDestination> = NavDestination.entries.filter { dest ->
     dest !in visibleNavDestinations &&
         !dest.isPinnedRecovery &&
         dest != NavDestination.INVENTORY &&
+        (dest != NavDestination.RADAR || NavDestination.FRIENDS !in visibleNavDestinations) &&
         hiddenPrimaryMoreSection(dest) == section
 }
 

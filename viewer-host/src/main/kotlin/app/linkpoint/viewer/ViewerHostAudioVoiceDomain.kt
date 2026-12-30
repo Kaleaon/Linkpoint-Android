@@ -51,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -812,15 +813,21 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
 
+    private val _spokenReadoutOutputListenersRegistered = MutableStateFlow(false)
+
+    internal val spokenReadoutOutputListenersRegistered: StateFlow<Boolean> =
+        _spokenReadoutOutputListenersRegistered.asStateFlow()
+
     internal fun syncSystemAudioPolicyObservation(
         uiAudioSurfaceActive: Boolean,
         spokenReadoutEnabled: Boolean,
         dndPresenceSyncEnabled: Boolean,
         commuteBriefingActive: Boolean,
+        documentAudioReaderPlaying: Boolean,
     ) {
         with(host) {
             if (resourcesReleased.get()) return
-            if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled || commuteBriefingActive) {
+            if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled || commuteBriefingActive || documentAudioReaderPlaying) {
                 systemAudioPolicyGate.startObserving()
                 systemAudioPolicyGate.warmUpAsync()
             } else {
@@ -873,6 +880,8 @@ internal class ViewerHostAudioVoiceDomainImpl(
                         }
                     }
                 }
+                _spokenReadoutOutputListenersRegistered.value =
+                    spokenReadoutNoisyReceiver != null || spokenReadoutAudioDeviceCallback != null
             }
         }
     }
@@ -895,6 +904,10 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 if (am != null) {
                     val _ = runCatching { am.unregisterAudioDeviceCallback(callback) }
                 }
+            }
+            synchronized(spokenReadoutOutputListenerLock) {
+                _spokenReadoutOutputListenersRegistered.value =
+                    spokenReadoutNoisyReceiver != null || spokenReadoutAudioDeviceCallback != null
             }
         }
     }

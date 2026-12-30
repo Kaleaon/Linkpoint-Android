@@ -3637,6 +3637,8 @@
     <string name="world_gestures_soundboard_new_pack">Nuovo pacchetto</string>
     <string name="world_gestures_soundboard_pack_add">Aggiungi pacchetto</string>
     <string name="world_gestures_soundboard_pack_delete_cd">Elimina pacchetto %1$s</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_message">Eliminare il pacchetto audio \"%1$s\"? I tuoi gesti rimarranno nel tuo inventario.</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_title">Eliminare il pacchetto audio?</string>
     <string name="world_gestures_soundboard_pack_name_label">Nome pacchetto</string>
     <string name="world_gestures_soundboard_pack_name_placeholder">Club, Saluto, RP…</string>
     <string name="world_gestures_soundboard_packs_section">Pacchetti</string>
