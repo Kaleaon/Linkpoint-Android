@@ -10,8 +10,10 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
@@ -61,10 +63,11 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         override var isConnected: Boolean = true,
         override var rlvaBlocksShare: Boolean = false,
         private val items: Map<UUID, InventoryItem> = emptyMap(),
+        override val inventoryState: InventoryState = InventoryState(),
     ) : ScheduledNoticeSessionAdapter {
         val sentNotices = mutableListOf<Triple<UUID, String, InventoryItem?>>()
 
-        override fun findInventoryItem(itemId: UUID): InventoryItem? = items[itemId]
+        override fun findInventoryItem(itemId: UUID): InventoryItem? = items[itemId] ?: inventoryState.findItem(itemId)
 
         override fun sendGroupNotice(
             groupId: UUID,
@@ -251,6 +254,132 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         )
         assertEquals(1, permReport.failedCount)
         assertTrue(fakeSession.sentNotices.isEmpty())
+    }
+
+    @Test
+    fun libraryTrashAndCurrentOutfitAttachmentsFailScheduledDispatch() {
+        val rootFolderId = UUID.randomUUID()
+        val regularFolderId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val trashFolderId = UUID.randomUUID()
+        val currentOutfitFolderId = UUID.randomUUID()
+
+        fun fullPermItem(parentId: UUID, name: String) = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = parentId,
+            name = name,
+            assetType = 7,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+
+        val libraryItem = fullPermItem(libraryRootId, "Library Flyer")
+        val trashItem = fullPermItem(trashFolderId, "Trashed Flyer")
+        val currentOutfitItem = fullPermItem(currentOutfitFolderId, "Outfit Flyer")
+        val regularItem = fullPermItem(regularFolderId, "Regular Flyer")
+
+        val inventoryState = InventoryState(
+            rootId = rootFolderId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                rootFolderId to InventoryFolder(rootFolderId, null, "My Inventory", 8, 1),
+                regularFolderId to InventoryFolder(regularFolderId, rootFolderId, "Notecards", 7, 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                trashFolderId to InventoryFolder(trashFolderId, rootFolderId, "Trash", 14, 1),
+                currentOutfitFolderId to InventoryFolder(currentOutfitFolderId, rootFolderId, "Current Outfit", 46, 1),
+            ),
+            items = mapOf(
+                regularFolderId to listOf(regularItem),
+                libraryRootId to listOf(libraryItem),
+                trashFolderId to listOf(trashItem),
+                currentOutfitFolderId to listOf(currentOutfitItem),
+            ),
+        )
+        val fakeSession = FakeSessionAdapter(
+            accountScope = accountScope,
+            isConnected = true,
+            rlvaBlocksShare = false,
+            inventoryState = inventoryState,
+        )
+        ScheduledGroupNoticeCoordinator.activeSessionProvider = { fakeSession }
+
+        val libraryNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Library Attachment",
+            body = "Should fail",
+            attachmentItemId = libraryItem.id.toString(),
+            attachmentName = libraryItem.name,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        val trashNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Trash Attachment",
+            body = "Should fail",
+            attachmentItemId = trashItem.id.toString(),
+            attachmentName = trashItem.name,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        val currentOutfitNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Current Outfit Attachment",
+            body = "Should fail",
+            attachmentItemId = currentOutfitItem.id.toString(),
+            attachmentName = currentOutfitItem.name,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        val validNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Valid Attachment",
+            body = "Should send",
+            attachmentItemId = regularItem.id.toString(),
+            attachmentName = regularItem.name,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(1, report.sentCount)
+        assertEquals(3, report.failedCount)
+        assertEquals(0, report.queuedOfflineCount)
+        assertEquals(1, fakeSession.sentNotices.size)
+        assertEquals(regularItem.id, fakeSession.sentNotices.single().third?.id)
+
+        val storedById = store.loadScheduledNotices(accountScope, groupId).associateBy { it.id }
+        val storedLibrary = storedById.getValue(libraryNotice.id)
+        assertEquals(ScheduledNoticeStatus.FAILED, storedLibrary.status)
+        assertTrue(storedLibrary.lastError.orEmpty().contains("Library"))
+
+        val storedTrash = storedById.getValue(trashNotice.id)
+        assertEquals(ScheduledNoticeStatus.FAILED, storedTrash.status)
+        assertTrue(storedTrash.lastError.orEmpty().contains("Trash"))
+
+        val storedCurrentOutfit = storedById.getValue(currentOutfitNotice.id)
+        assertEquals(ScheduledNoticeStatus.FAILED, storedCurrentOutfit.status)
+        assertTrue(storedCurrentOutfit.lastError.orEmpty().contains("Current Outfit"))
+
+        val storedValid = storedById.getValue(validNotice.id)
+        assertEquals(ScheduledNoticeStatus.SENT, storedValid.status)
+        assertNull(storedValid.lastError)
     }
 
     @Test
