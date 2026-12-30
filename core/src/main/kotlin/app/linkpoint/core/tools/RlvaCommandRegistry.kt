@@ -13,7 +13,7 @@ import kotlin.math.PI
  * appear here to be written to [RlvaRestrictionStore], otherwise it is recorded as
  * [RlvaAuditOutcome.UNSUPPORTED].
  */
-internal val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
+val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     // Movement & sit
     "sittp",
     "standtp",
@@ -161,6 +161,18 @@ internal fun formatGetStatusReply(keys: List<String>, separator: String): String
 }
 
 /**
+ * Parse `@setgroup:<group>[;<role>]=force` option into `(groupSpecifier, optionalRoleTitle)`.
+ * Returns `null` when the group specifier is blank.
+ */
+internal fun parseSetGroupOption(option: String): Pair<String, String?>? {
+    val sepIdx = option.indexOf(';')
+    val groupSpec = (if (sepIdx < 0) option else option.substring(0, sepIdx)).trim()
+    if (groupSpec.isEmpty()) return null
+    val roleTitle = if (sepIdx < 0) null else option.substring(sepIdx + 1).trim().ifEmpty { null }
+    return groupSpec to roleTitle
+}
+
+/**
  * Parse an RLVa `(attachpt)` folder-name suffix (e.g. `Cuffs (left hand)` or `(neck)`)
  * from the leaf folder segment of [folderPath] via [WornAttachmentTracker.pointIdForName].
  */
@@ -179,6 +191,7 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "sit",
     "sitground",
     "unsit",
+    "getsitid",
     "sittp",
     "standtp",
     "fly",
@@ -301,6 +314,7 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
 
     "notify",
     "permissive",
+    "getgroup",
     "setgroup",
     "shownearby",
     "showhovertext",

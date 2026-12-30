@@ -215,4 +215,41 @@ class SleepTimerControllerTest {
         assertFalse(controller.extend(15))
         assertFalse(controller.state.value.isActive)
     }
+
+    @Test
+    fun deepSleepClockJumpAdvancesCountdownAndExpiresImmediately() = runTest(StandardTestDispatcher()) {
+        var elapsedRealtimeMs = 10_000L
+        val expiredActions = mutableListOf<SleepTimerPostFadeAction>()
+        val controller = SleepTimerController(
+            scope = backgroundScope,
+            onExpired = { expiredActions += it },
+            clockMs = { elapsedRealtimeMs },
+            normalTickMs = 1_000L,
+            fadeTickMs = 250L,
+        )
+
+        controller.startDurationMs(
+            durationMs = 30 * 60_000L,
+            fadeMs = 30_000L,
+            postFadeAction = SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT,
+        )
+        assertEquals("30:00", controller.state.value.formattedRemaining)
+
+        // Simulate a 10-minute deep-sleep gap where elapsedRealtime advances while coroutine ticks pause.
+        elapsedRealtimeMs += 10 * 60_000L
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertTrue(controller.state.value.isActive)
+        assertEquals(20 * 60_000L, controller.state.value.remainingMs)
+        assertEquals("20:00", controller.state.value.formattedRemaining)
+        assertTrue(expiredActions.isEmpty())
+
+        // Simulate another 21-minute deep-sleep gap past the deadline.
+        elapsedRealtimeMs += 21 * 60_000L
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertFalse(controller.state.value.isActive)
+        assertEquals(1f, controller.volumeMultiplier.value, 0.0001f)
+        assertEquals(listOf(SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT), expiredActions)
+    }
 }

@@ -172,12 +172,13 @@ internal fun McpSessionBridgeImpl.triggerBugReportTool(arguments: JsonObject): M
         ?.take(160)
         ?: "MCP-triggered bug report"
     val detail = arguments.argTrimmedOrNull("detail")?.take(4000).orEmpty()
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, host.session.rlva)
     val route = "tab=${host.activeAppTab.value} " +
         "moreScreen=${host.activeMoreSubscreen.value ?: "NONE"} " +
         "worldTool=${host.activeWorldToolName.value} " +
         "startupOverlay=${host.activeStartupOverlay.value} " +
         "connectionState=${host.session.state.value.name} " +
-        "region=${host.session.region.value?.name ?: "—"}"
+        "region=${RlvaPrivacyRedactor.redactRegionName(host.session.region.value?.name, privacy)}"
     val report = host.bugReporter.captureEvent(
         severity = BugReportSeverity.USER_FEEDBACK,
         title = title,
@@ -222,13 +223,14 @@ internal fun McpSessionBridgeImpl.buildSocialSummaryJson(): String {
 
 internal fun McpSessionBridgeImpl.buildAppStateJson(): String {
     val s = host.session
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, s.rlva)
     val backend = host.renderBackendStatus.value
     val stats = host.latestWorldStats.value
     val relay = host.mcpRelayState.value
     val localGrid = LocalGridRuntime.status.value
     return buildJsonObject {
         put("connectionState", s.state.value.name)
-        put("regionName", s.region.value?.name ?: "—")
+        put("regionName", RlvaPrivacyRedactor.redactRegionName(s.region.value?.name, privacy))
         put("avatarName", s.selfName?.takeIf { it.isNotBlank() } ?: "—")
         put("activeTab", host.activeAppTab.value)
         put("activeMoreScreen", host.activeMoreSubscreen.value ?: "NONE")
@@ -375,8 +377,10 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
             gpuTextureEvictedBytes = stats.gpuTextureEvictedBytes,
         )
     }
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, host.session.rlva)
+    val redactedSnapshot = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(diagnosticsSnapshot, privacy)
     val diagnosticsRoot = Json.parseToJsonElement(
-        SceneDiagnosticsFormatter.toJson(diagnosticsSnapshot, prettyPrint = false),
+        SceneDiagnosticsFormatter.toJson(redactedSnapshot, prettyPrint = false),
     ).jsonObject
     return buildJsonObject {
         for ((k, v) in diagnosticsRoot) {
@@ -467,6 +471,7 @@ internal fun McpSessionBridgeImpl.buildAppDiagnosticsJson(includeBreadcrumbs: Bo
         put("cacheBytes", cacheOverview.totalBytesUsed)
         put("cacheLimitMb", host.cacheTotalLimitMb.value)
         if (includeBreadcrumbs) {
+            val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, host.session.rlva)
             put(
                 "breadcrumbs",
                 buildJsonArray {
@@ -475,7 +480,14 @@ internal fun McpSessionBridgeImpl.buildAppDiagnosticsJson(includeBreadcrumbs: Bo
                             buildJsonObject {
                                 put("timestampMs", b.timestampMs)
                                 put("category", b.category)
-                                put("message", b.message)
+                                put(
+                                    "message",
+                                    RlvaPrivacyRedactor.redactBreadcrumbMessage(
+                                        category = b.category,
+                                        message = b.message,
+                                        policy = privacy,
+                                    ),
+                                )
                             },
                         )
                     }
@@ -550,12 +562,13 @@ internal fun McpSessionBridgeImpl.buildSavedAccountsJson(): String {
 
 internal fun McpSessionBridgeImpl.buildSessionStatusJson(): String {
     val s = host.session
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, s.rlva)
     val r = s.region.value
-    val p = s.agentPosition.value
+    val p = RlvaPrivacyRedactor.redactPosition(s.agentPosition.value, privacy)
     val rlvaCount = s.rlvaRestrictions.value.size
     return buildJsonObject {
         put("connectionState", s.state.value.name)
-        put("regionName", r?.name ?: "—")
+        put("regionName", RlvaPrivacyRedactor.redactRegionName(r?.name, privacy))
         if (p != null) {
             put(
                 "position",
@@ -575,19 +588,21 @@ internal fun McpSessionBridgeImpl.buildSessionStatusJson(): String {
 
 internal fun McpSessionBridgeImpl.buildRegionJson(): String {
     val s = host.session
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, s.rlva)
     val r = s.region.value
     val parcel = s.parcel.value
     return buildJsonObject {
-        put("regionName", r?.name ?: "—")
-        put("handle", r?.handle ?: 0L)
+        put("regionName", RlvaPrivacyRedactor.redactRegionName(r?.name, privacy))
+        put("handle", RlvaPrivacyRedactor.redactRegionHandle(r?.handle, privacy))
         put("waterHeight", (r?.waterHeight ?: 20f).toDouble())
-        put("parcelName", parcel?.name ?: "—")
-        put("parcelDescription", parcel?.description ?: "")
+        put("parcelName", RlvaPrivacyRedactor.redactParcelName(parcel?.name, privacy))
+        put("parcelDescription", RlvaPrivacyRedactor.redactParcelDescription(parcel?.description, privacy))
     }.toString()
 }
 
 internal fun McpSessionBridgeImpl.buildNearbyAvatarsJson(): String {
     val s = host.session
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, s.rlva)
     val list = host.visibleNearby.value
     val myZ = s.agentPosition.value?.z ?: 0f
     return buildJsonObject {
@@ -596,15 +611,16 @@ internal fun McpSessionBridgeImpl.buildNearbyAvatarsJson(): String {
             "avatars",
             buildJsonArray {
                 for (av in list.take(40)) {
+                    val entry = RlvaPrivacyRedactor.redactNearbyAvatar(av, myZ, privacy)
                     add(
                         buildJsonObject {
-                            put("id", av.id.toString())
-                            put("name", av.name ?: "Resident")
-                            put("distanceMeters", av.distance ?: 0.0)
-                            put("x", av.x.toDouble())
-                            put("y", av.y.toDouble())
-                            put("z", av.z.toDouble())
-                            put("altitudeDelta", (av.z.toFloat() - myZ).toDouble())
+                            entry.id?.let { put("id", it) }
+                            put("name", entry.name)
+                            entry.distanceMeters?.let { put("distanceMeters", it) }
+                            entry.x?.let { put("x", it) }
+                            entry.y?.let { put("y", it) }
+                            entry.z?.let { put("z", it) }
+                            entry.altitudeDelta?.let { put("altitudeDelta", it) }
                         },
                     )
                 }
@@ -615,8 +631,10 @@ internal fun McpSessionBridgeImpl.buildNearbyAvatarsJson(): String {
 
 internal fun McpSessionBridgeImpl.searchSceneObjects(arguments: JsonObject): McpExecutionResult {
     val s = host.session
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, s.rlva)
     val query = arguments.argTrimmed("query")
-    val maxDist = arguments.argDouble("maxDistanceMeters")?.coerceIn(1.0, 4096.0)
+    val requestedMaxDist = arguments.argDouble("maxDistanceMeters")?.coerceIn(1.0, 4096.0)
+    val maxDist = if (privacy.hideLocation) null else requestedMaxDist
     val limit = (arguments.argInt("limit") ?: 25).coerceIn(1, 50)
     val rp = s.agentPosition.value
     val myX = rp?.x ?: 128f
@@ -624,7 +642,7 @@ internal fun McpSessionBridgeImpl.searchSceneObjects(arguments: JsonObject): Mcp
     val myZ = rp?.z ?: 30f
     val propsMap = s.objectProperties.value
 
-    val matches = s.scene.snapshot()
+    val matchedSequence = s.scene.snapshot()
         .asSequence()
         .filter { !it.isAvatar && it.parentId == 0L }
         .mapNotNull { obj ->
@@ -646,7 +664,13 @@ internal fun McpSessionBridgeImpl.searchSceneObjects(arguments: JsonObject): Mcp
             if (query.isNotEmpty() && !name.contains(query, ignoreCase = true)) return@mapNotNull null
             Triple(obj, name, Triple(wt, dist, obj.fullId?.toString().orEmpty()))
         }
-        .sortedBy { it.third.second }
+    val matches = (
+        if (privacy.hideLocation) {
+            matchedSequence.sortedBy { it.first.localId }
+        } else {
+            matchedSequence.sortedBy { it.third.second }
+        }
+        )
         .take(limit)
         .toList()
 
@@ -659,15 +683,19 @@ internal fun McpSessionBridgeImpl.searchSceneObjects(arguments: JsonObject): Mcp
             buildJsonArray {
                 for ((obj, name, info) in matches) {
                     val (wt, dist, uuidStr) = info
+                    val visibleDistance = RlvaPrivacyRedactor.redactDistance(dist, privacy)
+                    val visiblePosition = RlvaPrivacyRedactor.redactPosition(wt, privacy)
                     add(
                         buildJsonObject {
                             put("localId", obj.localId)
                             put("uuid", uuidStr)
                             put("name", name)
-                            put("distanceMeters", dist)
-                            put("x", wt.x.toDouble())
-                            put("y", wt.y.toDouble())
-                            put("z", wt.z.toDouble())
+                            visibleDistance?.let { put("distanceMeters", it) }
+                            visiblePosition?.let { pos ->
+                                put("x", pos.x.toDouble())
+                                put("y", pos.y.toDouble())
+                                put("z", pos.z.toDouble())
+                            }
                         },
                     )
                 }

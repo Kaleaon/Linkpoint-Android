@@ -109,6 +109,7 @@ fun resolveFrostedControlSurface(
         highlight = highlight,
         isLight = resolvedIsLight,
         refractionStrength = refractionStrength,
+        minTextContrast = look.textFloor,
     )
     val envelope = listOf(opaqueBase) + ColorContrast.liquidGlassCompositeEnvelope(
         tint = calibratedTint,

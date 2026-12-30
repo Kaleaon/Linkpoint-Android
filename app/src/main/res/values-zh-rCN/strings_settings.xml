@@ -856,6 +856,7 @@
     <string name="settings_cache_shared_exports_label">共享导出文件</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_gesture_soundboard_label">手势快捷面板</string>
+    <string name="settings_cache_shared_group_notice_composer_label">群组通知草稿与定时发送</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
     <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid 护照</string>
     <string name="settings_cache_shared_inbound_shares_label">接收的共享图片</string>
@@ -964,6 +965,9 @@
     <string name="settings_chat_behavior_subtitle_default">输入提示与气泡已关闭</string>
     <string name="settings_chat_behavior_subtitle_dictation">听写自动发送</string>
     <string name="settings_chat_behavior_subtitle_font_size">%1$s号文字</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">群组镜像</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">私聊镜像</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">私聊与群组镜像</string>
     <string name="settings_chat_behavior_subtitle_timestamps">时间戳</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">时间戳（含秒）</string>
     <string name="settings_chat_behavior_subtitle_typing">输入指示器</string>
@@ -1676,6 +1680,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">化身 PBR 材质</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">独立于世界图元和地形控制化身附着物上的 glTF 2.0 PBR 材质。仅基础颜色会跳过法线、ORM 和自发光贴图。</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">当前设备分级、温控保护或省电模式正在禁用化身次级 PBR 贴图。</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">在低于 1.2 的 Vulkan 驱动上已自动禁用 — 化身附着物使用传统 Blinn-Phong 材质。</string>
     <string name="settings_graphics_avatar_physics_label">虚拟形象物理</string>
     <string name="settings_graphics_avatar_physics_summary">虚拟形象物理穿戴物（胸部、腹部、臀部）的实时弹跳与晃动模拟。</string>
     <string name="settings_graphics_avatar_physics_summary_off">已禁用 (0%) — 静态碰撞体积。</string>
@@ -2943,8 +2948,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">在时间戳中显示秒数</string>
     <string name="settings_show_chat_timestamps_summary">在附近、私聊、群组和会议聊天中显示消息时间</string>
     <string name="settings_show_chat_timestamps_title">显示聊天时间戳</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">将活跃群组聊天同步显示到本地聊天中</string>
+    <string name="settings_show_group_chat_in_local_chat_title">在本地聊天中显示群组聊天</string>
     <string name="settings_show_huds_in_mouselook_summary">在第一人称视角下保持已穿戴的 HUD 可见且可交互（除非被 RLVa 限制）。</string>
     <string name="settings_show_huds_in_mouselook_title">第一人称下显示 HUD</string>
+    <string name="settings_show_ims_in_local_chat_summary">将收到的私聊和会议消息同步显示到本地聊天中</string>
+    <string name="settings_show_ims_in_local_chat_title">在本地聊天中显示私聊</string>
     <string name="settings_sound_3d_ambient">3D 对象与环境音效</string>
     <string name="settings_sound_music_stream_summary">Media3 引擎 · 支持 SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS 与 .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">音乐流</string>

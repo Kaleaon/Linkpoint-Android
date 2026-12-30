@@ -332,7 +332,7 @@ private fun EmojiGridCell(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(LocalLinkpointLook.current.tileShape)
             .audioClickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = cellDescription

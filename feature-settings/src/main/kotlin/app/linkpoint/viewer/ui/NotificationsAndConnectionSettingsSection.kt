@@ -172,7 +172,6 @@ fun FriendPresenceAlertsSubsection(
         ThemedSurface(
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
-            shape = MaterialTheme.shapes.medium,
             useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
@@ -387,7 +386,7 @@ fun ConnectionSettingsPanel(
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val proxySummary = proxyRoutingStatusSummary(proxyConfig)
         val proxyInteractionSource = remember { MutableInteractionSource() }
-        val rowShape = MaterialTheme.shapes.small
+        val rowShape = LocalLinkpointLook.current.tileShape
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -428,7 +427,7 @@ fun ConnectionSettingsPanel(
             }
             ThemedSurface(
                 containerColor = proxyBadgeBg,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.testTag("settings_proxy_status_badge"),
             ) {
                 Text(
@@ -522,7 +521,7 @@ fun ConnectionSettingsPanel(
             }
             ThemedSurface(
                 containerColor = badgeContainerColor,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.testTag("settings_battery_optimization_badge"),
             ) {
                 Text(
@@ -596,7 +595,7 @@ fun ConnectionSettingsPanel(
                 }
                 ThemedSurface(
                     containerColor = alarmBadgeContainerColor,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_exact_alarm_badge"),
                 ) {
                     Text(
@@ -680,7 +679,7 @@ fun ConnectionSettingsPanel(
                 )
                 ThemedSurface(
                     containerColor = if (dataSaverActive) cs.primaryContainer else cs.surfaceVariant,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
                 ) {
                     Text(

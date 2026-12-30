@@ -376,10 +376,11 @@ private fun HopItineraryCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
         containerColor = if (isActive) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        border = look.borderStroke(
-            color = if (isActive) cs.primary else cs.outlineVariant,
-            width = if (isActive) 1.5.dp else look.controlBorderWidth,
-        ),
+        border = if (isActive) {
+            look.borderStroke(color = cs.primary, width = 1.5.dp)
+        } else {
+            null
+        },
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hop_itinerary_card_${itinerary.id}"),

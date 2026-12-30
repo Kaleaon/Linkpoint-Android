@@ -243,13 +243,14 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     lastFrameDtSeconds = dt
 
     val syncFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfAv?.localId)
+    val thermalThrottling = effectiveThermalThrottling
     val allowPostSync = softwareRendererCaps.allowOffscreenPostProcessing &&
         isGlesOptionalPostAllowed(
             batterySaverEnabled = effectiveBatterySaver,
             deviceTier = deviceTier,
             allowOptionalPostFx = currentBudget.allowOptionalPostFx,
             gpuOverloaded = framePacing.isGpuOverloaded,
-            thermalThrottling = isThermalThrottling,
+            thermalThrottling = thermalThrottling,
         )
     val drawDistSync = effectiveDrawDistanceMeters()
     val safeAspectSync = aspect.coerceAtLeast(0.1f)
@@ -339,7 +340,15 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         farDist = drawDistSync,
     )
     val currentBounceLevel = bounceLightLevel
-    val currentAdaptiveExposure = adaptiveExposureEnabled
+    val currentAdaptiveExposure = resolveGlesAdaptiveExposureEnabled(
+        requestedEnabled = adaptiveExposureEnabled,
+        isEs3 = useEs3Pipeline,
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+        gpuOverloaded = framePacing.isGpuOverloaded,
+    )
     val currentLook = cinematicLook
     val currentPhototoolsExposureOverride = CinematicLook.hasPhototoolsExposureOverride(currentLook)
     val envSynced =
@@ -373,8 +382,6 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
     }
     val dynamicIblFlag = dynamicSkyIbl
-    val thermalThrottling = isThermalThrottling ||
-        displayPowerMonitor.telemetry.value.powerState.thermalThrottling
     val allowDynamicIblRebuild = shouldAllowGlesDynamicSkyIblRebuild(
         dynamicSkyIbl = dynamicIblFlag,
         batterySaverEnabled = effectiveBatterySaver,
@@ -1805,6 +1812,11 @@ internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
     val currentAvatarPbrMaterialsMode = avatarPbrMaterialsMode
     if (currentAvatarPbrMaterialsMode != lastAvatarPbrMaterialsMode) {
         lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
+        retainedDrawCache.invalidate()
+    }
+    val currentPbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
+    if (currentPbrAutoDisabledForVulkan != lastPbrAutoDisabledForVulkan) {
+        lastPbrAutoDisabledForVulkan = currentPbrAutoDisabledForVulkan
         retainedDrawCache.invalidate()
     }
 }

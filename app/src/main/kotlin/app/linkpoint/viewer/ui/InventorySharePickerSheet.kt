@@ -1448,8 +1448,7 @@ internal fun InventoryPickerBrowserContent(
         if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder && !searchPending && activeFolderLoadError == null) {
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.small,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -1480,8 +1479,7 @@ internal fun InventoryPickerBrowserContent(
                     }
                     ThemedSurface(
                         containerColor = cs.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                        shape = LocalLinkpointLook.current.tileShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
