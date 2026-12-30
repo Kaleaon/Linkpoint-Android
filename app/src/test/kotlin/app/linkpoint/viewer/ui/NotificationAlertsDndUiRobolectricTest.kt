@@ -1325,4 +1325,33 @@ class NotificationAlertsDndUiRobolectricTest {
             val _ = executor.shutdownNow()
         }
     }
+
+    @Test
+    fun dndRecoveryBannerDisplaysLocalizedLabelForScheduledGroupNotices() {
+        val host = createHost("dnd_banner_scheduled_group_notices_label_test")
+        val channelKey = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES.channelId
+        host.prefs.setDndOverrideLostChannelIds(setOf(channelKey))
+        host.recordDndOverrideLostChannelIds(setOf(channelKey))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    NotificationAlertsAndTonesPanel(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val buttonNode = composeRule.onNodeWithTag("sound_notif_dnd_reenable_$channelKey")
+        val _ = buttonNode.performScrollTo()
+        val _ = buttonNode.assertIsDisplayed()
+        val _ = buttonNode.assertTextContains("Scheduled Group Notices", substring = true)
+        assertFalse(
+            "DND recovery button must not fall back to raw channel key",
+            runCatching {
+                val _ = buttonNode.assertTextContains(channelKey, substring = true)
+                true
+            }.getOrDefault(false),
+        )
+    }
 }

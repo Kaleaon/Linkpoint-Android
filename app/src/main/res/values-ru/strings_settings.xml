@@ -3480,7 +3480,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Настройки канала</string>
     <string name="sound_notif_dnd_rotation_guard_title">Настройка «Игнорировать Не беспокоить» сбросится</string>
     <string name="sound_notif_os_settings">Настройки ОС</string>
-    <string name="sound_notif_panel_subtitle">5 единых каналов Android</string>
+    <string name="sound_notif_panel_subtitle">15 единых каналов Android</string>
     <string name="sound_notif_panel_title">Оповещения и звуки уведомлений</string>
     <string name="sound_notif_picker_title">Выбрать звук для «%1$s»</string>
     <string name="sound_notif_preview">Прослушать</string>

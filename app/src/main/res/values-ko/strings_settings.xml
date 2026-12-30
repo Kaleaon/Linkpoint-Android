@@ -3249,7 +3249,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">채널 설정 열기</string>
     <string name="sound_notif_dnd_rotation_guard_title">방해 금지 무시 설정이 초기화됩니다</string>
     <string name="sound_notif_os_settings">OS 설정</string>
-    <string name="sound_notif_panel_subtitle">통합 Android 채널 5개</string>
+    <string name="sound_notif_panel_subtitle">통합 Android 채널 15개</string>
     <string name="sound_notif_panel_title">알림 경고 및 알림음</string>
     <string name="sound_notif_picker_title">%1$s 알림음 선택</string>
     <string name="sound_notif_preview">미리 듣기</string>

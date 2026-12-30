@@ -586,7 +586,7 @@ class ViewerHost private constructor(
     internal fun startRadarPresenceAlertRouting() = notificationsDomain.startRadarPresenceAlertRouting()
     fun refreshRentRemindersLocale(refreshContext: Context = app) = notificationsDomain.refreshRentRemindersLocale(refreshContext)
     internal fun applyPocketModeRuntime(enabled: Boolean) = notificationsDomain.applyPocketModeRuntime(enabled)
-    internal fun recordDndOverrideLostChannelIds(newlyLostChannelIds: Set<String>) = notificationsDomain.recordDndOverrideLostChannelIds(newlyLostChannelIds)
+    fun recordDndOverrideLostChannelIds(newlyLostChannelIds: Set<String>) = notificationsDomain.recordDndOverrideLostChannelIds(newlyLostChannelIds)
     internal fun activePrimaryCompanionScope(): String = notificationsDomain.activePrimaryCompanionScope()
     internal fun activePrimaryCanonicalCompanionScope(): String = notificationsDomain.activePrimaryCanonicalCompanionScope()
     fun scheduleAppSearchLandmarksSync(accountScope: String = activeAccountKey(), gridKey: String = activeGridAndResident().first, residentName: String = activeGridAndResident().second) = notificationsDomain.scheduleAppSearchLandmarksSync(accountScope, gridKey, residentName)
