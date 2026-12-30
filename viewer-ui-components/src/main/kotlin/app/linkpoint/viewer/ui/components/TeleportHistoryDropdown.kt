@@ -270,7 +270,7 @@ fun SearchableTeleportHistoryDropdown(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
-                        ThemedTextField(
+                        ThemedSearchTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             modifier = Modifier
