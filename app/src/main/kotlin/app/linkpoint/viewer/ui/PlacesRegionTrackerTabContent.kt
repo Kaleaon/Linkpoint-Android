@@ -378,6 +378,7 @@ private fun TrackedRegionCard(
     val regionTagSuffix = remember(item.entry.regionName) {
         RegionTrackerReducer.regionKey(item.entry.regionName).replace(Regex("[^a-z0-9]+"), "_")
     }
+    val offlineAccentWidth = 4.dp
     var menuExpanded by remember { mutableStateOf(false) }
 
     ThemedSurface(
@@ -393,7 +394,7 @@ private fun TrackedRegionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = if (isOffline) density.cardPadding + 4.dp else density.cardPadding,
+                        start = if (isOffline) density.cardPadding + offlineAccentWidth else density.cardPadding,
                         top = density.cardPadding,
                         end = density.cardPadding,
                         bottom = density.cardPadding,
@@ -576,7 +577,7 @@ private fun TrackedRegionCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
-                            .width(4.dp)
+                            .width(offlineAccentWidth)
                             .fillMaxHeight()
                             .background(cs.error)
                             .testTag("region_tracker_offline_accent_$regionTagSuffix"),
