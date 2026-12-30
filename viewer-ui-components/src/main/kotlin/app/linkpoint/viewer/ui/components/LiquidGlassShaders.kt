@@ -59,11 +59,7 @@ fun LiquidGlassBackdropBlurHost(
     val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val backdropBlurAllowed = LocalBackdropBlurEnabled.current
-    val effectiveRadiusDp = blurRadiusOverrideDp ?: if (look.paletteBlurEnabled) {
-        look.paletteBlurRadius
-    } else {
-        0f
-    }
+    val effectiveRadiusDp = blurRadiusOverrideDp ?: look.backdropBlurRadiusDp
     Box(
         modifier = modifier.liquidGlassBackdropBlur(
             active = active,
