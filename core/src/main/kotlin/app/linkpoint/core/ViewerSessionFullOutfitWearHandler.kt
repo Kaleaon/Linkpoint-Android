@@ -739,8 +739,7 @@ internal fun ViewerSession.planWearOutfitItems(
         val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
             itemId = item.id,
             targetId = targetId,
-            attachmentPt = 0,
-            add = true,
+            intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
         )
         if (attachDecision.isAllowed) {
             validatedAttachmentItems += item

@@ -46,6 +46,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -1173,8 +1174,19 @@ class RlvaAttachmentPolicyGateTest {
         )
 
         // Opt-in guarantee: disabled RLVa returns Allowed immediately with zero provider/scene traversal.
-        assertTrue(gate.canAttachInventoryItem(ringItemId, ringItemId, attachmentPt = 0, add = false).isAllowed)
-        assertTrue(gate.canAttachWorldObject(localId = 600L, attachmentPt = 0, add = false).isAllowed)
+        assertTrue(
+            gate.canAttachInventoryItem(
+                ringItemId,
+                ringItemId,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(0),
+            ).isAllowed,
+        )
+        assertTrue(
+            gate.canAttachWorldObject(
+                localId = 600L,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(0),
+            ).isAllowed,
+        )
         assertTrue(gate.canAttachSharedItem("Gear", listOf(ringItemId), replaceExisting = true).isAllowed)
         assertEquals(0, selfProviderCalls)
         assertEquals(0, invProviderCalls)
@@ -1205,24 +1217,66 @@ class RlvaAttachmentPolicyGateTest {
         rlva.enabled = true
         val _ = rlva.processCommand(collarFullId, "Collar", "@detach=n,addattach:right hand=n,defaultwear=n")
 
-        // Known-point items on locked Right Hand (6) are blocked even when requesting point 0.
-        assertFalse(gate.canAttachInventoryItem(ringItemId, ringItemId, attachmentPt = 0, add = true).isAllowed)
-        assertFalse(gate.canAttachWorldObject(localId = 600L, worldObj = worldRing, attachmentPt = 0, add = true).isAllowed)
+        // Known-point items on locked Right Hand (6) are blocked even when requesting default point.
+        assertFalse(
+            gate.canAttachInventoryItem(
+                ringItemId,
+                ringItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
+        assertFalse(
+            gate.canAttachWorldObject(
+                localId = 600L,
+                worldObj = worldRing,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
         assertFalse(gate.canAttachSharedItem("Gear", listOf(ringItemId), replaceExisting = false).isAllowed)
 
         // Known-point item on unlocked Left Hand (5) is NOT blocked by @defaultwear=n or unrelated collar @detach=n.
-        assertTrue(gate.canAttachInventoryItem(watchItemId, watchItemId, attachmentPt = 0, add = true).isAllowed)
-        assertTrue(gate.canAttachInventoryItem(watchItemId, watchItemId, attachmentPt = 0, add = false).isAllowed)
+        assertTrue(
+            gate.canAttachInventoryItem(
+                watchItemId,
+                watchItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
+        assertTrue(
+            gate.canAttachInventoryItem(
+                watchItemId,
+                watchItemId,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(0),
+            ).isAllowed,
+        )
         assertTrue(gate.canAttachSharedItem("Gear", listOf(watchItemId), replaceExisting = true).isAllowed)
 
         // Re-attaching the self-locked collar itself with replaceExisting=true succeeds (own aliases excluded).
         assertTrue(gate.canAttachSharedItem("Gear", listOf(collarItemId), replaceExisting = true).isAllowed)
 
         // Truly unknown-point item still falls back to point 0: blocked by @defaultwear=n and hasUnresolvableReplaceLock.
-        assertFalse(gate.canAttachInventoryItem(unknownItemId, unknownItemId, attachmentPt = 0, add = true).isAllowed)
+        assertFalse(
+            gate.canAttachInventoryItem(
+                unknownItemId,
+                unknownItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
         val _ = rlva.processCommand(collarFullId, "Collar", "@defaultwear=y")
-        assertTrue(gate.canAttachInventoryItem(unknownItemId, unknownItemId, attachmentPt = 0, add = true).isAllowed)
-        assertFalse(gate.canAttachInventoryItem(unknownItemId, unknownItemId, attachmentPt = 0, add = false).isAllowed)
+        assertTrue(
+            gate.canAttachInventoryItem(
+                unknownItemId,
+                unknownItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
+        assertFalse(
+            gate.canAttachInventoryItem(
+                unknownItemId,
+                unknownItemId,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(0),
+            ).isAllowed,
+        )
         assertFalse(gate.canAttachSharedItem("Gear", listOf(unknownItemId), replaceExisting = true).isAllowed)
     }
 
@@ -1668,8 +1722,20 @@ class RlvaAttachmentPolicyGateTest {
         // Manual attach paths remain blocked by global @addattach=n and @defaultwear=n.
         assertFalse(gate.canAttach(attachmentPt = 1, add = true).isAllowed)
         assertFalse(gate.canAttach(attachmentPt = 0, add = true).isAllowed)
-        assertFalse(gate.canAttachInventoryItem(pelvisItemId, pelvisItemId, attachmentPt = 0, add = true).isAllowed)
-        assertFalse(gate.canAttachInventoryItem(unknownItemId, unknownItemId, attachmentPt = 0, add = true).isAllowed)
+        assertFalse(
+            gate.canAttachInventoryItem(
+                pelvisItemId,
+                pelvisItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
+        assertFalse(
+            gate.canAttachInventoryItem(
+                unknownItemId,
+                unknownItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
 
         // Scripted #RLV attach bypasses global @addattach=n, @defaultwear=n, and @remattach=n when unlocked.
         assertTrue(gate.canAttach(attachmentPt = 1, add = true, origin = RlvaMutationOrigin.SCRIPT).isAllowed)
@@ -2041,25 +2107,65 @@ class RlvaAttachmentPolicyGateTest {
 
         // 1. Per-object @detach=n self-lock blocks moving collar to a different point in both Add and Replace modes.
         val _ = rlva.processCommand(collarFullId, "Collar", "@detach=n")
-        val selfLockAdd = gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 6, add = true)
-        val selfLockReplace = gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 6, add = false)
+        val selfLockAdd = gate.canAttachInventoryItem(
+            collarItemId,
+            collarItemId,
+            intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+        )
+        val selfLockReplace = gate.canAttachInventoryItem(
+            collarItemId,
+            collarItemId,
+            intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(6),
+        )
         assertTrue(selfLockAdd is AttachmentRlvaGate.Decision.Blocked)
         assertTrue(selfLockReplace is AttachmentRlvaGate.Decision.Blocked)
         assertEquals(
             SessionNoticeReason.RlvaDetachLockedAttachmentRestricted,
             (selfLockAdd as AttachmentRlvaGate.Decision.Blocked).typedReason,
         )
-        // Same-point re-attach (explicit Neck 39 or pt 0 resolving to Neck 39) remains allowed.
-        assertTrue(gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 39, add = true).isAllowed)
-        assertTrue(gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 39, add = false).isAllowed)
-        assertTrue(gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 0, add = true).isAllowed)
-        assertTrue(gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 0, add = false).isAllowed)
+        // Same-point re-attach (explicit Neck 39 or default point resolving to Neck 39) remains allowed.
+        assertTrue(
+            gate.canAttachInventoryItem(
+                collarItemId,
+                collarItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(39),
+            ).isAllowed,
+        )
+        assertTrue(
+            gate.canAttachInventoryItem(
+                collarItemId,
+                collarItemId,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(39),
+            ).isAllowed,
+        )
+        assertTrue(
+            gate.canAttachInventoryItem(
+                collarItemId,
+                collarItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
+        assertTrue(
+            gate.canAttachInventoryItem(
+                collarItemId,
+                collarItemId,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(0),
+            ).isAllowed,
+        )
 
         // 2. Per-point @detach:neck=n blocks moving collar off Neck in both Add and Replace modes.
         val _ = rlva.processCommand(collarFullId, "Collar", "@clear")
         val _ = rlva.processCommand(relayId, "Relay", "@detach:neck=n")
-        val pointLockAdd = gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 6, add = true)
-        val pointLockReplace = gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 6, add = false)
+        val pointLockAdd = gate.canAttachInventoryItem(
+            collarItemId,
+            collarItemId,
+            intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+        )
+        val pointLockReplace = gate.canAttachInventoryItem(
+            collarItemId,
+            collarItemId,
+            intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(6),
+        )
         assertTrue(pointLockAdd is AttachmentRlvaGate.Decision.Blocked)
         assertTrue(pointLockReplace is AttachmentRlvaGate.Decision.Blocked)
         assertEquals(
@@ -2067,14 +2173,29 @@ class RlvaAttachmentPolicyGateTest {
             (pointLockAdd as AttachmentRlvaGate.Decision.Blocked).typedReason,
         )
         // Same-point Add re-attach to Neck is allowed; Replace mode on Neck is still governed by @detach:neck=n.
-        assertTrue(gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 39, add = true).isAllowed)
+        assertTrue(
+            gate.canAttachInventoryItem(
+                collarItemId,
+                collarItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(39),
+            ).isAllowed,
+        )
 
-        // 3. Global @remattach=n blocks moving collar off Neck for USER origin (bypassed for SCRIPT origin)
-        // and blocks worn item with unknown current point even when attachmentPt = 0.
+        // 3. Global @remattach=n blocks moving collar off Neck for USER origin (bypassed for SCRIPT origin),
+        // blocks explicit moves and replaces on worn items with unknown current point, and allows
+        // explicit non-displacing default-point stacking (AddAtDefaultPoint).
         val _ = rlva.processCommand(relayId, "Relay", "@clear")
         val _ = rlva.processCommand(relayId, "Relay", "@remattach=n")
-        val remAttachAdd = gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 6, add = true)
-        val remAttachReplace = gate.canAttachInventoryItem(collarItemId, collarItemId, attachmentPt = 6, add = false)
+        val remAttachAdd = gate.canAttachInventoryItem(
+            collarItemId,
+            collarItemId,
+            intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+        )
+        val remAttachReplace = gate.canAttachInventoryItem(
+            collarItemId,
+            collarItemId,
+            intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(6),
+        )
         assertTrue(remAttachAdd is AttachmentRlvaGate.Decision.Blocked)
         assertTrue(remAttachReplace is AttachmentRlvaGate.Decision.Blocked)
         assertEquals(
@@ -2085,20 +2206,62 @@ class RlvaAttachmentPolicyGateTest {
             gate.canAttachInventoryItem(
                 collarItemId,
                 collarItemId,
-                attachmentPt = 6,
-                add = true,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
                 origin = RlvaMutationOrigin.SCRIPT,
             ).isAllowed,
         )
-        val unknownPtAdd = gate.canAttachInventoryItem(unknownWornItemId, unknownWornItemId, attachmentPt = 0, add = true)
-        assertTrue(unknownPtAdd is AttachmentRlvaGate.Decision.Blocked)
+        val unknownPtExplicitMove = gate.canAttachInventoryItem(
+            unknownWornItemId,
+            unknownWornItemId,
+            intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+        )
+        assertTrue(unknownPtExplicitMove is AttachmentRlvaGate.Decision.Blocked)
         assertEquals(
             SessionNoticeReason.RlvaDetachRestricted,
-            (unknownPtAdd as AttachmentRlvaGate.Decision.Blocked).typedReason,
+            (unknownPtExplicitMove as AttachmentRlvaGate.Decision.Blocked).typedReason,
         )
-        // The explicit 0x80 additive form asserts a non-displacing stack and is allowed.
+        val unknownPtReplace = gate.canAttachInventoryItem(
+            unknownWornItemId,
+            unknownWornItemId,
+            intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(0),
+        )
+        assertTrue(unknownPtReplace is AttachmentRlvaGate.Decision.Blocked)
+        assertEquals(
+            SessionNoticeReason.RlvaDetachRestricted,
+            (unknownPtReplace as AttachmentRlvaGate.Decision.Blocked).typedReason,
+        )
+        // Explicit non-displacing default-point add skips detach checks when currentPt is null.
         assertTrue(
-            gate.canAttachInventoryItem(unknownWornItemId, unknownWornItemId, attachmentPt = 0x80, add = true).isAllowed,
+            gate.canAttachInventoryItem(
+                unknownWornItemId,
+                unknownWornItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
+        // Per-object @detach=n on unknown-point worn item: AddAtDefaultPoint still skips detach check,
+        // while explicit move and replace remain blocked.
+        val _ = rlva.processCommand(relayId, "Relay", "@clear")
+        val _ = rlva.processCommand(unknownWornItemId, "Unknown Locked Collar", "@detach=n")
+        assertTrue(
+            gate.canAttachInventoryItem(
+                unknownWornItemId,
+                unknownWornItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
+        assertFalse(
+            gate.canAttachInventoryItem(
+                unknownWornItemId,
+                unknownWornItemId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+            ).isAllowed,
+        )
+        assertFalse(
+            gate.canAttachInventoryItem(
+                unknownWornItemId,
+                unknownWornItemId,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(0),
+            ).isAllowed,
         )
     }
 
@@ -2144,18 +2307,53 @@ class RlvaAttachmentPolicyGateTest {
         val _ = rlva.processCommand(collarFullId, "Collar", "@detach=n")
 
         // Moving detach-locked worn scene object to another point is blocked in both Add and Replace modes.
-        assertFalse(gate.canAttachWorldObject(localId = 200L, attachmentPt = 6, add = true).isAllowed)
-        assertFalse(gate.canAttachWorldObject(localId = 200L, attachmentPt = 6, add = false).isAllowed)
-        // Re-attaching to its current point (39 or 0) stays allowed.
-        assertTrue(gate.canAttachWorldObject(localId = 200L, attachmentPt = 39, add = true).isAllowed)
-        assertTrue(gate.canAttachWorldObject(localId = 200L, attachmentPt = 0, add = true).isAllowed)
+        assertFalse(
+            gate.canAttachWorldObject(
+                localId = 200L,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+            ).isAllowed,
+        )
+        assertFalse(
+            gate.canAttachWorldObject(
+                localId = 200L,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(6),
+            ).isAllowed,
+        )
+        // Re-attaching to its current point (39 or default point) stays allowed.
+        assertTrue(
+            gate.canAttachWorldObject(
+                localId = 200L,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(39),
+            ).isAllowed,
+        )
+        assertTrue(
+            gate.canAttachWorldObject(
+                localId = 200L,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
 
-        // Worn scene object with unknown current point is blocked under @remattach=n.
+        // Worn scene object with unknown current point: explicit move and replace are blocked under @remattach=n,
+        // while explicit non-displacing default-point add (AddAtDefaultPoint) is allowed.
         val _ = rlva.processCommand(relayId, "Relay", "@remattach=n")
-        assertFalse(gate.canAttachWorldObject(localId = 201L, attachmentPt = 6, add = true).isAllowed)
-        assertFalse(gate.canAttachWorldObject(localId = 201L, attachmentPt = 0, add = true).isAllowed)
-        // The explicit 0x80 additive form asserts a non-displacing stack and is allowed.
-        assertTrue(gate.canAttachWorldObject(localId = 201L, attachmentPt = 0x80, add = true).isAllowed)
+        assertFalse(
+            gate.canAttachWorldObject(
+                localId = 201L,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+            ).isAllowed,
+        )
+        assertFalse(
+            gate.canAttachWorldObject(
+                localId = 201L,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(0),
+            ).isAllowed,
+        )
+        assertTrue(
+            gate.canAttachWorldObject(
+                localId = 201L,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
     }
 
     @Test
@@ -2296,7 +2494,13 @@ class RlvaAttachmentPolicyGateTest {
 
         // Opt-in guarantee: disabled RLVa allows everything immediately.
         rlva.processCommand(controllerId, "Collar", "@sharedwear=n,sharedunwear=n,attach=n")
-        assertTrue(gate.canAttachInventoryItem(rlvCuffId, rlvCuffId, attachmentPt = 6, add = true).isAllowed)
+        assertTrue(
+            gate.canAttachInventoryItem(
+                rlvCuffId,
+                rlvCuffId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+            ).isAllowed,
+        )
         assertTrue(gate.canDetachInventoryItem(rlvCuffId, rlvCuffId).isAllowed)
         assertTrue(gate.canDetachSceneObject(10L).isAllowed)
         assertTrue(gate.canWearWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)
@@ -2305,17 +2509,41 @@ class RlvaAttachmentPolicyGateTest {
         // Enable RLVa and test @sharedwear=n, bare @attach=n, @attachall:<parent>=n, @attach:<exact>=n.
         rlva.enabled = true
         rlva.processCommand(controllerId, "Collar", "@attachall:Outfits=n")
-        assertFalse(gate.canAttachInventoryItem(rlvCuffId, rlvCuffId, attachmentPt = 6, add = true).isAllowed)
+        assertFalse(
+            gate.canAttachInventoryItem(
+                rlvCuffId,
+                rlvCuffId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+            ).isAllowed,
+        )
         assertFalse(gate.canWearWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)
         // Non-#RLV items remain unaffected.
-        assertTrue(gate.canAttachInventoryItem(regularCuffId, regularCuffId, attachmentPt = 6, add = true).isAllowed)
+        assertTrue(
+            gate.canAttachInventoryItem(
+                regularCuffId,
+                regularCuffId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+            ).isAllowed,
+        )
         assertTrue(gate.canWearWearable(WearableType.SHIRT, listOf(regularShirtId)).isAllowed)
 
         // Bare @attach=n blocks #RLV items but not non-#RLV items.
         rlva.processCommand(controllerId, "Collar", "@attachall:Outfits=y,attach=n")
-        assertFalse(gate.canAttachInventoryItem(rlvCuffId, rlvCuffId, attachmentPt = 6, add = true).isAllowed)
+        assertFalse(
+            gate.canAttachInventoryItem(
+                rlvCuffId,
+                rlvCuffId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+            ).isAllowed,
+        )
         assertFalse(gate.canWearWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)
-        assertTrue(gate.canAttachInventoryItem(regularCuffId, regularCuffId, attachmentPt = 6, add = true).isAllowed)
+        assertTrue(
+            gate.canAttachInventoryItem(
+                regularCuffId,
+                regularCuffId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtPoint(6),
+            ).isAllowed,
+        )
         rlva.processCommand(controllerId, "Collar", "@attach=y")
 
         // @detachall:Outfits=n blocks manual detach, scene detach, wearable remove, and replacing a worn #RLV wearable.
@@ -2329,7 +2557,13 @@ class RlvaAttachmentPolicyGateTest {
         assertTrue(gate.canRemoveWearable(WearableType.SHIRT, listOf(regularShirtId)).isAllowed)
 
         // Replacing attachment on point 6 is blocked when the displaced #RLV cuff is detach-locked.
-        assertFalse(gate.canAttachInventoryItem(regularCuffId, regularCuffId, attachmentPt = 6, add = false).isAllowed)
+        assertFalse(
+            gate.canAttachInventoryItem(
+                regularCuffId,
+                regularCuffId,
+                intent = AttachmentRlvaGate.AttachIntent.ReplaceAtPoint(6),
+            ).isAllowed,
+        )
     }
 
     @Test
@@ -3048,5 +3282,174 @@ class RlvaAttachmentPolicyGateTest {
         assertFalse(
             gate.canAttachSharedWearable("UnlockedFolder", WearableType.SHIRT, listOf(incomingShirtId), origin = RlvaMutationOrigin.SCRIPT).isAllowed,
         )
+    }
+
+    @Test
+    fun `wearOutfitFolderResult and wearFolderOutfitItemsResult allow already-worn RLVa-locked attachment with unknown point`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        val collarId = UUID.randomUUID()
+        val collarLinkId = UUID.randomUUID()
+        val relayId = UUID.randomUUID()
+
+        MiniSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim,
+                        rootId,
+                        cofId,
+                        extraFolders = listOf(InventoryFolder(outfitId, rootId, "Locked Collar Outfit", -1, 1)),
+                    ),
+                )
+                sim.inject(simAgentWearablesUpdate(sim.agent, serialNum = 1L, wearables = emptyList()))
+
+                val collar = InventoryItem(collarId, rootId, "Locked Collar", 6, 6, "", UUID.randomUUID())
+                val collarLink = InventoryItem(collarLinkId, outfitId, "Locked Collar", 24, 6, "", collarId)
+                val cofCollarLink = InventoryItem(UUID.randomUUID(), cofId, "Locked Collar", 24, 6, "", collarId)
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to listOf(collar),
+                        cofId to listOf(cofCollarLink),
+                        outfitId to listOf(collarLink),
+                    ),
+                    loaded = setOf(rootId, cofId, outfitId),
+                )
+
+                // Mark collar as worn without live scene point metadata (currentPt == null).
+                session.attachmentStateReconciler.recordBatchPendingAttach(
+                    itemIds = setOf(collarId),
+                    scene = session.scene,
+                    selfId = sim.agent,
+                    resolveTargetId = { it },
+                )
+                assertEquals(null, session.resolveAttachmentPointId(collarId))
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(collarId, "Locked Collar", "@detach=n")
+                val _ = session.rlva.processCommand(relayId, "Relay", "@remattach=n")
+
+                val emittedNotices = mutableListOf<ViewerNotice>()
+                val noticeCollector = launch(start = CoroutineStart.UNDISPATCHED) {
+                    session.notices.collect { emittedNotices += it }
+                }
+                try {
+                    // 1. Full outfit wear (add mode) succeeds with no spurious RLVa notice.
+                    sim.receivedPackets.clear()
+                    val addOutfitRes = session.wearOutfitFolderResult(outfitId, replace = false)
+                    assertTrue(
+                        "Expected Success for wearOutfitFolderResult(replace=false), got $addOutfitRes",
+                        addOutfitRes is OutfitActionResult.Success,
+                    )
+                    assertFalse(
+                        "Expected no RLVa outfit notice on add wear, got $emittedNotices",
+                        emittedNotices.any { it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaOutfitRestricted },
+                    )
+
+                    // 2. Full outfit wear (replace mode) keeps the already-worn collar in incomingTargetIds
+                    // without scheduling a detach or emitting an RLVa notice.
+                    emittedNotices.clear()
+                    sim.receivedPackets.clear()
+                    val replaceOutfitRes = session.wearOutfitFolderResult(outfitId, replace = true)
+                    assertTrue(
+                        "Expected Success for wearOutfitFolderResult(replace=true), got $replaceOutfitRes",
+                        replaceOutfitRes is OutfitActionResult.Success,
+                    )
+                    assertFalse(
+                        "Expected no RLVa outfit notice on replace wear, got $emittedNotices",
+                        emittedNotices.any { it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaOutfitRestricted },
+                    )
+                    assertFalse(
+                        "Already-worn locked collar in incoming outfit must not be detached",
+                        sim.receivedPackets.any { it.first == Msg.DetachAttachmentIntoInv || it.first == Msg.ObjectDetach },
+                    )
+
+                    // 3. Folder outfit wear succeeds instead of returning BlockedByRlva.
+                    emittedNotices.clear()
+                    sim.receivedPackets.clear()
+                    val folderRes = session.wearFolderOutfitItemsResult(outfitId)
+                    assertTrue(
+                        "Expected Success for wearFolderOutfitItemsResult, got $folderRes",
+                        folderRes is OutfitActionResult.Success,
+                    )
+                    assertEquals(1, (folderRes as OutfitActionResult.Success).itemCount)
+                    assertFalse(
+                        "Expected no RLVa outfit notice on folder wear, got $emittedNotices",
+                        emittedNotices.any { it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaOutfitRestricted },
+                    )
+                } finally {
+                    noticeCollector.cancel()
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `validateTryOnAttachmentRestoreResult and restoreTryOnAttachmentItemResult allow default-point restore of worn RLVa-locked item with unknown point`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val collarId = UUID.randomUUID()
+        val relayId = UUID.randomUUID()
+
+        MiniSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                val collar = InventoryItem(collarId, rootId, "Locked Collar", 6, 6, "", UUID.randomUUID())
+                setInventory(
+                    session,
+                    items = mapOf(rootId to listOf(collar), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                // Mark collar as worn without live scene point metadata (currentPt == null).
+                session.attachmentStateReconciler.recordBatchPendingAttach(
+                    itemIds = setOf(collarId),
+                    scene = session.scene,
+                    selfId = sim.agent,
+                    resolveTargetId = { it },
+                )
+                assertEquals(null, session.resolveAttachmentPointId(collarId))
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(collarId, "Locked Collar", "@detach=n")
+                val _ = session.rlva.processCommand(relayId, "Relay", "@remattach=n")
+
+                // Default-point (pointId = 0) try-on validation and restore succeed under @remattach=n and @detach=n.
+                val validateDefault = session.validateTryOnAttachmentRestoreResult(collarId, pointId = 0)
+                assertTrue(
+                    "Expected Success validating default-point try-on restore, got $validateDefault",
+                    validateDefault is OutfitActionResult.Success,
+                )
+                val restoreDefault = session.restoreTryOnAttachmentItemResult(collarId, pointId = 0)
+                assertTrue(
+                    "Expected Success restoring default-point try-on item, got $restoreDefault",
+                    restoreDefault is OutfitActionResult.Success,
+                )
+
+                // Explicit-point (pointId = 6) try-on validation and restore remain blocked by RLVa detach locks.
+                val validateExplicit = session.validateTryOnAttachmentRestoreResult(collarId, pointId = 6)
+                assertTrue(
+                    "Expected BlockedByRlva validating explicit-point move, got $validateExplicit",
+                    validateExplicit is OutfitActionResult.BlockedByRlva,
+                )
+                val restoreExplicit = session.restoreTryOnAttachmentItemResult(collarId, pointId = 6)
+                assertTrue(
+                    "Expected BlockedByRlva restoring to explicit point, got $restoreExplicit",
+                    restoreExplicit is OutfitActionResult.BlockedByRlva,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
     }
 }
