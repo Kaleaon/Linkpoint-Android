@@ -1142,6 +1142,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         val scaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
         val previousScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         var highContrastOverride by mutableStateOf(false)
+        var crtEffectsEnabled by mutableStateOf(true)
         var crtPausedByPowerPolicy by mutableStateOf(false)
 
         try {
@@ -1154,7 +1155,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
                 ) {
                     AppearanceStudioLauncherCard(
                         currentPaletteKey = "pipboy_green",
-                        crtEffectsEnabled = true,
+                        crtEffectsEnabled = crtEffectsEnabled,
                         crtPausedByPowerPolicy = crtPausedByPowerPolicy,
                         onOpenStudio = {},
                     )
@@ -1167,35 +1168,147 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             val crtPaused = app.getString(R.string.settings_appearance_badge_crt_paused)
 
             val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtOn", substring = true).assertIsDisplayed()
 
-            // High Contrast suppresses CRT and aligns badge to CRT OFF
+            // High Contrast pauses enabled CRT and aligns badge and subtitle to CRT PAUSED
             highContrastOverride = true
             composeRule.waitForIdle()
             composeRule.onNodeWithText(crtOn).assertDoesNotExist()
-            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtPaused", substring = true).assertIsDisplayed()
 
-            // Power policy pause preserves CRT PAUSED priority over High Contrast
+            // Disabled CRT under High Contrast without power pause remains CRT OFF
+            crtEffectsEnabled = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtPaused).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtOff", substring = true).assertIsDisplayed()
+
+            // Power policy pause preserves CRT PAUSED priority over High Contrast even when CRT is disabled
             crtPausedByPowerPolicy = true
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtPaused", substring = true).assertIsDisplayed()
 
-            // Clearing power policy and High Contrast restores CRT ON
+            // Clearing power policy and High Contrast with CRT enabled restores CRT ON
             crtPausedByPowerPolicy = false
             highContrastOverride = false
+            crtEffectsEnabled = true
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
 
-            // OS reduced motion (ANIMATOR_DURATION_SCALE == 0f) suppresses CRT and aligns badge to CRT OFF
+            // OS reduced motion (ANIMATOR_DURATION_SCALE == 0f) pauses enabled CRT and aligns badge and subtitle to CRT PAUSED
             val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
             resolver.notifyChange(scaleUri, null)
             ShadowLooper.idleMainLooper()
             composeRule.waitForIdle()
             composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtPaused", substring = true).assertIsDisplayed()
+
+            // Disabled CRT under OS reduced motion without power pause remains CRT OFF
+            crtEffectsEnabled = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtPaused).assertDoesNotExist()
             val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtOff", substring = true).assertIsDisplayed()
 
             // Power policy pause preserves CRT PAUSED priority over OS reduced motion
             crtPausedByPowerPolicy = true
             composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtPaused", substring = true).assertIsDisplayed()
+        } finally {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun liveDesignPreviewCardShowsCrtPausedForHighContrastReducedMotionAndPowerPolicy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val resolver = app.contentResolver
+        val scaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val previousScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        var highContrastOverride by mutableStateOf(false)
+        var crtEffectsEnabled by mutableStateOf(true)
+        var crtPausedByPowerPolicy by mutableStateOf(false)
+
+        try {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            val pipBoyPalette = Palettes.byKey("pipboy_green")
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = pipBoyPalette,
+                    layout = LayoutPacks.PIP_BOY,
+                    highContrastOverride = highContrastOverride,
+                ) {
+                    LiveDesignPreviewCard(
+                        activeLayout = LayoutPacks.PIP_BOY,
+                        activePalette = pipBoyPalette,
+                        crtEffectsEnabled = crtEffectsEnabled,
+                        glassEffectsEnabled = false,
+                        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val crtOn = app.getString(R.string.settings_appearance_badge_crt_on)
+            val crtOff = app.getString(R.string.settings_appearance_badge_crt_off)
+            val crtPaused = app.getString(R.string.settings_appearance_badge_crt_paused)
+
+            // Enabled CRT with no pauses shows CRT ON
+            val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
+
+            // High Contrast pauses enabled CRT -> CRT PAUSED
+            highContrastOverride = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+
+            // Disabled CRT under High Contrast without power pause -> CRT OFF
+            crtEffectsEnabled = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtPaused).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+
+            // Clearing High Contrast and re-enabling CRT -> CRT ON
+            highContrastOverride = false
+            crtEffectsEnabled = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
+
+            // OS reduced motion pauses enabled CRT -> CRT PAUSED
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+
+            // Disabled CRT under OS reduced motion without power pause -> CRT OFF
+            crtEffectsEnabled = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtPaused).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+
+            // Restoring normal animator scale with CRT disabled -> CRT OFF
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+
+            // Power policy pause -> CRT PAUSED even when CRT is disabled
+            crtPausedByPowerPolicy = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
             val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
         } finally {
             val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)
