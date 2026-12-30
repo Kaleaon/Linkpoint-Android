@@ -330,6 +330,7 @@ internal suspend fun ViewerSession.createNotecardAsyncImpl(
     requireConnected()
     requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.NOTECARD))
     requireNotTrashFolder(folderId, "Cannot create notecards inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD))
+    requireNotCurrentOutfitFolder(folderId, "Cannot create notecards inside Current Outfit.")
     requireRlvaDestinationAllowed(folderId)
     NotecardParser.requireValidBodyByteLength(bodyText)
     val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
@@ -389,6 +390,7 @@ internal suspend fun ViewerSession.createScriptAsyncImpl(
     requireConnected()
     requireNotLibraryFolder(folderId, "Cannot create scripts inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.SCRIPT))
     requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.SCRIPT))
+    requireNotCurrentOutfitFolder(folderId, "Cannot create scripts inside Current Outfit.")
     requireRlvaDestinationAllowed(folderId)
     val cleanName = name.trim().ifBlank { "New Script" }.take(63)
     val cleanDesc = description.trim().take(127)
@@ -426,6 +428,7 @@ internal suspend fun ViewerSession.createWearableAsyncImpl(
     )
     requireNotLibraryFolder(targetFolder, "Cannot create wearables inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.WEARABLE))
     requireNotTrashFolder(targetFolder, "Cannot create wearables inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.WEARABLE))
+    requireNotCurrentOutfitFolder(targetFolder, "Cannot create wearables inside Current Outfit.")
     requireRlvaDestinationAllowed(targetFolder)
     val cleanName = name.trim().ifBlank { "New ${wearableType.label}" }.take(63)
     val cleanDesc = description.trim().take(127)

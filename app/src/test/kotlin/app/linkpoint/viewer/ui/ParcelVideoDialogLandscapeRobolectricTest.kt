@@ -1,5 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
+import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -9,12 +18,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -119,5 +134,61 @@ class ParcelVideoDialogLandscapeRobolectricTest {
             qualifiers = "w800dp-h360dp-land",
             initialErrorMessage = "Stream unavailable (HTTP 503)",
         )
+    }
+
+    @OptIn(UnstableApi::class)
+    @Test
+    fun parcelVideoPlayerDialogInflatesTextureBackedPlayerViewAndClearsPlayerOnRelease() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var showDialog by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    ParcelVideoPlayerDialog(
+                        host = app.host,
+                        url = "https://media.example.invalid/parcel.mp4",
+                        volume = 0.5f,
+                        onDismiss = { showDialog = false },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val playerViews = findPlayerViewsInWindows()
+        assertEquals("Expected exactly one PlayerView in ParcelVideoPlayerDialog", 1, playerViews.size)
+        val playerView = playerViews.single()
+        val videoSurface = playerView.videoSurfaceView
+        assertTrue(
+            "Expected ParcelVideoPlayerDialog PlayerView to use TextureView, got ${videoSurface?.javaClass?.name}",
+            videoSurface is TextureView,
+        )
+        assertFalse(
+            "ParcelVideoPlayerDialog PlayerView must not use SurfaceView",
+            videoSurface is SurfaceView,
+        )
+        assertTrue("ParcelVideoPlayerDialog must keep PlayerView controls enabled", playerView.useController)
+        assertNotNull("Expected PlayerView to bind ExoPlayer while mounted", playerView.player)
+
+        showDialog = false
+        composeRule.waitForIdle()
+        assertNull("Expected AndroidView onRelease to clear PlayerView.player", playerView.player)
+    }
+
+    private fun findPlayerViewsInWindows(): List<PlayerView> {
+        val result = mutableListOf<PlayerView>()
+        fun collect(view: View) {
+            if (view is PlayerView) {
+                result += view
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) {
+                    collect(view.getChildAt(i))
+                }
+            }
+        }
+        WindowInspector.getGlobalWindowViews().forEach(::collect)
+        return result
     }
 }
