@@ -1062,6 +1062,8 @@ internal fun GlesWorldRenderer.downgradeRemoteMorphedAvatarBodiesOnTrim() {
             val sharedBoneCounts = sharedActiveJoints?.let { joints ->
                 IntArray(sharedNeutralBufs.size) { idx -> joints[idx]?.size ?: 0 }
             }
+            val _ = avatarTracker.resetRemoteVertexMorphToNeutral(localId)
+            val syncedMorphRevision = avatarTracker.stateFor(localId)?.vertexMorphRevision ?: 0L
             val replacement = GlesDrawnObject(
                 localId = current.localId,
                 signature = current.signature,
@@ -1085,7 +1087,7 @@ internal fun GlesWorldRenderer.downgradeRemoteMorphedAvatarBodiesOnTrim() {
                 appliedScale = current.appliedScale
                 worldHalfExtents = current.worldHalfExtents
                 appliedPoseRevision = current.appliedPoseRevision
-                appliedVertexMorphRevision = 0L
+                appliedVertexMorphRevision = syncedMorphRevision
                 appliedVertexMorphs = ClassicVertexMorphWeights.NEUTRAL
                 appliedJellyDoll = current.appliedJellyDoll
                 boneScratch = current.boneScratch
@@ -1111,12 +1113,12 @@ internal fun GlesWorldRenderer.downgradeRemoteMorphedAvatarBodiesOnTrim() {
             drawn[localId] = replacement
             ownedDrawnGeometryTracker.onReplace(current, replacement)
             current.destroy()
-            val _ = avatarTracker.resetRemoteVertexMorphToNeutral(localId)
             true
         },
     )
     if (downgraded > 0) {
         retainedDrawCache.invalidate()
+        markSunShadowSceneMotionDirty()
         forceSync = true
     }
 }
