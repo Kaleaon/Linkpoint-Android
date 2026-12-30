@@ -719,12 +719,13 @@ private fun LazyListScope.gridSearchResultsSummaryItem(
 
 @Composable
 private fun EmptySearchHint(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    ThemedInlineStatusBanner(
+        message = text,
+        tone = StatusBadgeTone.NEUTRAL,
+        textStyle = MaterialTheme.typography.bodySmall,
+        liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier
             .padding(vertical = LocalLinkpointDensity.current.cardPadding)
-            .linkpointPoliteStatus(),
+            .testTag("grid_search_empty_hint"),
     )
 }

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,17 +15,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
@@ -38,6 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 /**
  * Resolves the header surface shape for [ThemedAccordionSection] from [look].
@@ -301,9 +308,12 @@ fun resolveThemedAccordionActiveBadgeColors(
  * Shared accessible collapsible accordion section used across `WorldActionSheet`,
  * `WorldToolsMenuSheet`, `PhototoolsDrawer`, and `QuickPrefsDrawer`.
  *
- * Built on [ThemedExpandableRow] so TalkBack announces localized expanded/collapsed states
- * via `linkpointExpandableSemantics` (WCAG 2.2 SC 4.1.2), keyboard/D-pad focus rings render
- * cleanly, and touch targets meet the `48.dp` minimum height requirement.
+ * Built on [ThemedExpandableRow] so TalkBack exposes programmatic heading semantics via
+ * [Modifier.linkpointHeading] (WCAG 2.2 SC 1.3.1), announces localized expanded/collapsed states
+ * via `linkpointExpandableSemantics` and descriptive badge labels (WCAG 2.2 SC 4.1.2), wraps
+ * titles/summaries and reflows metadata badges cleanly up to 200% font scaling and `320.dp`
+ * viewports (WCAG 2.2 SC 1.4.4, SC 1.4.10), renders keyboard/D-pad focus rings cleanly, and meets
+ * the `48.dp` minimum touch-target height requirement.
  */
 @Composable
 fun ThemedAccordionSection(
@@ -318,8 +328,11 @@ fun ThemedAccordionSection(
     activeCount: Int = 0,
     hasActiveOverride: Boolean = false,
     activeBadgeText: String? = null,
+    activeBadgeContentDescription: String? = null,
+    countBadgeContentDescription: String? = null,
     activeBadgeTestTag: String? = null,
     countBadgeTestTag: String? = null,
+    isHeading: Boolean = true,
     isDanger: Boolean = false,
     expandedStateLabel: String = viewerStringResource("a11y_state_expanded", "Expanded"),
     collapsedStateLabel: String = viewerStringResource("a11y_state_collapsed", "Collapsed"),
@@ -330,6 +343,7 @@ fun ThemedAccordionSection(
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val highContrast = LocalHighContrastEnabled.current
+    val composeDensity = LocalDensity.current
     val density = look.densityTokens
     val screenPadding = LocalLinkpointDensity.current.screenPadding
     val rowVerticalPadding = LocalLinkpointDensity.current.rowVerticalPadding
@@ -384,10 +398,104 @@ fun ThemedAccordionSection(
         null
     }
     val showActiveBadge = hasActiveOverride || activeCount > 0
+    val showCountBadge = count != null && count > 0
     val resolvedActiveBadgeText = activeBadgeText ?: if (activeCount > 0) {
         activeCount.toString()
     } else {
         viewerStringResource("world_accordion_active_badge", "Active")
+    }
+    val resolvedActiveDescription = if (showActiveBadge) {
+        activeBadgeContentDescription ?: activeBadgeText ?: if (activeCount > 0) {
+            viewerStringResource("world_accordion_active_count_cd", "%1\$d active", activeCount)
+        } else {
+            resolvedActiveBadgeText
+        }
+    } else {
+        null
+    }
+    val resolvedCountDescription = if (showCountBadge) {
+        countBadgeContentDescription ?: viewerPluralStringResource(
+            name = "world_accordion_item_count_cd",
+            fallbackOne = "%1\$d item",
+            fallbackOther = "%1\$d items",
+            count = count,
+            count,
+        )
+    } else {
+        null
+    }
+    val hasTrailingMetadata = headerAccessory != null || showActiveBadge || showCountBadge
+    var measuredHeaderWidthDp by remember { mutableStateOf<Dp?>(null) }
+    val shouldStackMetadata = hasTrailingMetadata && (
+        currentEffectiveFontScale() >= 1.3f ||
+            (
+                measuredHeaderWidthDp != null &&
+                    measuredHeaderWidthDp!! < 340.dp &&
+                    (headerAccessory != null || (showActiveBadge && showCountBadge))
+                )
+        )
+    val headerModifier = if (isHeading) {
+        modifier.linkpointHeading()
+    } else {
+        modifier
+    }
+
+    val activeBadge: @Composable () -> Unit = {
+        if (showActiveBadge) {
+            val badgeModifier = (activeBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier).let { base ->
+                if (!resolvedActiveDescription.isNullOrBlank()) {
+                    base.semantics { contentDescription = resolvedActiveDescription }
+                } else {
+                    base
+                }
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = activeBadgeColors.containerColor,
+                contentColor = activeBadgeColors.contentColor,
+                shape = look.badgeShape,
+                applySurfaceTreatment = false,
+                modifier = badgeModifier,
+            ) {
+                Text(
+                    text = resolvedActiveBadgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(
+                        horizontal = density.compactSpacing,
+                        vertical = density.microSpacing,
+                    ),
+                )
+            }
+        }
+    }
+    val countBadge: @Composable () -> Unit = {
+        if (showCountBadge) {
+            val badgeModifier = (countBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier).let { base ->
+                if (!resolvedCountDescription.isNullOrBlank()) {
+                    base.semantics { contentDescription = resolvedCountDescription }
+                } else {
+                    base
+                }
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = countBadgeColors.containerColor,
+                contentColor = countBadgeColors.contentColor,
+                shape = look.badgeShape,
+                applySurfaceTreatment = false,
+                modifier = badgeModifier,
+            ) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(
+                        horizontal = density.compactSpacing,
+                        vertical = density.microSpacing,
+                    ),
+                )
+            }
+        }
     }
 
     Column(
@@ -402,7 +510,11 @@ fun ThemedAccordionSection(
                 fallbackShape = look.tileShape,
             ),
             borderColor = headerBorder,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { size ->
+                    measuredHeaderWidthDp = with(composeDensity) { size.width.toDp() }
+                },
         ) {
             ThemedExpandableRow(
                 expanded = expanded,
@@ -413,7 +525,7 @@ fun ThemedAccordionSection(
                 contentPadding = PaddingValues(horizontal = headerHorizontalPadding, vertical = rowVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = modifier,
+                modifier = headerModifier,
             ) {
                 SectionTitleLeadingIndicatorChrome(
                     indicator = sectionChrome.leadingIndicator,
@@ -437,63 +549,42 @@ fun ThemedAccordionSection(
                         text = titlePresentation.text,
                         style = titlePresentation.textStyle,
                         color = titleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (titlePresentation.text != title) {
-                            Modifier.semantics { contentDescription = title }
-                        } else {
-                            Modifier
-                        },
+                        softWrap = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .let { base ->
+                                if (titlePresentation.text != title) {
+                                    base.semantics { contentDescription = title }
+                                } else {
+                                    base
+                                }
+                            },
                     )
                     if (!summary.isNullOrBlank()) {
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.labelSmall,
                             color = headerColors.summaryColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            softWrap = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                    }
+                    if (shouldStackMetadata) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            headerAccessory?.invoke(this)
+                            activeBadge()
+                            countBadge()
+                        }
                     }
                 }
-                headerAccessory?.invoke(this)
-                if (showActiveBadge) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        containerColor = activeBadgeColors.containerColor,
-                        contentColor = activeBadgeColors.contentColor,
-                        shape = look.badgeShape,
-                        applySurfaceTreatment = false,
-                        modifier = activeBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                    ) {
-                        Text(
-                            text = resolvedActiveBadgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(
-                                horizontal = density.compactSpacing,
-                                vertical = density.microSpacing,
-                            ),
-                        )
-                    }
-                }
-                if (count != null && count > 0) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        containerColor = countBadgeColors.containerColor,
-                        contentColor = countBadgeColors.contentColor,
-                        shape = look.badgeShape,
-                        applySurfaceTreatment = false,
-                        modifier = countBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                    ) {
-                        Text(
-                            text = count.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(
-                                horizontal = density.compactSpacing,
-                                vertical = density.microSpacing,
-                            ),
-                        )
-                    }
+                if (!shouldStackMetadata) {
+                    headerAccessory?.invoke(this)
+                    activeBadge()
+                    countBadge()
                 }
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,

@@ -3400,11 +3400,28 @@ class LookTokenAndControlContractTest {
                     val expectsShader = style.containerColor != Color.Transparent &&
                         style.containerColor.alpha >= 0.7f &&
                         isShaderTreatment
+                    val stargateTacticalFrameOwnsBorder =
+                        role == ThemedSurfaceRole.VIEWPORT_OVERLAY &&
+                            look.toolPanelChrome.frameOwnsOuterBorder &&
+                            look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME
                     if (role == ThemedSurfaceRole.VIEWPORT_OVERLAY) {
                         assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) default containerColor", look.viewportOverlaySurface, style.containerColor)
                         assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) default border", look.viewportOverlayBorder, style.border)
                         if (!expectsShader) {
-                            assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) non-shader default surfaceBorder", look.viewportOverlayBorder, surfacePolicy.surfaceBorder)
+                            if (stargateTacticalFrameOwnsBorder) {
+                                assertNull("$tag ThemedSurface(VIEWPORT_OVERLAY) Stargate tactical frame suppresses flat surfaceBorder", surfacePolicy.surfaceBorder)
+                                val (_, optOutPolicy) = resolveThemedSurfacePolicy(
+                                    look = look,
+                                    colorScheme = scheme,
+                                    glassEnabled = true,
+                                    role = role,
+                                    shadowElevation = 6.dp,
+                                    allowTacticalFrame = false,
+                                )
+                                assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) allowTacticalFrame=false restores default surfaceBorder", look.viewportOverlayBorder, optOutPolicy.surfaceBorder)
+                            } else {
+                                assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) non-shader default surfaceBorder", look.viewportOverlayBorder, surfacePolicy.surfaceBorder)
+                            }
                         }
                     }
                     assertEquals("$tag ThemedSurface($role) useShaderBackdrop", expectsShader, surfacePolicy.useShaderBackdrop)
@@ -3430,7 +3447,8 @@ class LookTokenAndControlContractTest {
                         val suppressesSolidSurfaceBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                             (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
-                            LookResolver.isSharpBevel(look)
+                            LookResolver.isSharpBevel(look) ||
+                            stargateTacticalFrameOwnsBorder
                         if (suppressesSolidSurfaceBorder) {
                             assertNull("$tag ${pack.look.card} ThemedSurface($role) suppresses 4-sided solid caller border", explicitSurfacePolicy.surfaceBorder)
                         } else {
@@ -3461,7 +3479,8 @@ class LookTokenAndControlContractTest {
                     val suppressesSolidFallbackBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                         ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                         (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
-                        LookResolver.isSharpBevel(look)
+                        LookResolver.isSharpBevel(look) ||
+                        stargateTacticalFrameOwnsBorder
                     if (suppressesSolidFallbackBorder) {
                         assertNull("$tag ${pack.look.card} ThemedSurface($role) glassEnabled=false suppresses 4-sided solid caller border", fallbackSurfacePolicy.surfaceBorder)
                     } else {
@@ -10047,6 +10066,83 @@ class LookTokenAndControlContractTest {
             "calibrateFrostedControlLook contrast failures (${failures.size}):\n" +
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun terminalCrtResolvesPrimaryChipAndUnfocusedInputBordersAcrossAllPalettes() {
+        val terminalCrtPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        for (pack in terminalCrtPacks) {
+            for (highContrast in listOf(false, true)) {
+                val expectedChromeFloor = if (highContrast) {
+                    LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+                } else {
+                    ColorContrast.WCAG_AA_CHROME
+                }
+                for (palette in Palettes.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val look = LookResolver.resolve(
+                        layout = pack,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(ChromeProfile.TERMINAL_CRT, look.chromeProfile)
+                    val expectedChipBorder = ColorContrast.ensureMinContrast(
+                        cs.primary,
+                        look.chipInactiveContainer,
+                        expectedChromeFloor,
+                    )
+                    val expectedInputUnfocusedBorder = ColorContrast.ensureMinContrast(
+                        cs.primary,
+                        look.inputContainer,
+                        expectedChromeFloor,
+                    )
+                    val tag = "${pack.key}/${palette.key}/hc=$highContrast"
+                    assertEquals(
+                        "$tag chipBorderColor must resolve from colorScheme.primary",
+                        expectedChipBorder,
+                        look.chipBorderColor,
+                    )
+                    assertEquals(
+                        "$tag inputUnfocusedBorder must resolve from colorScheme.primary",
+                        expectedInputUnfocusedBorder,
+                        look.inputUnfocusedBorder,
+                    )
+                    assertTrue(
+                        "$tag chipBorderColor contrast must meet $expectedChromeFloor",
+                        ColorContrast.contrastRatio(look.chipBorderColor, look.chipInactiveContainer) >= expectedChromeFloor - 0.01,
+                    )
+                    assertTrue(
+                        "$tag inputUnfocusedBorder contrast must meet $expectedChromeFloor",
+                        ColorContrast.contrastRatio(look.inputUnfocusedBorder, look.inputContainer) >= expectedChromeFloor - 0.01,
+                    )
+                }
+            }
+        }
+
+        // Non-terminal CardStyle.BOX layout (Brutalist) stays on outlineVariant rather than primary.
+        val palette = Palettes.ALL.first()
+        val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+        val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra)
+        assertEquals(ChromeProfile.BRUTALIST, brutalistLook.chromeProfile)
+        assertEquals(
+            ColorContrast.ensureMinContrast(
+                brutalistCs.outlineVariant,
+                brutalistLook.chipInactiveContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            ),
+            brutalistLook.chipBorderColor,
+        )
+        assertEquals(
+            ColorContrast.ensureMinContrast(
+                brutalistCs.outlineVariant,
+                brutalistLook.inputContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            ),
+            brutalistLook.inputUnfocusedBorder,
         )
     }
 

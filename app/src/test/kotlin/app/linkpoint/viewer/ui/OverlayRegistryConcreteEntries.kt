@@ -2590,11 +2590,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 102. ContactSetsUi.kt#BatchTeleportConfirmDialog
+        // 102. BatchTeleportConfirmDialog.kt#BatchTeleportConfirmDialog
         ConcreteOverlayEntry(
             surfaceId = "batch_teleport_confirm_dialog",
             displayName = "Batch Teleport Confirm Dialog",
-            relativeFilePath = "ContactSetsUi.kt",
+            relativeFilePath = "BatchTeleportConfirmDialog.kt",
             composableSymbol = "BatchTeleportConfirmDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
