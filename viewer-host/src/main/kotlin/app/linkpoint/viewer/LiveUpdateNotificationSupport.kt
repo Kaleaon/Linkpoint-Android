@@ -7,10 +7,13 @@ import androidx.core.app.NotificationCompat
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionRestartState
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.truncateUtf8Bytes
+import app.linkpoint.core.offerTeleportResult
+import app.linkpoint.core.sendInstantMessageResult
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.TeleportRallyMemberStatus
 import app.linkpoint.core.tools.TeleportRallyState
@@ -935,9 +938,10 @@ class ViewerHostTeleportRallyController(
 
     /**
      * Builds the canonical SLURL for the host's current region and avatar position, or `""`
-     * when no region is currently loaded.
+     * when no region is currently loaded or RLVa `@showloc=n` hides the avatar's location.
      */
     fun currentHostSlurl(): String {
+        if (host.rlvaEnabled.value && !host.session.rlva.canShowLocation()) return ""
         val regionName = host.session.region.value?.name?.trim().orEmpty()
         if (regionName.isEmpty()) return ""
         val pos = host.session.agentPosition.value
@@ -998,9 +1002,14 @@ class ViewerHostTeleportRallyController(
             onComplete?.invoke(0)
             return
         }
-        val effectiveOffline = if (sendOfflineSlurl) offlineTargets else emptyList()
-        val hostRegionName = host.session.region.value?.name?.trim().orEmpty()
-        val hostSlurl = currentHostSlurl()
+        val rlvaHidesLocation = host.rlvaEnabled.value && !host.session.rlva.canShowLocation()
+        val effectiveOffline = if (sendOfflineSlurl && !rlvaHidesLocation) offlineTargets else emptyList()
+        val hostRegionName = if (rlvaHidesLocation) {
+            ""
+        } else {
+            host.session.region.value?.name?.trim().orEmpty()
+        }
+        val hostSlurl = if (rlvaHidesLocation) "" else currentHostSlurl()
         val cleanMessage = truncateUtf8Bytes(
             message.trim().ifEmpty {
                 host.localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE))
@@ -1024,7 +1033,7 @@ class ViewerHostTeleportRallyController(
         }
         val onlineToSend = rally.onlineMembers
             .filter { it.status == TeleportRallyMemberStatus.QUEUED }
-        val offlineToSend = if (sendOfflineSlurl && hostSlurl.isNotBlank()) {
+        val offlineToSend = if (sendOfflineSlurl && !rlvaHidesLocation && hostSlurl.isNotBlank()) {
             rally.offlineMembers
         } else {
             emptyList()
@@ -1040,15 +1049,18 @@ class ViewerHostTeleportRallyController(
             var dispatchIndex = 0
             for (member in onlineToSend) {
                 if (host.session.state.value != ConnectionState.CONNECTED) break
-                val ok = try {
-                    host.session.offerTeleport(member.agentId, cleanMessage)
-                    true
+                val result = try {
+                    host.session.offerTeleportResult(
+                        toId = member.agentId,
+                        message = cleanMessage,
+                        peerName = member.displayName,
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
-                    false
+                    SessionActionResult.Skipped("Teleport offer failed")
                 }
-                if (ok) {
+                if (result.isExecuted) {
                     sent++
                     teleportRallyTracker.markInvited(member.agentId)
                 }
@@ -1061,16 +1073,19 @@ class ViewerHostTeleportRallyController(
                 val slurlImText = "$cleanMessage — $hostSlurl"
                 for (member in offlineToSend) {
                     if (host.session.state.value != ConnectionState.CONNECTED) break
-                    val ok = if (!host.canSendImTo(member.agentId, member.displayName)) {
+                    val ok = if (
+                        (host.rlvaEnabled.value && !host.session.rlva.canShowLocation()) ||
+                        !host.canStartImTo(member.agentId, member.displayName) ||
+                        !host.canSendImTo(member.agentId, member.displayName)
+                    ) {
                         false
                     } else {
                         try {
-                            host.session.sendInstantMessage(
+                            host.session.sendInstantMessageResult(
                                 toId = member.agentId,
                                 text = slurlImText,
                                 peerName = member.displayName,
-                            )
-                            true
+                            ).isExecuted
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Throwable) {
@@ -1107,6 +1122,7 @@ class ViewerHostTeleportRallyController(
             onComplete?.invoke(0)
             return
         }
+        val displayNameById = rally.members.associate { it.agentId to it.displayName }
         val cleanMessage = truncateUtf8Bytes(
             rally.inviteMessage.trim().ifEmpty {
                 host.localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE))
@@ -1119,15 +1135,18 @@ class ViewerHostTeleportRallyController(
             var sent = 0
             for ((index, targetId) in targetIds.withIndex()) {
                 if (host.session.state.value != ConnectionState.CONNECTED) break
-                val ok = try {
-                    host.session.offerTeleport(targetId, cleanMessage)
-                    true
+                val result = try {
+                    host.session.offerTeleportResult(
+                        toId = targetId,
+                        message = cleanMessage,
+                        peerName = displayNameById[targetId],
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
-                    false
+                    SessionActionResult.Skipped("Teleport offer failed")
                 }
-                if (ok) {
+                if (result.isExecuted) {
                     sent++
                     teleportRallyTracker.markInvited(targetId)
                 }

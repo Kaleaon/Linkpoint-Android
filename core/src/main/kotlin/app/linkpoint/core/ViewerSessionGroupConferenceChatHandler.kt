@@ -33,20 +33,30 @@ internal fun ViewerSession.replayPendingGroupSessions() {
 
 /** Send a message to a group chat session (`IM_SESSION_SEND`, dialog = 17), starting the session lazily if needed. */
 internal fun ViewerSession.sendGroupChatImpl(groupId: UUID, text: String) {
+    val _ = sendGroupChatResultImpl(groupId, text)
+}
+
+internal fun ViewerSession.sendGroupChatResultImpl(groupId: UUID, text: String): SessionActionResult {
     requireConnected()
-    if (groupId == UUID(0, 0)) return
+    if (groupId == UUID(0, 0)) return SessionActionResult.Skipped("Invalid group ID")
     val t = text.trim()
-    if (t.isEmpty()) return
+    if (t.isEmpty()) return SessionActionResult.Skipped("Message is empty")
     recordUserActivity()
-    if (!RlvaImGate.checkSendImOrNotice(this, groupId)) return
+    if (!RlvaImGate.checkSendImOrNotice(this, groupId)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Group chat is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
     val needsUpgrade = startedGroupSessions[groupId] == GroupSessionTransport.UDP_FALLBACK &&
         !_capabilities.value["ChatSessionRequest"].isNullOrBlank()
     if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
-        startGroupSession(groupId)
-        if (groupId !in _activeGroupSessions.value) return
+        val startResult = startGroupSessionResultImpl(groupId)
+        if (startResult !is SessionActionResult.Executed) return startResult
+        if (groupId !in _activeGroupSessions.value) return SessionActionResult.Skipped("Group chat session is not active")
     }
     val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
-    if (chunks.isEmpty()) return
+    if (chunks.isEmpty()) return SessionActionResult.Skipped("Message is empty")
     val selfFullName = login!!.fullName
     for (chunk in chunks) {
         appendGroupChatEntry(groupId, agentId, selfFullName, chunk, outgoing = true, fromLocalSend = true)
@@ -62,6 +72,7 @@ internal fun ViewerSession.sendGroupChatImpl(groupId: UUID, text: String) {
             ),
         )
     }
+    return SessionActionResult.Executed
 }
 
 /** Explicitly leave an active group chat session (`IM_SESSION_LEAVE`, dialog = 18). */
@@ -211,10 +222,19 @@ internal fun ViewerSession.sendConferenceChatImpl(conferenceSessionId: UUID, tex
  * and posting `ChatSessionRequest` with method `"accept invitation"` when advertised.
  */
 internal fun ViewerSession.acceptConferenceInvitationImpl(invitation: PendingOffer.ConferenceInvitation) {
+    val _ = acceptConferenceInvitationResultImpl(invitation)
+}
+
+internal fun ViewerSession.acceptConferenceInvitationResultImpl(invitation: PendingOffer.ConferenceInvitation): SessionActionResult {
     requireConnected()
     val confId = invitation.sessionId
-    if (confId == Messages.NULL_UUID) return
-    if (!RlvaImGate.checkAcceptConferenceInvitationOrNotice(this, invitation)) return
+    if (confId == Messages.NULL_UUID) return SessionActionResult.Skipped("Invalid conference session ID")
+    if (!RlvaImGate.checkAcceptConferenceInvitationOrNotice(this, invitation)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Conference invitations are restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
     val selfFullName = login!!.fullName
     val participantIds = buildSet {
         add(agentId)
@@ -262,6 +282,7 @@ internal fun ViewerSession.acceptConferenceInvitationImpl(invitation: PendingOff
     }
     _offers.update { list -> list.filterNot { it.id == invitation.id } }
     resolveNotificationsByReference(invitation.id.toString(), NotificationStatus.RESOLVED, "Joined")
+    return SessionActionResult.Executed
 }
 
 /** Decline an incoming [PendingOffer.ConferenceInvitation] without joining the session. */

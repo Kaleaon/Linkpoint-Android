@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.RlvaCommandCategory
+import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaTrustPreset
 import app.linkpoint.viewer.ViewerHost
@@ -327,5 +328,71 @@ class RlvaSafetyHubComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithText("Hovertext hidden", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Hide All Hovertext", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun activeLocksTabUpdatesWhenResolvedThisFolderLockEmitsAndRejectsStaleLockAfterClear() {
+        val host = createHost("rlva_hub_this_folder_lock_prefs")
+        host.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initially empty before any @*this folder lock resolves.
+        val _ = composeRule.onNodeWithTag("rlva_active_locks_empty").assertIsDisplayed()
+
+        // Issue @detachthis=n, resolve it to CollarSet, and publish the updated _rlvaRestrictions StateFlow.
+        val collarId = UUID.fromString("60000000-0000-4000-8000-000000000001")
+        val lockEffect = host.session.rlva
+            .processCommand(collarId, "Obsidian Collar v4", "@detachthis=n")
+            .single() as RlvaEffect.SharedFolderThisLock
+        assertTrue(
+            host.session.rlva.applyResolvedThisFolderLock(
+                objectId = collarId,
+                sourceBehaviour = lockEffect.behaviour,
+                sourceOption = lockEffect.option,
+                canonicalBehaviour = lockEffect.canonicalBehaviour,
+                resolvedPaths = listOf("CollarSet"),
+                param = lockEffect.param,
+                globalEpoch = lockEffect.globalEpoch,
+                objectEpoch = lockEffect.objectEpoch,
+                commandSeq = lockEffect.commandSeq,
+            ),
+        )
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        // Safety Hub updates live to display the newly resolved canonical folder lock.
+        val _ = composeRule.onNodeWithText("Obsidian Collar v4", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("(@detach:collarset=n)", substring = true).assertIsDisplayed()
+
+        // Emergency clear removes the lock and prevents the stale effect from re-inserting it.
+        val _ = composeRule.onNodeWithTag("rlva_emergency_clear").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("rlva_active_locks_empty").assertIsDisplayed()
+        assertFalse(
+            host.session.rlva.applyResolvedThisFolderLock(
+                objectId = collarId,
+                sourceBehaviour = lockEffect.behaviour,
+                sourceOption = lockEffect.option,
+                canonicalBehaviour = lockEffect.canonicalBehaviour,
+                resolvedPaths = listOf("CollarSet"),
+                param = lockEffect.param,
+                globalEpoch = lockEffect.globalEpoch,
+                objectEpoch = lockEffect.objectEpoch,
+                commandSeq = lockEffect.commandSeq,
+            ),
+        )
+        assertTrue(host.session.rlvaRestrictions.value.isEmpty())
     }
 }
