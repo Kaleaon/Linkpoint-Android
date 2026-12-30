@@ -541,7 +541,7 @@
         <item quantity="other">%1$d verts</item>
     </plurals>
     <string name="commerce_wishlist_all_category">All (%1$d)</string>
-    <string name="commerce_wishlist_buy_tour_started">Started Buy Tour with %1$d stops</string>
+    <string name="commerce_wishlist_buy_tour_started">Buy Tour started · Stops (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_unavailable">Unable to start Buy Tour — no Buy items have a valid store location.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Wishlist</string>
