@@ -451,6 +451,7 @@ internal fun DesktopMenuBar(
     val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
+    val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
@@ -508,7 +509,7 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -640,6 +641,9 @@ internal fun DesktopMenuBar(
                         showSteppedTicks = true,
                         surfaceBackground = barContainerColor,
                     )
+                }
+                if (isCyberpunk) {
+                    DesktopCyberpunkBarRule(state, barContainerColor, "desktop_menu_bar_cyberpunk_divider")
                 }
             }
         }
@@ -1432,6 +1436,7 @@ internal fun DesktopTaskbar(
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
+    val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = taskbarChrome.showElbowBar
     val lcarsLeadingCapWidth = if (showLcarsSweep && leadingContent == null && !isFrutigerAero && !isWin95Classic) {
@@ -1479,7 +1484,7 @@ internal fun DesktopTaskbar(
         paletteOverlayBlendMode = overlayBlendMode,
         minTextContrast = state.look.textFloor,
     )
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -1606,6 +1611,9 @@ internal fun DesktopTaskbar(
                         showSteppedTicks = true,
                         surfaceBackground = barContainerColor,
                     )
+                }
+                if (isCyberpunk) {
+                    DesktopCyberpunkBarRule(state, barContainerColor, "desktop_taskbar_cyberpunk_divider")
                 }
                 BoxWithConstraints(
                     modifier = innerContentModifier,
