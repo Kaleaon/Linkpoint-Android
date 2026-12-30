@@ -435,6 +435,22 @@ class DesktopChromeModelTest {
         )
         assertEquals(editWithSelectionMoved, rehoveredEdit)
 
+        // Hover-switching onto WORLD while disconnected skips disabled world_teleport_home.
+        val switchedToOfflineWorld = DesktopMenuNavigationReducer.onHeaderHover(
+            state = openFile,
+            menuIndex = DesktopMenuId.WORLD.ordinal,
+            floaters = floaters,
+            isConnected = false,
+        )
+        assertEquals(DesktopMenuId.WORLD, switchedToOfflineWorld.openMenu)
+        assertEquals(DesktopMenuId.WORLD.ordinal, switchedToOfflineWorld.focusedMenuIndex)
+        val offlineWorldItems = buildDesktopMenuItems(
+            DesktopMenuId.WORLD,
+            floaters,
+            isConnected = false,
+        )
+        assertEquals("world_map", offlineWorldItems[switchedToOfflineWorld.activeItemIndex].id)
+
         // onItemHover updates activeItemIndex for interactive items only.
         val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters)
         val snapshotIndex = fileItems.indexOfFirst { it.id == "file_snapshot" }
