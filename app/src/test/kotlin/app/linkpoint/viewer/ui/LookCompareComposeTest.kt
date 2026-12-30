@@ -1908,4 +1908,112 @@ class LookCompareComposeTest {
         composeRule.waitForIdle()
         assertEquals(1, resetClicks)
     }
+
+    @Test
+    fun shouldShowViewportLookCompareOverlayHidesInZenHudEditAndPassthroughModes() {
+        fun evaluate(
+            liveSplitAvailable: Boolean = true,
+            splitWipeEnabled: Boolean = true,
+            bypassActive: Boolean = false,
+            capturingPhoto: Boolean = false,
+            capturing360: Boolean = false,
+            showSnapshotPreview: Boolean = false,
+            isInPip: Boolean = false,
+            zenMode: Boolean = false,
+            hud2dEditLayoutMode: Boolean = false,
+            hudEditLayoutMode: Boolean = false,
+            cameraPassthroughActive: Boolean = false,
+        ): Boolean = shouldShowViewportLookCompareOverlay(
+            liveSplitAvailable = liveSplitAvailable,
+            splitWipeEnabled = splitWipeEnabled,
+            bypassActive = bypassActive,
+            capturingPhoto = capturingPhoto,
+            capturing360 = capturing360,
+            showSnapshotPreview = showSnapshotPreview,
+            isInPip = isInPip,
+            zenMode = zenMode,
+            hud2dEditLayoutMode = hud2dEditLayoutMode,
+            hudEditLayoutMode = hudEditLayoutMode,
+            cameraPassthroughActive = cameraPassthroughActive,
+        )
+
+        assertTrue(evaluate())
+        assertFalse(evaluate(liveSplitAvailable = false))
+        assertFalse(evaluate(splitWipeEnabled = false))
+        assertFalse(evaluate(bypassActive = true))
+        assertFalse(evaluate(capturingPhoto = true))
+        assertFalse(evaluate(capturing360 = true))
+        assertFalse(evaluate(showSnapshotPreview = true))
+        assertFalse(evaluate(isInPip = true))
+        assertFalse(evaluate(zenMode = true))
+        assertFalse(evaluate(hud2dEditLayoutMode = true))
+        assertFalse(evaluate(hudEditLayoutMode = true))
+        assertFalse(evaluate(cameraPassthroughActive = true))
+    }
+
+    @Test
+    fun viewportLookCompareOverlayUnmountsAndClearsGestureExclusionOnModeEntryAndRestoresOnExit() {
+        var hostView: View? = null
+        var zenMode by mutableStateOf(false)
+        var hud2dEditLayoutMode by mutableStateOf(false)
+        var hudEditLayoutMode by mutableStateOf(false)
+        var cameraPassthroughActive by mutableStateOf(false)
+        var splitRatio by mutableFloatStateOf(0.5f)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 600.dp)) {
+                    ViewportLookCompareOverlay(
+                        visible = shouldShowViewportLookCompareOverlay(
+                            liveSplitAvailable = true,
+                            splitWipeEnabled = true,
+                            bypassActive = false,
+                            capturingPhoto = false,
+                            capturing360 = false,
+                            showSnapshotPreview = false,
+                            isInPip = false,
+                            zenMode = zenMode,
+                            hud2dEditLayoutMode = hud2dEditLayoutMode,
+                            hudEditLayoutMode = hudEditLayoutMode,
+                            cameraPassthroughActive = cameraPassthroughActive,
+                        ),
+                        splitRatio = splitRatio,
+                        beforeLabel = "Before",
+                        onSplitRatioChange = { splitRatio = it },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val _ = composeRule.onNodeWithTag("viewport_look_compare_overlay").assertIsDisplayed()
+        assertEquals(1, view.systemGestureExclusionRects.size)
+
+        val modeToggles: List<Pair<String, (Boolean) -> Unit>> = listOf(
+            "zenMode" to { active -> zenMode = active },
+            "hud2dEditLayoutMode" to { active -> hud2dEditLayoutMode = active },
+            "hudEditLayoutMode" to { active -> hudEditLayoutMode = active },
+            "cameraPassthroughActive" to { active -> cameraPassthroughActive = active },
+        )
+        for ((modeName, setModeActive) in modeToggles) {
+            composeRule.runOnUiThread { setModeActive(true) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("viewport_look_compare_overlay").assertDoesNotExist()
+            assertTrue(
+                "Entering $modeName must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
+                view.systemGestureExclusionRects.isEmpty(),
+            )
+
+            composeRule.runOnUiThread { setModeActive(false) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("viewport_look_compare_overlay").assertIsDisplayed()
+            assertEquals(
+                "Exiting $modeName must restore split-wipe systemGestureExclusion rect",
+                1,
+                view.systemGestureExclusionRects.size,
+            )
+        }
+    }
 }

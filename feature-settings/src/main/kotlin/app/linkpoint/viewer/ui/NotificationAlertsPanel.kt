@@ -48,6 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SafReadGrantOwnership
@@ -55,7 +57,6 @@ import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.dndOverrideLostChannelIds
 import app.linkpoint.viewer.data.friendPresenceLocalChat
-import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
@@ -73,6 +74,7 @@ import app.linkpoint.viewer.data.notifyPrivateIm
 import app.linkpoint.viewer.data.notifyRadarAlerts
 import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.setNotifyLindenSales
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -95,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -103,8 +106,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 private data class NotificationCategoryRowSpec(
     val channel: BackgroundNotificationChannel,
@@ -384,7 +385,6 @@ fun NotificationUnreadableToneNotice(
     ThemedSurface(
         containerColor = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        shape = MaterialTheme.shapes.medium,
         modifier = modifier
             .fillMaxWidth()
             .linkpointAssertiveAlert()
@@ -646,8 +646,18 @@ fun NotificationAlertsAndTonesPanel(
     val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
     val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
     val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
-    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
+    val friendOnlineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_ONLINE,
+        settings = audioSettings,
+        notificationToneUris = toneUris,
+    )
+    val friendOfflineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_OFFLINE,
+        settings = audioSettings,
+        notificationToneUris = toneUris,
+    )
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
     val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsStateWithLifecycle()
@@ -1042,7 +1052,6 @@ fun NotificationAlertsAndTonesPanel(
             ThemedSurface(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointAssertiveAlert()
@@ -1271,11 +1280,12 @@ fun NotificationAlertsAndTonesPanel(
         FriendPresenceAlertsSubsection(
             toastEnabled = friendPresenceToast,
             localChatEnabled = friendPresenceLocalChat,
-            soundEnabled = friendPresenceSound,
+            soundEnabled = friendOnlineState.perEventEnabled || friendOfflineState.perEventEnabled,
             onToastChange = host::setFriendPresenceToast,
             onLocalChatChange = host::setFriendPresenceLocalChat,
             onSoundChange = host::setFriendPresenceSound,
             testTagPrefix = "sound_notif_friend_presence",
+            soundSummary = friendPresenceSoundSuppressionSummary(friendOnlineState, friendOfflineState),
         )
     }
 
@@ -1384,7 +1394,9 @@ private fun NotificationToneChannelRow(
     ) {
         ThemedSwitchRow(
             title = title,
-            summary = viewerStringResource("sound_notif_channel_summary_with_tone", "%1\$s · Tone: %2\$s",
+            summary = viewerStringResource(
+                "sound_notif_channel_summary_with_tone",
+                "%1\$s · Tone: %2\$s",
                 description,
                 resolvedToneTitle,
             ),

@@ -215,6 +215,32 @@ object FilamentRenderPolicy {
     ): EepCameraExposureBounds = resolveEepCameraExposureBounds(sky, CinematicLook.hasPhototoolsExposureOverride(look))
 
     /**
+     * Resolve whether dynamic Adaptive Exposure is permitted for the active user preference,
+     * backend ES 3.0+ capability, power/thermal guards, [RenderTierPolicy.capOptionalPostFx]
+     * ceiling, and adaptive frame governor optional post-FX allowance.
+     *
+     * Shared across `GraphicsControlCapabilities`, Filament (`WorldRendererEnvironmentDelegate`),
+     * and OpenGL ES (`GlesWorldRendererSceneSync`, `GlesWorldRendererFramePass`) so UI controls
+     * and both render backends never drift under Battery Saver, thermal throttling, constrained
+     * device tiers, ES 2.0-only contexts, or governor pressure.
+     */
+    fun resolveAdaptiveExposureEnabled(
+        requestedEnabled: Boolean = true,
+        es3Supported: Boolean = true,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        capOptionalPostFx: Boolean = false,
+        allowOptionalPostFx: Boolean = true,
+    ): Boolean = resolveAdaptiveExposureEnabledImpl(
+        requestedEnabled = requestedEnabled,
+        es3Supported = es3Supported,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        capOptionalPostFx = capOptionalPostFx,
+        allowOptionalPostFx = allowOptionalPostFx,
+    )
+
+    /**
      * Resolve Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters for
      * dynamic adaptive exposure and optional EEP v2 exposure bounds without mutating
      * [ResolvedCinematicGrade].

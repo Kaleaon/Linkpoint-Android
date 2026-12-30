@@ -21,15 +21,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
+import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 fun wireframeOuterCornerRadius(
     chrome: NavChrome,
@@ -332,6 +335,55 @@ fun computeTerminalWireframeGeometry(
     )
 }
 
+data class StargateWireframeChevronTrapezoid(
+    val logicalIndex: Int,
+    val left: Float,
+    val width: Float,
+    val top: Float,
+    val height: Float,
+    val tipInset: Float,
+) {
+    val right: Float
+        get() = left + width
+}
+
+/**
+ * Computes the seven RTL-aware angled chevron trapezoid segments for [NavChrome.STARGATE_COMMAND]
+ * inside [LayoutWireframePreview], clamping [StargateWireframeChevronTrapezoid.tipInset] to at
+ * most 25% of each segment width so narrow canvases never invert trapezoid paths.
+ */
+fun computeStargateWireframeChevronTrapezoids(
+    widthPx: Float,
+    heightPx: Float,
+    isRtl: Boolean = false,
+    count: Int = 7,
+): List<StargateWireframeChevronTrapezoid> {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val horizontalPad = 2f
+    val innerWidth = (safeWidth - horizontalPad * 2f).coerceAtLeast(0f)
+    val stripTop = 2f
+    val stripHeight = minOf(3f, (safeHeight - stripTop).coerceAtLeast(0f))
+    if (innerWidth <= 0f || stripHeight <= 0f || count <= 0) return emptyList()
+    val segments = resolveStargateChevronSegments(
+        totalWidth = innerWidth,
+        count = count,
+        preferredGapPx = 1f,
+        isRtl = isRtl,
+    )
+    return segments.map { segment ->
+        val tipInset = minOf(stripHeight * 0.4f, segment.width * 0.25f).coerceAtLeast(0f)
+        StargateWireframeChevronTrapezoid(
+            logicalIndex = segment.logicalIndex,
+            left = horizontalPad + segment.left,
+            width = segment.width,
+            top = stripTop,
+            height = stripHeight,
+            tipInset = tipInset,
+        )
+    }
+}
+
 /** Shared miniature wireframe rect for [LayoutWireframePreview] schematics. */
 private fun DrawScope.drawWireframeRoundRect(
     color: Color,
@@ -597,10 +649,37 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.STARGATE_COMMAND -> {
-                // 7-chevron strip at top + chamfered angular viewport + chamfered tactical bottom dock
-                val segW = (w - 10f) / 7f
-                for (i in 0..6) {
-                    drawRect(color = if (i == 2) accent else muted, topLeft = Offset(2f + i * (segW + 1f), 2f), size = Size(segW, 3f))
+                // 7-chevron angled trapezoid strip at top (RTL-aware) + chamfered angular viewport + chamfered tactical bottom dock
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val trapezoids = computeStargateWireframeChevronTrapezoids(
+                    widthPx = w,
+                    heightPx = h,
+                    isRtl = isRtl,
+                )
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = accent,
+                    surfaceBackground = frameBg,
+                )
+                val activeIndex = 2
+                for (trapezoid in trapezoids) {
+                    val color = when {
+                        trapezoid.logicalIndex == activeIndex -> tactical.chevronActive
+                        trapezoid.logicalIndex < activeIndex -> tactical.chevronIdle
+                        else -> tactical.chevronUnengaged
+                    }
+                    val left = trapezoid.left
+                    val right = trapezoid.right
+                    val top = trapezoid.top
+                    val bottom = top + trapezoid.height
+                    val tip = trapezoid.tipInset
+                    reusablePath.rewind()
+                    reusablePath.moveTo(left + tip, top)
+                    reusablePath.lineTo(right - tip, top)
+                    reusablePath.lineTo(right, bottom)
+                    reusablePath.lineTo(left, bottom)
+                    reusablePath.close()
+                    drawPath(path = reusablePath, color = color)
                 }
                 drawChamferedRect(
                     path = reusablePath,
@@ -885,7 +964,7 @@ fun MaterialYouPaletteTile(
                         Box(
                             modifier = Modifier
                                 .size(15.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
+                                .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
                                 .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
                         )
@@ -947,7 +1026,7 @@ fun PaletteRow(
                         Box(
                             modifier = Modifier
                                 .size(15.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
+                                .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(Color(palette.c.getValue(k)))
                                 .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
                         )

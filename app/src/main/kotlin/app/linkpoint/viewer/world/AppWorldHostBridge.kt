@@ -220,6 +220,10 @@ object AppWorldHostBridge {
         ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_MATCH_WORLD_SHORT_LABEL -> R.string.enum_avatar_pbr_materials_mode_match_world_short_label
         ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_OFF -> R.string.enum_avatar_pbr_materials_mode_off
         ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_OFF_SHORT_LABEL -> R.string.enum_avatar_pbr_materials_mode_off_short_label
+        ViewerContractStringKey.ENUM_FILAMENT_BACKEND_API_OPENGL_ES -> R.string.enum_filament_backend_api_opengl_es
+        ViewerContractStringKey.ENUM_FILAMENT_BACKEND_API_OPENGL_ES_ENGINE_LABEL -> R.string.enum_filament_backend_api_opengl_es_engine_label
+        ViewerContractStringKey.ENUM_FILAMENT_BACKEND_API_VULKAN -> R.string.enum_filament_backend_api_vulkan
+        ViewerContractStringKey.ENUM_FILAMENT_BACKEND_API_VULKAN_ENGINE_LABEL -> R.string.enum_filament_backend_api_vulkan_engine_label
         ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_AUTO_SHORT_LABEL -> R.string.enum_filament_graphics_api_auto_short_label
         ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_OPENGL_ES_SHORT_LABEL -> R.string.enum_filament_graphics_api_opengl_es_short_label
         ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_VULKAN_SHORT_LABEL -> R.string.enum_filament_graphics_api_vulkan_short_label

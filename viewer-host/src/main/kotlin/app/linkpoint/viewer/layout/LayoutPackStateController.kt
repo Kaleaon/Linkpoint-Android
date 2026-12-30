@@ -426,7 +426,9 @@ class LayoutPackStateController(
     private fun updatePanelShadedLocked(panelId: String, targetShaded: Boolean): Boolean {
         val state = canonicalState
         val current = state.panels[panelId] ?: return false
-        if (panelId == "world_3d" || !current.open || current.slot != LpDockSlot.FLOATING) {
+        val panelDef = LpLayoutModel.def(panelId)
+        val canShade = panelDef != null && panelDef.canFloat && panelId != "world_3d" && current.open
+        if (!canShade || (current.slot != LpDockSlot.FLOATING && !targetShaded)) {
             if (!current.shaded) return false
             val cleared = state.copy(
                 panels = state.panels + (panelId to current.copy(shaded = false)),
@@ -440,11 +442,27 @@ class LayoutPackStateController(
             _layoutState.value = projectLocked(cleared, liveViewport, nextShaded, liveHeaderHeightDp)
             return false
         }
-        if (current.shaded == targetShaded) {
-            return targetShaded
+        val nextPanel = if (current.slot != LpDockSlot.FLOATING) {
+            val geometry = LpLayoutModel.geometryFor(state.packKey)
+            val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP)
+            val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP)
+            current.copy(
+                slot = LpDockSlot.FLOATING,
+                widthDp = current.floatRectDp?.widthDp ?: defaultW,
+                heightDp = current.floatRectDp?.heightDp ?: defaultH,
+                floatRectDp = current.floatRectDp,
+                shaded = true,
+                prevSlot = null,
+                prevFloatRectDp = null,
+            )
+        } else {
+            if (current.shaded == targetShaded) {
+                return targetShaded
+            }
+            current.copy(shaded = targetShaded)
         }
         val updated = state.copy(
-            panels = state.panels + (panelId to current.copy(shaded = targetShaded)),
+            panels = state.panels + (panelId to nextPanel),
         )
         if (!hasUnpersistedChanges && !LpLayoutModel.isSecondaryInventoryPanelId(panelId)) {
             persistLocked(updated)

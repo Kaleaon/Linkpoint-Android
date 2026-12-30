@@ -1043,6 +1043,9 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val effectiveHasNormalMap = normalTex != null || fallbackBumpEntry != null
         val effectiveNormalFlipY = normalTex?.isTopDown ?: fallbackBumpEntry?.isTopDown ?: false
 
+        val allowClearcoatSheen =
+            isGlesClearcoatSheenAllowed(deviceTier = deviceTier) &&
+                (!isAvatarAttachment || avatarQuality.avatarPbrExtendedPassesAllowed)
         val resolvedFaceMat =
             resolveGlesFaceMaterial(
                 pbr = pbr,
@@ -1051,7 +1054,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 shininess = faceShininess,
                 bumpiness = if (effectiveHasNormalMap) faceBumpiness else LegacySurfaceMaterial.BUMP_NONE,
                 pbrMaterialsEnabled = pbrAllowed,
-                allowClearcoatSheen = isGlesClearcoatSheenAllowed(deviceTier = deviceTier),
+                allowClearcoatSheen = allowClearcoatSheen,
             )
         val drawColor = GlesPbrColorSpace.resolveDrawColor(app, resolvedFaceMat.effectivePbr, isJelly)
         val effectiveAlpha = if (resolvedAlpha.isOpaque) 1f else alpha

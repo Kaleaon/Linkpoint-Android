@@ -124,8 +124,7 @@ internal fun VoiceMicrophoneInputCard(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainer,
-            borderColor = if (meterState.clipping) cs.error else cs.outlineVariant,
-            shape = MaterialTheme.shapes.medium,
+            borderColor = if (meterState.clipping) cs.error else null,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("voice_mic_input_card"),
@@ -225,7 +224,7 @@ internal fun VoiceMicrophoneInputCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(14.dp)
-                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .clip(LocalLinkpointLook.current.badgeShape)
                                     .background(segmentColor)
                                     .testTag("voice_mic_meter_segment_$segmentIndex"),
                             )

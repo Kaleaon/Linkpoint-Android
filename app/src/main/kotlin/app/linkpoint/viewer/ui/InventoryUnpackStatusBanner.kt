@@ -63,7 +63,6 @@ fun InventoryUnpackStatusBanner(
     val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = container,
         border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(border, alpha = 0.65f)),
         modifier = modifier

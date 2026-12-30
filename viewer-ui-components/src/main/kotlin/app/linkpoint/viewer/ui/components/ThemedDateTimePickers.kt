@@ -258,7 +258,6 @@ private fun DateTimePickerTriggerCard(
         role = ThemedSurfaceRole.CARD,
         shape = shape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .defaultMinSize(minHeight = 56.dp)
             .semantics(mergeDescendants = true) {
