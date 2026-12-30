@@ -422,6 +422,23 @@ private fun Messages.parseIncomingPrimaryOrNull(id: Int, r: WireReader): Incomin
                 } else {
                     null
                 }
+                val pointAt = if (type == ViewerEffectType.POINT_AT && typeData.size >= POINT_AT_TYPE_DATA_BYTES) {
+                    val td = WireReader(typeData)
+                    val sourceId = td.uuid()
+                    val targetId = td.uuid()
+                    val offset = td.vec3d()
+                    val pointAtType = td.u8()
+                    ViewerEffectPointAtData(
+                        sourceId = sourceId,
+                        targetId = targetId,
+                        targetOffsetX = offset[0],
+                        targetOffsetY = offset[1],
+                        targetOffsetZ = offset[2],
+                        pointAtType = pointAtType,
+                    )
+                } else {
+                    null
+                }
                 effects += ViewerEffectEntry(
                     effectId = effectId,
                     agentId = effectAgentId,
@@ -430,6 +447,7 @@ private fun Messages.parseIncomingPrimaryOrNull(id: Int, r: WireReader): Incomin
                     colorArgb = colorArgb,
                     typeData = typeData,
                     lookAt = lookAt,
+                    pointAt = pointAt,
                 )
             }
             Incoming.ViewerEffect(agentId = agentId, sessionId = sessionId, effects = effects)

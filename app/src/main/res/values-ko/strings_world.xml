@@ -2096,6 +2096,8 @@
     <string name="world_build_studio_apply_texture_material">텍스처 및 재질 적용</string>
     <string name="world_build_studio_apply_transform">Transform 적용</string>
     <string name="world_build_studio_base_material_load_failed">기본 머티리얼 애셋을 불러오지 못했습니다.</string>
+    <string name="world_build_studio_beam_off">빔 끄기</string>
+    <string name="world_build_studio_beam_on">빔 켜기</string>
     <string name="world_build_studio_blank">퀵메뉴</string>
     <string name="world_build_studio_blank_texture_name">빈 텍스처</string>
     <string name="world_build_studio_box_select">박스 선택</string>
@@ -4995,6 +4997,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">최대 아바타 복잡도</string>
     <string name="world_quick_prefs_panel_title">빠른 설정</string>
     <string name="world_quick_prefs_parcel_section">토지 및 구획</string>
+    <string name="world_quick_prefs_pointat_private_summary">주변 주민에게 선택 빔 숨기기</string>
+    <string name="world_quick_prefs_pointat_private_title">선택 대상 힌트 전송 안 함</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">오브젝트 편집 시 선택 빔 표시</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">선택 빔 표시</string>
     <string name="world_quick_prefs_presence_auto_response">자동 응답</string>
     <string name="world_quick_prefs_privacy_section">개인정보 보호</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">화면 녹화 중 자동으로 활성화됩니다</string>

@@ -65,11 +65,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.viewer.R
@@ -117,6 +119,8 @@ private const val ALPHA_SILHOUETTE_COMPACT_HEIGHT_FRACTION = 0.52f
 
 private data class CachedAlphaChannelUpload(
     val fingerprint: AlphaChannelMaskFingerprint,
+    val baseTextureId: UUID?,
+    val overwriteTargetItemId: UUID? = null,
     val assetId: UUID,
 )
 
@@ -167,6 +171,12 @@ internal fun AlphaBodyMapSheet(
         host.session.fetchWornWearable(
             wearableType = WearableType.ALPHA,
             itemId = itemId,
+        )
+    },
+    fetchTextureAction: suspend (UUID, Int) -> TextureData? = { textureId, targetMaxDimension ->
+        host.textures.awaitTexture(
+            id = textureId,
+            targetMaxDimension = targetMaxDimension,
         )
     },
     canOverwriteWornAlpha: (UUID) -> Boolean = { itemId ->
@@ -224,17 +234,23 @@ internal fun AlphaBodyMapSheet(
     val modifiedChannels = remember(state.hiddenZones, state.hiddenFullChannels) {
         state.modifiedChannels()
     }
+    val activeOverwriteTargetItemId = if (overwriteWornAlpha) modifiableWornAlpha?.itemId else null
     val validCachedUploads = remember(
         uploadedChannelCache,
         modifiedChannels,
         state.hiddenZones,
         state.hiddenFullChannels,
         state.featherPx,
+        activeOverwriteTargetItemId,
     ) {
         val result = LinkedHashMap<AlphaMaskChannel, UUID>()
         for (channel in modifiedChannels) {
             val cached = uploadedChannelCache[channel]
-            if (cached != null && cached.fingerprint == state.channelMaskFingerprint(channel)) {
+            if (cached != null &&
+                cached.fingerprint == state.channelMaskFingerprint(channel) &&
+                cached.overwriteTargetItemId == activeOverwriteTargetItemId &&
+                (activeOverwriteTargetItemId != null || cached.baseTextureId == null)
+            ) {
                 result[channel] = cached.assetId
             }
         }
@@ -1033,30 +1049,79 @@ internal fun AlphaBodyMapSheet(
                                 } else {
                                     null
                                 }
+                                val preservedInvisibleByChannel = LinkedHashMap<AlphaMaskChannel, UUID>()
+                                val baseTextureIdByChannel = LinkedHashMap<AlphaMaskChannel, UUID?>()
+                                for (channel in channelsForSave) {
+                                    val existingTexId = existingWearable?.textures?.get(channel.teIndex)
+                                    if (existingTexId != null && AvatarTextureSlots.isInvisibleTexture(existingTexId)) {
+                                        preservedInvisibleByChannel[channel] = existingTexId
+                                    } else if (existingTexId != null &&
+                                        !AvatarTextureSlots.isUnsetTexture(existingTexId) &&
+                                        !AvatarTextureSlots.isBomSentinel(existingTexId)
+                                    ) {
+                                        baseTextureIdByChannel[channel] = existingTexId
+                                    } else {
+                                        baseTextureIdByChannel[channel] = null
+                                    }
+                                }
                                 val fingerprintsByChannel = channelsForSave.associateWith { channel ->
                                     saveState.channelMaskFingerprint(channel)
                                 }
                                 val currentCache = uploadedChannelCache
                                 val channelsToUpload = channelsForSave.filterTo(LinkedHashSet()) { channel ->
+                                    if (channel in preservedInvisibleByChannel) return@filterTo false
                                     val cached = currentCache[channel]
-                                    cached == null || cached.fingerprint != fingerprintsByChannel[channel]
+                                    val expectedBaseId = baseTextureIdByChannel[channel]
+                                    cached == null ||
+                                        cached.fingerprint != fingerprintsByChannel[channel] ||
+                                        cached.baseTextureId != expectedBaseId
                                 }
                                 val encodedByChannel = if (channelsToUpload.isEmpty()) {
                                     emptyMap()
                                 } else {
-                                    withContext(previewDispatcher) {
+                                    val encoded = withContext(previewDispatcher) {
+                                        val existingRgbaByChannel = LinkedHashMap<AlphaMaskChannel, ByteArray>()
+                                        for (channel in channelsToUpload) {
+                                            val baseTextureId = baseTextureIdByChannel[channel] ?: continue
+                                            val encodeDim = AlphaMaskRasterizer.encodeDimensionForChannel(
+                                                channel = channel,
+                                                size = AlphaMaskRasterizer.DEFAULT_UPLOAD_SIZE,
+                                            )
+                                            val decoded = fetchTextureAction(baseTextureId, encodeDim)
+                                                ?: return@withContext null
+                                            val normalized = AlphaMaskRasterizer.normalizeTextureDataToRgbaTopDown(
+                                                data = decoded,
+                                                targetSize = encodeDim,
+                                            ) ?: return@withContext null
+                                            existingRgbaByChannel[channel] = normalized
+                                        }
                                         AlphaMaskRasterizer.encodeModifiedMasksToJ2k(
                                             state = saveState,
                                             size = AlphaMaskRasterizer.DEFAULT_UPLOAD_SIZE,
                                             channels = channelsToUpload,
+                                            existingChannelRgbaByChannel = existingRgbaByChannel,
                                         )
                                     }
+                                    if (encoded == null) {
+                                        saveError = context.getString(R.string.alpha_body_map_overwrite_fetch_failed)
+                                        return@launch
+                                    }
+                                    encoded
                                 }
                                 val uploadedByTeIndex = LinkedHashMap<Int, UUID>(channelsForSave.size)
                                 for (channel in channelsForSave) {
+                                    val preservedInvisible = preservedInvisibleByChannel[channel]
+                                    if (preservedInvisible != null) {
+                                        uploadedByTeIndex[channel.teIndex] = preservedInvisible
+                                        continue
+                                    }
                                     val fingerprint = fingerprintsByChannel.getValue(channel)
+                                    val expectedBaseId = baseTextureIdByChannel[channel]
                                     val cached = uploadedChannelCache[channel]
-                                    if (cached != null && cached.fingerprint == fingerprint) {
+                                    if (cached != null &&
+                                        cached.fingerprint == fingerprint &&
+                                        cached.baseTextureId == expectedBaseId
+                                    ) {
                                         uploadedByTeIndex[channel.teIndex] = cached.assetId
                                     } else {
                                         val j2kBytes = encodedByChannel.getValue(channel)
@@ -1065,6 +1130,8 @@ internal fun AlphaBodyMapSheet(
                                         uploadedChannelCache = uploadedChannelCache + (
                                             channel to CachedAlphaChannelUpload(
                                                 fingerprint = fingerprint,
+                                                baseTextureId = expectedBaseId,
+                                                overwriteTargetItemId = targetOverwrite?.itemId,
                                                 assetId = uploaded.assetId,
                                             )
                                             )
@@ -1209,7 +1276,20 @@ internal fun AlphaBodyMapSheet(
                             selected = overwriteWornAlpha,
                             role = Role.RadioButton,
                             labelMaxLines = 2,
-                            onClick = { overwriteWornAlpha = true },
+                            onClick = {
+                                overwriteWornAlpha = true
+                                if (quotedUnitFee == null && !checkingQuote) {
+                                    scope.launch {
+                                        checkingQuote = true
+                                        try {
+                                            val quote = requestUploadQuoteAction("alpha_mask_quote")
+                                            quotedUnitFee = quote?.uploadPrice
+                                        } finally {
+                                            checkingQuote = false
+                                        }
+                                    }
+                                }
+                            },
                             label = stringResource(
                                 R.string.alpha_body_map_save_mode_overwrite,
                                 modifiableWornAlpha.name,

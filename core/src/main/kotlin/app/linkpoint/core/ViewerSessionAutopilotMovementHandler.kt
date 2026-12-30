@@ -503,13 +503,13 @@ internal fun ViewerSession.setLookAtPrivacyPolicyImpl(policy: LookAtPrivacyPolic
     }
 }
 
-/** Record incoming `ViewerEffect` `EffectLookAt` blocks with bounded storage and staleness eviction. */
+/** Record incoming `ViewerEffect` `EffectLookAt` and `EffectPointAt` blocks with bounded storage and staleness eviction. */
 internal fun ViewerSession.onViewerEffect(m: Incoming.ViewerEffect) {
     val now = clock()
-    var changed = false
+    var lookAtChanged = false
     synchronized(lookAtTargetsLock) {
         if (pruneExpiredLookAtTargetsLocked(now)) {
-            changed = true
+            lookAtChanged = true
         }
         for (effect in m.effects) {
             if (effect.type != app.linkpoint.core.net.ViewerEffectType.LOOK_AT) continue
@@ -518,7 +518,7 @@ internal fun ViewerSession.onViewerEffect(m: Incoming.ViewerEffect) {
                 lookAt.lookAtType == app.linkpoint.core.net.LookAtTargetType.NONE
             ) {
                 if (lookAtTargetsBySource.remove(lookAt.sourceId) != null) {
-                    changed = true
+                    lookAtChanged = true
                 }
             } else {
                 lookAtTargetsBySource.remove(lookAt.sourceId)
@@ -536,13 +536,14 @@ internal fun ViewerSession.onViewerEffect(m: Incoming.ViewerEffect) {
                     val oldestKey = lookAtTargetsBySource.keys.firstOrNull() ?: break
                     lookAtTargetsBySource.remove(oldestKey)
                 }
-                changed = true
+                lookAtChanged = true
             }
         }
-        if (changed) {
+        if (lookAtChanged) {
             _lookAtTargets.value = lookAtTargetsBySource.values.toList()
         }
     }
+    onViewerEffectPointAt(m, now)
 }
 
 /** Remove expired incoming LookAt targets older than [LOOKAT_TARGET_EXPIRY_MS]. */

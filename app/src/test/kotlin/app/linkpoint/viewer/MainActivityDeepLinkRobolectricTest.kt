@@ -7,6 +7,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.ScheduledGroupNotice
+import app.linkpoint.viewer.data.ScheduledNoticeStatus
+import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.ui.PeopleHubTab
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -20,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivityDeepLinkRobolectricTest {
@@ -99,6 +103,53 @@ class MainActivityDeepLinkRobolectricTest {
                     Shadows.shadowOf(activity).nextStartedActivity,
                 )
             }
+        }
+    }
+
+    @Test
+    fun offlineScheduledNoticeReminderIntentRoutesToTargetGroupNotices() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val groupId = UUID.fromString("12345678-1111-2222-3333-444444444444")
+        val notice = ScheduledGroupNotice(
+            id = "notice-1",
+            accountScope = "agni:alice resident",
+            groupId = groupId.toString(),
+            groupName = "Builders Guild",
+            subject = "Meeting in 10m",
+            body = "Meet at sandbox",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            status = ScheduledNoticeStatus.DUE_OFFLINE,
+            lastError = null,
+            createdAtMs = 1_000L,
+            sentAtMs = null,
+        )
+        val reminderIntent = ScheduledGroupNoticeCoordinator.buildOfflineReminderLaunchIntent(
+            context = app,
+            notice = notice,
+            shouldRedact = false,
+        )
+
+        ActivityScenario.launch<MainActivity>(reminderIntent).use {
+            assertEquals(groupId, app.host.groupNoticeTarget.value)
+            assertEquals(groupId, app.host.groupTarget.value?.first)
+            assertEquals("Builders Guild", app.host.groupTarget.value?.second)
+        }
+    }
+
+    @Test
+    fun offlineScheduledNoticeLegacyExtrasFallbackRoutesToTargetGroupNotices() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val groupId = UUID.fromString("87654321-1111-2222-3333-444444444444")
+        val legacyIntent = Intent(app, MainActivity::class.java).apply {
+            putExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID, groupId.toString())
+            putExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID, "notice-legacy")
+        }
+
+        ActivityScenario.launch<MainActivity>(legacyIntent).use {
+            assertEquals(groupId, app.host.groupNoticeTarget.value)
+            assertEquals(groupId, app.host.groupTarget.value?.first)
         }
     }
 }
