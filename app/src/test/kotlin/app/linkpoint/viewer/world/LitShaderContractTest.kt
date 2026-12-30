@@ -1571,4 +1571,58 @@ class LitShaderContractTest {
             )
         }
     }
+
+    @Test
+    fun allLitShadersDeclareNativeDiffuseTransmissionWithinNineSamplers() {
+        val litMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_low.mat",
+            "prim_lit_instanced.mat",
+            "prim_lit_ext.mat",
+        )
+        for (fileName in litMaterials) {
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            assertEquals(
+                "$fileName must declare uDiffuseTransmissionFactor as float",
+                "float",
+                paramsByName["uDiffuseTransmissionFactor"]?.type,
+            )
+            assertEquals(
+                "$fileName must declare uDiffuseTransmissionColor as float3",
+                "float3",
+                paramsByName["uDiffuseTransmissionColor"]?.type,
+            )
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue(
+                "$fileName must remain within Filament FL1 9-sampler budget (got $samplerCount)",
+                samplerCount <= 9,
+            )
+            assertTrue(
+                "$fileName must assign material.diffuseTransmission from uDiffuseTransmissionFactor",
+                expanded.contains("material.diffuseTransmission = clamp(materialParams.uDiffuseTransmissionFactor, 0.0, 1.0);"),
+            )
+            assertTrue(
+                "$fileName must assign material.diffuseTransmissionColor from uDiffuseTransmissionColor",
+                expanded.contains("material.diffuseTransmissionColor = clamp(materialParams.uDiffuseTransmissionColor, vec3(0.0), vec3(1.0));"),
+            )
+            assertTrue(
+                "$fileName must zero material.diffuseTransmission on the legacy specular path",
+                expanded.contains("material.diffuseTransmission = 0.0;") &&
+                    expanded.contains("material.diffuseTransmissionColor = vec3(0.0);"),
+            )
+        }
+
+        for (sssFile in listOf("avatar_skin_sss.mat", "avatar_skin_sss_mask.mat")) {
+            val expanded = mat(sssFile)
+            assertTrue(
+                "$sssFile must guard diffuseTransmission assignments behind #ifndef PBR_LIT_SUBSURFACE",
+                expanded.contains("#define PBR_LIT_SUBSURFACE 1") &&
+                    expanded.contains("#ifndef PBR_LIT_SUBSURFACE"),
+            )
+        }
+    }
 }

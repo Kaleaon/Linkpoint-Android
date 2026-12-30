@@ -465,7 +465,9 @@ fun BackupRestoreResetSection(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = viewerStringResource("settings_backup_restore_sheet_meta", "App v%1\$s · Exported %2\$s · Schema v%3\$d",
+                    text = viewerStringResource(
+                        "settings_backup_restore_sheet_meta",
+                        "App v%1\$s · Exported %2\$s · Schema v%3\$d",
                         doc.appVersion.ifBlank { "—" },
                         doc.exportedAtUtc.ifBlank { "—" },
                         doc.schemaVersion,

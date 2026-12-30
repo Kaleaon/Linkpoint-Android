@@ -313,6 +313,12 @@ data class GlesDrawItem<T>(
     val dynamicLocalSortCenter: FloatArray? = null,
     /** Whether this draw item is eligible to cast directional sun shadows (false for neighboring regions). */
     val castShadows: Boolean = true,
+    /**
+     * True when this individual draw item (such as a mouselook-hidden classic avatar head/eye face)
+     * must be skipped by the main camera pass while remaining visible to planar mirror, water
+     * reflection, and local reflection probe passes.
+     */
+    val reflectionOnly: Boolean = false,
 )
 
 /**
@@ -552,21 +558,31 @@ data class GlesDrawListBuckets<T>(
 )
 
 /**
- * Returns draw items visible to the main camera pass by excluding [reflectionOnlyLocalIds].
+ * Returns draw items visible to the main camera pass by excluding [reflectionOnlyLocalIds] and
+ * individual items marked [GlesDrawItem.reflectionOnly].
  *
- * When [reflectionOnlyLocalIds] is empty, returns [items] directly with zero work or copying;
- * otherwise populates reusable [out] without allocating.
+ * When [reflectionOnlyLocalIds] is empty and no item has [GlesDrawItem.reflectionOnly], returns
+ * [items] directly with zero copying; otherwise populates reusable [out] without allocating.
  */
 internal fun <T> filterDrawItemsForMainPass(
     items: List<GlesDrawItem<T>>,
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
 ): List<GlesDrawItem<T>> {
-    if (reflectionOnlyLocalIds.isEmpty()) return items
+    if (reflectionOnlyLocalIds.isEmpty()) {
+        var anyItemReflectionOnly = false
+        for (i in items.indices) {
+            if (items[i].reflectionOnly) {
+                anyItemReflectionOnly = true
+                break
+            }
+        }
+        if (!anyItemReflectionOnly) return items
+    }
     out.clear()
     for (i in items.indices) {
         val item = items[i]
-        if (item.localId !in reflectionOnlyLocalIds) {
+        if (!item.reflectionOnly && item.localId !in reflectionOnlyLocalIds) {
             out += item
         }
     }

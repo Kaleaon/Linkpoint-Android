@@ -94,9 +94,10 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             val doNotDisturb = session.doNotDisturb.value
 
             val now = System.currentTimeMillis()
-            val onlineBody = app.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_ONLINE))
-            val offlineBody = app.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE))
-            val fallbackName = app.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT))
+            val localizedApp = LocalizedContextProvider.wrap(app)
+            val onlineBody = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_ONLINE))
+            val offlineBody = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE))
+            val fallbackName = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT))
             fun resolveDisplayName(friend: app.linkpoint.core.model.Friend): String {
                 val alias = ContactSets.aliasFor(activeContactSets, friend.id)
                 return alias

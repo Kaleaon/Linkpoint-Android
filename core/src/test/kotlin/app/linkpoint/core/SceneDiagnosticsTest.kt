@@ -2704,4 +2704,130 @@ class SceneDiagnosticsTest {
         assertEquals(0.5f, pipeline.diskHitRate!!, 1e-4f)
         assertEquals(0.75f, pipeline.overallCacheHitRate!!, 1e-4f)
     }
+
+    @Test
+    fun `shouldDrawObjectForReflection retains mouselook-hidden self geometry while respecting explicit debug hides`() {
+        val hideAll = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_ALL)
+        val hideHead = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+
+        // Main pass hides self avatar in HIDE_ALL and head attachments in HIDE_HEAD_ONLY,
+        // while reflection pass retains both.
+        assertFalse(
+            hideAll.shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+            ),
+        )
+        assertTrue(
+            hideAll.shouldDrawObjectForReflection(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+            ),
+        )
+        assertTrue(
+            hideAll.shouldDrawObjectForReflection(
+                localId = 2L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+            ),
+        )
+        assertTrue(
+            hideHead.shouldDrawObjectForReflection(
+                localId = 3L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+            ),
+        )
+
+        // Explicit debug hide toggles still hide self avatar/attachments in reflections.
+        val hideSelfToggle = hideAll.copy(showSelfAvatar = false)
+        assertFalse(
+            hideSelfToggle.shouldDrawObjectForReflection(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+            ),
+        )
+        val hideSelfAttToggle = hideHead.copy(showSelfAttachments = false)
+        assertFalse(
+            hideSelfAttToggle.shouldDrawObjectForReflection(
+                localId = 3L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+            ),
+        )
+
+        // hiddenLocalIds and isolatedLocalId still apply in reflections.
+        val explicitlyHidden = hideAll.copy(hiddenLocalIds = setOf(1L))
+        assertFalse(
+            explicitlyHidden.shouldDrawObjectForReflection(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+            ),
+        )
+        val isolatedOther = hideAll.copy(isolatedLocalId = 99L)
+        assertFalse(
+            isolatedOther.shouldDrawObjectForReflection(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+            ),
+        )
+        assertTrue(
+            isolatedOther.shouldDrawObjectForReflection(
+                localId = 99L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+            ),
+        )
+    }
 }

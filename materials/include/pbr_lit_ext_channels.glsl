@@ -21,6 +21,8 @@
             material.sheenRoughness = 0.0;
             material.anisotropy = 0.0;
             material.anisotropyDirection = vec3(1.0, 0.0, 0.0);
+            material.diffuseTransmission = 0.0;
+            material.diffuseTransmissionColor = vec3(0.0);
         } else {
             float packedOcc = 1.0;
             if (materialParams.uUseMetallicRoughnessMap > 0.5) {
@@ -132,6 +134,8 @@
 //!endif
             material.anisotropy = clamp(anisoStrength, -1.0, 1.0);
             material.anisotropyDirection = anisoDir;
+            material.diffuseTransmission = clamp(materialParams.uDiffuseTransmissionFactor, 0.0, 1.0);
+            material.diffuseTransmissionColor = clamp(materialParams.uDiffuseTransmissionColor, vec3(0.0), vec3(1.0));
         }
         vec3 emissive = materialParams.uEmissive;
         if (materialParams.uUseEmissiveMap > 0.5) {

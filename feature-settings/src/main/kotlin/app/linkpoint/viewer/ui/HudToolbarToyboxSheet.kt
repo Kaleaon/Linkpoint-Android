@@ -283,7 +283,9 @@ fun HudToolbarToyboxSheetBody(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle(
-                    title = viewerStringResource("hud_toolbar_active_section_header", "ACTIVE ON %1\$s DOCK (%2\$d)",
+                    title = viewerStringResource(
+                        "hud_toolbar_active_section_header",
+                        "ACTIVE ON %1\$s DOCK (%2\$d)",
                         dockLabel.uppercase(),
                         activeSpecs.size,
                     ),
@@ -293,7 +295,9 @@ fun HudToolbarToyboxSheetBody(
                 )
                 if (isFull) {
                     Text(
-                        text = viewerStringResource("hud_toolbar_dock_capacity_full", "Full (%1\$d/%2\$d)",
+                        text = viewerStringResource(
+                            "hud_toolbar_dock_capacity_full",
+                            "Full (%1\$d/%2\$d)",
                             activeSpecs.size,
                             maxCapacity,
                         ),

@@ -24,6 +24,9 @@ import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostPluralKey
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.update.AndroidUpdateNotificationPoster
 import app.linkpoint.viewer.update.ReleaseInfo
 import app.linkpoint.viewer.update.UpdateNotifications
@@ -54,7 +57,9 @@ class AppLocaleControllerRobolectricTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         prefs = Prefs(app)
-        localeManager = app.getSystemService(LocaleManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            localeManager = app.getSystemService(LocaleManager::class.java)
+        }
         LocaleRefreshCoordinator.refreshObserverForTest = null
         AppLocaleController.clearPendingConfigRefreshForTest()
         UpdateNotifications.activeRelease = null
@@ -416,5 +421,55 @@ class AppLocaleControllerRobolectricTest {
             AppLocaleController.resolveSystemLocale(app).toLanguageTag(),
             AppLocaleController.resolveEffectiveLanguageTag(app),
         )
+    }
+
+    @Test
+    fun localizedContextProviderWrapsViewerHostAndWearStringsOnApi31() {
+        prefs.appLanguageTag = "ja"
+        AppLocaleController.sdkIntOverrideForTest = Build.VERSION_CODES.S
+        try {
+            val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+            val wrapped = LocalizedContextProvider.wrap(app)
+            assertEquals("ja", wrapped.resources.configuration.locales[0].language)
+
+            val keysToVerify = listOf(
+                ViewerHostStringKey.FRIEND_PRESENCE_ONLINE to R.string.friend_presence_online,
+                ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE to R.string.friend_presence_offline,
+                ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT to R.string.notif_fallback_resident,
+                ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE to R.string.notif_fallback_conference,
+                ViewerHostStringKey.NOTIF_FALLBACK_GROUP to R.string.notif_fallback_group,
+                ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE to R.string.world_rlva_inventory_locked_message,
+                ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED to R.string.core_notice_rlva_share_restricted,
+                ViewerHostStringKey.UNPACK_FALLBACK_ITEM to R.string.unpack_fallback_item,
+                ViewerHostStringKey.UNPACK_FALLBACK_OBJECT to R.string.unpack_fallback_object,
+                ViewerHostStringKey.NOTECARD_ASSET_TYPE_ITEM to R.string.notecard_asset_type_item,
+                ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_VIEWPORT_INACTIVE to R.string.shell_wear_snapshot_viewport_inactive,
+                ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_SAVE_FAILED to R.string.shell_wear_snapshot_save_failed,
+                ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_TIMEOUT to R.string.app_functions_error_external_routine_timeout,
+                ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_UNEXPECTED to R.string.app_functions_error_external_routine_unexpected,
+            )
+            for ((key, resId) in keysToVerify) {
+                val expectedJa = jaContext.getString(resId)
+                val enDefault = app.getString(resId)
+                assertFalse("Expected Japanese translation to differ from English for $key", expectedJa == enDefault)
+                assertEquals(
+                    "Expected wrapped context to resolve Japanese for $key on API 31",
+                    expectedJa,
+                    ViewerHostBridge.getString(wrapped, key),
+                )
+            }
+
+            assertEquals(
+                jaContext.resources.getQuantityString(R.plurals.offline_outbox_sync_notice_succeeded, 2, 2),
+                wrapped.resources.getQuantityString(
+                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_SUCCEEDED),
+                    2,
+                    2,
+                ),
+            )
+        } finally {
+            AppLocaleController.sdkIntOverrideForTest = null
+            prefs.appLanguageTag = ""
+        }
     }
 }
