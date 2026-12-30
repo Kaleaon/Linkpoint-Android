@@ -514,10 +514,15 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             effectiveAuroraStrength = effectiveAuroraStrength,
             effectiveGodRaysStrength = effectiveGodRaysStrength,
         )
-        syncStudioBackdrop(lookSnap.studioBackdrop)
-        syncStudioLight(lookSnap.studioLight, pose)
-
         val effectsBudget = resolveEffectsBudget()
+        syncStudioBackdrop(lookSnap.studioBackdrop)
+        syncStudioLight(
+            state = lookSnap.studioLight,
+            pose = pose,
+            maxFilamentLocalLights = effectsBudget.maxFilamentLocalLights,
+            powerPolicy = powerPolicy,
+        )
+
         if (!frozen) {
             val wSettings = weatherSettings
             val showWeather = showSkyLayer && !studioOverride && effectsBudget.allowWeather
