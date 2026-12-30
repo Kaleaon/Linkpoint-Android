@@ -4822,6 +4822,63 @@ jobs:
             self.assertEqual(rc_val, 1)
             self.assertIn("benchmarksSha256", stderr_buf.getvalue())
 
+    def test_validate_baseline_rejects_mismatched_digest_without_require_run_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            benchmarks = {
+                "SampleSuite::op_ms": {
+                    "suite": "SampleSuite",
+                    "metric": "op_ms",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 10.0,
+                    "p95": 11.0,
+                },
+            }
+            baseline = {
+                "schemaVersion": 1,
+                "commit": {
+                    "sha": "0123456789abcdef0123456789abcdef01234567",
+                    "ref": "main",
+                    "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(benchmarks),
+                },
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "p95SoftThresholdPct": 50.0,
+                    "p95HardThresholdPct": 75.0,
+                    "minDeltaAbs": 0.05,
+                    "minSamples": 30,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": benchmarks,
+            }
+            # Matching digest passes without --require-run-provenance even when workflow/runId are absent.
+            valid_path = os.path.join(tmp, "valid.json")
+            _write_json(valid_path, baseline)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_valid = report_benchmarks.main(["--validate-baseline", valid_path])
+            self.assertEqual(rc_valid, 0)
+
+            # Hand-edit a benchmark median without updating commit.benchmarksSha256.
+            tampered = json.loads(json.dumps(baseline))
+            tampered["benchmarks"]["SampleSuite::op_ms"]["median"] = 12.5
+            tampered_path = os.path.join(tmp, "tampered.json")
+            _write_json(tampered_path, tampered)
+
+            with self.assertRaisesRegex(ValueError, "benchmarksSha256"):
+                report_benchmarks.validate_baseline_document(
+                    tampered,
+                    source=tampered_path,
+                    require_run_provenance=False,
+                )
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_tampered = report_benchmarks.main(["--validate-baseline", tampered_path])
+            self.assertEqual(rc_tampered, 1)
+            self.assertIn("benchmarksSha256", stderr_buf.getvalue())
+
     def test_extract_spread_rerun_suites_respects_threshold_overrides_and_opt_out(self) -> None:
         baseline = {
             "schemaVersion": 1,

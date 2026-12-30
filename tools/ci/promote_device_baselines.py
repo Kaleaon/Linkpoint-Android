@@ -860,6 +860,16 @@ def apply_ci_ratchets(
             'JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"',
         ):
             activated.append("check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1")
+        _replace_ratchet_token(
+            guardrails_path,
+            (
+                r'(^\s*if kind == "jvm":\n'
+                r'\s+commit = data\.get\("commit"\) if isinstance\(data\.get\("commit"\), dict\) else \{\}\n'
+                r'\s+return any\(bool\(str\(commit\.get\(k\) or ""\)\.strip\(\)\) for k in )'
+                r'\("workflow", "runId"\)(\)$)'
+            ),
+            r'\1("workflow", "runId", "benchmarksSha256")\2',
+        )
 
     if "macrobenchmark" in promoted_keys:
         if _replace_ratchet_token(

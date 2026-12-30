@@ -508,6 +508,54 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn("Baseline validation failed", result.stderr)
                 self.assertIn(missing_field, result.stderr)
 
+    def test_jvm_benchmark_rejects_mismatched_digest_even_without_strict_mode(
+        self,
+    ) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/benchmark_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["commit"].pop("workflow", None)
+        data["commit"].pop("runId", None)
+        data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            data["benchmarks"]
+        )
+        first_key = next(iter(data["benchmarks"]))
+        data["benchmarks"][first_key]["median"] = float(data["benchmarks"][first_key]["median"]) + 1.0
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(
+            fixture,
+            env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Baseline validation failed", result.stderr)
+        self.assertIn("benchmarksSha256", result.stderr)
+
+    def test_jvm_benchmark_promoted_ratchet_triggers_provenance_on_benchmarks_sha256(
+        self,
+    ) -> None:
+        import promote_device_baselines
+
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        promote_device_baselines.apply_ci_ratchets(fixture, {"jvm_benchmark"})
+
+        baseline = fixture / "tools/ci/benchmark_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["commit"].pop("workflow", None)
+        data["commit"].pop("runId", None)
+        data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            data["benchmarks"]
+        )
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(
+            fixture,
+            env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Baseline validation failed", result.stderr)
+        self.assertIn("workflow", result.stderr)
+
     def test_fails_when_benchmark_record_workflow_requests_write_or_writes_baseline(self) -> None:
         fixture_write = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_write = fixture_write / ".github/workflows/benchmark-record.yml"

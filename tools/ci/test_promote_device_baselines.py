@@ -1537,6 +1537,12 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
         guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
         self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn(
+            'if kind == "jvm":\n'
+            '        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}\n'
+            '        return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId", "benchmarksSha256"))',
+            guardrails,
+        )
         self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
         self.assertEqual(ratchets, ["check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1"])
         self.assertEqual(
