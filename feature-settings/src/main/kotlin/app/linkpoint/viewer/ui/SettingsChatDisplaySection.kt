@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -62,9 +65,10 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun chatFontSizeLabel(size: ChatFontSize): String = when (size) {
@@ -227,11 +231,18 @@ fun SettingsChatDisplaySection(
                         .fillMaxWidth()
                         .background(rowSurface),
                 ) {
+                    val rowInteractionSource = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
+                            .themedInteractiveState(
+                                interactionSource = rowInteractionSource,
+                                shape = RectangleShape,
+                            )
                             .audioClickable(
+                                interactionSource = rowInteractionSource,
+                                indication = LocalIndication.current,
                                 role = Role.Button,
                                 sound = UiInteractionSound.SELECTION_TICK,
                             ) {
@@ -297,11 +308,18 @@ fun SettingsChatDisplaySection(
                                     surface = cs.surfaceContainer,
                                     highContrast = highContrast,
                                 ) ?: cs.onSurface
+                                val swatchInteractionSource = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(swatchShape)
+                                        .themedInteractiveState(
+                                            interactionSource = swatchInteractionSource,
+                                            shape = swatchShape,
+                                        )
                                         .audioClickable(
+                                            interactionSource = swatchInteractionSource,
+                                            indication = LocalIndication.current,
                                             role = Role.Button,
                                             sound = UiInteractionSound.SELECTION_TICK,
                                         ) {

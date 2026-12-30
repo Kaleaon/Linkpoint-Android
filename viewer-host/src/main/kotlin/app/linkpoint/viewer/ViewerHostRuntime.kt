@@ -454,6 +454,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var shoppingWishlistStoreRef: ShoppingWishlistStore? = null
 
+    @Volatile
+    internal var hypergridPassportStoreRef: HypergridPassportStore? = null
+
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
     internal val inventoryItemTagStore: InventoryItemTagStore = InventoryItemTagStore(app)
@@ -1057,6 +1060,7 @@ internal class ViewerHostRuntime(
                     dontSendAnyLookAt = dontSendAnyLookAt.value,
                 ),
             )
+            session.setPrivatePointAtTarget(privatePointAtTarget.value)
         }
     }
 

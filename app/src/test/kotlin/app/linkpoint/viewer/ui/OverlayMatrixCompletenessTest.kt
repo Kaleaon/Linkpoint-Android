@@ -869,6 +869,7 @@ class OverlayMatrixCompletenessTest {
             "BuildMarqueeOverlay.kt",
             "DofTapFocusReticleOverlay.kt",
             "ProjectedLookAtCrosshairOverlay.kt",
+            "ProjectedPointAtBeamOverlay.kt",
             "ProjectedWorldLabelOverlay.kt",
             "StylusHoverReticleOverlay.kt",
             "ViewportGizmoOverlay.kt",

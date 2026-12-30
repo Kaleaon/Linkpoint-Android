@@ -2444,6 +2444,8 @@
     <string name="world_build_studio_apply_texture_material">Применить текстуру и материал</string>
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
+    <string name="world_build_studio_beam_off">Луч выкл.</string>
+    <string name="world_build_studio_beam_on">Луч вкл.</string>
     <string name="world_build_studio_blank">Пусто</string>
     <string name="world_build_studio_blank_texture_name">Пустая текстура</string>
     <string name="world_build_studio_box_select">Рамка выбора</string>
@@ -5622,6 +5624,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">Макс. сложность аватара</string>
     <string name="world_quick_prefs_panel_title">Быстрые настройки</string>
     <string name="world_quick_prefs_parcel_section">Земля и участки</string>
+    <string name="world_quick_prefs_pointat_private_summary">Скрыть ваш луч выбора от ближайших жителей</string>
+    <string name="world_quick_prefs_pointat_private_title">Не отправлять подсказки цели выбора</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Показывать лучи выбора при редактировании объектов</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Показывать луч выбора</string>
     <string name="world_quick_prefs_presence_auto_response">Автоответ</string>
     <string name="world_quick_prefs_privacy_section">Приватность</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Автоматически активно во время записи экрана</string>

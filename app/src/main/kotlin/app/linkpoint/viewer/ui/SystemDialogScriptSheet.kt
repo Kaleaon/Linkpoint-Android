@@ -338,13 +338,13 @@ internal fun ScriptDialogSheetContent(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.linkpointHeading(),
             )
-            if (dialog.ownerName.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.shell_root_by, dialog.ownerName),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
+            SystemDialogMetadataBox(
+                text = if (dialog.ownerName.isNotBlank()) {
+                    stringResource(R.string.shell_root_by, dialog.ownerName)
+                } else {
+                    ""
+                },
+            )
             if (dialog.message.isNotBlank()) {
                 TranslatableTextBlock(
                     contentKey = "script_dialog:${dialog.objectId}:${dialog.channel}:${dialog.message.hashCode()}",

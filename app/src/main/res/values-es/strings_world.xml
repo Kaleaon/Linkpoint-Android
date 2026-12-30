@@ -2328,6 +2328,8 @@
     <string name="world_build_studio_apply_texture_material">Aplicar textura y material</string>
     <string name="world_build_studio_apply_transform">Aplicar transformación</string>
     <string name="world_build_studio_base_material_load_failed">Error al cargar el recurso de material base.</string>
+    <string name="world_build_studio_beam_off">Haz desactivado</string>
+    <string name="world_build_studio_beam_on">Haz activado</string>
     <string name="world_build_studio_blank">En blanco</string>
     <string name="world_build_studio_blank_texture_name">Textura en blanco</string>
     <string name="world_build_studio_box_select">Selección por caja</string>
@@ -5413,6 +5415,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">Complejidad máxima de avatar</string>
     <string name="world_quick_prefs_panel_title">Preferencias rápidas</string>
     <string name="world_quick_prefs_parcel_section">Terrenos y parcelas</string>
+    <string name="world_quick_prefs_pointat_private_summary">Ocultar tu haz de selección a los residentes cercanos</string>
+    <string name="world_quick_prefs_pointat_private_title">No enviar pistas del objetivo seleccionado</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Mostrar haces de selección al editar objetos</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Mostrar haz de selección</string>
     <string name="world_quick_prefs_presence_auto_response">Respuesta automática</string>
     <string name="world_quick_prefs_privacy_section">Privacidad</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Activo automáticamente durante la grabación de pantalla</string>
