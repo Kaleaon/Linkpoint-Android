@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveSpotShadowMapSize
 import app.linkpoint.viewer.world.ProjectorShadowPass
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.tan
@@ -244,6 +245,12 @@ internal class GlesProjectorShadowPass(
         structuralVersion: Long,
         hasDynamicSceneMotion: Boolean,
         counters: GlesFrameCounters? = null,
+        cameraPosX: Float = Float.NaN,
+        cameraPosY: Float = Float.NaN,
+        cameraPosZ: Float = Float.NaN,
+        textureAnimFrameIndex: Long = 0L,
+        textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+        maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
     ) {
         activeThisFrame = false
         redrawnThisFrame = false
@@ -397,6 +404,12 @@ internal class GlesProjectorShadowPass(
                     initialActiveProg = activeProg,
                     initialCullEnabled = cullEnabled,
                     counters = counters,
+                    cameraPosX = cameraPosX,
+                    cameraPosY = cameraPosY,
+                    cameraPosZ = cameraPosZ,
+                    textureAnimFrameIndex = textureAnimFrameIndex,
+                    textureAnimStepDivisor = textureAnimStepDivisor,
+                    maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
                 )
             }
         } finally {
@@ -495,6 +508,12 @@ internal fun renderGlesShadowDepthCasters(
     isEs3: Boolean = false,
     shadowBatchScratch: GlesShadowBatchScratch<GlesMeshBuffer>? = null,
     counters: GlesFrameCounters? = null,
+    cameraPosX: Float = Float.NaN,
+    cameraPosY: Float = Float.NaN,
+    cameraPosZ: Float = Float.NaN,
+    textureAnimFrameIndex: Long = 0L,
+    textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+    maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
 ) {
     val riggedAvailable = riggedDepthProgram != null
     val maskedStaticAvailable = maskedDepthProgram != null
@@ -572,6 +591,12 @@ internal fun renderGlesShadowDepthCasters(
                     elapsedSeconds = elapsedSeconds,
                     nowNanos = nowNanos,
                     uvScratch = uvScratch,
+                    camX = cameraPosX,
+                    camY = cameraPosY,
+                    camZ = cameraPosZ,
+                    frameIndex = textureAnimFrameIndex,
+                    stepDivisor = textureAnimStepDivisor,
+                    maxDistanceMeters = maxTextureAnimDistanceMeters,
                 )
         }
         val modelLoc = if (prog.uModelLoc >= 0) prog.uModelLoc else prog.uniform("uModel")

@@ -181,6 +181,10 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         thermalThrottling = isThermalThrottling,
         deviceTier = deviceTier,
     )
+    val frameEffectsBudget = resolveEffectsBudget()
+    currentTexAnimFrameIndex = texAnimFrameCounter++
+    currentTexAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor
+    currentMaxTexAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters
     val shadowRenderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null
     val mainShadowOpaqueItems = reflectionCulling.filterMainOpaque(buckets.opaque)
     env.renderSunShadowMap(
@@ -211,6 +215,12 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         structuralVersion = session.scene.structuralVersion,
         hasDynamicSceneMotion = sunShadowSceneMotionDirty,
         counters = frameCounters,
+        cameraPosX = lastCameraPose.eye.x,
+        cameraPosY = lastCameraPose.eye.y,
+        cameraPosZ = lastCameraPose.eye.z,
+        textureAnimFrameIndex = currentTexAnimFrameIndex,
+        textureAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters,
     )
     if (env.shadowRedrawnThisFrame || !env.shadowActiveThisFrame) {
         sunShadowSceneMotionDirty = false
@@ -257,6 +267,12 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         structuralVersion = session.scene.structuralVersion,
         hasDynamicSceneMotion = projectorShadowSceneMotionDirty,
         counters = frameCounters,
+        cameraPosX = lastCameraPose.eye.x,
+        cameraPosY = lastCameraPose.eye.y,
+        cameraPosZ = lastCameraPose.eye.z,
+        textureAnimFrameIndex = currentTexAnimFrameIndex,
+        textureAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters,
     )
     if (env.projectorShadowRedrawnThisFrame || !env.projectorShadowActiveThisFrame) {
         projectorShadowSceneMotionDirty = false
@@ -270,7 +286,6 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     )
 
     val cubemap = activeFrameCubemapToken.pose
-    val frameEffectsBudget = resolveEffectsBudget()
     val frameBeaconCuller = if (cubemap != null) null else frustumCuller
     val frameBeaconPose = cubemap ?: lastCameraPose
     val frameCategoryBeacons =
@@ -739,6 +754,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                     mediaFrameCreated = hudMediaFrameCreatedThisFrame,
                     allowStreamPoll = hudStreamPollAllowed,
                     counters = frameCounters,
+                    hudTextureAnimStepDivisor = frameEffectsBudget.hudTextureAnimStepDivisor,
                 ) == true
             }
             frameUiPhaseNs += (System.nanoTime() - hudDrawStartNs).coerceAtLeast(0L)
