@@ -634,9 +634,13 @@
     <string name="hud_visibility_voice_captions_summary">Legendas de fala ao vivo na tela durante sessões de voz</string>
     <string name="hud_visibility_voice_captions_title">Legendas de voz ao vivo</string>
     <string name="land_watchdog_action_calendar">Calendário</string>
+    <string name="land_watchdog_action_calendar_cd">Exportar %1$s para o calendário</string>
     <string name="land_watchdog_action_delete">Excluir</string>
+    <string name="land_watchdog_action_delete_cd">Excluir %1$s</string>
     <string name="land_watchdog_action_edit">Editar</string>
+    <string name="land_watchdog_action_edit_cd">Editar %1$s</string>
     <string name="land_watchdog_action_teleport">Teletransportar</string>
+    <string name="land_watchdog_action_teleport_cd">Teletransportar para %1$s</string>
     <string name="land_watchdog_add_lease">Adicionar aluguel</string>
     <string name="land_watchdog_add_lease_title">Adicionar contrato de aluguel</string>
     <string name="land_watchdog_confirm_subtitle">Acompanhe esta caixa de aluguel com lembretes offline 48h, 24h e 2h antes do vencimento.</string>
@@ -674,6 +678,7 @@
     <string name="land_watchdog_stage_48h">48h antes</string>
     <string name="land_watchdog_stages_summary">Agenda automaticamente lembretes 48h, 24h e 2h antes do vencimento.</string>
     <string name="land_watchdog_track_lease">Acompanhar aluguel</string>
+    <string name="land_watchdog_urgent_badge">Urgente</string>
     <string name="my_land_action_map">Mapa</string>
     <string name="my_land_action_refresh">Atualizar</string>
     <string name="my_land_action_retry">Tentar novamente</string>
