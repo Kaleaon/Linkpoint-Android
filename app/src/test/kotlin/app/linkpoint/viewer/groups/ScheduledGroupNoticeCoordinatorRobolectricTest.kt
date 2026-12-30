@@ -7,6 +7,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -46,6 +47,9 @@ import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 class ScheduledGroupNoticeCoordinatorRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 

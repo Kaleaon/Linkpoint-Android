@@ -1153,9 +1153,13 @@ class GlesEngineTest {
                 assertTrue("ES2 PRIM_UNLIT must qualify uCameraPos", unlitFs.contains("uniform HIGHP vec3 uCameraPos;"))
             }
 
-            val precipFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WEATHER_PRECIP, useEs3 = useEs3).fragmentSource
+            val precipPair = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WEATHER_PRECIP, useEs3 = useEs3)
+            val precipVs = precipPair.vertexSource
+            val precipFs = precipPair.fragmentSource
+            assertTrue("$label WEATHER_PRECIP VS must qualify uWaterHeight", precipVs.contains("uniform $q float uWaterHeight;"))
             assertTrue("$label WEATHER_PRECIP must qualify vWorldPos", precipFs.contains("$vIn $q vec3 vWorldPos;"))
             assertTrue("$label WEATHER_PRECIP must qualify uCameraPos", precipFs.contains("uniform $q vec3 uCameraPos;"))
+            assertTrue("$label WEATHER_PRECIP FS must qualify uWaterHeight", precipFs.contains("uniform $q float uWaterHeight;"))
         }
 
         // Time-driven shaders: WATER, SKY, and GOD_RAYS.
