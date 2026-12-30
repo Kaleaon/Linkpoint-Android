@@ -63,9 +63,9 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import kotlinx.coroutines.Dispatchers
@@ -1025,7 +1025,7 @@ private fun RadarNearbyFilterHeader(
                 hideNames || hideNearby -> stringResource(R.string.radar_search_avatars_hidden_placeholder)
                 else -> stringResource(R.string.radar_search_avatars_placeholder)
             }
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = if (searchEnabled) searchQuery else "",
                 onValueChange = { if (searchEnabled) onSearchQueryChange(it) },
                 enabled = searchEnabled,

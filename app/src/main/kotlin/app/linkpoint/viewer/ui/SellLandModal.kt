@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -332,7 +333,7 @@ fun SellLandModal(
             // 4. Specific Resident search, suggestions, and UUID fallback
             if (sellToSpecificResident) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = residentQuery,
                         onValueChange = { residentQuery = it },
                         label = { Text(stringResource(R.string.settings_sell_land_search_residents)) },

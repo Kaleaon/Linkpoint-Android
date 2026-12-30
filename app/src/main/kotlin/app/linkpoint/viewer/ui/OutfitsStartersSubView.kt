@@ -66,10 +66,10 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -275,6 +275,9 @@ internal fun OutfitsStartersSubView(
     val ctx = LocalContext.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive == true
+    val selectedStarterFolderId = (splitSelection?.selectedOutfitsDetail as? OutfitsDetailSelection.StarterOutfit)?.folderId
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
@@ -438,7 +441,7 @@ internal fun OutfitsStartersSubView(
             }
 
             item(key = "starters_search_bar", span = { GridItemSpan(maxLineSpan) }) {
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
@@ -637,8 +640,19 @@ internal fun OutfitsStartersSubView(
                         isConnected = isConnected,
                         isOutfitMutationBusy = isOutfitMutationBusy,
                         isThisStarterBusy = busyOutfitId == folderId,
+                        isSelected = isSplitDetailPaneActive && selectedStarterFolderId == folderId,
                         gridMode = true,
-                        onWear = { onWearStarter(entry.folder) },
+                        onSelect = if (isSplitDetailPaneActive) {
+                            { splitSelection.selectStarterOutfitFolder(folderId) }
+                        } else {
+                            null
+                        },
+                        onWear = {
+                            if (isSplitDetailPaneActive) {
+                                splitSelection.selectStarterOutfitFolder(folderId)
+                            }
+                            onWearStarter(entry.folder)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         fetchRemoteTexture = fetchRemoteTexture,
                         decodeDispatcher = decodeDispatcher,
@@ -666,8 +680,19 @@ internal fun OutfitsStartersSubView(
                         isConnected = isConnected,
                         isOutfitMutationBusy = isOutfitMutationBusy,
                         isThisStarterBusy = busyOutfitId == folderId,
+                        isSelected = isSplitDetailPaneActive && selectedStarterFolderId == folderId,
                         gridMode = false,
-                        onWear = { onWearStarter(entry.folder) },
+                        onSelect = if (isSplitDetailPaneActive) {
+                            { splitSelection.selectStarterOutfitFolder(folderId) }
+                        } else {
+                            null
+                        },
+                        onWear = {
+                            if (isSplitDetailPaneActive) {
+                                splitSelection.selectStarterOutfitFolder(folderId)
+                            }
+                            onWearStarter(entry.folder)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         fetchRemoteTexture = fetchRemoteTexture,
                         decodeDispatcher = decodeDispatcher,
@@ -691,6 +716,8 @@ internal fun StarterAvatarCard(
     gridMode: Boolean,
     onWear: () -> Unit,
     modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    onSelect: (() -> Unit)? = null,
     fetchRemoteTexture: (suspend (UUID, Int) -> TextureData?)? = null,
     decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     onThumbnailBitmapAllocated: ((Bitmap) -> Unit)? = null,
@@ -785,13 +812,14 @@ internal fun StarterAvatarCard(
     }
 
     ThemedCard(
+        onClick = onSelect,
         modifier = modifier.testTag("starter_card_${folder.id}"),
-        border = if (isThisStarterBusy) {
+        border = if (isThisStarterBusy || isSelected) {
             look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth())
         } else {
             null
         },
-        accentBarColor = if (isThisStarterBusy) cs.primary else null,
+        accentBarColor = if (isThisStarterBusy || isSelected) cs.primary else null,
         contentPadding = if (gridMode) PaddingValues(0.dp) else null, // guardrail-allow-zero-padding: full-bleed starter avatar portrait preview
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -985,7 +1013,7 @@ private fun StarterAvatarWearButton(
 }
 
 @Composable
-private fun starterCategoryDisplayLabel(entry: StarterOutfitEntry): String = when (entry.category) {
+internal fun starterCategoryDisplayLabel(entry: StarterOutfitEntry): String = when (entry.category) {
     StarterAvatarCategory.MESH -> stringResource(R.string.outfits_starters_category_mesh)
 
     StarterAvatarCategory.CLASSIC -> stringResource(R.string.outfits_starters_category_classic)
