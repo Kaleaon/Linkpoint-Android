@@ -7336,6 +7336,59 @@ jobs:
                     source="pss-soak.json",
                 )
 
+    def test_scene_rez_metrics_and_heavy_combined_tier_inference(self) -> None:
+        self.assertEqual(
+            report_benchmarks._infer_macrobenchmark_tier_id("viewportFilamentHeavyCombinedFrameTiming"),
+            "heavy-combined",
+        )
+        self.assertEqual(
+            report_benchmarks._infer_macrobenchmark_tier_id("sceneRezFilamentHeavyCombinedLogin"),
+            "heavy-combined",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            macro_path = os.path.join(tmp, "macrobenchmark-benchmarkData.json")
+            _write_json(
+                macro_path,
+                {
+                    "context": {"build": {"device": "emu"}},
+                    "benchmarks": [
+                        {
+                            "name": "sceneRezFilamentHeavyCombinedLogin",
+                            "className": "app.linkpoint.macrobenchmark.SceneRezBenchmark",
+                            "metrics": {
+                                "timeToFirst3DFrameMs": {
+                                    "minimum": 210.0,
+                                    "maximum": 260.0,
+                                    "median": 230.0,
+                                    "runs": [210.0, 225.0, 230.0, 245.0, 260.0],
+                                },
+                                "sceneRez90Ms": {
+                                    "minimum": 900.0,
+                                    "maximum": 1100.0,
+                                    "median": 980.0,
+                                    "runs": [900.0, 950.0, 980.0, 1020.0, 1100.0],
+                                },
+                                "sceneRez100Ms": {
+                                    "minimum": 1200.0,
+                                    "maximum": 1450.0,
+                                    "median": 1300.0,
+                                    "runs": [1200.0, 1250.0, 1300.0, 1380.0, 1450.0],
+                                },
+                            },
+                        }
+                    ],
+                },
+            )
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([macro_path])
+            self.assertEqual(errors, [])
+            self.assertEqual(file_count, 1)
+            for metric_name in ("timeToFirst3DFrameMs", "sceneRez90Ms", "sceneRez100Ms"):
+                key = f"SceneRezBenchmark::sceneRezFilamentHeavyCombinedLogin.{metric_name}"
+                self.assertIn(key, records)
+                self.assertEqual(records[key]["unit"], "ms")
+                self.assertEqual(records[key]["sampleCount"], 5)
+                self.assertEqual(records[key]["tierId"], "heavy-combined")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -211,6 +211,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            timeout_rule_allowlist_path = root / "tools/ci/test_timeout_rule_allowlist.txt"
+            timeout_rule_allowlist_path.write_text(
+                "# Stub test timeout rule allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
             if raw_icons_allowlist_dir.exists():
                 shutil.rmtree(raw_icons_allowlist_dir)

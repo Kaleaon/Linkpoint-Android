@@ -1854,20 +1854,41 @@ internal fun GlesWorldRenderer.renderWorldViewport(
 
                 else -> candidateGodRaysDepthTexId
             }
+        val godRaysSampleCount = resolveGlesGodRaysSampleCount(
+            deviceTier = deviceTier,
+            thermalTier = appliedThermalTier,
+            budgetTier = currentBudget.tier,
+        )
+        val useHalfResGodRays = shouldUseGlesHalfResGodRays(
+            isEs3 = es3Pipeline,
+            activeOffscreen = post?.isOffscreenActive == true,
+            fboBroken = post?.isFboBroken == true,
+            godRaysFboUnsupported = post?.isGodRaysFboUnsupported == true,
+            deviceTier = deviceTier,
+            godRaysStrength = aurora.godRaysStrength,
+        )
         val drewGodRays = post?.drawGodRays(
-            lib[GlesShaderProgramId.GOD_RAYS],
-            aurora,
-            shaderTimeSeconds,
-            vpAspect,
+            program = lib[GlesShaderProgramId.GOD_RAYS],
+            frame = aurora,
+            timeSeconds = shaderTimeSeconds,
+            aspect = vpAspect,
             linearOutput = linearSceneOutput,
             counters = frameCounters,
             sceneDepthTexId = godRaysDepthTexId,
             cameraNear = CAMERA_NEAR,
             cameraFar = CAMERA_FAR,
+            sampleCount = godRaysSampleCount,
+            allowHalfRes = useHalfResGodRays,
+            sceneViewportX = vx,
+            sceneViewportY = vy,
+            sceneViewportW = vw,
+            sceneViewportH = vh,
         ) == true
         if (drewGodRays) {
             godRaysExecutedThisFrame = true
         }
+    } else {
+        post?.releaseGodRaysTarget()
     }
 }
 

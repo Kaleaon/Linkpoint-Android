@@ -153,18 +153,15 @@ internal fun OutfitsSavedSubView(
             if (selectedColorArgb != null) matched else OutfitLookbookStore.sortOutfitsWithPinnedFirst(matched, pinnedIds)
         }
 
+    val attachConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = onStatus,
+    )
     val onWearSavedOutfitItem: (InventoryItem, Boolean) -> Unit = { contentItem, replace ->
         if (!isOutfitMutationBusy && isConnected) {
-            val invNow = host.session.inventory.value
-            val resolvedName = invNow.resolveItem(contentItem).name.ifBlank { contentItem.name }
-            onStatus(
-                executeOutfitItemWearAction(
-                    context = ctx,
-                    itemName = resolvedName,
-                    replace = replace,
-                ) {
-                    host.session.wearItemResult(contentItem, replace = replace)
-                },
+            attachConflictCoordinator.wearOrAttachItem(
+                item = contentItem,
+                replace = replace,
             )
         }
     }
@@ -558,6 +555,13 @@ internal fun OutfitsSavedSubView(
             }
         }
     }
+    AttachmentConflictCoordinatorHost(
+        host = host,
+        coordinator = attachConflictCoordinator,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        onStatus = onStatus,
+    )
 }
 
 @Composable
