@@ -448,7 +448,11 @@ class All21ShellsRailChromeBudgetContractTest(
 
             NavChrome.PSP_XMB -> {
                 val railBaseGap = panelGap.coerceIn(6.dp, 12.dp)
-                val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 0.75.dp)
+                val divider = if (highContrast) {
+                    resolveHighContrastShellRuleWidth(pack.borderWidth, 2.dp, fallback = 0.75.dp)
+                } else {
+                    resolveShellRuleWidth(pack.borderWidth, fallback = 0.75.dp)
+                }
                 val budget = resolveCompactDockRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = mergeHeaderIntoRail,
@@ -1162,6 +1166,18 @@ class All21ShellsRailChromeBudgetContractTest(
                         resolveCompactDockPrimaryItemMinHeight(fontScale = invalidScale),
                     )
                 }
+            }
+
+            NavChrome.PSP_XMB -> {
+                val standardMerged = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f, highContrast = false)
+                val highContrastMerged = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f, highContrast = true)
+                assertEquals(0.75.dp + standardMerged.baseGap, standardMerged.extraFixedHeight)
+                assertEquals(2.dp + highContrastMerged.baseGap, highContrastMerged.extraFixedHeight)
+                assertEquals(standardMerged.extraFixedHeight + 1.25.dp, highContrastMerged.extraFixedHeight)
+                assertEquals(
+                    SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 2.dp + highContrastMerged.baseGap,
+                    highContrastMerged.expectedMinChromeHeight,
+                )
             }
 
             NavChrome.STARGATE_COMMAND -> {

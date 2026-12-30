@@ -363,7 +363,7 @@ private fun SkinCheckboxIndicatorContent(
                     .size(20.dp)
                     .clip(resolved.checkboxShape)
                     .background(colors.boxFill)
-                    .border(1.5.dp, colors.border, resolved.checkboxShape)
+                    .border(resolveXmbControlBorderWidth(resolved), colors.border, resolved.checkboxShape)
                     .testTag("skin_checkbox_xmb"),
                 contentAlignment = Alignment.Center,
             ) {

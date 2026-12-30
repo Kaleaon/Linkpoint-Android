@@ -269,6 +269,8 @@ fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp = if (thum
 
 fun resolveRoundedSliderTrackStrokeWidth(resolved: ResolvedLook): Dp = if (resolved.highContrast) resolved.controlBorderWidth else 1.dp
 
+fun resolveXmbControlBorderWidth(resolved: ResolvedLook): Dp = if (resolved.highContrast) resolved.controlBorderWidth else 1.5.dp
+
 data class LcarsCheckboxColors(val boxFill: Color, val checkTint: Color, val border: Color = boxFill)
 
 fun resolveLcarsCheckboxColors(

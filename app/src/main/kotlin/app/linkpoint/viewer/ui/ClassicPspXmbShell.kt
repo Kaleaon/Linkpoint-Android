@@ -47,7 +47,15 @@ internal fun PspXmbShell(
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = state.look.panelBorder
-    val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth, fallback = 0.75.dp)
+    val chromeRuleWidth = if (state.look.highContrast) {
+        resolveHighContrastShellRuleWidth(
+            layoutBorderWidth = layout.borderWidth,
+            controlBorderWidth = state.look.controlBorderWidth,
+            fallback = 0.75.dp,
+        )
+    } else {
+        resolveShellRuleWidth(layout.borderWidth, fallback = 0.75.dp)
+    }
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val activeHaloShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
@@ -104,7 +112,14 @@ internal fun PspXmbShell(
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
                         ShellCompactRailHeaderSection(state = state)
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.primaryForeground.copy(alpha = 0.16f))
+                        ThemedHorizontalDivider(
+                            thickness = chromeRuleWidth,
+                            color = if (state.look.highContrast) {
+                                state.look.headerDividerColor
+                            } else {
+                                chromeColors.primaryForeground.copy(alpha = 0.16f)
+                            },
+                        )
                     }
                     state.navLayout.wideItems.forEach { dest ->
                         val active = state.isDestinationActive(dest)
@@ -329,7 +344,14 @@ internal fun PspXmbShell(
                                 if (!compactPolicy.collapseHeaderToSingleLine) {
                                     Spacer(Modifier.height((spacingUnit * 0.5f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing)))
                                 }
-                                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.primaryForeground.copy(alpha = 0.16f))
+                                ThemedHorizontalDivider(
+                                    thickness = chromeRuleWidth,
+                                    color = if (state.look.highContrast) {
+                                        state.look.headerDividerColor
+                                    } else {
+                                        chromeColors.primaryForeground.copy(alpha = 0.16f)
+                                    },
+                                )
                             },
                         ) {
                             ShellHeaderRow(
@@ -356,7 +378,14 @@ internal fun PspXmbShell(
                             applySurfaceTreatment = true,
                             modifier = Modifier.testTag("shell_psp_xmb_crossbar"),
                         ) {
-                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.accentForeground.copy(alpha = 0.30f))
+                            ThemedHorizontalDivider(
+                                thickness = chromeRuleWidth,
+                                color = if (state.look.highContrast) {
+                                    state.look.headerDividerColor
+                                } else {
+                                    chromeColors.accentForeground.copy(alpha = 0.30f)
+                                },
+                            )
                             AdaptiveCompactNavBar(
                                 items = state.navLayout.compactItems,
                                 selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
