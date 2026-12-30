@@ -21,8 +21,8 @@
     <string name="automation_routine_copy_name">Copia de %1$s</string>
     <string name="avatar_render_settings_add_resident">+ Añadir residente</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Añadir excepción de renderizado de avatar</string>
-    <string name="avatar_render_settings_always_show_friends_summary">Renderizar a los amigos con detalle completo incluso por encima del límite ARC de %1$s</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Renderizar a los amigos con detalle completo incluso cuando el límite ARC global está activo</string>
+    <string name="avatar_render_settings_always_show_friends_summary">Priorizar a los amigos con detalle completo por encima del límite ARC de %1$s, dentro de los límites activos de multitud y seguridad del dispositivo</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Priorizar a los amigos con detalle completo cuando el límite ARC global está activo, dentro de los límites activos de multitud y seguridad del dispositivo</string>
     <string name="avatar_render_settings_always_show_friends_title">Mostrar siempre a los amigos normalmente</string>
     <string name="avatar_render_settings_clear_all">Borrar todo</string>
     <string name="avatar_render_settings_clear_all_confirm">Borrar todo</string>

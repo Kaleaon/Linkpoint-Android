@@ -19,8 +19,8 @@
     <string name="automation_routine_copy_name">%1$s 사본</string>
     <string name="avatar_render_settings_add_resident">+ 거주자 추가</string>
     <string name="avatar_render_settings_add_resident_dialog_title">아바타 렌더링 예외 추가</string>
-    <string name="avatar_render_settings_always_show_friends_summary">%1$s ARC 한도를 초과해도 친구를 전체 디테일로 렌더링</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">전역 ARC 한도가 활성화되어도 친구를 전체 디테일로 렌더링</string>
+    <string name="avatar_render_settings_always_show_friends_summary">활성 기기 인원 및 안전 한도 내에서 %1$s ARC 한도를 초과해도 친구를 전체 디테일로 우선 렌더링</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">활성 기기 인원 및 안전 한도 내에서 전역 ARC 한도가 활성화된 경우 친구를 전체 디테일로 우선 렌더링</string>
     <string name="avatar_render_settings_always_show_friends_title">항상 친구를 정상 표시</string>
     <string name="avatar_render_settings_clear_all">모두 지우기</string>
     <string name="avatar_render_settings_clear_all_confirm">모두 지우기</string>
@@ -278,7 +278,7 @@
     <string name="enum_graphics_preset_ultra">최고</string>
     <string name="enum_graphics_preset_ultra_short_label">최고</string>
     <string name="enum_graphics_preset_ultra_summary">512m 가시거리 · 2500 오브젝트 · 4.0x LOD · 최대 그림자, TAA, SSAO 및 SSR</string>
-    <string name="enum_graphics_settings_tab_general">전체 이용가 (G)</string>
+    <string name="enum_graphics_settings_tab_general">일반</string>
     <string name="enum_graphics_settings_tab_hardware">하드웨어 및 XR</string>
     <string name="enum_graphics_settings_tab_lighting">조명 및 그림자</string>
     <string name="enum_graphics_settings_tab_mesh_avatars">메시 및 아바타</string>
@@ -346,7 +346,7 @@
     <string name="enum_parcel_admin_tab_access">접근 및 반환</string>
     <string name="enum_parcel_admin_tab_estate">토지 및 에스테이트</string>
     <string name="enum_parcel_admin_tab_experiences">익스피리언스</string>
-    <string name="enum_parcel_admin_tab_general">전체 이용가 (G)</string>
+    <string name="enum_parcel_admin_tab_general">일반</string>
     <string name="enum_parcel_admin_tab_media">미디어</string>
     <string name="enum_parcel_admin_tab_objects">오브젝트</string>
     <string name="enum_parcel_admin_tab_permissions">옵션</string>

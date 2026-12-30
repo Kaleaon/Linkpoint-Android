@@ -24,8 +24,8 @@
     <string name="automation_routine_copy_name">نسخة %1$s</string>
     <string name="avatar_render_settings_add_resident">+ إضافة مقيم</string>
     <string name="avatar_render_settings_add_resident_dialog_title">إضافة استثناء عرض أفاتار</string>
-    <string name="avatar_render_settings_always_show_friends_summary">عرض الأصدقاء بكامل التفاصيل حتى فوق حد ARC البالغ %1$s</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">عرض الأصدقاء بكامل التفاصيل حتى عند تفعيل حد ARC العام</string>
+    <string name="avatar_render_settings_always_show_friends_summary">إعطاء الأولوية للأصدقاء بكامل التفاصيل فوق حد ARC البالغ %1$s، ضمن حدود الازدحام والأمان النشطة للجهاز</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">إعطاء الأولوية للأصدقاء بكامل التفاصيل عند تفعيل حد ARC العام، ضمن حدود الازدحام والأمان النشطة للجهاز</string>
     <string name="avatar_render_settings_always_show_friends_title">إظهار الأصدقاء دائماً بشكل طبيعي</string>
     <string name="avatar_render_settings_clear_all">مسح الكل</string>
     <string name="avatar_render_settings_clear_all_confirm">مسح الكل</string>
@@ -2307,7 +2307,7 @@
     <string name="settings_lovense_intensity_cap_label">حد الشدة</string>
     <string name="settings_lovense_intensity_cap_summary">كل المصابيح مصممة على مستويات الحركه و الباترن إلى هذا السقف</string>
     <string name="settings_lovense_last_status">الحالة الأخيرة: %1$s</string>
-    <string name="settings_lovense_no_toys_yet">لم تكتشف أيّ ألعاب بعد، استخدموا \"ستينينغز\" ألعاباً سرية.</string>
+    <string name="settings_lovense_no_toys_yet">لم يتم اكتشاف أي ألعاب بعد. استخدم الإعدادات ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).</string>
     <string name="settings_lovense_open_control_sheet">فتح لوحة التحكم والإيقاف الطارئ</string>
     <string name="settings_lovense_paired_toy_item">%1$s · %2$s · البطارية: %3$s</string>
     <string name="settings_lovense_paired_toys_header">الأجهزة المقترنة (%1$d)</string>
