@@ -79,6 +79,16 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
         retainedDrawCache.invalidate()
     }
+    val currentSplitClearcoatReadyGeneration = splitClearcoatPackCache.readyGeneration
+    if (currentSplitClearcoatReadyGeneration != lastSplitClearcoatReadyGeneration) {
+        lastSplitClearcoatReadyGeneration = currentSplitClearcoatReadyGeneration
+        retainedDrawCache.invalidate()
+    }
+    val currentSplitSheenReadyGeneration = splitSheenPackCache.readyGeneration
+    if (currentSplitSheenReadyGeneration != lastSplitSheenReadyGeneration) {
+        lastSplitSheenReadyGeneration = currentSplitSheenReadyGeneration
+        retainedDrawCache.invalidate()
+    }
     syncRetainedDrawCacheRenderFlags()
     val drawListStartNs = System.nanoTime()
 

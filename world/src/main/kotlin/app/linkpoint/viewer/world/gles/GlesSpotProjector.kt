@@ -534,6 +534,22 @@ internal fun bindGlesLitEs3MapsShadowAndProjectors(
     if (transThickLoc >= 0) {
         GLES20.glUniform1i(transThickLoc, GlesSkyIblManager.LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT)
     }
+    val ccMapLoc = program.uniform("uClearcoatMap")
+    if (ccMapLoc >= 0) {
+        GLES20.glUniform1i(ccMapLoc, GlesSkyIblManager.LIT_EXT_CLEARCOAT_TEXTURE_UNIT)
+    }
+    val ccNormMapLoc = program.uniform("uClearcoatNormalMap")
+    if (ccNormMapLoc >= 0) {
+        GLES20.glUniform1i(ccNormMapLoc, GlesSkyIblManager.LIT_EXT_CLEARCOAT_NORMAL_TEXTURE_UNIT)
+    }
+    val sheenMapLoc = program.uniform("uSheenMap")
+    if (sheenMapLoc >= 0) {
+        GLES20.glUniform1i(sheenMapLoc, GlesSkyIblManager.LIT_EXT_SHEEN_TEXTURE_UNIT)
+    }
+    val anisoMapLoc = program.uniform("uAnisotropyMap")
+    if (anisoMapLoc >= 0) {
+        GLES20.glUniform1i(anisoMapLoc, GlesSkyIblManager.LIT_EXT_ANISOTROPY_TEXTURE_UNIT)
+    }
     val shLoc = program.uniform("uShadowMap")
     if (shLoc >= 0) {
         activateTextureUnit(4)

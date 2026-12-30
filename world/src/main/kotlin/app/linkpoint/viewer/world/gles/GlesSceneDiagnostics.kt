@@ -83,6 +83,12 @@ internal class GlesDrawnObject(
     val appliedSpecularColorIds = arrayOfNulls<UUID>(faces.size)
     val appliedTransmissionIds = arrayOfNulls<UUID>(faces.size)
     val appliedThicknessIds = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatIds = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatRoughnessIds = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatNormalIds = arrayOfNulls<UUID>(faces.size)
+    val appliedSheenColorIds = arrayOfNulls<UUID>(faces.size)
+    val appliedSheenRoughnessIds = arrayOfNulls<UUID>(faces.size)
+    val appliedAnisotropyIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
     var hiddenByOcclusion: Boolean = false
