@@ -959,7 +959,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">1,023바이트를 초과하는 메시지를 단어 경계에서 순서대로 분할하여 전송합니다</string>
     <string name="settings_chat_auto_split_long_messages_title">긴 메시지 자동 분할</string>
     <string name="settings_chat_bar_command_line_summary_off">채팅 명령에 앞 슬래시를 요구하고 일반 단어는 로컬 채팅으로 전송합니다</string>
-    <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, dd, cao, calc)을 실행합니다</string>
+    <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, rezplat, dd, cao, calc)을 실행합니다</string>
     <string name="settings_chat_bar_command_line_title">채팅바 명령줄</string>
     <string name="settings_chat_behavior_panel_title">채팅 동작 및 입력</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">자동 바꾸기</string>
@@ -990,6 +990,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">꺼짐 — 로컬 채팅 입력 중 아바타가 현재 포즈를 유지합니다</string>
     <string name="settings_chat_play_typing_animation_summary_on">켜짐 — 로컬 채팅 입력 중 아바타 타이핑 애니메이션을 재생합니다</string>
     <string name="settings_chat_play_typing_animation_title">타이핑 애니메이션 재생</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat 및 Build Studio에서 사용하는 기본 너비(미터)</string>
+    <string name="settings_chat_rez_platform_size_title">기본 플랫폼 크기</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">꺼짐 — 1:1 IM 중 입력 중 표시를 숨깁니다</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">켜짐 — 1:1 IM에서 입력 중일 때 상대방에게 알립니다</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM 입력 알림 보내기</string>
