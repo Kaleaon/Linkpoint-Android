@@ -129,6 +129,7 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                         val activeUpload = pendingInboundUpload.value
                         val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
                         val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+                            ?: activeBulkUploadBatchDirPath
                         InboundShareStager.reclaimStaleBytes(
                             cacheDir = app.cacheDir,
                             bytesToFree = bytesToFree,
