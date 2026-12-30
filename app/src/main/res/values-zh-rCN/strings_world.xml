@@ -2096,6 +2096,8 @@
     <string name="world_build_studio_apply_texture_material">应用纹理和材质</string>
     <string name="world_build_studio_apply_transform">应用变形</string>
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
+    <string name="world_build_studio_beam_off">光束关闭</string>
+    <string name="world_build_studio_beam_on">光束开启</string>
     <string name="world_build_studio_blank">空白</string>
     <string name="world_build_studio_blank_texture_name">空白纹理</string>
     <string name="world_build_studio_box_select">框选</string>
@@ -4995,6 +4997,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">最大化身复杂度</string>
     <string name="world_quick_prefs_panel_title">快捷偏好</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>
+    <string name="world_quick_prefs_pointat_private_summary">向附近居民隐藏您的选择光束</string>
+    <string name="world_quick_prefs_pointat_private_title">不发送选择目标提示</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">编辑物体时显示选择光束</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">显示选择光束</string>
     <string name="world_quick_prefs_presence_auto_response">自动回复</string>
     <string name="world_quick_prefs_privacy_section">隐私</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">屏幕录制期间自动开启</string>
