@@ -286,8 +286,8 @@ class ViewportOverlayBorderGuardrailTest {
 
     @Test
     fun monitoredViewportOverlayFilesHaveNoUnallowlistedNonOverlayThemedSurfaceCalls() {
-        val uiRoot = ViewportOverlayRoleScanner.resolveAppUiRoot()
-        val violations = ViewportOverlayRoleScanner.scanDirectory(uiRoot)
+        val uiRoots = ViewportOverlayRoleScanner.resolveUiRoots()
+        val violations = ViewportOverlayRoleScanner.scanDirectories(uiRoots)
         assertTrue(
             "Found unallowlisted raw ThemedSurface(...) calls omitting ThemedSurfaceRole.VIEWPORT_OVERLAY:\n" +
                 violations.joinToString("\n"),
@@ -356,8 +356,8 @@ class ViewportOverlayBorderGuardrailTest {
 
     @Test
     fun monitoredViewportOverlayFilesHaveNoOuterColorCapturesInsideOverlayLambdas() {
-        val uiRoot = ViewportOverlayRoleScanner.resolveAppUiRoot()
-        val violations = ViewportOverlayRoleScanner.scanDirectoryForOuterColorCaptures(uiRoot)
+        val uiRoots = ViewportOverlayRoleScanner.resolveUiRoots()
+        val violations = ViewportOverlayRoleScanner.scanDirectoriesForOuterColorCaptures(uiRoots)
         assertTrue(
             "Found outer color-token captures inside frosted viewport overlay lambdas:\n" +
                 violations.joinToString("\n"),

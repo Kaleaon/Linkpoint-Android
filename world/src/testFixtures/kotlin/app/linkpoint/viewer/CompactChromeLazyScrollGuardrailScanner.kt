@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.UiSourceRootManifest
 import java.io.File
 
 /**
@@ -223,17 +224,11 @@ object CompactChromeLazyScrollGuardrailScanner {
     }
 
     fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
-        val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
-        require(uiDir.isDirectory) { "Missing UI source directory: ${uiDir.absolutePath}" }
-
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val sourcesByRelativePath = LinkedHashMap<String, String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(uiDir).invariantSeparatorsPath }
-            .forEach { file ->
-                val relName = file.relativeTo(uiDir).invariantSeparatorsPath
-                sourcesByRelativePath[relName] = file.readText()
-            }
+        for ((relName, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+            sourcesByRelativePath[relName] = file.readText()
+        }
 
         return ScanReport(violations = scanUiSources(sourcesByRelativePath))
     }

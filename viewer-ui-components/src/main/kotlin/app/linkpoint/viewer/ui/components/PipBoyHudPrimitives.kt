@@ -533,11 +533,11 @@ fun PipBoyTerminalLogRow(
     containerColor: Color,
     borderColor: Color,
     keywordAlertStateA11y: String,
-    messageActionLabel: String,
     rowTestTag: String,
-    actionsRowTestTag: String,
-    onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
+    messageActionLabel: String? = null,
+    actionsRowTestTag: String? = null,
+    onOpenActions: (() -> Unit)? = null,
     border: BorderStroke? = null,
     badges: (@Composable RowScope.() -> Unit)? = null,
     bodyContent: @Composable () -> Unit,
@@ -589,9 +589,13 @@ fun PipBoyTerminalLogRow(
     }
 
     val rowShape = if (look.navChrome == NavChrome.PIP_BOY) RectangleShape else look.cardShape
-    val messageCustomAction = audioCustomAccessibilityAction(label = messageActionLabel) {
-        onOpenActions()
-        true
+    val messageCustomAction = if (onOpenActions != null && !messageActionLabel.isNullOrEmpty()) {
+        audioCustomAccessibilityAction(label = messageActionLabel) {
+            onOpenActions()
+            true
+        }
+    } else {
+        null
     }
 
     ThemedSurface(
@@ -606,7 +610,9 @@ fun PipBoyTerminalLogRow(
                 if (isKeywordMatch) {
                     stateDescription = keywordAlertStateA11y
                 }
-                customActions = listOf(messageCustomAction)
+                if (messageCustomAction != null) {
+                    customActions = listOf(messageCustomAction)
+                }
             }
             .testTag(rowTestTag),
     ) {
@@ -623,21 +629,36 @@ fun PipBoyTerminalLogRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(4.dp)),
             ) {
+                val headerRowModifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (onOpenActions != null) {
+                            val actionLabel = messageActionLabel.orEmpty()
+                            Modifier
+                                .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
+                                .audioCombinedClickable(
+                                    role = Role.Button,
+                                    onClickLabel = actionLabel,
+                                    onLongClickLabel = actionLabel,
+                                    hapticEffect = HapticEffect.CHIP_TAP,
+                                    onClick = onOpenActions,
+                                    onLongClick = onOpenActions,
+                                )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(
+                        if (actionsRowTestTag != null) {
+                            Modifier.testTag(actionsRowTestTag)
+                        } else {
+                            Modifier
+                        },
+                    )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(6.dp)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
-                        .audioCombinedClickable(
-                            role = Role.Button,
-                            onClickLabel = messageActionLabel,
-                            onLongClickLabel = messageActionLabel,
-                            hapticEffect = HapticEffect.CHIP_TAP,
-                            onClick = onOpenActions,
-                            onLongClick = onOpenActions,
-                        )
-                        .testTag(actionsRowTestTag),
+                    modifier = headerRowModifier,
                 ) {
                     if (!formattedTime.isNullOrEmpty()) {
                         PipBoyBracketedLabel(
