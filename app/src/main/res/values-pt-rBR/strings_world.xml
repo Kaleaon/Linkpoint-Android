@@ -1782,6 +1782,20 @@
         <item quantity="many">Controles capturados</item>
         <item quantity="other">Controles capturados</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Salva em Meus visuais antes de redefinir</string>
+    <string name="world_avatar_health_character_test_backup_title">Salvar backup do visual atual primeiro</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Restaure a Dieta de multidão antes de executar o teste de personagem.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Conclua ou reverta a prévia antes de executar o teste de personagem.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Cancelar</string>
+    <string name="world_avatar_health_character_test_confirm_button">Redefinir avatar</string>
+    <string name="world_avatar_health_character_test_description">Substitua seu visual atual por um avatar inicial limpo da Biblioteca para corrigir estados de nuvem.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Isso substitui sua pasta Visual atual e os anexos vestidos pelo avatar inicial feminino limpo da Biblioteca.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Isso substitui sua pasta Visual atual e os anexos vestidos pelo avatar inicial masculino limpo da Biblioteca.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Redefinir para o avatar feminino padrão?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Redefinir para o avatar masculino padrão?</string>
+    <string name="world_avatar_health_character_test_female_button">Testar Feminino</string>
+    <string name="world_avatar_health_character_test_male_button">Testar Masculino</string>
+    <string name="world_avatar_health_character_test_title">Teste de personagem (Avatar padrão)</string>
     <string name="world_avatar_health_close_cd">Fechar Saúde do avatar</string>
     <string name="world_avatar_health_complexity_detach">Desanexar</string>
     <string name="world_avatar_health_complexity_empty">Nenhum anexo corporal vestido foi detectado.</string>

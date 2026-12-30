@@ -1725,6 +1725,20 @@
         <item quantity="one">Erfasste Steuerung</item>
         <item quantity="other">Erfasste Steuerungen</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Speichert vor dem Zurücksetzen unter Meine Outfits</string>
+    <string name="world_avatar_health_character_test_backup_title">Aktuelles Outfit zuerst sichern</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Crowd-Diet vor dem Charaktertest wiederherstellen.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Anprobe vor dem Charaktertest beenden oder verwerfen.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Abbrechen</string>
+    <string name="world_avatar_health_character_test_confirm_button">Avatar zurücksetzen</string>
+    <string name="world_avatar_health_character_test_description">Ersetze dein aktuelles Outfit durch einen sauberen Starter-Avatar aus der Bibliothek, um Wolken-Zustände zu beheben.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Dadurch werden dein aktueller Outfit-Ordner und getragene Anhänge durch den sauberen weiblichen Starter-Avatar aus der Bibliothek ersetzt.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Dadurch werden dein aktueller Outfit-Ordner und getragene Anhänge durch den sauberen männlichen Starter-Avatar aus der Bibliothek ersetzt.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Auf weiblichen Standard-Avatar zurücksetzen?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Auf männlichen Standard-Avatar zurücksetzen?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Weiblich</string>
+    <string name="world_avatar_health_character_test_male_button">Test Männlich</string>
+    <string name="world_avatar_health_character_test_title">Charaktertest (Standard-Avatar)</string>
     <string name="world_avatar_health_close_cd">Avatar-Status schließen</string>
     <string name="world_avatar_health_complexity_detach">Ablegen</string>
     <string name="world_avatar_health_complexity_empty">Keine getragenen Körperanhänge erkannt.</string>
