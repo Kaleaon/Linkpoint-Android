@@ -1062,6 +1062,14 @@ open class ViewerService : Service() {
             ensureNotificationChannelImpl(context)
         }
 
+        fun ensureMediaNotificationChannel(context: Context) {
+            ensureMediaNotificationChannelImpl(context)
+        }
+
+        fun invalidateNotificationChannelCache() {
+            invalidateNotificationChannelCacheImpl()
+        }
+
         @OptIn(UnstableApi::class)
         fun createMediaNotification(
             context: Context,

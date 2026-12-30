@@ -273,6 +273,34 @@ def aggregate_junit_class_timings(results_paths):
     return {k: round(v, 3) for k, v in sorted(class_timings.items())}
 
 
+def aggregate_shard_timing_manifests(input_paths):
+    """Aggregate per-class timings from one or more per-shard timing JSON manifest files or directories."""
+    json_files = discover_latency_files(input_paths)
+    class_timings = {}
+    for path in json_files:
+        doc = load_json_strict(path)
+        if not isinstance(doc, dict):
+            raise ValueError(f"Shard timing input {path!r} must be a JSON object.")
+        raw_timings = doc.get("classTimingsSeconds")
+        if not isinstance(raw_timings, dict):
+            raise ValueError(f"Shard timing input {path!r} is missing a 'classTimingsSeconds' object.")
+        for raw_key, raw_val in raw_timings.items():
+            key = canonical_test_shard_key(raw_key)
+            if not key:
+                continue
+            if (
+                not isinstance(raw_val, (int, float))
+                or isinstance(raw_val, bool)
+                or not math.isfinite(float(raw_val))
+                or float(raw_val) < 0.0
+            ):
+                raise ValueError(
+                    f"Shard timing input {path!r} has invalid duration {raw_val!r} for key {raw_key!r}."
+                )
+            class_timings[key] = class_timings.get(key, 0.0) + float(raw_val)
+    return {k: round(v, 3) for k, v in sorted(class_timings.items())}
+
+
 def build_shard_timings_document(
     class_timings,
     *,
@@ -280,6 +308,11 @@ def build_shard_timings_document(
     valid_keys=None,
     exclude_roborazzi=True,
     source_description="app/build/test-results/testDebugUnitTest",
+    commit_sha=None,
+    provenance_workflow=None,
+    provenance_run_id=None,
+    shard_index=None,
+    shard_count=None,
 ):
     """Build a deterministic schema-v1 test shard timing manifest JSON document."""
     merged = {}
@@ -308,14 +341,45 @@ def build_shard_timings_document(
     if exclude_roborazzi:
         merged = {k: v for k, v in merged.items() if not is_roborazzi_test_shard_key(k)}
 
+    provenance = {}
+    if provenance_workflow is not None and str(provenance_workflow).strip():
+        provenance["workflow"] = str(provenance_workflow).strip()
+    if provenance_run_id is not None and str(provenance_run_id).strip():
+        run_id_str = str(provenance_run_id).strip()
+        if not is_valid_run_id(run_id_str):
+            raise ValueError(
+                f"Invalid shard timing provenance runId {provenance_run_id!r}; expected a positive integer string."
+            )
+        provenance["runId"] = run_id_str
+    if commit_sha is not None and str(commit_sha).strip():
+        provenance["commitSha"] = require_valid_commit_sha(
+            str(commit_sha).strip(),
+            context="provenance.commitSha",
+        )
+    if shard_index is not None:
+        if isinstance(shard_index, bool) or not isinstance(shard_index, int) or shard_index < 0:
+            raise ValueError(f"Invalid shardIndex {shard_index!r}; expected non-negative integer.")
+        provenance["shardIndex"] = shard_index
+    if shard_count is not None:
+        if isinstance(shard_count, bool) or not isinstance(shard_count, int) or shard_count < 1:
+            raise ValueError(f"Invalid shardCount {shard_count!r}; expected positive integer.")
+        provenance["shardCount"] = shard_count
+    if shard_index is not None and shard_count is not None and shard_index >= shard_count:
+        raise ValueError(
+            f"shardIndex ({shard_index}) must be less than shardCount ({shard_count})."
+        )
+
     ordered = {k: merged[k] for k in sorted(merged.keys())}
-    return {
+    doc = {
         "schemaVersion": SHARD_TIMINGS_SCHEMA_VERSION,
         "source": source_description,
-        "classCount": len(ordered),
-        "totalSeconds": round(sum(ordered.values()), 3),
-        "classTimingsSeconds": ordered,
     }
+    if provenance:
+        doc["provenance"] = provenance
+    doc["classCount"] = len(ordered)
+    doc["totalSeconds"] = round(sum(ordered.values()), 3)
+    doc["classTimingsSeconds"] = ordered
+    return doc
 
 
 def discover_latency_files(latency_paths):
@@ -2533,6 +2597,25 @@ def build_arg_parser():
         help="Aggregate per-class JUnit timings and write a weighted test-shard timing manifest JSON to this path.",
     )
     ap.add_argument(
+        "--shard-timings-input",
+        dest="shard_timings_inputs",
+        action="append",
+        default=[],
+        help="Optional per-shard timing JSON file, directory, or glob to merge when using --write-shard-timings (may be repeated).",
+    )
+    ap.add_argument(
+        "--shard-index",
+        type=int,
+        default=None,
+        help="Optional 0-based shard index to record in provenance when using --write-shard-timings.",
+    )
+    ap.add_argument(
+        "--shard-count",
+        type=int,
+        default=None,
+        help="Optional total shard count to record in provenance when using --write-shard-timings.",
+    )
+    ap.add_argument(
         "--test-src-dir",
         default="",
         help="Optional test source directory (e.g. app/src/test/kotlin) used with --write-shard-timings to prune deleted/migrated classes.",
@@ -2594,34 +2677,51 @@ def main(argv=None):
 
     result_inputs = list(args.results) + list(args.paths)
     if args.write_shard_timings:
-        class_timings = aggregate_junit_class_timings(result_inputs)
-        existing_doc = None
-        if args.merge_existing_shard_timings and os.path.isfile(args.write_shard_timings):
-            try:
-                with open(args.write_shard_timings, encoding="utf-8") as fh:
-                    existing_doc = json.load(fh)
-            except (OSError, ValueError):
-                existing_doc = None
-        exclude_roborazzi = not args.include_roborazzi_shard_timings
-        valid_keys = (
-            discover_kotlin_test_keys(args.test_src_dir, exclude_roborazzi=exclude_roborazzi)
-            if args.test_src_dir
-            else None
-        )
-        source_desc = ", ".join(result_inputs) if result_inputs else "app/build/test-results/testDebugUnitTest"
-        manifest_doc = build_shard_timings_document(
-            class_timings,
-            existing_doc=existing_doc,
-            valid_keys=valid_keys,
-            exclude_roborazzi=exclude_roborazzi,
-            source_description=source_desc,
-        )
-        out_parent = os.path.dirname(os.path.abspath(args.write_shard_timings))
-        if out_parent:
-            os.makedirs(out_parent, exist_ok=True)
-        with open(args.write_shard_timings, "w", encoding="utf-8") as fh:
-            json.dump(manifest_doc, fh, indent=2, sort_keys=False)
-            fh.write("\n")
+        try:
+            class_timings = aggregate_junit_class_timings(result_inputs)
+            if args.shard_timings_inputs:
+                manifest_timings = aggregate_shard_timing_manifests(args.shard_timings_inputs)
+                for key, val in manifest_timings.items():
+                    class_timings[key] = round(class_timings.get(key, 0.0) + val, 3)
+            existing_doc = None
+            if args.merge_existing_shard_timings and os.path.isfile(args.write_shard_timings):
+                try:
+                    with open(args.write_shard_timings, encoding="utf-8") as fh:
+                        existing_doc = json.load(fh)
+                except (OSError, ValueError):
+                    existing_doc = None
+            exclude_roborazzi = not args.include_roborazzi_shard_timings
+            valid_keys = (
+                discover_kotlin_test_keys(args.test_src_dir, exclude_roborazzi=exclude_roborazzi)
+                if args.test_src_dir
+                else None
+            )
+            source_parts = list(result_inputs) + list(args.shard_timings_inputs)
+            source_desc = ", ".join(source_parts) if source_parts else "app/build/test-results/testDebugUnitTest"
+            manifest_doc = build_shard_timings_document(
+                class_timings,
+                existing_doc=existing_doc,
+                valid_keys=valid_keys,
+                exclude_roborazzi=exclude_roborazzi,
+                source_description=source_desc,
+                commit_sha=args.commit_sha or None,
+                provenance_workflow=args.provenance_workflow or None,
+                provenance_run_id=args.provenance_run_id or None,
+                shard_index=args.shard_index,
+                shard_count=args.shard_count,
+            )
+            out_parent = os.path.dirname(os.path.abspath(args.write_shard_timings))
+            if out_parent:
+                os.makedirs(out_parent, exist_ok=True)
+            with open(args.write_shard_timings, "w", encoding="utf-8") as fh:
+                json.dump(manifest_doc, fh, indent=2, sort_keys=False)
+                fh.write("\n")
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(
+                f"Failed to write shard timings manifest {args.write_shard_timings}: {exc}",
+                file=sys.stderr,
+            )
+            return 1
         print(
             f"[report_junit] Wrote {manifest_doc['classCount']} class timing(s) "
             f"(total {manifest_doc['totalSeconds']:.3f}s) to {args.write_shard_timings}."

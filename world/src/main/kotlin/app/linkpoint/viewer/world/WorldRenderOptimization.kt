@@ -641,6 +641,18 @@ object WorldRenderOptimization {
             get() = gpuDistanceMeters * gpuDistanceMeters
 
         fun activeDistanceMeters(gpuSkinningEnabled: Boolean): Float = if (gpuSkinningEnabled) gpuDistanceMeters else cpuDistanceMeters
+
+        /**
+         * Returns a copy whose CPU and GPU cutoff distances are clamped to [maxDistanceMeters]
+         * when it is a finite non-negative limit (e.g. `effectiveAvatarDrawDistanceMeters`).
+         */
+        fun clampedToMaxDistance(maxDistanceMeters: Float?): AvatarSkinDistances {
+            val limit = maxDistanceMeters?.takeIf { it.isFinite() && it >= 0f } ?: return this
+            return AvatarSkinDistances(
+                cpuDistanceMeters = minOf(cpuDistanceMeters, limit),
+                gpuDistanceMeters = minOf(gpuDistanceMeters, limit),
+            )
+        }
     }
 
     /**

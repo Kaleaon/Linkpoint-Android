@@ -338,8 +338,6 @@ internal fun InventoryLinkManagerSheet(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val inv by session.inventory.collectAsStateWithLifecycle()
-    val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ThemedBottomSheet(
@@ -350,29 +348,65 @@ internal fun InventoryLinkManagerSheet(
         modifier = modifier.testTag("inventory_link_manager_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
-        val sheetSpec = LocalAdaptiveSheetSpec.current
-        InventoryLinkManagerSheetContent(
-            inv = inv,
-            crawlProgress = crawlProgress,
-            request = request,
-            onScanRemainingFolders = { session.startInventoryCrawl(essentialOnly = false, includeLibrary = true) },
-            onJumpToLink = { link ->
-                onDismiss()
-                onJumpToLink(link)
-            },
-            onReplaceLinks = { links, replacement, onProgress ->
-                session.replaceInventoryLinksAsync(
-                    links = links,
-                    replacementTarget = replacement,
-                    onProgress = onProgress,
-                )
-            },
-            onDeleteLinks = { links, onProgress ->
-                session.deleteInventoryLinksAsync(links = links, onProgress = onProgress)
-            },
-            onDismiss = onDismiss,
-            twoColumn = sheetSpec.twoColumn,
-        )
+        RlvaInventoryGate(
+            host = host,
+            title = stringResource(R.string.link_manager_title),
+            lockedTestTag = "inventory_link_manager_rlva_locked",
+            embeddedInSheet = true,
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
+        ) {
+            val inv by session.inventory.collectAsStateWithLifecycle()
+            val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+            val sheetSpec = LocalAdaptiveSheetSpec.current
+            InventoryLinkManagerSheetContent(
+                inv = inv,
+                crawlProgress = crawlProgress,
+                request = request,
+                onScanRemainingFolders = {
+                    if (!host.rlvaEnabled.value || session.rlva.canOpenInventory()) {
+                        session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
+                    }
+                },
+                onJumpToLink = { link ->
+                    if (!host.rlvaEnabled.value || session.rlva.canOpenInventory()) {
+                        onDismiss()
+                        onJumpToLink(link)
+                    }
+                },
+                onReplaceLinks = { links, replacement, onProgress ->
+                    if (host.rlvaEnabled.value && !session.rlva.canOpenInventory()) {
+                        LinkBulkOperationResult(
+                            succeededCount = 0,
+                            skippedCount = links.size,
+                            failedCount = 0,
+                            cancelled = true,
+                            affectedFolderIds = emptySet(),
+                        )
+                    } else {
+                        session.replaceInventoryLinksAsync(
+                            links = links,
+                            replacementTarget = replacement,
+                            onProgress = onProgress,
+                        )
+                    }
+                },
+                onDeleteLinks = { links, onProgress ->
+                    if (host.rlvaEnabled.value && !session.rlva.canOpenInventory()) {
+                        LinkBulkOperationResult(
+                            succeededCount = 0,
+                            skippedCount = links.size,
+                            failedCount = 0,
+                            cancelled = true,
+                            affectedFolderIds = emptySet(),
+                        )
+                    } else {
+                        session.deleteInventoryLinksAsync(links = links, onProgress = onProgress)
+                    }
+                },
+                onDismiss = onDismiss,
+                twoColumn = sheetSpec.twoColumn,
+            )
+        }
     }
 }
 

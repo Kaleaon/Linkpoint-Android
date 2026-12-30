@@ -274,6 +274,11 @@ jobs:
       assemble_apks: false
       verify_mockgrid_oar: true
       instrumentation_non_blocking: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
+    secrets:
+      DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+      DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+      DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+      DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
 
   verify:
     name: Verify Release Commit

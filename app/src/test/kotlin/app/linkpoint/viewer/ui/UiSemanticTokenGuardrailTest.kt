@@ -5267,25 +5267,48 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
+    private val clickableContainerCallRegex = Regex("""\b(?:Row|Box|BoxWithConstraints|Column)\s*\(""")
+    private val directClickableModifierRegex = Regex("""\.\s*(?:audioClickable|clickable)\s*\(""")
+    private val directModifierRootRegex = Regex("""^\s*(?:Modifier|modifier)\b""")
+
+    private fun findDirectClickableContainerCalls(
+        source: String,
+        relPath: String,
+    ): List<String> {
+        val masked = stripCommentsPreservingNewlines(source)
+        val violations = mutableListOf<String>()
+        for (match in clickableContainerCallRegex.findAll(masked)) {
+            val openIdx = match.range.last
+            val closeIdx = findMatchingParenIndex(masked, openIdx)
+            if (closeIdx == -1) continue
+            val modifierArg = extractModifierArgFromCall(masked.substring(openIdx + 1, closeIdx))
+            if (
+                directModifierRootRegex.containsMatchIn(modifierArg) &&
+                directClickableModifierRegex.containsMatchIn(modifierArg) &&
+                "themedInteractiveState" !in modifierArg
+            ) {
+                val lineNo = masked.substring(0, match.range.first).count { it == '\n' } + 1
+                violations += "$relPath:$lineNo: clickable container attaches clickable/audioClickable without themedInteractiveState"
+            }
+        }
+        return violations
+    }
+
     @Test
     fun safeListItemCallSitesDoNotAttachRawInteractiveModifiersWithoutThemedInteractiveState() {
         val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relPath = file.relativeTo(uiDir).path.replace('\\', '/')
-                val source = file.readText(Charsets.UTF_8)
-                if ("SafeListItem" in source) {
-                    violations += findRawClickableCalls(
-                        source = source,
-                        relPath = relPath,
-                        callRegex = safeListItemCallRegex,
-                        label = "SafeListItem attaches raw click/toggle/select modifier",
-                    )
-                }
+        listUiKotlinFiles(uiDir).forEach { (relPath, file) ->
+            val source = file.readText(Charsets.UTF_8)
+            if ("SafeListItem" in source) {
+                violations += findRawClickableCalls(
+                    source = source,
+                    relPath = relPath,
+                    callRegex = safeListItemCallRegex,
+                    label = "SafeListItem attaches raw click/toggle/select modifier",
+                )
             }
+        }
         assertTrue(
             "Found SafeListItem call sites attaching raw click/toggle/select modifiers without themedInteractiveState:\n" +
                 violations.joinToString("\n"),
@@ -5298,21 +5321,17 @@ class UiSemanticTokenGuardrailTest {
         val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
 
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relPath = file.relativeTo(uiDir).path.replace('\\', '/')
-                val source = file.readText(Charsets.UTF_8)
-                if ("ThemedSurface" in source || "ThemedCard" in source) {
-                    violations += findRawClickableCalls(
-                        source = source,
-                        relPath = relPath,
-                        callRegex = themedSurfaceOrCardCallRegex,
-                        label = "ThemedSurface/ThemedCard attaches raw click/toggle/select modifier",
-                    )
-                }
+        listUiKotlinFiles(uiDir).forEach { (relPath, file) ->
+            val source = file.readText(Charsets.UTF_8)
+            if ("ThemedSurface" in source || "ThemedCard" in source) {
+                violations += findRawClickableCalls(
+                    source = source,
+                    relPath = relPath,
+                    callRegex = themedSurfaceOrCardCallRegex,
+                    label = "ThemedSurface/ThemedCard attaches raw click/toggle/select modifier",
+                )
             }
+        }
 
         assertTrue(
             "Found raw clickable ThemedSurface/ThemedCard without themedInteractiveState (zero allowed):\n" +
@@ -5322,12 +5341,70 @@ class UiSemanticTokenGuardrailTest {
     }
 
     @Test
+    fun extractedFeatureModuleClickableContainersWireThemedInteractiveState() {
+        val repoRoot = resolveRepoRoot()
+        val guardedModulePrefixes = setOf(
+            "viewer-ui-components/",
+            "feature-build-studio/",
+            "feature-settings/",
+        )
+        val guardedDirs = resolveUiDirs().filter { dir ->
+            val relDir = repoRoot.toPath().relativize(dir.toPath()).toString().replace('\\', '/') + "/"
+            guardedModulePrefixes.any { prefix -> relDir.startsWith(prefix) }
+        }
+        assertTrue(
+            "Expected viewer-ui-components, feature-build-studio, and feature-settings in resolveUiDirs()",
+            guardedDirs.size == guardedModulePrefixes.size,
+        )
+        val violations = mutableListOf<String>()
+        guardedDirs.forEach { dir ->
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .forEach { file ->
+                    val relPath = repoRoot.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+                    val source = file.readText(Charsets.UTF_8)
+                    violations += findDirectClickableContainerCalls(source = source, relPath = relPath)
+                }
+        }
+        assertTrue(
+            "Found clickable containers in extracted UI modules omitting themedInteractiveState:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun extractedFeatureModuleClickableContainerGuardrailDetectsMissingThemedInteractiveState() {
+        val violations = findDirectClickableContainerCalls(
+            relPath = "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SampleRow.kt",
+            source = """
+                @Composable
+                fun SampleRow() {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .audioClickable(role = Role.Button) {},
+                    ) {}
+                    Box(
+                        modifier = Modifier
+                            .themedInteractiveState(interactionSource = src)
+                            .audioClickable(interactionSource = src, indication = LocalIndication.current) {},
+                    ) {}
+                }
+            """.trimIndent(),
+        )
+        assertEquals(1, violations.size)
+    }
+
+    @Test
     fun auditedSharedInteractiveComponentsWireThemedInteractiveState() {
-        val uiDir = resolveUiDir()
+        val uiDirs = resolveUiDirs()
         val auditedFiles = listOf(
             "components/ThemedSegmentedSubViewBar.kt",
             "components/AccessiblePrecisionSliders.kt",
             "components/AccessibleToggleAndMenuControls.kt",
+            "components/BedtimeWindDownSheet.kt",
             "components/ParcelAudioBar.kt",
             "components/ThemedToolChrome.kt",
             "components/TeleportHistoryDropdown.kt",
@@ -5335,8 +5412,8 @@ class UiSemanticTokenGuardrailTest {
             "components/PoseStandControlCard.kt",
         )
         val missing = auditedFiles.filter { relPath ->
-            val file = File(uiDir, relPath)
-            !file.isFile || "themedInteractiveState(" !in stripCommentsPreservingNewlines(file.readText(Charsets.UTF_8))
+            val file = uiDirs.firstNotNullOfOrNull { dir -> File(dir, relPath).takeIf(File::isFile) }
+            file == null || "themedInteractiveState(" !in stripCommentsPreservingNewlines(file.readText(Charsets.UTF_8))
         }
         assertTrue(
             "Expected all audited shared interactive component files to wire themedInteractiveState(...), missing: $missing",
