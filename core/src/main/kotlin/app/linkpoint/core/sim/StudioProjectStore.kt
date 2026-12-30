@@ -2,6 +2,7 @@ package app.linkpoint.core.sim
 
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.scene.SculptInfo
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -10,7 +11,9 @@ import java.lang.ref.WeakReference
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.time.Instant
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -29,6 +32,12 @@ data class StudioJournalEntry(
     val beforeJson: String,
     val afterJson: String,
     val sessionId: String? = null,
+    val recordKind: String? = null,
+    val assetId: String? = null,
+    val assetKind: String? = null,
+    val assetExtension: String? = null,
+    val sidecarFileName: String? = null,
+    val sculptType: Int? = null,
 )
 
 /** Result of reading `journal.jsonl`, tolerating a truncated trailing line after a crash. */
@@ -94,6 +103,7 @@ class StudioProjectStore(
     val tempFile: File = File(projectDir, "$projectFileName.tmp")
     val journalFile: File = File(projectDir, JOURNAL_FILE_NAME)
     val journalTempFile: File = File(projectDir, "$JOURNAL_FILE_NAME.tmp")
+    val journalAssetsDir: File = File(projectDir, JOURNAL_ASSETS_DIR_NAME)
 
     private val dirLock: DirectoryLock = lockForDirectory(projectDir)
 
@@ -134,31 +144,87 @@ class StudioProjectStore(
 
         moveReplacing(tempFile, projectFile)
 
-        if (clearJournal && journalFile.exists()) {
-            if (clearJournalThroughSequence == null) {
-                val _ = journalFile.delete()
-                dirLock.knownJournalEntryCount = 0
-            } else {
-                val bounded = readBoundedJournalLocked()
-                if (bounded.maxValidSequence > dirLock.lastJournalSequence) {
-                    dirLock.lastJournalSequence = bounded.maxValidSequence
-                }
-                val retained = bounded.retainedEntries.zip(bounded.retainedLines)
-                    .filter { (entry, _) ->
-                        if (clearJournalSessionId != null) {
-                            entry.sessionId == clearJournalSessionId && entry.sequence > clearJournalThroughSequence
-                        } else {
-                            entry.sequence > clearJournalThroughSequence
-                        }
+        if (clearJournal) {
+            if (journalFile.exists()) {
+                if (clearJournalThroughSequence == null) {
+                    val _ = journalFile.delete()
+                    dirLock.knownJournalEntryCount = 0
+                    pruneUnreferencedJournalAssetsLocked(emptyList())
+                } else {
+                    val bounded = readBoundedJournalLocked()
+                    if (bounded.maxValidSequence > dirLock.lastJournalSequence) {
+                        dirLock.lastJournalSequence = bounded.maxValidSequence
                     }
-                // Atomic replacement (even for an empty tail) avoids losing later entries
-                // if the process is interrupted during journal pruning.
-                writeCompactedJournalLocked(retained.map { it.second })
-                dirLock.knownJournalEntryCount = retained.size
+                    val retained = bounded.retainedEntries.zip(bounded.retainedLines)
+                        .filter { (entry, _) ->
+                            if (clearJournalSessionId != null) {
+                                entry.sessionId == clearJournalSessionId && entry.sequence > clearJournalThroughSequence
+                            } else {
+                                entry.sequence > clearJournalThroughSequence
+                            }
+                        }
+                    // Atomic replacement (even for an empty tail) avoids losing later entries
+                    // if the process is interrupted during journal pruning.
+                    writeCompactedJournalLocked(retained.map { it.second })
+                    dirLock.knownJournalEntryCount = retained.size
+                    pruneUnreferencedJournalAssetsLocked(retained.map { it.first })
+                }
+            } else {
+                pruneUnreferencedJournalAssetsLocked(emptyList())
             }
         }
         exportResult
     }
+
+    /**
+     * Stages a binary journal asset payload (such as a baked `.llmesh`) as a content-addressed
+     * sidecar file under [journalAssetsDir], flushing and syncing the file before atomic move.
+     * Returns the plain sidecar file name to store in [StudioJournalEntry.sidecarFileName].
+     */
+    fun stageJournalAsset(
+        bytes: ByteArray,
+        extension: String = PfsAssetKind.MESH.defaultExtension,
+    ): String = synchronized(dirLock) {
+        ensureDirectoryExists()
+        if (!journalAssetsDir.exists() && !journalAssetsDir.mkdirs() && !journalAssetsDir.isDirectory) {
+            throw IllegalStateException("Unable to create journal-assets directory '${journalAssetsDir.absolutePath}'")
+        }
+        val cleanExt = extension.trim().trimStart('.').lowercase(Locale.ROOT).replace(SAFE_EXT_REGEX, "").ifEmpty { "bin" }
+        val fileName = "${sha256Hex(bytes)}.$cleanExt"
+        val target = File(journalAssetsDir, fileName)
+        if (target.isFile && target.length() == bytes.size.toLong()) {
+            return@synchronized fileName
+        }
+        val tempAsset = File(journalAssetsDir, "$fileName.${UUID.randomUUID()}.tmp")
+        try {
+            FileOutputStream(tempAsset, false).use { fos ->
+                fos.write(bytes)
+                fos.flush()
+                fos.fd.sync()
+            }
+            moveReplacing(tempAsset, target)
+        } finally {
+            if (tempAsset.exists()) {
+                val _ = tempAsset.delete()
+            }
+        }
+        fileName
+    }
+
+    /**
+     * Replays [entries] onto [project] using this store's [journalAssetsDir] to resolve staged
+     * sidecar mesh payloads.
+     */
+    fun replayJournalEntries(
+        project: PrimforgeProject?,
+        entries: List<StudioJournalEntry>,
+        defaultProjectName: String = LocalGridServer.REGION_NAME,
+    ): StudioJournalReplayResult = Companion.replayJournalEntries(
+        project = project,
+        entries = entries,
+        defaultProjectName = defaultProjectName,
+        journalAssetsDir = journalAssetsDir,
+    )
 
     /**
      * Allocates and returns the next monotonically increasing journal sequence number for
@@ -242,6 +308,7 @@ class StudioProjectStore(
         if (bounded.exceededCaps) {
             val _ = runCatching {
                 writeCompactedJournalLocked(bounded.retainedLines)
+                pruneUnreferencedJournalAssetsLocked(bounded.retainedEntries)
             }
         }
         dirLock.knownJournalEntryCount = bounded.retainedEntries.size
@@ -251,7 +318,7 @@ class StudioProjectStore(
         )
     }
 
-    /** Clears `journal.jsonl` (for example after an explicit save or user-dismissed recovery). */
+    /** Clears `journal.jsonl` and staged `journal-assets/` files. */
     fun clearJournal() {
         synchronized(dirLock) {
             if (journalFile.exists()) {
@@ -260,6 +327,7 @@ class StudioProjectStore(
             if (journalTempFile.exists()) {
                 val _ = journalTempFile.delete()
             }
+            pruneUnreferencedJournalAssetsLocked(emptyList())
             dirLock.knownJournalEntryCount = 0
         }
     }
@@ -267,41 +335,47 @@ class StudioProjectStore(
     /**
      * Atomically removes entries from `journal.jsonl` whose [StudioJournalEntry.sessionId] equals
      * [sessionId], preserving pre-session and legacy (`null` sessionId) entries while never
-     * touching [projectFile]. Returns the number of pruned entries.
+     * touching [projectFile]. Also prunes `journal-assets/` sidecars referenced only by removed
+     * entries. Returns the number of pruned entries.
      */
     fun pruneJournalEntriesForSession(sessionId: String): Int = synchronized(dirLock) {
         if (!journalFile.isFile) {
+            pruneUnreferencedJournalAssetsLocked(emptyList())
             dirLock.knownJournalEntryCount = 0
             return@synchronized 0
         }
         val bounded = readBoundedJournalLocked()
-        val retained = ArrayList<ByteArray>(bounded.retainedEntries.size)
+        val retainedEntries = ArrayList<StudioJournalEntry>(bounded.retainedEntries.size)
+        val retainedLines = ArrayList<ByteArray>(bounded.retainedEntries.size)
         var pruned = 0
         for (idx in bounded.retainedEntries.indices) {
-            if (bounded.retainedEntries[idx].sessionId == sessionId) {
+            val entry = bounded.retainedEntries[idx]
+            if (entry.sessionId == sessionId) {
                 pruned += 1
             } else {
-                val _ = retained.add(bounded.retainedLines[idx])
+                val _ = retainedEntries.add(entry)
+                val _ = retainedLines.add(bounded.retainedLines[idx])
             }
         }
         if (pruned > 0 || bounded.exceededCaps) {
-            if (retained.isEmpty()) {
+            if (retainedLines.isEmpty()) {
                 val _ = journalFile.delete()
                 if (journalTempFile.exists()) {
                     val _ = journalTempFile.delete()
                 }
                 dirLock.knownJournalEntryCount = 0
             } else {
-                writeCompactedJournalLocked(retained)
-                dirLock.knownJournalEntryCount = retained.size
+                writeCompactedJournalLocked(retainedLines)
+                dirLock.knownJournalEntryCount = retainedLines.size
             }
+            pruneUnreferencedJournalAssetsLocked(retainedEntries)
         } else {
             dirLock.knownJournalEntryCount = bounded.retainedEntries.size
         }
         pruned
     }
 
-    /** Total bytes currently stored under [projectDir] (primary `.pfs`, backups, temps, journal). */
+    /** Total bytes currently stored under [projectDir] (primary `.pfs`, backups, temps, journal, and `journal-assets/`). */
     fun totalBytesOnDisk(): Long = synchronized(dirLock) {
         if (!projectDir.isDirectory) return@synchronized 0L
         val files = projectDir.listFiles() ?: return@synchronized 0L
@@ -311,14 +385,22 @@ class StudioProjectStore(
                 total += file.length().coerceAtLeast(0L)
             }
         }
+        if (journalAssetsDir.isDirectory) {
+            for (assetFile in journalAssetsDir.listFiles().orEmpty()) {
+                if (assetFile.isFile) {
+                    total += assetFile.length().coerceAtLeast(0L)
+                }
+            }
+        }
         total
     }
 
     /**
      * Reclaims up to [bytesToFree] bytes under [projectDir] while **never** deleting [projectFile]:
-     * 1. Removes uncommitted temp files (`.pfs.tmp`, `journal.jsonl.tmp`).
+     * 1. Removes uncommitted temp files (`.pfs.tmp`, `journal.jsonl.tmp`, and temp files under `journal-assets/`).
      * 2. Removes rolling backups (`.pfs.bak.<N>`) from oldest to newest.
-     * 3. Trims oldest `journal.jsonl` entries atomically (or removes an emptied journal).
+     * 3. Trims oldest `journal.jsonl` entries atomically (or removes an emptied journal) and frees
+     *    unreferenced `journal-assets/` sidecar files.
      */
     fun reclaimBytes(bytesToFree: Long): PurgeResult = synchronized(dirLock) {
         if (bytesToFree <= 0L || !projectDir.isDirectory) return@synchronized PurgeResult()
@@ -339,6 +421,14 @@ class StudioProjectStore(
         if (bytesFreed < bytesToFree) {
             deleteFileAccounting(journalTempFile)
         }
+        if (bytesFreed < bytesToFree && journalAssetsDir.isDirectory) {
+            for (file in journalAssetsDir.listFiles().orEmpty()) {
+                if (bytesFreed >= bytesToFree) break
+                if (file.isFile && file.name.endsWith(".tmp")) {
+                    deleteFileAccounting(file)
+                }
+            }
+        }
 
         // 2. Reclaim rolling backups from oldest (highest index) to newest.
         if (bytesFreed < bytesToFree) {
@@ -348,14 +438,16 @@ class StudioProjectStore(
             }
         }
 
-        // 3. Trim oldest journal entries if more space is still needed.
+        // 3. Trim oldest journal entries and reclaim staged journal assets if more space is needed.
         if (bytesFreed < bytesToFree && journalFile.isFile) {
             val beforeBytes = journalFile.length().coerceAtLeast(0L)
             val remainingToFree = (bytesToFree - bytesFreed).coerceAtLeast(0L)
             val targetMaxBytes = (beforeBytes - remainingToFree).coerceAtLeast(0L)
+            val survivingEntries: List<StudioJournalEntry>
             if (targetMaxBytes == 0L) {
                 deleteFileAccounting(journalFile)
                 dirLock.knownJournalEntryCount = 0
+                survivingEntries = emptyList()
             } else {
                 val bounded = readBoundedJournalLocked(
                     entryLimit = maxJournalEntries,
@@ -364,13 +456,32 @@ class StudioProjectStore(
                 if (bounded.retainedLines.isEmpty()) {
                     deleteFileAccounting(journalFile)
                     dirLock.knownJournalEntryCount = 0
+                    survivingEntries = emptyList()
                 } else {
                     writeCompactedJournalLocked(bounded.retainedLines)
                     val afterBytes = journalFile.length().coerceAtLeast(0L)
                     bytesFreed += (beforeBytes - afterBytes).coerceAtLeast(0L)
                     dirLock.knownJournalEntryCount = bounded.retainedEntries.size
+                    survivingEntries = bounded.retainedEntries
                 }
             }
+            val referenced = collectReferencedSidecarNames(survivingEntries)
+            if (journalAssetsDir.isDirectory) {
+                for (assetFile in journalAssetsDir.listFiles().orEmpty()) {
+                    if (assetFile.isFile && assetFile.name !in referenced) {
+                        deleteFileAccounting(assetFile)
+                    }
+                }
+                cleanupEmptyJournalAssetsDirLocked()
+            }
+        } else if (bytesFreed < bytesToFree && journalAssetsDir.isDirectory) {
+            for (assetFile in journalAssetsDir.listFiles().orEmpty()) {
+                if (bytesFreed >= bytesToFree) break
+                if (assetFile.isFile) {
+                    deleteFileAccounting(assetFile)
+                }
+            }
+            cleanupEmptyJournalAssetsDirLocked()
         }
 
         PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
@@ -466,12 +577,31 @@ class StudioProjectStore(
 
     private fun compactJournalLocked() {
         if (!journalFile.isFile) {
+            pruneUnreferencedJournalAssetsLocked(emptyList())
             dirLock.knownJournalEntryCount = 0
             return
         }
         val bounded = readBoundedJournalLocked()
         writeCompactedJournalLocked(bounded.retainedLines)
+        pruneUnreferencedJournalAssetsLocked(bounded.retainedEntries)
         dirLock.knownJournalEntryCount = bounded.retainedEntries.size
+    }
+
+    private fun pruneUnreferencedJournalAssetsLocked(retainedEntries: List<StudioJournalEntry>) {
+        if (!journalAssetsDir.isDirectory) return
+        val referenced = collectReferencedSidecarNames(retainedEntries)
+        for (file in journalAssetsDir.listFiles().orEmpty()) {
+            if (file.isFile && file.name !in referenced) {
+                val _ = file.delete()
+            }
+        }
+        cleanupEmptyJournalAssetsDirLocked()
+    }
+
+    private fun cleanupEmptyJournalAssetsDirLocked() {
+        if (journalAssetsDir.isDirectory && journalAssetsDir.listFiles().isNullOrEmpty()) {
+            val _ = journalAssetsDir.delete()
+        }
     }
 
     private fun readBoundedJournalLocked(
@@ -632,10 +762,13 @@ class StudioProjectStore(
     companion object {
         const val DEFAULT_PROJECT_FILE_NAME = "project.pfs"
         const val JOURNAL_FILE_NAME = "journal.jsonl"
+        const val JOURNAL_ASSETS_DIR_NAME = "journal-assets"
         const val DEFAULT_MAX_BACKUPS = 3
         const val DEFAULT_MAX_JOURNAL_ENTRIES = DeviceTierDefaults.STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES
         const val DEFAULT_MAX_JOURNAL_BYTES = DeviceTierDefaults.STANDARD_BUILD_STUDIO_JOURNAL_MAX_BYTES
+        const val DEFAULT_MESH_SCULPT_TYPE = 5
         private const val UNKNOWN_JOURNAL_COUNT = -1
+        private val SAFE_EXT_REGEX = Regex("[^a-z0-9_-]")
 
         private val directoryLocksGuard = Any()
         private val directoryLocks = HashMap<File, WeakReference<DirectoryLock>>()
@@ -672,8 +805,13 @@ class StudioProjectStore(
         )
 
         /**
-         * Replays [entries] onto [project], applying prim creations/updates and deletions encoded
-         * via [PrimforgeProjectCodec.encodePrimJson].
+         * Replays [entries] onto [project], applying prim creations/updates/deletions, staged
+         * `.llmesh` sidecar bakes, mesh clears, task text asset updates (`SCRIPT` and `NOTECARD`),
+         * and [PfsWorkspaceSettings] updates.
+         *
+         * Legacy prim-only entries (`recordKind == null`) whose decoded `sculpt` is `null` preserve
+         * an existing saved `prim.sculpt` reference unless an explicit [JOURNAL_RECORD_KIND_MESH_CLEAR]
+         * entry was replayed for that `localId`.
          *
          * File append order is preserved across distinct contiguous [StudioJournalEntry.sessionId]
          * runs so newer sessions always win over older sessions even on legacy journals with
@@ -684,6 +822,7 @@ class StudioProjectStore(
             project: PrimforgeProject?,
             entries: List<StudioJournalEntry>,
             defaultProjectName: String = LocalGridServer.REGION_NAME,
+            journalAssetsDir: File? = null,
         ): StudioJournalReplayResult {
             if (entries.isEmpty()) {
                 return StudioJournalReplayResult(project = project, appliedEntries = emptyList())
@@ -692,16 +831,109 @@ class StudioProjectStore(
             project?.prims.orEmpty().forEach { prim ->
                 primsById[prim.localId] = prim
             }
+            val assetsById = LinkedHashMap<UUID, PfsBundledAsset>()
+            project?.assets.orEmpty().forEach { (id, asset) ->
+                assetsById[id] = asset
+            }
+            var workspaceSettings: PfsWorkspaceSettings? = project?.workspaceSettings
+            val explicitlyClearedMeshIds = HashSet<Long>()
             val applied = ArrayList<StudioJournalEntry>(entries.size)
+
             for (entry in orderJournalEntriesForReplay(entries)) {
-                val afterTrimmed = entry.afterJson.trim()
-                if (afterTrimmed.isNotEmpty()) {
-                    val decoded = PrimforgeProjectCodec.decodePrimJson(afterTrimmed) ?: continue
-                    primsById[decoded.localId] = decoded
-                    val _ = applied.add(entry)
-                } else if (entry.editKind.equals(JOURNAL_EDIT_KIND_DELETE, ignoreCase = true) || entry.beforeJson.isNotBlank()) {
-                    val removed = primsById.remove(entry.localId)
-                    if (removed != null || entry.editKind.equals(JOURNAL_EDIT_KIND_DELETE, ignoreCase = true)) {
+                when (entry.recordKind) {
+                    null, JOURNAL_RECORD_KIND_PRIM -> {
+                        val isLegacy = entry.recordKind == null
+                        val afterTrimmed = entry.afterJson.trim()
+                        if (afterTrimmed.isNotEmpty()) {
+                            val decoded = PrimforgeProjectCodec.decodePrimJson(afterTrimmed) ?: continue
+                            val existing = primsById[decoded.localId]
+                            val resolved = if (
+                                isLegacy &&
+                                decoded.sculpt == null &&
+                                existing?.sculpt != null &&
+                                decoded.localId !in explicitlyClearedMeshIds
+                            ) {
+                                decoded.copy(sculpt = existing.sculpt)
+                            } else {
+                                decoded
+                            }
+                            primsById[resolved.localId] = resolved
+                            if (resolved.sculpt != null) {
+                                val _ = explicitlyClearedMeshIds.remove(resolved.localId)
+                            }
+                            val _ = applied.add(entry)
+                        } else if (entry.editKind.equals(JOURNAL_EDIT_KIND_DELETE, ignoreCase = true) || entry.beforeJson.isNotBlank()) {
+                            val removed = primsById.remove(entry.localId)
+                            val _ = explicitlyClearedMeshIds.remove(entry.localId)
+                            if (removed != null || entry.editKind.equals(JOURNAL_EDIT_KIND_DELETE, ignoreCase = true)) {
+                                val _ = applied.add(entry)
+                            }
+                        }
+                    }
+
+                    JOURNAL_RECORD_KIND_MESH_BAKE -> {
+                        val assetUuid = entry.assetId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: continue
+                        val sidecarBytes = resolveSidecarFile(journalAssetsDir, entry.sidecarFileName)
+                            ?.takeIf { it.isFile }
+                            ?.let { file -> runCatching { file.readBytes() }.getOrNull() }
+                        val resolvedAsset = if (sidecarBytes != null) {
+                            PfsBundledAsset(
+                                id = assetUuid,
+                                extension = entry.assetExtension?.takeIf { it.isNotBlank() } ?: PfsAssetKind.MESH.defaultExtension,
+                                bytes = sidecarBytes,
+                                kind = PfsAssetKind.MESH,
+                            )
+                        } else {
+                            assetsById[assetUuid]
+                        } ?: continue
+                        assetsById[assetUuid] = resolvedAsset
+                        val sculptType = entry.sculptType ?: DEFAULT_MESH_SCULPT_TYPE
+                        primsById[entry.localId]?.let { existing ->
+                            primsById[entry.localId] = existing.copy(
+                                sculpt = SculptInfo(assetId = assetUuid, type = sculptType),
+                            )
+                        }
+                        val _ = explicitlyClearedMeshIds.remove(entry.localId)
+                        val _ = applied.add(entry)
+                    }
+
+                    JOURNAL_RECORD_KIND_MESH_CLEAR -> {
+                        val _ = explicitlyClearedMeshIds.add(entry.localId)
+                        primsById[entry.localId]?.let { existing ->
+                            primsById[entry.localId] = existing.copy(sculpt = null)
+                        }
+                        val _ = applied.add(entry)
+                    }
+
+                    JOURNAL_RECORD_KIND_TASK_TEXT_ASSET -> {
+                        val assetUuid = entry.assetId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: continue
+                        val afterTrimmed = entry.afterJson.trim()
+                        if (entry.editKind.equals(JOURNAL_EDIT_KIND_DELETE, ignoreCase = true) || afterTrimmed.isEmpty()) {
+                            val removed = assetsById.remove(assetUuid)
+                            if (removed != null || entry.editKind.equals(JOURNAL_EDIT_KIND_DELETE, ignoreCase = true)) {
+                                val _ = applied.add(entry)
+                            }
+                        } else {
+                            val text = PrimforgeProjectCodec.decodeTaskTextJson(afterTrimmed) ?: continue
+                            val kind = when (entry.assetKind) {
+                                PfsAssetKind.SCRIPT.name -> PfsAssetKind.SCRIPT
+                                PfsAssetKind.NOTECARD.name -> PfsAssetKind.NOTECARD
+                                else -> PfsAssetKind.NOTECARD
+                            }
+                            val ext = entry.assetExtension?.takeIf { it.isNotBlank() } ?: kind.defaultExtension
+                            assetsById[assetUuid] = PfsBundledAsset(
+                                id = assetUuid,
+                                extension = ext,
+                                bytes = text.toByteArray(Charsets.UTF_8),
+                                kind = kind,
+                            )
+                            val _ = applied.add(entry)
+                        }
+                    }
+
+                    JOURNAL_RECORD_KIND_WORKSPACE_SETTINGS -> {
+                        val decoded = PrimforgeProjectCodec.decodeWorkspaceSettingsJson(entry.afterJson) ?: continue
+                        workspaceSettings = decoded
                         val _ = applied.add(entry)
                     }
                 }
@@ -715,10 +947,51 @@ class StudioProjectStore(
                 prims = emptyList(),
             )
             return StudioJournalReplayResult(
-                project = base.copy(prims = primsById.values.toList()),
+                project = base.copy(
+                    prims = primsById.values.toList(),
+                    assets = assetsById,
+                    workspaceSettings = workspaceSettings,
+                ),
                 appliedEntries = applied,
             )
         }
+
+        private fun collectReferencedSidecarNames(entries: List<StudioJournalEntry>): Set<String> {
+            val out = HashSet<String>()
+            for (entry in entries) {
+                val name = entry.sidecarFileName?.takeIf { isSafeSidecarFileName(it) } ?: continue
+                val _ = out.add(name)
+            }
+            return out
+        }
+
+        private fun isSafeSidecarFileName(fileName: String): Boolean = fileName.isNotBlank() &&
+            '/' !in fileName &&
+            '\\' !in fileName &&
+            ".." !in fileName &&
+            !fileName.startsWith(".")
+
+        private fun resolveSidecarFile(journalAssetsDir: File?, sidecarFileName: String?): File? {
+            if (journalAssetsDir == null || sidecarFileName == null) return null
+            if (!isSafeSidecarFileName(sidecarFileName)) return null
+            return File(journalAssetsDir, sidecarFileName)
+        }
+
+        private fun sha256Hex(bytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            val sb = StringBuilder(digest.size * 2)
+            for (b in digest) {
+                val v = b.toInt() and 0xFF
+                val _ = sb.append(HEX_CHARS[v ushr 4])
+                val _ = sb.append(HEX_CHARS[v and 0x0F])
+            }
+            return sb.toString()
+        }
+
+        private val HEX_CHARS = charArrayOf(
+            '0', '1', '2', '3', '4', '5', '6', '7',
+            '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+        )
 
         private fun orderJournalEntriesForReplay(
             entries: List<StudioJournalEntry>,
@@ -746,5 +1019,11 @@ class StudioProjectStore(
         const val JOURNAL_EDIT_KIND_CREATE = "CREATE"
         const val JOURNAL_EDIT_KIND_UPDATE = "UPDATE"
         const val JOURNAL_EDIT_KIND_DELETE = "DELETE"
+
+        const val JOURNAL_RECORD_KIND_PRIM = "PRIM"
+        const val JOURNAL_RECORD_KIND_MESH_BAKE = "MESH_BAKE"
+        const val JOURNAL_RECORD_KIND_MESH_CLEAR = "MESH_CLEAR"
+        const val JOURNAL_RECORD_KIND_TASK_TEXT_ASSET = "TASK_TEXT_ASSET"
+        const val JOURNAL_RECORD_KIND_WORKSPACE_SETTINGS = "WORKSPACE_SETTINGS"
     }
 }
