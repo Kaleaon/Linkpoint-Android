@@ -313,6 +313,7 @@ internal fun PipBoyInventoryTerminalBody(
     showOutfitNotice: (String) -> Unit,
     showOutfitError: (String) -> Unit,
     quickRecentItems: List<InventoryItem> = emptyList(),
+    effectiveActiveSmartCollectionId: String? = uiState.activeSmartCollectionId,
     onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
     onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
     otherPaneTarget: InventoryOtherPaneTarget? = null,
@@ -666,7 +667,7 @@ internal fun PipBoyInventoryTerminalBody(
                     if (uiState.smartCollections.isNotEmpty() && !isLibraryTab) {
                         InventorySmartCollectionsStrip(
                             presets = uiState.smartCollections,
-                            activePresetId = uiState.activeSmartCollectionId,
+                            activePresetId = effectiveActiveSmartCollectionId,
                             enabled = !uiState.mutationBusy,
                             horizontalPadding = LocalLinkpointDensity.current.listSpacing,
                             onTogglePreset = onToggleSmartCollection,
