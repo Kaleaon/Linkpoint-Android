@@ -176,8 +176,6 @@ class GlesTextureCache(
     internal val textureFetcher: TextureFetcher
         get() = fetcher
 
-    internal fun peekUncompressedPoolTexture(id: UUID): TextureData? = sharedPool?.peekTexture(id)?.data?.takeIf { !it.pixelFormat.isCompressed }
-
     /**
      * Peek a lossless `RGBA8` level-0 pixel buffer for [id] from [sharedPool], falling back to
      * [SharedTextureEntry.currentFilamentPrepared] when `SharedTextureStreamer` stripped raw
@@ -809,6 +807,27 @@ class GlesTextureCache(
             prepared = prepared,
             useRgb565 = useRgb565,
             maxTextureSize = maxTextureSize,
+            isEs3 = isEs3,
+            allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+            colorSpace = colorSpace,
+        )
+
+        /**
+         * Plan upload of a raw uncompressed texture (`RGBA8` or `RGB565`), selecting hardware
+         * `GL_SRGB8_ALPHA8`, a CPU-built sRGB mip chain (no `glGenerateMipmap`), or single-level
+         * upload with optional GPU mipmap generation.
+         */
+        internal fun planRawUncompressedUpload(
+            uploadWidth: Int,
+            uploadHeight: Int,
+            useRgb565: Boolean,
+            isEs3: Boolean,
+            allowGpuMipmapGeneration: Boolean = true,
+            colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        ): GlesRawUploadPlan? = GlesTextureUploadPlanner.planRawUncompressedUpload(
+            uploadWidth = uploadWidth,
+            uploadHeight = uploadHeight,
+            useRgb565 = useRgb565,
             isEs3 = isEs3,
             allowGpuMipmapGeneration = allowGpuMipmapGeneration,
             colorSpace = colorSpace,

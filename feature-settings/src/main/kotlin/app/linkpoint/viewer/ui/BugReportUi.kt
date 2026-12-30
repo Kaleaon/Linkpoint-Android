@@ -939,7 +939,11 @@ fun BugReportCard(
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 200.dp)
+                                    .adaptiveViewportMaxHeight(
+                                        viewportFraction = 0.32f,
+                                        minCapFloor = 120.dp,
+                                        fallbackMaxHeight = 200.dp,
+                                    )
                                     .padding(6.dp)
                                     .clip(LocalLinkpointLook.current.tileShape),
                             )

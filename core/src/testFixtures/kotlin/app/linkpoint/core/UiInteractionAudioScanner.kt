@@ -132,6 +132,9 @@ object UiInteractionAudioScanner {
                         "Use $replacement, dispatch LocalUiAudioFeedback/LinkpointUiAudio, or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
                 }
 
+            modifierName == STALE_ALLOWLIST_VIOLATION ->
+                "$filePath:$lineNumber: $line"
+
             isWear && modifierName in WEAR_CONTROL_GUIDANCE ->
                 "$filePath:$lineNumber: raw Wear $modifierName(...) bypasses Wear UI interaction audio. " +
                     "Use ${WEAR_CONTROL_GUIDANCE.getValue(modifierName)} -> ${line.trim()}"
@@ -166,6 +169,7 @@ object UiInteractionAudioScanner {
     const val SILENT_SEMANTICS_LONG_CLICK_VIOLATION = "semantics.onLongClick"
     const val SILENT_BACK_HANDLER_VIOLATION = "BackHandler"
     const val SILENT_PREDICTIVE_BACK_HANDLER_VIOLATION = "PredictiveBackHandler"
+    const val STALE_ALLOWLIST_VIOLATION = "stale-allowlist"
 
     val RAW_CONTROL_GUIDANCE: Map<String, String> = mapOf(
         "Button" to "ThemedButton",
@@ -286,6 +290,14 @@ object UiInteractionAudioScanner {
 
     fun resolveViewerRoot(): File = resolveViewerRoots().first()
 
+    fun resolveLocalViewerRoot(baseDir: File = File(".")): File {
+        val localViewerRoot = File(baseDir, "src/main/kotlin/app/linkpoint/viewer")
+        check(localViewerRoot.isDirectory) {
+            "Could not locate src/main/kotlin/app/linkpoint/viewer from ${baseDir.absolutePath}"
+        }
+        return localViewerRoot
+    }
+
     fun resolveUiRoot(): File = resolveUiRoots().first()
 
     fun resolveWearUiRoot(): File {
@@ -304,22 +316,58 @@ object UiInteractionAudioScanner {
     // scanWearDirectory paths are relative to the Wear ui root; no nested alias is valid.
     private fun isAllowedWearAudioPrimitiveFile(normalizedPath: String): Boolean = normalizedPath in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES
 
-    fun scanDirectories(roots: List<File> = resolveViewerRoots()): List<Violation> {
-        val violations = mutableListOf<Violation>()
+    private fun modulePrefixForRoot(root: File): String? {
+        val normalized = root.canonicalFile.invariantSeparatorsPath
+        val srcIdx = normalized.indexOf("/src/")
+        if (srcIdx <= 0) return null
+        val moduleName = normalized.substring(0, srcIdx).substringAfterLast('/')
+        return moduleName.takeIf { it.isNotEmpty() }
+    }
+
+    fun findMissingAllowedAudioPrimitiveFiles(roots: List<File> = resolveViewerRoots()): List<String> {
         val seenPaths = HashSet<String>()
-        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(roots)) {
+        for ((relativePath, _) in UiSourceRootManifest.listKotlinFiles(roots)) {
             seenPaths += relativePath
             if (relativePath.startsWith("ui/")) {
                 seenPaths += relativePath.removePrefix("ui/")
             }
-            violations += scanSource(relativePath, file.readText())
+        }
+        return ALLOWED_AUDIO_PRIMITIVE_FILES.sorted().filter { it !in seenPaths }
+    }
+
+    fun scanDirectories(roots: List<File> = resolveViewerRoots()): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        val seenCanonicalFiles = HashSet<String>()
+        val seenPaths = HashSet<String>()
+        for (root in roots) {
+            if (!root.isDirectory) continue
+            val modulePrefix = modulePrefixForRoot(root)
+            root.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+                .forEach { file ->
+                    if (!seenCanonicalFiles.add(file.canonicalPath)) return@forEach
+                    val relativePath = file.relativeTo(root).invariantSeparatorsPath
+                    seenPaths += relativePath
+                    if (relativePath.startsWith("ui/")) {
+                        seenPaths += relativePath.removePrefix("ui/")
+                    }
+                    val qualifiedPath = if (modulePrefix != null) {
+                        "$modulePrefix:$relativePath"
+                    } else {
+                        relativePath
+                    }
+                    violations += scanSource(relativePath, file.readText()).map { violation ->
+                        violation.copy(filePath = qualifiedPath)
+                    }
+                }
         }
         for (allowedFile in ALLOWED_AUDIO_PRIMITIVE_FILES.sorted()) {
             if (allowedFile !in seenPaths) {
                 violations += Violation(
                     filePath = allowedFile,
                     lineNumber = 1,
-                    modifierName = "stale-allowlist",
+                    modifierName = STALE_ALLOWLIST_VIOLATION,
                     line = "stale ALLOWED_AUDIO_PRIMITIVE_FILES entry (file not found in manifest roots)",
                 )
             }

@@ -1,6 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import android.webkit.WebView
+import androidx.annotation.OptIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,7 +37,9 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.AttachmentPoint
@@ -1313,5 +1321,63 @@ class SharedMediaSheetAccessibilityComposeTest {
         assertEquals(hcLook.controlBorder, hcBorder.color)
         assertEquals(2.dp, hcBorder.width)
         assertEquals(hcLook.cardShape, hcBorder.shape)
+    }
+
+    @OptIn(UnstableApi::class)
+    @Test
+    fun sharedMediaExoPlayerCanvasInflatesTextureBackedPlayerViewAndClearsPlayerOnRelease() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var showCanvas by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showCanvas) {
+                    SharedMediaExoPlayerCanvas(
+                        host = app.host,
+                        url = "https://public4.example/live.mp4",
+                        reloadNonce = 0,
+                        autoLoop = false,
+                        volume = 1f,
+                        onPlayerReady = {},
+                        onPlayingChanged = {},
+                        onError = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val playerViews = mutableListOf<PlayerView>()
+        fun collect(view: View) {
+            if (view is PlayerView) {
+                playerViews += view
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) {
+                    collect(view.getChildAt(i))
+                }
+            }
+        }
+        WindowInspector.getGlobalWindowViews().forEach(::collect)
+
+        assertEquals("Expected exactly one PlayerView in SharedMediaExoPlayerCanvas", 1, playerViews.size)
+        val playerView = playerViews.single()
+        val videoSurface = playerView.videoSurfaceView
+        assertTrue(
+            "Expected SharedMediaExoPlayerCanvas PlayerView to use TextureView, got ${videoSurface?.javaClass?.name}",
+            videoSurface is TextureView,
+        )
+        assertFalse(
+            "SharedMediaExoPlayerCanvas PlayerView must not use SurfaceView",
+            videoSurface is SurfaceView,
+        )
+        assertFalse("SharedMediaExoPlayerCanvas must keep PlayerView controls disabled", playerView.useController)
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, playerView.layoutParams.width)
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, playerView.layoutParams.height)
+        assertNotNull("Expected PlayerView to bind ExoPlayer while mounted", playerView.player)
+
+        showCanvas = false
+        composeRule.waitForIdle()
+        assertNull("Expected AndroidView onRelease to clear PlayerView.player", playerView.player)
     }
 }

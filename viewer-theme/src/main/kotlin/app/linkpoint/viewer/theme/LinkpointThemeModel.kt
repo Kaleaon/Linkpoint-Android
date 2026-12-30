@@ -999,7 +999,7 @@ fun buildLinkpointExtraColors(
     }
     val trackOutline = ColorContrast.ensureMinContrastAgainstAll(
         fg = rawOutv,
-        backgrounds = listOf(bg, surf, surf2, trackFill, hudScrim),
+        backgrounds = listOf(bg, surf, surf2, surfaces.surfHighest, trackFill, hudScrim),
         minRatio = panelChromeFloor,
     )
     val reticleHalo = ColorContrast.bestOnColor(
@@ -1576,7 +1576,7 @@ fun buildLinkpointExtraColors(
     }
     val trackOutline = ColorContrast.ensureMinContrastAgainstAll(
         fg = rawOutv,
-        backgrounds = listOf(bg, surf, surf2, trackFill, hudScrim),
+        backgrounds = listOf(bg, surf, surf2, surfaces.surfHighest, trackFill, hudScrim),
         minRatio = panelChromeFloor,
     )
     val reticleHalo = ColorContrast.bestOnColor(

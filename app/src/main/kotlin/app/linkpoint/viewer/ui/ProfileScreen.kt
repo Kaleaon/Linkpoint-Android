@@ -942,8 +942,8 @@ private fun ProfileHeroHeader(
     val look = LocalLinkpointLook.current
     val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
     val bannerColors = resolveProfileHeroBannerColors(cs, useFlatWireframeChrome = useFlatWireframeChrome)
-    val bannerShape = MaterialTheme.shapes.medium
-    val portraitShape = MaterialTheme.shapes.medium
+    val bannerShape = look.cardShape
+    val portraitShape = look.cardShape
     val bannerHeight = 158.dp
     val portraitOverlap = 36.dp
 

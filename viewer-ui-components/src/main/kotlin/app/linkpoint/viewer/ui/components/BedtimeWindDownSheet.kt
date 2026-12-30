@@ -57,7 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
-import app.linkpoint.viewer.ui.resolveShellRuleWidth
+import app.linkpoint.viewer.ui.resolveHighContrastShellRuleWidth
 import kotlin.math.roundToInt
 
 /** Standard duration preset pills shown in [BedtimeWindDownSheet]. */
@@ -73,7 +73,10 @@ fun SleepTimerChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     minTouchTarget: Dp = LocalLinkpointLook.current.densityTokens.minTouchTarget,
-    borderWidth: Dp = resolveShellRuleWidth(LocalLinkpointLayout.current.borderWidth),
+    borderWidth: Dp = resolveHighContrastShellRuleWidth(
+        LocalLinkpointLayout.current.borderWidth,
+        LocalLinkpointLook.current.controlBorderWidth,
+    ),
     compactInactive: Boolean = true,
     playInteractionSound: Boolean = false,
 ) {
@@ -210,8 +213,6 @@ fun BedtimeWindDownSheetContent(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
-    val layout = LocalLinkpointLayout.current
-    val ruleWidth = resolveShellRuleWidth(layout.borderWidth)
     val minTouchTarget = look.densityTokens.minTouchTarget.coerceAtLeast(48.dp)
     val performHaptic = rememberHapticPerformer()
 
@@ -483,7 +484,7 @@ fun BedtimeWindDownSheetContent(
                         },
                         modifier = Modifier.testTag("bedtime_action_pause"),
                     )
-                    ThemedHorizontalDivider(thickness = ruleWidth)
+                    ThemedHorizontalDivider(modifier = Modifier.testTag("bedtime_action_divider_1"))
                     BedtimeActionRadioRow(
                         label = viewerStringResource("bedtime_wind_down_action_away", "Pause + Set Away"),
                         isSelected = selectedAction == SleepTimerPostFadeAction.PAUSE_AND_AWAY,
@@ -493,7 +494,7 @@ fun BedtimeWindDownSheetContent(
                         },
                         modifier = Modifier.testTag("bedtime_action_away"),
                     )
-                    ThemedHorizontalDivider(thickness = ruleWidth)
+                    ThemedHorizontalDivider(modifier = Modifier.testTag("bedtime_action_divider_2"))
                     BedtimeActionRadioRow(
                         label = viewerStringResource("bedtime_wind_down_action_disconnect", "Pause + Disconnect"),
                         isSelected = selectedAction == SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT,

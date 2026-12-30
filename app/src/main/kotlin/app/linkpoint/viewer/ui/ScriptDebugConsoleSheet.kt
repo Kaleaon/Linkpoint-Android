@@ -73,6 +73,7 @@ import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -92,6 +93,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -943,7 +945,8 @@ fun ScriptDebugConsoleSheet(
                     )
                 }
             }
-            val commandField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            val commandFocusController = remember { MovableFocusController(null) }
+            val commandField = rememberMovableSlot(focusController = commandFocusController) { fieldModifier ->
                 ThemedTextField(
                     value = commandInput,
                     onValueChange = { commandInput = it },
@@ -1002,6 +1005,7 @@ fun ScriptDebugConsoleSheet(
                     minExpandedWidth = 420.dp,
                     collapseFontScale = 1.25f,
                 )
+                commandFocusController.onTransitionKey(useTwoRowComposer)
                 if (useTwoRowComposer) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
