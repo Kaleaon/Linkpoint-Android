@@ -261,6 +261,7 @@ class WorldRenderer(
     internal var flexiFrameCounter = 0L
     internal val texAnimDrawnIds = ArrayList<Long>()
     internal val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    internal var texAnimFrameCounter = 0L
     internal val multiFaceBlendDrawn = ArrayList<Drawn>()
 
     internal fun syncMultiFaceBlendTracking(d: Drawn) {
