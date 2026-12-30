@@ -200,6 +200,16 @@ TEST_KOTLIN_REL_PATHS = (
     TEST_KOTLIN_REL_PATH,
     ANDROID_TEST_KOTLIN_REL_PATH,
     WEAR_TEST_KOTLIN_REL_PATH,
+    Path("world/src/test/kotlin"),
+    Path("viewer-contracts/src/test/kotlin"),
+    Path("viewer-data/src/test/kotlin"),
+    Path("media-audio/src/test/kotlin"),
+    Path("viewer-host/src/test/kotlin"),
+    Path("viewer-theme/src/test/kotlin"),
+    Path("viewer-ui-state/src/test/kotlin"),
+    Path("viewer-ui-components/src/test/kotlin"),
+    Path("feature-build-studio/src/test/kotlin"),
+    Path("feature-settings/src/test/kotlin"),
 )
 APP_TEST_KOTLIN_REL_PATHS = TEST_KOTLIN_REL_PATHS
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
@@ -2092,7 +2102,10 @@ def find_duplicate_app_and_library_kotlin_path_violations(repo_root: Path) -> li
         if kt_file.is_file()
     }
     violations: list[str] = []
-    for lib_rel_root in NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS:
+    for lib_rel_root in (
+        *NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
+        *COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
+    ):
         lib_dir = repo_root / lib_rel_root
         if not lib_dir.is_dir():
             continue

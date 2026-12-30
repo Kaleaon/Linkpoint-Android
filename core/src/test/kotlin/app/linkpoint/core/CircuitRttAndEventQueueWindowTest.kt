@@ -31,6 +31,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -46,6 +47,9 @@ import java.util.concurrent.atomic.AtomicLong
  * [EventQueueTelemetryTracker].
  */
 class CircuitRttAndEventQueueWindowTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun receiveMatching(peer: DatagramSocket, messageId: Int, timeoutMs: Long = 2_000L): Packet {
         val deadline = System.currentTimeMillis() + timeoutMs
         val buf = ByteArray(2048)

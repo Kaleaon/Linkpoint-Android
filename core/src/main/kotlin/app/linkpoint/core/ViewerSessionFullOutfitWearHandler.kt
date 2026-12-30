@@ -739,8 +739,7 @@ internal fun ViewerSession.planWearOutfitItems(
         val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
             itemId = item.id,
             targetId = targetId,
-            attachmentPt = 0,
-            add = true,
+            intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
         )
         if (attachDecision.isAllowed) {
             validatedAttachmentItems += item
@@ -1417,6 +1416,17 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
         resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
     )
     val linkRequests = plan.linkRequests
+
+    if (parentId !in _inventory.value.loaded && !_capabilities.value["InventoryAPIv3"].isNullOrBlank()) {
+        try {
+            fetchInventoryFolder(parentId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Best-effort pre-load: if fetch fails, parentId remains unloaded so AISv3
+            // fault reconciliation fails closed rather than diffing an incomplete snapshot.
+        }
+    }
 
     val newFolderId = try {
         createInventoryFolderAsync(parentId, cleanName, folderType = 47)

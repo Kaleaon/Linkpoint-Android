@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
@@ -352,9 +354,11 @@ fun resolveThemedInlineStatusBannerStyle(
  * Shared theme-aware inline status banner applying [Modifier.linkpointAssertiveAlert]
  * (`LiveRegionMode.Assertive`, default when [tone] is [StatusBadgeTone.ERROR]) or
  * [Modifier.linkpointPoliteStatus] (`LiveRegionMode.Polite`, default for non-error tones) per
- * WCAG 2.2 SC 4.1.3 & SC 3.3.1 (Techniques ARIA19 & ARIA22), with optional [leadingContent]
- * (replacing [icon] for inline progress loaders), [trailingAction] (for inline refresh buttons),
- * and [bottomAction] (for full-width retry or override buttons) slots.
+ * WCAG 2.2 SC 4.1.3 & SC 3.3.1 (Techniques ARIA19 & ARIA22), with optional [title] (optionally
+ * marked as a programmatic heading via [markTitleAsHeading]), bounded [messageMaxLines] (ellipsized
+ * when bounded), [leadingContent] (replacing [icon] for inline progress loaders), [trailingAction]
+ * (for inline refresh or clear buttons), and [bottomAction] (for full-width retry or override
+ * buttons) slots.
  */
 @Composable
 fun ThemedInlineStatusBanner(
@@ -372,6 +376,10 @@ fun ThemedInlineStatusBanner(
     liveRegionAnnouncement: String? = null,
     trailingAction: (@Composable () -> Unit)? = null,
     bottomAction: (@Composable () -> Unit)? = null,
+    title: String? = null,
+    titleStyle: TextStyle = MaterialTheme.typography.titleSmall,
+    markTitleAsHeading: Boolean = false,
+    messageMaxLines: Int = Int.MAX_VALUE,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -446,12 +454,41 @@ fun ThemedInlineStatusBanner(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    Text(
-                        text = message,
-                        style = textStyle,
-                        color = foreground.contentColor,
-                        modifier = Modifier.weight(1f),
-                    )
+                    val messageOverflow = if (messageMaxLines < Int.MAX_VALUE) {
+                        TextOverflow.Ellipsis
+                    } else {
+                        TextOverflow.Clip
+                    }
+                    if (title != null) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = title,
+                                style = titleStyle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = foreground.contentColor,
+                                modifier = if (markTitleAsHeading) Modifier.linkpointHeading() else Modifier,
+                            )
+                            Text(
+                                text = message,
+                                style = textStyle,
+                                color = foreground.contentColor,
+                                maxLines = messageMaxLines,
+                                overflow = messageOverflow,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = message,
+                            style = textStyle,
+                            color = foreground.contentColor,
+                            maxLines = messageMaxLines,
+                            overflow = messageOverflow,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     trailingAction?.invoke()
                 }
                 bottomAction?.invoke()
