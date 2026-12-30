@@ -2066,6 +2066,11 @@
     <string name="world_build_rez_studio_plan_budget_label">Orçamento alvo: %1$d LI (%2$d restantes)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">A estimativa orientativa (~%1$d LI) excede o orçamento alvo (%2$d LI) em %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancelar</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Materialização cancelada. %1$d prim salvo. Toque em Retomar materialização para continuar sem duplicar prims nem taxas de envio.</item>
+        <item quantity="many">Materialização cancelada. %1$d prims salvos. Toque em Retomar materialização para continuar sem duplicar prims nem taxas de envio.</item>
+        <item quantity="other">Materialização cancelada. %1$d prims salvos. Toque em Retomar materialização para continuar sem duplicar prims nem taxas de envio.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Materialização cancelada. %1$d prim já foi materializado no mundo. Exclua os prims parciais antes de tentar novamente.</item>
         <item quantity="many">Materialização cancelada. %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
@@ -2163,6 +2168,11 @@
         <item quantity="other">A materialização parou antes de qualquer envio ou prim: faltam %1$d arquivos de dados de recursos incluídos referenciados. Exporte o plano novamente com seus recursos ou desative o envio de recursos incluídos.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Tempo esgotado aguardando ObjectUpdate do simulador para \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Falha na materialização (%2$s). %1$d prim salvo. Toque em Retomar materialização para continuar sem duplicar prims nem taxas de envio.</item>
+        <item quantity="many">Falha na materialização (%2$s). %1$d prims salvos. Toque em Retomar materialização para continuar sem duplicar prims nem taxas de envio.</item>
+        <item quantity="other">Falha na materialização (%2$s). %1$d prims salvos. Toque em Retomar materialização para continuar sem duplicar prims nem taxas de envio.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Falha ao materializar (%2$s). %1$d prim já foi materializado no mundo.</item>
         <item quantity="many">Falha ao materializar (%2$s). %1$d prims já foram materializados no mundo.</item>
@@ -2185,6 +2195,11 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Desconectado antes do envio do material PBR %1$d de %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Desconectado antes do envio da textura %1$d de %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Conexão perdida durante a materialização.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Conexão perdida (%2$s). %1$d prim salvo. Reconecte-se e toque em Retomar materialização para continuar sem duplicar prims nem taxas de envio.</item>
+        <item quantity="many">Conexão perdida (%2$s). %1$d prims salvos. Reconecte-se e toque em Retomar materialização para continuar sem duplicar prims nem taxas de envio.</item>
+        <item quantity="other">Conexão perdida (%2$s). %1$d prims salvos. Reconecte-se e toque em Retomar materialização para continuar sem duplicar prims nem taxas de envio.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Conexão perdida (%2$s). %1$d prim já foi materializado no mundo. Exclua os prims parciais antes de tentar novamente.</item>
         <item quantity="many">Conexão perdida (%2$s). %1$d prims já foram materializados no mundo. Exclua os prims parciais antes de tentar novamente.</item>
@@ -2251,6 +2266,7 @@
         <item quantity="many">%1$d prims foram removidos deste plano desde a última sincronização.</item>
         <item quantity="other">%1$d prims foram removidos deste plano desde a última sincronização.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Retomar materialização</string>
     <string name="world_build_rez_studio_plan_rez_button">Materializar plano</string>
     <string name="world_build_rez_studio_plan_section_external_import">Identidade do projeto importado</string>
     <string name="world_build_rez_studio_plan_section_plan">Plano selecionado</string>

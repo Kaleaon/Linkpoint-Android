@@ -1902,6 +1902,9 @@
     <string name="world_build_rez_studio_plan_budget_label">목표 예산: %1$d LI (%2$d 남음)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">참고 추정치(~%1$d LI)가 목표 예산(%2$d LI)을 %3$d LI 초과합니다.</string>
     <string name="world_build_rez_studio_plan_cancel_button">취소</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="other">레즈가 취소되었습니다. 프림 %1$d개가 저장되었습니다. 레즈 재개를 눌러 프림이나 업로드 수수료를 중복하지 않고 계속하세요.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">레즈가 취소되었습니다. 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
     </plurals>
@@ -1967,6 +1970,9 @@
         <item quantity="other">업로드나 프림 생성 전에 레즈가 중단되었습니다. 참조된 번들 자산 데이터 %1$d개가 없습니다. 자산을 포함해 플랜을 다시 내보내거나 번들 자산 업로드를 끄세요.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 시간이 초과되었습니다.</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="other">레즈에 실패했습니다(%2$s). 프림 %1$d개가 저장되었습니다. 레즈 재개를 눌러 프림이나 업로드 수수료를 중복하지 않고 계속하세요.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
     </plurals>
@@ -1983,6 +1989,9 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">PBR 재질 업로드(%1$d / %2$d) 전에 연결이 끊어졌습니다.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">텍스처 업로드 %1$d/%2$d 전에 연결이 끊어졌습니다.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">레즈 중 연결이 끊어졌습니다.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="other">연결이 끊어졌습니다(%2$s). 프림 %1$d개가 저장되었습니다. 다시 연결한 뒤 레즈 재개를 눌러 프림이나 업로드 수수료를 중복하지 않고 계속하세요.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">연결이 끊어졌습니다 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
     </plurals>
@@ -2033,6 +2042,7 @@
     <plurals name="world_build_rez_studio_plan_removed_prims_count">
         <item quantity="other">마지막 동기화 이후 이 계획에서 프림 %1$d개가 제거되었습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">레즈 재개</string>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
     <string name="world_build_rez_studio_plan_section_external_import">가져온 프로젝트 ID</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>

@@ -2312,6 +2312,14 @@
     <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">التقدير الإرشادي (~%1$d LI) يتجاوز الميزانية المستهدفة (%2$d LI) بمقدار %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">إلغاء</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="zero">تم إلغاء الإنشاء. تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">تم إلغاء الإنشاء. تم حفظ كائن واحد (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">تم إلغاء الإنشاء. تم حفظ كائنين (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">تم إلغاء الإنشاء. تم حفظ %1$d كائنات. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">تم إلغاء الإنشاء. تم حفظ %1$d كائنًا. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">تم إلغاء الإنشاء. تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="zero">تم إلغاء الإنشاء. لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">تم إلغاء الإنشاء. تم إنشاء كائن واحد (%1$d) في العالم بالفعل. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -2457,6 +2465,14 @@
         <item quantity="other">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات %1$d أصل مدمج مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="zero">فشل الإنشاء (%2$s). تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">فشل الإنشاء (%2$s). تم حفظ كائن واحد (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">فشل الإنشاء (%2$s). تم حفظ كائنين (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">فشل الإنشاء (%2$s). تم حفظ %1$d كائنات. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">فشل الإنشاء (%2$s). تم حفظ %1$d كائنًا. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">فشل الإنشاء (%2$s). تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">فشل الإنشاء (%2$s). تم إنشاء كائن واحد (%1$d) في العالم.</item>
@@ -2488,6 +2504,14 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">انقطع الاتصال قبل رفع مادة PBR رقم %1$d من %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">انقطع الاتصال قبل رفع الخامة %1$d من %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">فُقد الاتصال أثناء الإنشاء.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="zero">انقطع الاتصال (%2$s). تم حفظ %1$d كائن. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">انقطع الاتصال (%2$s). تم حفظ كائن واحد (%1$d). أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">انقطع الاتصال (%2$s). تم حفظ كائنين (%1$d). أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">انقطع الاتصال (%2$s). تم حفظ %1$d كائنات. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">انقطع الاتصال (%2$s). تم حفظ %1$d كائنًا. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">انقطع الاتصال (%2$s). تم حفظ %1$d كائن. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="zero">انقطع الاتصال (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d). احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
         <item quantity="one">انقطع الاتصال (%2$s). تم إنشاء كائن واحد (%1$d) في العالم. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -2578,6 +2602,7 @@
         <item quantity="many">تمت إزالة %1$d كائنًا من هذه الخطة منذ آخر مزامنة.</item>
         <item quantity="other">تمت إزالة %1$d كائن من هذه الخطة منذ آخر مزامنة.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">استئناف الإنشاء</string>
     <string name="world_build_rez_studio_plan_rez_button">إنشاء الخطة</string>
     <string name="world_build_rez_studio_plan_section_external_import">هوية المشروع المستورد</string>
     <string name="world_build_rez_studio_plan_section_plan">الخطة المحددة</string>
