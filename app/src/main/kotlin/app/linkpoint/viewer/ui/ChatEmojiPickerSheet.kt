@@ -263,12 +263,15 @@ internal fun ChatEmojiPickerSheet(
             )
         }
         val emojiGrid: @Composable (Modifier) -> Unit = { gridModifier ->
+            // guardrail-allow-unbounded-adaptive-grid: 48dp icon-only emoji cells intentionally stay in a dense multi-column grid
             CompactChromeAdaptiveGrid(
                 sections = gridSections,
                 minCellSize = EMOJI_GRID_CELL_MIN_SIZE,
                 contentPadding = PaddingValues(bottom = density.listSpacing),
                 horizontalSpacing = density.microSpacing,
                 verticalSpacing = density.microSpacing,
+                maxColumns = 8,
+                collapseFontScale = null,
                 modifier = gridModifier.testTag("chat_emoji_picker_grid"),
             ) { entry ->
                 EmojiGridCell(

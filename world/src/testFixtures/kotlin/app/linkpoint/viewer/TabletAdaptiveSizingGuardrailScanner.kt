@@ -23,9 +23,12 @@ import java.io.File
  *    `ResponsiveLazyColumn` / `effectiveResponsiveMaxWidth`) to hardcoded `maxWidth <= 840.dp`
  *    without `PanelContentWidthPolicy.WIDE_GRID` or `PanelContentWidthPolicy.FULL_WORKSPACE`
  *    unless opted out with `// guardrail-allow-grid-width-clamp: <reason>`.
- * 4. Lazy tile grids (`LazyVerticalGrid`) must not use raw `GridCells.Adaptive(...)` (use
- *    `ResponsiveLazyTileGrid` so large font scales collapse to 1 column and tablets cap at 4
- *    columns) unless opted out with `// guardrail-allow-unbounded-adaptive-grid: <reason>`.
+ * 4. Lazy tile grids (`LazyVerticalGrid`, including inside `CompactChromeScrollContract.kt`) must
+ *    not use raw `GridCells.Adaptive(...)` (use `ResponsiveLazyTileGrid` or `GridCells.Fixed` with
+ *    `resolveAdaptiveTileColumnCount` so large font scales collapse to 1 column and tablets cap at
+ *    4 columns), and `CompactChromeAdaptiveGrid` callers must not disable `collapseFontScale` or
+ *    exceed `maxColumns = 4`, unless opted out with
+ *    `// guardrail-allow-unbounded-adaptive-grid: <reason>`.
  * 5. Single-column containers (`ResponsiveScreenContainer`, `ResponsiveLazyColumn`,
  *    `ThemedToolPanel`, or `effectiveResponsiveMaxWidth`) must not unconditionally apply
  *    `PanelContentWidthPolicy.WIDE_GRID` or `PanelContentWidthPolicy.FULL_WORKSPACE` to
@@ -116,7 +119,12 @@ object TabletAdaptiveSizingGuardrailScanner {
         """\b(LazyVerticalGrid|CompactChromeAdaptiveGrid|AdaptiveTileGrid|ResponsiveLazyTileGrid)\s*\(""",
     )
     private val LAZY_VERTICAL_GRID_CALL_RE = Regex("""\bLazyVerticalGrid\s*\(""")
+    private val COMPACT_CHROME_ADAPTIVE_GRID_CALL_RE = Regex("""\bCompactChromeAdaptiveGrid\s*\(""")
     private val GRID_CELLS_ADAPTIVE_RE = Regex("""\bGridCells\s*\.\s*Adaptive\s*\(""")
+    private val COLLAPSE_FONT_SCALE_DISABLED_RE = Regex(
+        """\bcollapseFontScale\s*=\s*(?:null|Float\s*\.\s*POSITIVE_INFINITY)\b""",
+    )
+    private val MAX_COLUMNS_ARG_RE = Regex("""\bmaxColumns\s*=\s*(\d+)\b""")
     private val WIDTH_CONTAINER_CALL_RE = Regex(
         """\b(ResponsiveScreenContainer|ResponsiveLazyColumn|effectiveResponsiveMaxWidth)\s*\(""",
     )
@@ -166,10 +174,23 @@ object TabletAdaptiveSizingGuardrailScanner {
     fun scanUiSources(sources: Map<String, String>): List<String> {
         val indexedFiles = mutableListOf<IndexedFile>()
         val repoHelpers = mutableMapOf<String, MutableList<HelperBody>>()
+        val violations = mutableListOf<String>()
 
         for ((fileName, source) in sources) {
             val baseName = fileName.substringAfterLast('/')
-            if (baseName in EXCLUDED_INFRA_FILES) continue
+            if (baseName in EXCLUDED_INFRA_FILES) {
+                if (baseName == "CompactChromeScrollContract.kt") {
+                    val rawLines = source.lines()
+                    val masked = CompactChromeLazyScrollGuardrailScanner.maskCommentsAndStrings(source)
+                    scanUnboundedAdaptiveGrids(
+                        fileName = fileName,
+                        masked = masked,
+                        rawLines = rawLines,
+                        violations = violations,
+                    )
+                }
+                continue
+            }
             val rawLines = source.lines()
             val masked = CompactChromeLazyScrollGuardrailScanner.maskCommentsAndStrings(source)
             val localHelpers = indexComposableFunctions(fileName, masked, rawLines)
@@ -184,7 +205,6 @@ object TabletAdaptiveSizingGuardrailScanner {
             }
         }
 
-        val violations = mutableListOf<String>()
         for (indexed in indexedFiles) {
             scanShellHeightClamps(
                 indexed = indexed,
@@ -484,6 +504,39 @@ object TabletAdaptiveSizingGuardrailScanner {
             violations += "$fileName:$adaptiveLine uses raw GridCells.Adaptive inside LazyVerticalGrid; " +
                 "use ResponsiveLazyTileGrid so large font scales collapse to 1 column and tablets cap at 4 columns, " +
                 "or document an exception with // $ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT <reason>."
+        }
+
+        for (gridMatch in COMPACT_CHROME_ADAPTIVE_GRID_CALL_RE.findAll(masked)) {
+            val (args, _, _) = extractCallArgsAndTrailingLambda(masked, gridMatch.range.last)
+            if (args.isEmpty()) continue
+            val callLine = lineNumberAt(masked, gridMatch.range.first)
+
+            val disabledCollapseMatch = COLLAPSE_FONT_SCALE_DISABLED_RE.find(args)
+            if (disabledCollapseMatch != null) {
+                val argLine = lineNumberAt(masked, gridMatch.range.last + disabledCollapseMatch.range.first)
+                if (
+                    !hasAllowCommentNearLine(rawLines, argLine, ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT) &&
+                    !hasAllowCommentNearLine(rawLines, callLine, ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT)
+                ) {
+                    violations += "$fileName:$argLine disables collapseFontScale on CompactChromeAdaptiveGrid; " +
+                        "keep the default 1.5x single-column collapse for readable cards, " +
+                        "or document an exception with // $ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT <reason>."
+                }
+            }
+
+            val maxColumnsMatch = MAX_COLUMNS_ARG_RE.find(args)
+            val maxColumnsValue = maxColumnsMatch?.groupValues?.get(1)?.toIntOrNull()
+            if (maxColumnsMatch != null && maxColumnsValue != null && maxColumnsValue > 4) {
+                val argLine = lineNumberAt(masked, gridMatch.range.last + maxColumnsMatch.range.first)
+                if (
+                    !hasAllowCommentNearLine(rawLines, argLine, ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT) &&
+                    !hasAllowCommentNearLine(rawLines, callLine, ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT)
+                ) {
+                    violations += "$fileName:$argLine sets maxColumns = $maxColumnsValue (> 4) on CompactChromeAdaptiveGrid; " +
+                        "cap card grids at maxColumns <= 4 on wide sheets, " +
+                        "or document an exception with // $ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT <reason>."
+                }
+            }
         }
     }
 
