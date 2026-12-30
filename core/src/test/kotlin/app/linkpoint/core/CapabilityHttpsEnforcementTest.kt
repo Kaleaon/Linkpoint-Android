@@ -31,6 +31,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.InetAddress
 import java.util.UUID
@@ -38,6 +39,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class CapabilityHttpsEnforcementTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val agentId = UUID.fromString("11111111-1111-4111-8111-111111111111")
     private val peerId = UUID.fromString("22222222-2222-4222-8222-222222222222")

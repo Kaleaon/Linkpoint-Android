@@ -43,10 +43,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaInventoryMutationGateTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class RecordingUdpSender : UdpInventoryPacketSender {
         val calls = ArrayList<String>()

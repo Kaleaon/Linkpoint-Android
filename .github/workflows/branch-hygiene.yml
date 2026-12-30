@@ -10,7 +10,7 @@ name: Branch Hygiene
 
 on:
   schedule:
-    - cron: '0 */12 * * *'
+    - cron: '0 */3 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -33,6 +33,14 @@ on:
         description: 'Maximum age in days before closed-unmerged or SHA-mismatch branches undergo archive-backed expiry'
         type: number
         default: 14
+      orphan_severe_drift_commits:
+        description: 'Minimum commits behind origin/main for severe-drift fast-track orphan branch expiry'
+        type: number
+        default: 1000
+      orphan_min_age_days:
+        description: 'Minimum age in days (safety floor) before drift-aware orphan branch expiry applies'
+        type: number
+        default: 1
       archive_ref_prefix:
         description: 'Lightweight archive ref/tag prefix pushed and verified before expiring non-noop branches'
         type: string
@@ -117,6 +125,8 @@ jobs:
           INPUT_MIN_COMMITS_BEHIND: ${{ inputs.min_commits_behind }}
           INPUT_CLEAN_GRACE_DAYS: ${{ inputs.clean_grace_days }}
           INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS: ${{ inputs.closed_sha_mismatch_max_age_days }}
+          INPUT_ORPHAN_SEVERE_DRIFT_COMMITS: ${{ inputs.orphan_severe_drift_commits }}
+          INPUT_ORPHAN_MIN_AGE_DAYS: ${{ inputs.orphan_min_age_days }}
           INPUT_ARCHIVE_REF_PREFIX: ${{ inputs.archive_ref_prefix }}
           INPUT_EXPIRE_STALE_AUTOMATED_PRS: ${{ inputs.expire_stale_automated_prs }}
           INPUT_AUTOMATED_PR_TTL_DAYS: ${{ inputs.automated_pr_ttl_days }}
@@ -173,6 +183,8 @@ jobs:
           MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"
           CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"
           CLOSED_SHA_MISMATCH_MAX_AGE_DAYS="${INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS:-14}"
+          ORPHAN_SEVERE_DRIFT_COMMITS="${INPUT_ORPHAN_SEVERE_DRIFT_COMMITS:-1000}"
+          ORPHAN_MIN_AGE_DAYS="${INPUT_ORPHAN_MIN_AGE_DAYS:-1}"
           ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-archive/post-merge/}"
           AUTOMATED_PR_TTL_DAYS="${INPUT_AUTOMATED_PR_TTL_DAYS:-7}"
           AUTOMATED_PR_GRACE_HOURS="${INPUT_AUTOMATED_PR_GRACE_HOURS:-48}"
@@ -199,6 +211,8 @@ jobs:
             --min-commits-behind "${MIN_COMMITS_BEHIND}"
             --clean-grace-days "${CLEAN_GRACE_DAYS}"
             --closed-sha-mismatch-max-age-days "${CLOSED_SHA_MISMATCH_MAX_AGE_DAYS}"
+            --orphan-severe-drift-commits "${ORPHAN_SEVERE_DRIFT_COMMITS}"
+            --orphan-min-age-days "${ORPHAN_MIN_AGE_DAYS}"
             --prefix ""
             --repo "${GITHUB_REPOSITORY}"
             --protect import-build
@@ -240,6 +254,8 @@ jobs:
             STALE_ARGS=(
               --prune-stale-without-pr
               --min-commits-behind "${MIN_COMMITS_BEHIND}"
+              --orphan-severe-drift-commits "${ORPHAN_SEVERE_DRIFT_COMMITS}"
+              --orphan-min-age-days "${ORPHAN_MIN_AGE_DAYS}"
               --prefix ""
               --repo "${GITHUB_REPOSITORY}"
               --protect import-build
@@ -285,7 +301,7 @@ jobs:
             python3 tools/ci/prune_merged_branches.py "${AUTOMATED_PR_ARGS[@]}" 2>&1 | tee "${AUTOMATED_PR_LOG}" || AUTOMATED_PR_EXIT=$?
           fi
 
-          export DRY_RUN PRUNE_STALE EXPIRE_STALE_AUTOMATED_PRS MIN_COMMITS_BEHIND CLEAN_GRACE_DAYS CLOSED_SHA_MISMATCH_MAX_AGE_DAYS ARCHIVE_REF_PREFIX AUTOMATED_PR_TTL_DAYS AUTOMATED_PR_GRACE_HOURS AUTOMATED_PR_MAX_CLOSURES AUTOMATED_PR_SEVERE_DRIFT_COMMITS AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS MERGED_LOG RECOVERY_LOG STALE_LOG AUTOMATED_PR_LOG MERGED_REPORT STALE_REPORT AUTOMATED_PR_REPORT MERGED_EXIT RECOVERY_EXIT RECOVERY_RAN STALE_EXIT STALE_RAN AUTOMATED_PR_EXIT AUTOMATED_PR_RAN
+          export DRY_RUN PRUNE_STALE EXPIRE_STALE_AUTOMATED_PRS MIN_COMMITS_BEHIND CLEAN_GRACE_DAYS CLOSED_SHA_MISMATCH_MAX_AGE_DAYS ORPHAN_SEVERE_DRIFT_COMMITS ORPHAN_MIN_AGE_DAYS ARCHIVE_REF_PREFIX AUTOMATED_PR_TTL_DAYS AUTOMATED_PR_GRACE_HOURS AUTOMATED_PR_MAX_CLOSURES AUTOMATED_PR_SEVERE_DRIFT_COMMITS AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS MERGED_LOG RECOVERY_LOG STALE_LOG AUTOMATED_PR_LOG MERGED_REPORT STALE_REPORT AUTOMATED_PR_REPORT MERGED_EXIT RECOVERY_EXIT RECOVERY_RAN STALE_EXIT STALE_RAN AUTOMATED_PR_EXIT AUTOMATED_PR_RAN
           python3 - <<'PY'
           import json
           import os
@@ -309,6 +325,8 @@ jobs:
           min_behind = os.environ.get("MIN_COMMITS_BEHIND", "250")
           clean_grace_days = os.environ.get("CLEAN_GRACE_DAYS", "2")
           closed_sha_mismatch_max_age = os.environ.get("CLOSED_SHA_MISMATCH_MAX_AGE_DAYS", "14")
+          orphan_severe_drift_commits = os.environ.get("ORPHAN_SEVERE_DRIFT_COMMITS", "1000")
+          orphan_min_age_days = os.environ.get("ORPHAN_MIN_AGE_DAYS", "1")
           archive_ref_prefix = (os.environ.get("ARCHIVE_REF_PREFIX") or "").strip()
           automated_pr_ttl_days = os.environ.get("AUTOMATED_PR_TTL_DAYS", "7")
           automated_pr_grace_hours = os.environ.get("AUTOMATED_PR_GRACE_HOURS", "48")
@@ -452,9 +470,17 @@ jobs:
                   f"- **Expiry thresholds:** `min_commits_behind={min_behind}`, "
                   f"`clean_grace_days={clean_grace_days}`, "
                   f"`closed_sha_mismatch_max_age_days={closed_sha_mismatch_max_age}`, "
+                  f"`orphan_severe_drift_commits={orphan_severe_drift_commits}`, "
+                  f"`orphan_min_age_days={orphan_min_age_days}`, "
                   f"`archive_ref_prefix=`{archive_summary}"
               ),
-              f"- **Archive-backed stale PR-less expiry:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for PR-less orphans, `14` for conflicting/clean post-merge and closed-unmerged/SHA-mismatch branches)",
+              (
+                  f"- **Archive-backed stale PR-less expiry:** `{str(prune_stale).lower()}` "
+                  f"(`min_commits_behind={min_behind}`, `max_age_days=7` for PR-less orphans, "
+                  f"`orphan_severe_drift_commits={orphan_severe_drift_commits}`, "
+                  f"`orphan_min_age_days={orphan_min_age_days}`, "
+                  "`14` for conflicting/clean post-merge and closed-unmerged/SHA-mismatch branches)"
+              ),
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",

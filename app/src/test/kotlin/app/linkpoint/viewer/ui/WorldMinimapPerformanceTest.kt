@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.parcel.ParcelOverlayFlags
 import app.linkpoint.core.parcel.ParcelOverlayGrid
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
@@ -54,6 +55,8 @@ import android.graphics.Canvas as AndroidCanvas
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WorldMinimapPerformanceTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

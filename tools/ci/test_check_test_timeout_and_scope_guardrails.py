@@ -12,9 +12,11 @@ import unittest
 from check_test_timeout_and_scope_guardrails import (
     ANDROID_LIBRARY_PLUGIN_REL,
     TEST_CONFIG_HELPERS_REL,
+    TIMEOUT_ALLOWLIST_REL,
     check_repository,
     check_unbounded_latch_awaits,
     check_uncancelled_coroutine_scopes,
+    has_enforcing_per_method_timeout,
     main,
     strip_kotlin_comments_and_strings,
 )
@@ -58,14 +60,21 @@ def _seed_valid_repo(root: Path) -> None:
     _write(
         root / "core/src/test/kotlin/SampleCoreTest.kt",
         """
+        import app.linkpoint.core.TestTimeoutRule
         import java.util.concurrent.CountDownLatch
         import java.util.concurrent.TimeUnit
         import kotlinx.coroutines.CompletableDeferred
         import kotlinx.coroutines.CoroutineScope
         import kotlinx.coroutines.Dispatchers
         import kotlinx.coroutines.cancel
+        import org.junit.Rule
+        import org.junit.Test
 
         class SampleCoreTest {
+            @get:Rule
+            val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+            @Test
             fun ok() {
                 val latch = CountDownLatch(1)
                 assert(latch.await(5_000L, TimeUnit.MILLISECONDS))
@@ -92,7 +101,11 @@ def _seed_valid_repo(root: Path) -> None:
     _write(
         root / "world/src/test/kotlin/SampleWorldTest.kt",
         """
-        class SampleWorldTest {
+        import app.linkpoint.core.TimedUnitTest
+        import org.junit.Test
+
+        class SampleWorldTest : TimedUnitTest() {
+            @Test
             fun commentAndStringIgnored() {
                 // val latch = CountDownLatch(1); latch.await()
                 val doc = "CoroutineScope(Dispatchers.IO).launch {}"
@@ -132,6 +145,139 @@ class TestCheckTestTimeoutAndScopeGuardrails(unittest.TestCase):
                 any("mockgrid/build.gradle.kts" in err for err in errors),
                 f"Expected missing watchdog error for mockgrid, got {errors}",
             )
+
+    def test_new_uncovered_test_file_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            _write(
+                root / "core/src/test/kotlin/UncoveredNewTest.kt",
+                """
+                import org.junit.Test
+
+                class UncoveredNewTest {
+                    @Test
+                    fun fastCheck() = Unit
+                }
+                """,
+            )
+            errors, _ = check_repository(root)
+            self.assertTrue(
+                any("UncoveredNewTest.kt" in err and "lacks per-method timeout enforcement" in err for err in errors),
+                f"Expected uncovered test error, got {errors}",
+            )
+
+    def test_hang_prone_test_without_timeout_is_rejected_even_if_allowlisted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            rel = "world/src/test/kotlin/HangProneRegressionTest.kt"
+            _write(
+                root / rel,
+                """
+                import kotlinx.coroutines.runBlocking
+                import org.junit.Test
+
+                class HangProneRegressionTest {
+                    @Test
+                    fun blocks() = runBlocking { }
+                }
+                """,
+            )
+            _write(root / TIMEOUT_ALLOWLIST_REL, f"{rel}\n")
+            errors, _ = check_repository(root)
+            self.assertTrue(
+                any("HangProneRegressionTest.kt" in err and "hang-prone unit test" in err for err in errors),
+                f"Expected hang-prone rejection even when allowlisted, got {errors}",
+            )
+
+    def test_stale_allowlist_entry_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            _write(
+                root / TIMEOUT_ALLOWLIST_REL,
+                "core/src/test/kotlin/SampleCoreTest.kt\n",
+            )
+            errors, _ = check_repository(root)
+            self.assertTrue(
+                any("stale entry 'core/src/test/kotlin/SampleCoreTest.kt'" in err for err in errors),
+                f"Expected stale allowlist error, got {errors}",
+            )
+
+    def test_allowlisted_legacy_non_hang_prone_test_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            rel = "core/src/test/kotlin/LegacyPureTest.kt"
+            _write(
+                root / rel,
+                """
+                import org.junit.Test
+
+                class LegacyPureTest {
+                    @Test
+                    fun pureMath() = Unit
+                }
+                """,
+            )
+            _write(root / TIMEOUT_ALLOWLIST_REL, f"{rel}\n")
+            errors, stats = check_repository(root)
+            self.assertEqual([], errors)
+            self.assertEqual(1, stats["timeout_allowlisted_test_files"])
+
+    def test_timeout_detection_patterns(self) -> None:
+        self.assertTrue(
+            has_enforcing_per_method_timeout(
+                """
+                class RuleTest {
+                    @get:Rule
+                    val timeoutRule = TestTimeoutRule.fromSystemProperty()
+                    @Test fun a() = Unit
+                }
+                """
+            )
+        )
+        self.assertTrue(
+            has_enforcing_per_method_timeout(
+                """
+                class JUnitTimeoutTest {
+                    @get:Rule
+                    val timeout = Timeout.seconds(30)
+                    @Test fun a() = Unit
+                }
+                """
+            )
+        )
+        self.assertTrue(
+            has_enforcing_per_method_timeout(
+                """
+                class SubclassTest : TimedUnitTest() {
+                    @Test fun a() = Unit
+                }
+                """
+            )
+        )
+        self.assertTrue(
+            has_enforcing_per_method_timeout(
+                """
+                class AnnotatedTest {
+                    @Test(timeout = 5_000L) fun a() = Unit
+                    @Test(expected = IllegalStateException::class, timeout = 5_000L) fun b() = Unit
+                }
+                """
+            )
+        )
+        self.assertFalse(
+            has_enforcing_per_method_timeout(
+                """
+                class PartiallyAnnotatedTest {
+                    @Test(timeout = 5_000L) fun a() = Unit
+                    @Test fun b() = Unit
+                }
+                """
+            )
+        )
 
     def test_unbounded_countdown_latch_await_fails(self) -> None:
         source = strip_kotlin_comments_and_strings(
@@ -229,6 +375,7 @@ class TestCheckTestTimeoutAndScopeGuardrails(unittest.TestCase):
         self.assertEqual([], errors)
         self.assertGreaterEqual(stats["modules_checked"], 8)
         self.assertGreater(stats["test_files_scanned"], 100)
+        self.assertGreater(stats["timeout_covered_test_files"], 1000)
 
 
 if __name__ == "__main__":

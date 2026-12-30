@@ -31,11 +31,7 @@ object ActiveForegroundAlphaScanner {
      * active foreground alpha can be introduced anywhere; zero allowance for any of the
      * audited contrast-fix files (except ChatScreen's unrelated historical body text).
      */
-    val LEGACY_ALLOWLIST: Map<String, Int> = mapOf(
-        "ChatComposer.kt" to 1,
-        "ChatTranscriptRowStyle.kt" to 1,
-        "LslScriptEditorDialog.kt" to 1,
-    )
+    val LEGACY_ALLOWLIST: Map<String, Int> = emptyMap()
 
     private const val SEMANTIC_FOREGROUND_TOKENS =
         "onPrimary|onPrimaryContainer|onSecondary|onSecondaryContainer|onTertiary|onTertiaryContainer|" +
@@ -120,13 +116,35 @@ object ActiveForegroundAlphaScanner {
 
     private val PASCAL_CALL_REGEX = Regex("""(?<![A-Za-z0-9_.])([A-Z][A-Za-z0-9_]*)\s*\(""")
 
-    fun resolveAppUiRoot(): File {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate app/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
+    fun resolveUiRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
+
+    fun resolveAppUiRoot(): File = resolveUiRoots().first()
+
+    fun scanDirectories(
+        uiRoots: List<File> = resolveUiRoots(),
+        allowlist: Map<String, Int> = LEGACY_ALLOWLIST,
+    ): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        val observedCounts = linkedMapOf<String, Int>()
+        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(uiRoots)) {
+            val found = scanSource(relativePath, file.readText())
+            observedCounts[relativePath] = (observedCounts[relativePath] ?: 0) + found.size
+            val allowedCount = allowlist[relativePath] ?: 0
+            if (found.size > allowedCount) {
+                violations += found
+            }
+        }
+        for ((relativePath, allowedCount) in allowlist) {
+            val observed = observedCounts[relativePath] ?: 0
+            if (observed < allowedCount) {
+                violations += Violation(
+                    filePath = relativePath,
+                    lineNumber = 1,
+                    line = "stale allowlist entry (observed=$observed, allowed=$allowedCount; tighten or remove from LEGACY_ALLOWLIST)",
+                )
+            }
+        }
+        return violations
     }
 
     fun scanDirectory(

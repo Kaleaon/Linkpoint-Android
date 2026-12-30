@@ -36,11 +36,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
@@ -53,7 +56,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -73,6 +78,39 @@ import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import java.util.UUID
+
+internal fun formatWorldChatMiniFeedLine(
+    entry: ChatEntry,
+    translatedBody: String? = null,
+    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    hideNames: Boolean = false,
+    selfId: UUID? = null,
+    anonymousResidentLabel: String = PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME,
+): Pair<String, String> {
+    val displaySender = NearbyChatNamePolicy.displayChatEntrySender(
+        entry = entry,
+        selfId = selfId,
+        canShowNames = !hideNames,
+        localizedFallback = anonymousResidentLabel,
+        systemNoticeLabel = labels.systemNotice,
+    )
+    val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
+        fromName = displaySender,
+        outgoing = entry.outgoing,
+        labels = labels,
+    )
+    val rawBody = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(entry, labels)
+    val body = if (entry.kind == ChatKind.SYSTEM && hideNames) {
+        PrivacyShieldPolicy.redactSystemChatText(
+            rawText = rawBody,
+            hideNames = true,
+            residentFallback = anonymousResidentLabel,
+        )
+    } else {
+        rawBody
+    }
+    return senderHeader to body
+}
 
 /**
  * Contrast-verified Pip-Boy chrome and text colors for [WorldChatMiniFeed] over worst-case 3D
@@ -274,6 +312,8 @@ internal fun WorldChatMiniFeed(
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
     chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     friendIds: Set<UUID> = emptySet(),
+    hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
+    selfId: UUID? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -286,6 +326,7 @@ internal fun WorldChatMiniFeed(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val pipBoyMonoFont = if (isPipBoy && !dyslexiaReadingModeEnabled) look.monoFontFamily else null
     val chatAnnounceLabels = chatAnnouncementLabels()
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
     val listState = rememberLazyListState()
     val scrollItems = remember(lines) {
         lines.map { TranscriptScrollItem(id = it.id, isOutgoing = it.outgoing) }
@@ -305,7 +346,7 @@ internal fun WorldChatMiniFeed(
             Modifier.stargateTacticalFrame(
                 borderColor = tactical.border,
                 chevronColor = tactical.chevronActive,
-                chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                chamferSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
                 showChevronNotches = false,
             )
         }
@@ -315,7 +356,7 @@ internal fun WorldChatMiniFeed(
                 accentColor = cs.primary,
                 containerColor = containerColor,
                 colorScheme = cs,
-                cutSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                cutSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
                 showTopEdgeTicks = false,
                 highContrast = look.highContrast,
             )
@@ -482,22 +523,17 @@ internal fun WorldChatMiniFeed(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         items(lines, key = { it.id }) { entry ->
-                            val sender = AccessibleControlsDefaults.formatChatSenderHeader(
-                                entry,
-                                chatAnnounceLabels,
-                            )
-                            val body = AccessibleControlsDefaults.formatChatBodyText(
-                                entry,
-                                chatAnnounceLabels,
-                            )
                             val translationState = translationStates[entry.id]
                             val translatedActive = translationState is MessageTranslationState.Translated &&
                                 !translationState.showingOriginal
-                            val displayBody = if (translatedActive) {
-                                translationState.translatedText
-                            } else {
-                                body
-                            }
+                            val (sender, displayBody) = formatWorldChatMiniFeedLine(
+                                entry = entry,
+                                translatedBody = if (translatedActive) translationState.translatedText else null,
+                                labels = chatAnnounceLabels,
+                                hideNames = hideNames,
+                                selfId = selfId,
+                                anonymousResidentLabel = anonymousResidentLabel,
+                            )
                             val sourceColor = if (chatTextColors.isNotEmpty()) {
                                 val customArgb = chatTextColors[entry.chatColorSource(friendIds)]
                                 if (pipBoyColors != null) {
@@ -552,6 +588,8 @@ internal fun WorldChatMiniFeed(
                                         messageId = entry.id,
                                         rawText = displayBody,
                                         onLinkClick = { uri -> onLinkClick(uri, sender) },
+                                        avatarNames = if (hideNames) emptyMap() else null,
+                                        onRequestAgentNames = if (hideNames) ({}) else null,
                                         modifier = Modifier.fillMaxWidth(),
                                         style = baseBodyStyle.scaledBy(
                                             chatFontSize = chatFontSize,
