@@ -548,9 +548,9 @@ fun resolveControlTrackShape(layout: LayoutPack): Shape = when (layout.navChrome
     NavChrome.LEFT_RAIL,
     -> RectangleShape
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(4.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(4.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(4.dp)
 
     NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
 
@@ -585,9 +585,9 @@ fun resolveControlThumbShape(layout: LayoutPack): Shape = when (layout.navChrome
 
     NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(3.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(3.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(3.dp)
 
     NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(2.dp)
 
@@ -619,9 +619,9 @@ fun resolveCheckboxShape(layout: LayoutPack): Shape = when (layout.navChrome) {
 
     NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(4.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(4.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(4.dp)
 
     NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
 
@@ -655,9 +655,9 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
 
     NavChrome.LEFT_RAIL -> ART_DECO_DIAMOND_SHAPE
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(5.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(5.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(5.dp)
 
     NavChrome.LCARS_SPLIT_FRAME -> LookResolver.PILL_CORNER_SHAPE
 
@@ -727,9 +727,9 @@ fun resolveAvatarClipShape(layout: LayoutPack): Shape = when (layout.navChrome) 
     NavChrome.WIN95_CLASSIC,
     -> RectangleShape
 
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> CutCornerShape(6.dp)
+    NavChrome.CYBERPUNK -> cyberpunkChamferShape(6.dp)
+
+    NavChrome.STARGATE_COMMAND -> CutCornerShape(6.dp)
 
     NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
 
@@ -766,6 +766,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.TERMINAL_RING,
             sliderThumbStyle = SliderThumbStyle.TERMINAL_BLOCK,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.SEGMENTED_BLOCKS,
         )
 
         NavChrome.BOTTOM_TERMINAL -> SkinControlProfile(
@@ -774,6 +775,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.TERMINAL_RING,
             sliderThumbStyle = SliderThumbStyle.TERMINAL_BLOCK,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.SEGMENTED_BLOCKS,
         )
 
         NavChrome.TOP_PIVOT -> SkinControlProfile(
@@ -782,6 +784,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.METRO_RING,
             sliderThumbStyle = SliderThumbStyle.METRO_BAR,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.SHARP_BLOCK,
         )
 
         NavChrome.LCARS_SPLIT_FRAME -> SkinControlProfile(
@@ -790,6 +793,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.LCARS_PILL,
             sliderThumbStyle = SliderThumbStyle.LCARS_PILL,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.SEGMENTED_PILLS,
         )
 
         NavChrome.STARGATE_COMMAND -> SkinControlProfile(
@@ -798,6 +802,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.STARGATE_CHAMFER,
             sliderThumbStyle = SliderThumbStyle.STARGATE_CHAMFER,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.CHAMFERED_HUD,
         )
 
         NavChrome.WINAMP_CLASSIC -> SkinControlProfile(
@@ -806,6 +811,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.WINAMP_LED,
             sliderThumbStyle = SliderThumbStyle.WINAMP_FADER,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.RETRO_BEVEL,
         )
 
         NavChrome.WIN95_CLASSIC -> SkinControlProfile(
@@ -814,6 +820,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.WIN95_INSET,
             sliderThumbStyle = SliderThumbStyle.WIN95_BEVEL,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.RETRO_BEVEL,
         )
 
         NavChrome.FRUTIGER_AERO -> SkinControlProfile(
@@ -822,6 +829,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.AERO_GLOSS,
             sliderThumbStyle = SliderThumbStyle.AQUA_ORB,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.GLASS_SPECULAR,
         )
 
         NavChrome.MAC_AQUA -> SkinControlProfile(
@@ -830,6 +838,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.AQUA_GEL,
             sliderThumbStyle = SliderThumbStyle.AQUA_ORB,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.MAC_AQUA_GEL,
         )
 
         NavChrome.LIQUID_GLASS -> if (effectiveSurfaceTreatment == SurfaceTreatment.FROSTED) {
@@ -839,6 +848,7 @@ fun resolveControlProfile(
                 radioStyle = RadioControlStyle.FROSTED_GLASS,
                 sliderThumbStyle = SliderThumbStyle.FROSTED_GLASS,
                 sliderTrackStyle = trackStyle,
+                progressStyle = SkinProgressStyle.GLASS_SPECULAR,
             )
         } else {
             SkinControlProfile(
@@ -847,6 +857,7 @@ fun resolveControlProfile(
                 radioStyle = RadioControlStyle.DOCK_RING,
                 sliderThumbStyle = SliderThumbStyle.DOCK_ORB,
                 sliderTrackStyle = trackStyle,
+                progressStyle = SkinProgressStyle.SOFT_ROUNDED,
             )
         }
 
@@ -856,6 +867,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.XMB_RING,
             sliderThumbStyle = SliderThumbStyle.XMB_ORB,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.GLASS_SPECULAR,
         )
 
         NavChrome.SWISS_GRID -> SkinControlProfile(
@@ -864,6 +876,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.SWISS_SQUARE,
             sliderThumbStyle = SliderThumbStyle.SWISS_BAR,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.HAIRLINE_RULE,
         )
 
         NavChrome.BRUTALIST -> SkinControlProfile(
@@ -872,6 +885,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.BRUTALIST_SQUARE,
             sliderThumbStyle = SliderThumbStyle.BRUTALIST_BLOCK,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.SHARP_BLOCK,
         )
 
         NavChrome.SKEUOMORPH -> SkinControlProfile(
@@ -880,6 +894,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.SKEUOMORPH_WELL,
             sliderThumbStyle = SliderThumbStyle.SKEUOMORPH_KNOB,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.SKEUOMORPH_GROOVE,
         )
 
         NavChrome.CYBERPUNK -> SkinControlProfile(
@@ -888,6 +903,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.CYBERPUNK_HUD,
             sliderThumbStyle = SliderThumbStyle.CYBERPUNK_HUD,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.CHAMFERED_HUD,
         )
 
         NavChrome.LEFT_RAIL -> SkinControlProfile(
@@ -896,6 +912,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.ART_DECO_DIAMOND,
             sliderThumbStyle = SliderThumbStyle.ART_DECO_DIAMOND,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.HAIRLINE_RULE,
         )
 
         NavChrome.BOTTOM_EDITORIAL -> SkinControlProfile(
@@ -904,6 +921,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.EDITORIAL_SQUARE,
             sliderThumbStyle = SliderThumbStyle.EDITORIAL_MARKER,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.HAIRLINE_RULE,
         )
 
         NavChrome.ORBITAL_HUD -> SkinControlProfile(
@@ -912,6 +930,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.ORBITAL_BEACON,
             sliderThumbStyle = SliderThumbStyle.ORBITAL_BEACON,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.GLASS_SPECULAR,
         )
 
         NavChrome.COMPACT_DOCK -> SkinControlProfile(
@@ -920,6 +939,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.COMPACT_RING,
             sliderThumbStyle = SliderThumbStyle.COMPACT_DOT,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.SOFT_ROUNDED,
         )
 
         NavChrome.M3_EXPRESSIVE -> SkinControlProfile(
@@ -928,6 +948,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.M3_EXPRESSIVE_RING,
             sliderThumbStyle = SliderThumbStyle.M3_EXPRESSIVE_BAR,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.SOFT_ROUNDED,
         )
 
         NavChrome.BOTTOM_DOCK -> SkinControlProfile(
@@ -936,6 +957,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.DOCK_RING,
             sliderThumbStyle = SliderThumbStyle.DOCK_ORB,
             sliderTrackStyle = trackStyle,
+            progressStyle = SkinProgressStyle.SOFT_ROUNDED,
         )
     }
 }
@@ -1227,10 +1249,15 @@ fun resolveDialogFooterChrome(navChrome: NavChrome): DialogFooterChromeTokens = 
         horizontalInsetOffset = 2.dp,
     )
 
+    NavChrome.CYBERPUNK -> DialogFooterChromeTokens(
+        dividerKind = DialogFooterDividerKind.CYBERPUNK_RULE,
+        backgroundRole = DialogFooterBackgroundRole.TRANSPARENT,
+        horizontalInsetOffset = 2.dp,
+    )
+
     NavChrome.BOTTOM_DOCK,
     NavChrome.BOTTOM_TERMINAL,
     NavChrome.COMPACT_DOCK,
-    NavChrome.CYBERPUNK,
     NavChrome.FRUTIGER_AERO,
     NavChrome.LCARS_SPLIT_FRAME,
     NavChrome.LIQUID_GLASS,

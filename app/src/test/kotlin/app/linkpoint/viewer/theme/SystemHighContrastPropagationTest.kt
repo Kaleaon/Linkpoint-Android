@@ -653,6 +653,7 @@ class SystemHighContrastPropagationTest {
             "background" to hcScheme.background,
             "surface" to hcScheme.surface,
             "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+            "surfaceContainerHighest" to hcScheme.surfaceContainerHighest,
             "trackFill" to hcExtra.trackFill,
             "hudScrim" to hcExtra.hudScrim,
         )

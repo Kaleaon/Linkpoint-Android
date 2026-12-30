@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -886,25 +885,28 @@ class TerminalShellAndControlsComposeRobolectricTest {
                     ColorContrast.compositedContrastRatio(resolvedNonCurrentTileSpec.color, look.cardContrastSurface) >= expectedContrastFloor,
                 )
 
-                // Minimap skips nested inner canvas border in Terminal and relies on outer look.cardBorder.
-                assertFalse(
-                    "${palette.key} (hc=$highContrast) Terminal minimap must skip nested inner border",
-                    shouldDrawMiniMapCanvasBorder(look = look, isPipBoy = false),
+                // Minimap status chip inherits viewportOverlayBorder when healthy and preserves
+                // semantic secondary border on CDN_UNREACHABLE; MapMiniReadout uses look.cardBorder.
+                val (miniWarnOverlayStyle, _) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = cs.hudOverlaySurface(look),
+                    borderColor = cs.secondary,
                 )
-                assertNotNull("${palette.key} (hc=$highContrast) Terminal minimap outer cardBorder", look.cardBorder)
-                assertEquals("${palette.key} (hc=$highContrast) Terminal minimap outer cardBorder width", expectedWidth, look.cardBorder!!.width)
+                assertNotNull("${palette.key} (hc=$highContrast) minimap warning overlay border", miniWarnOverlayStyle.border)
+                assertEquals("${palette.key} (hc=$highContrast) minimap warning overlay border width", expectedWidth, miniWarnOverlayStyle.border!!.width)
+                assertNotNull("${palette.key} (hc=$highContrast) Terminal minimap readout cardBorder", look.cardBorder)
+                assertEquals("${palette.key} (hc=$highContrast) Terminal minimap readout cardBorder width", expectedWidth, look.cardBorder!!.width)
                 assertEquals(
-                    "${palette.key} (hc=$highContrast) Terminal minimap outer cardBorder color",
+                    "${palette.key} (hc=$highContrast) Terminal minimap readout cardBorder color",
                     expectedWireframeColor,
                     (look.cardBorder!!.brush as SolidColor).value,
                 )
-                assertTrue(
-                    "${palette.key} (hc=$highContrast) Pip-Boy minimap must keep inner tactical border",
-                    shouldDrawMiniMapCanvasBorder(look = look, isPipBoy = true),
-                )
             }
 
-            // Non-Terminal packs preserve outlineVariant canvas/tile borders and inner Minimap canvas border.
+            // Non-Terminal packs preserve outlineVariant canvas/tile borders.
             for (nonTerminalPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.METRO, LayoutPacks.BRUTALIST)) {
                 val cs = buildLinkpointColorScheme(darkPalette, nonTerminalPack, highContrast = highContrast)
                 val extra = buildLinkpointExtraColors(darkPalette, nonTerminalPack, scheme = cs, highContrast = highContrast)
@@ -929,10 +931,6 @@ class TerminalShellAndControlsComposeRobolectricTest {
                         isCurrent = false,
                     ),
                 )
-                assertTrue(
-                    "${nonTerminalPack.key} (hc=$highContrast) minimap must keep inner border",
-                    shouldDrawMiniMapCanvasBorder(look = look, isPipBoy = false),
-                )
             }
         }
     }
@@ -941,12 +939,9 @@ class TerminalShellAndControlsComposeRobolectricTest {
     fun terminalWorldMapOverlaysAndMinimapComposeInStandardAndHighContrast() {
         var highContrast by mutableStateOf(false)
         val agentPositionFlow = MutableStateFlow<app.linkpoint.core.scene.Vec3?>(null)
+        val headingDegreesFlow = MutableStateFlow<Int?>(90)
+        val drawDistanceMetersFlow = MutableStateFlow(128f)
         val nearbyFlow = MutableStateFlow<List<app.linkpoint.core.model.NearbyAvatar>>(emptyList())
-        val sampleRegion = RegionInfo(
-            name = "Ahern",
-            access = 13,
-            handle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
-        )
         val sampleBlock = MapBlockInfo(
             x = 1001,
             y = 1000,
@@ -968,7 +963,6 @@ class TerminalShellAndControlsComposeRobolectricTest {
                     layout = LayoutPacks.TERMINAL,
                     highContrastOverride = highContrast,
                 ) {
-                    val snack = remember { SnackbarHostState() }
                     Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
                         WorldMapFloatingSearchBar(
                             destination = "Morris",
@@ -1001,17 +995,18 @@ class TerminalShellAndControlsComposeRobolectricTest {
                             onPanSouth = {},
                             onPanEast = {},
                         )
-                        MiniMapView(
-                            availW = 320.dp,
-                            region = sampleRegion,
-                            mapServerUrl = null,
-                            localTerrainTile = null,
+                        MapMiniReadout(
+                            regionName = "Ahern",
                             agentPositionFlow = agentPositionFlow,
+                            headingDegreesFlow = headingDegreesFlow,
+                            drawDistanceMetersFlow = drawDistanceMetersFlow,
+                            hideLocation = false,
+                            showFooter = false,
+                        )
+                        WorldMapMiniStatusChip(
+                            drawDistanceMetersFlow = drawDistanceMetersFlow,
                             nearbyFlow = nearbyFlow,
-                            snack = snack,
-                            onRecenter = {},
-                            onTeleportHome = {},
-                            onBookmark = {},
+                            tileStatus = WorldMapTileStatus.LIVE,
                         )
                     }
                 }
@@ -1022,8 +1017,8 @@ class TerminalShellAndControlsComposeRobolectricTest {
         composeRule.onNodeWithTag("map_search_results_list").assertIsDisplayed()
         composeRule.onNodeWithTag("map_zoom_stack").assertIsDisplayed()
         composeRule.onNodeWithTag("map_pan_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("map_mini_view").assertIsDisplayed()
-        composeRule.onNodeWithTag("map_mini_canvas").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_readout").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_status_chip").assertIsDisplayed()
 
         composeRule.runOnIdle { highContrast = true }
         composeRule.waitForIdle()
@@ -1032,7 +1027,7 @@ class TerminalShellAndControlsComposeRobolectricTest {
         composeRule.onNodeWithTag("map_search_results_list").assertIsDisplayed()
         composeRule.onNodeWithTag("map_zoom_stack").assertIsDisplayed()
         composeRule.onNodeWithTag("map_pan_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("map_mini_view").assertIsDisplayed()
-        composeRule.onNodeWithTag("map_mini_canvas").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_readout").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_status_chip").assertIsDisplayed()
     }
 }

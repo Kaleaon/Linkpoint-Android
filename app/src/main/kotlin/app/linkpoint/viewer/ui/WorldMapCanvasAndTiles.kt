@@ -17,10 +17,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
@@ -61,6 +59,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -140,6 +139,8 @@ internal fun WorldMapCanvasPanel(
     snack: SnackbarHostState,
     isCompactPortrait: Boolean = false,
     showFloatingSearch: Boolean = false,
+    isMiniMap: Boolean = false,
+    hideLocation: Boolean = false,
     reservedBottomDp: Float = 0f,
     isConnected: Boolean = true,
     destination: String = "",
@@ -374,6 +375,7 @@ internal fun WorldMapCanvasPanel(
                 tileSpan = tileSpan,
                 displayTileSizePx = viewport.tileSizePx,
                 maxHalfSpan = tierDefaults.worldMapRenderHalfSpan,
+                showRegionLabels = !isMiniMap,
                 onTileLoadStateChange = onTileLoadStateChange,
                 onTileDisposed = onTileDisposed,
             )
@@ -609,7 +611,78 @@ internal fun WorldMapCanvasPanel(
                 }
             }
 
-            if (isCompactPortrait && showFloatingSearch) {
+            if (isMiniMap) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .padding(
+                            top = if (isCompactPortrait && showFloatingSearch) floatingSearchTopInset else LocalLinkpointDensity.current.listSpacing,
+                            start = if (isCompactPortrait && showFloatingSearch) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
+                            end = floatingSearchEndInset,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    if (isCompactPortrait && showFloatingSearch) {
+                        WorldMapFloatingSearchBar(
+                            destination = destination,
+                            onDestinationChange = onUserSearchInputChange,
+                            parsedDestination = parsedDestination,
+                            parsedLocalCoordinates = parsedLocalCoordinates,
+                            isConnected = isConnected,
+                            isSearching = isSearching,
+                            onFind = {
+                                if (parsedLocalCoordinates != null) {
+                                    onJumpToCoordinates(parsedLocalCoordinates)
+                                } else {
+                                    onTriggerRegionSearch(destination, false, null)
+                                }
+                            },
+                            onImeSearch = {
+                                if (parsedLocalCoordinates != null) {
+                                    onJumpToCoordinates(parsedLocalCoordinates)
+                                } else {
+                                    val query = parsedDestination?.region?.takeIf { it.isNotBlank() } ?: destination
+                                    onTriggerRegionSearch(query, true, parsedDestination)
+                                }
+                            },
+                            inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+                        )
+                        val sel = selectedTarget
+                        WorldMapFloatingSearchResultsOverlay(
+                            isSearching = isSearching,
+                            searchError = searchError,
+                            searchResults = searchResults,
+                            lastSearchQuery = lastSearchQuery,
+                            selectedTarget = sel,
+                            onSelectResult = onSelectSearchResult,
+                            parsedLocalCoordinates = parsedLocalCoordinates,
+                            coordinateJumpRegionName = sel?.regionName ?: r.name,
+                            isSelectedRegionTarget = sel != null && (sel.gridX != r.gridX || sel.gridY != r.gridY),
+                            onJumpToCoordinates = onJumpToCoordinates,
+                        )
+                    }
+                    MapMiniReadout(
+                        regionName = r.name,
+                        agentPositionFlow = host.session.agentPosition,
+                        headingDegreesFlow = host.session.headingDegrees,
+                        drawDistanceMetersFlow = host.drawDistanceMeters,
+                        hideLocation = hideLocation,
+                        showFooter = false,
+                        containerColor = cs.hudOverlaySurface(mapLook),
+                        modifier = Modifier.widthIn(max = 260.dp),
+                    )
+                }
+                WorldMapMiniStatusChip(
+                    drawDistanceMetersFlow = host.drawDistanceMeters,
+                    nearbyFlow = host.visibleNearby,
+                    tileStatus = tileStatus,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(LocalLinkpointDensity.current.listSpacing),
+                )
+            } else if (isCompactPortrait && showFloatingSearch) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -1560,6 +1633,7 @@ internal fun WorldMapTileLayer(
     tileSpan: Int = 1,
     displayTileSizePx: Float = viewport.tileSizePx,
     maxHalfSpan: Int = WorldMapViewport.MAX_RENDER_HALF_SPAN,
+    showRegionLabels: Boolean = true,
     onComposed: (() -> Unit)? = null,
     tileSlot: (@Composable (WorldMapTileSpec) -> Unit)? = null,
     onTileLoadStateChange: ((String, MapTileLoadState, Boolean) -> Unit)? = null,
@@ -1688,6 +1762,7 @@ internal fun WorldMapTileLayer(
                         tileSpan = safeTileSpan,
                         localTerrainTile = if (isCurrent) localTerrainTile else null,
                         mapTileLoader = mapTileLoader,
+                        showRegionLabels = showRegionLabels,
                         onSelectTile = onSelectTile,
                         onTileLoadStateChange = onTileLoadStateChange,
                         onTileDisposed = onTileDisposed,
@@ -1698,32 +1773,6 @@ internal fun WorldMapTileLayer(
             gy += safeTileSpan
         }
     }
-}
-
-internal fun resolveWorldMapCanvasBorderColor(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-    isPipBoy: Boolean,
-    pipBoyAccent: Color,
-): Color = when {
-    isPipBoy -> pipBoyAccent
-    look.isCommandPromptChrome -> (look.panelBorder?.brush as? SolidColor)?.value ?: colorScheme.primary
-    else -> colorScheme.outlineVariant
-}
-
-internal fun resolveWorldMapTileBorderColor(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-    isCurrent: Boolean,
-): Color = when {
-    isCurrent -> colorScheme.primary
-
-    look.isCommandPromptChrome -> {
-        val wireframePrimary = (look.panelBorder?.brush as? SolidColor)?.value ?: colorScheme.primary
-        wireframePrimary.copy(alpha = 0.55f)
-    }
-
-    else -> colorScheme.outlineVariant
 }
 
 internal fun resolveWorldMapTileBorderWidth(
@@ -1748,6 +1797,7 @@ internal fun WorldMapTile(
     localTerrainTile: ImageBitmap?,
     onSelectTile: (MapTapResult) -> Unit,
     mapTileLoader: MapTileLoader? = null,
+    showRegionLabels: Boolean = true,
     onTileLoadStateChange: ((String, MapTileLoadState, Boolean) -> Unit)? = null,
     onTileDisposed: ((String) -> Unit)? = null,
 ) {
@@ -1909,7 +1959,7 @@ internal fun WorldMapTile(
                     .fillMaxSize()
                     .background(cs.surfaceContainerLow),
             )
-        } else if (tileSizePx >= 96f && (gx + gy) % 2 == 0) {
+        } else if (showRegionLabels && tileSizePx >= 96f && (gx + gy) % 2 == 0) {
             Text(
                 text = stringResource(R.string.world_map_offline_water),
                 style = MaterialTheme.typography.labelSmall,
@@ -1920,15 +1970,17 @@ internal fun WorldMapTile(
                     .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
             )
         }
-        WorldMapTileBadges(
-            gx = gx,
-            gy = gy,
-            tileRegionName = tileRegionName,
-            isOnline = isOnline,
-            resolvedAccess = resolvedAccess,
-            block = block,
-            tileSizePx = tileSizePx,
-            mapPalette = mapPalette,
-        )
+        if (showRegionLabels) {
+            WorldMapTileBadges(
+                gx = gx,
+                gy = gy,
+                tileRegionName = tileRegionName,
+                isOnline = isOnline,
+                resolvedAccess = resolvedAccess,
+                block = block,
+                tileSizePx = tileSizePx,
+                mapPalette = mapPalette,
+            )
+        }
     }
 }
