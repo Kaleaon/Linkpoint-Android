@@ -256,6 +256,7 @@ class MultiRegionFederationTest {
                     eventQueueBaseBackoffMs = 20L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     eventQueueMinHeldPollMs = 0L,
+                    logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
                 )
                 try {
                     session.connect(loginResult(west, "https://caps.test/west/seed"))
@@ -382,6 +383,7 @@ class MultiRegionFederationTest {
                     eventQueueBaseBackoffMs = 20L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     eventQueueMinHeldPollMs = 0L,
+                    logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
                 )
                 try {
                     session.connect(loginResult(west, "https://caps.test/west/seed"))
