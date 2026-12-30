@@ -618,9 +618,13 @@
     <string name="hud_visibility_voice_captions_summary">음성 세션 중 화면에 표시되는 실시간 음성 자막</string>
     <string name="hud_visibility_voice_captions_title">음성 실시간 자막</string>
     <string name="land_watchdog_action_calendar">캘린더</string>
+    <string name="land_watchdog_action_calendar_cd">%1$s 일정을 캘린더로 내보내기</string>
     <string name="land_watchdog_action_delete">삭제</string>
+    <string name="land_watchdog_action_delete_cd">%1$s 삭제</string>
     <string name="land_watchdog_action_edit">편집</string>
+    <string name="land_watchdog_action_edit_cd">%1$s 편집</string>
     <string name="land_watchdog_action_teleport">텔레포트</string>
+    <string name="land_watchdog_action_teleport_cd">%1$s(으)로 텔레포트</string>
     <string name="land_watchdog_add_lease">임대 추가</string>
     <string name="land_watchdog_add_lease_title">임대 계약 추가</string>
     <string name="land_watchdog_confirm_subtitle">48시간, 24시간, 2시간 전 오프라인 갱신 알림으로 이 임대 박스를 추적합니다.</string>
@@ -658,6 +662,7 @@
     <string name="land_watchdog_stage_48h">48시간 전</string>
     <string name="land_watchdog_stages_summary">48시간, 24시간, 2시간 전 만료 알림을 자동으로 예약합니다.</string>
     <string name="land_watchdog_track_lease">임대 추적</string>
+    <string name="land_watchdog_urgent_badge">긴급</string>
     <string name="my_land_action_map">지도</string>
     <string name="my_land_action_refresh">새로고침</string>
     <string name="my_land_action_retry">다시 시도</string>

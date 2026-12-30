@@ -625,9 +625,13 @@
     <string name="hud_visibility_voice_captions_summary">Live on-screen speech captions during voice sessions</string>
     <string name="hud_visibility_voice_captions_title">Voice Live Captions</string>
     <string name="land_watchdog_action_calendar">Calendar</string>
+    <string name="land_watchdog_action_calendar_cd">Export %1$s to calendar</string>
     <string name="land_watchdog_action_delete">Delete</string>
+    <string name="land_watchdog_action_delete_cd">Delete %1$s</string>
     <string name="land_watchdog_action_edit">Edit</string>
+    <string name="land_watchdog_action_edit_cd">Edit %1$s</string>
     <string name="land_watchdog_action_teleport">Teleport</string>
+    <string name="land_watchdog_action_teleport_cd">Teleport to %1$s</string>
     <string name="land_watchdog_add_lease">Add Lease</string>
     <string name="land_watchdog_add_lease_title">Add Rent Lease</string>
     <string name="land_watchdog_confirm_subtitle">Track this rent box with 48h, 24h, and 2h offline renewal reminders.</string>
@@ -665,6 +669,7 @@
     <string name="land_watchdog_stage_48h">48h before</string>
     <string name="land_watchdog_stages_summary">Schedules 48h, 24h, and 2h expiry reminders automatically.</string>
     <string name="land_watchdog_track_lease">Track Lease</string>
+    <string name="land_watchdog_urgent_badge">Urgent</string>
     <string name="my_land_action_map">Map</string>
     <string name="my_land_action_refresh">Refresh</string>
     <string name="my_land_action_retry">Retry</string>

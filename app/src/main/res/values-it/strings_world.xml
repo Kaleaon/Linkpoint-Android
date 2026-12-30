@@ -634,9 +634,13 @@
     <string name="hud_visibility_voice_captions_summary">Sottotitoli vocali dal vivo sullo schermo durante le sessioni vocali</string>
     <string name="hud_visibility_voice_captions_title">Sottotitoli vocali dal vivo</string>
     <string name="land_watchdog_action_calendar">Calendario</string>
+    <string name="land_watchdog_action_calendar_cd">Esporta %1$s nel calendario</string>
     <string name="land_watchdog_action_delete">Elimina</string>
+    <string name="land_watchdog_action_delete_cd">Elimina %1$s</string>
     <string name="land_watchdog_action_edit">Modifica</string>
+    <string name="land_watchdog_action_edit_cd">Modifica %1$s</string>
     <string name="land_watchdog_action_teleport">Teletrasporta</string>
+    <string name="land_watchdog_action_teleport_cd">Teletrasporta a %1$s</string>
     <string name="land_watchdog_add_lease">Aggiungi affitto</string>
     <string name="land_watchdog_add_lease_title">Aggiungi contratto di affitto</string>
     <string name="land_watchdog_confirm_subtitle">Monitora questa cassa d\'affitto con promemoria offline 48h, 24h e 2h prima della scadenza.</string>
@@ -674,6 +678,7 @@
     <string name="land_watchdog_stage_48h">48 ore prima</string>
     <string name="land_watchdog_stages_summary">Programma automaticamente promemoria 48h, 24h e 2h prima della scadenza.</string>
     <string name="land_watchdog_track_lease">Monitora affitto</string>
+    <string name="land_watchdog_urgent_badge">Urgente</string>
     <string name="my_land_action_map">Mappa</string>
     <string name="my_land_action_refresh">Aggiorna</string>
     <string name="my_land_action_retry">Riprova</string>

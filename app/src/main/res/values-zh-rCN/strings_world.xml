@@ -618,9 +618,13 @@
     <string name="hud_visibility_voice_captions_summary">语音会话期间的屏幕实时语音字幕</string>
     <string name="hud_visibility_voice_captions_title">语音实时字幕</string>
     <string name="land_watchdog_action_calendar">日历</string>
+    <string name="land_watchdog_action_calendar_cd">将 %1$s 导出到日历</string>
     <string name="land_watchdog_action_delete">删除</string>
+    <string name="land_watchdog_action_delete_cd">删除 %1$s</string>
     <string name="land_watchdog_action_edit">编辑</string>
+    <string name="land_watchdog_action_edit_cd">编辑 %1$s</string>
     <string name="land_watchdog_action_teleport">传送</string>
+    <string name="land_watchdog_action_teleport_cd">传送到 %1$s</string>
     <string name="land_watchdog_add_lease">添加租约</string>
     <string name="land_watchdog_add_lease_title">添加租赁合约</string>
     <string name="land_watchdog_confirm_subtitle">通过提前 48 小时、24 小时和 2 小时的离线续租提醒跟踪此租箱。</string>
@@ -658,6 +662,7 @@
     <string name="land_watchdog_stage_48h">提前 48 小时</string>
     <string name="land_watchdog_stages_summary">自动安排提前 48 小时、24 小时和 2 小时的到期提醒。</string>
     <string name="land_watchdog_track_lease">跟踪租约</string>
+    <string name="land_watchdog_urgent_badge">紧急</string>
     <string name="my_land_action_map">地图</string>
     <string name="my_land_action_refresh">刷新</string>
     <string name="my_land_action_retry">重试</string>
