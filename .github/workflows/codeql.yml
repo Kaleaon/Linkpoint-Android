@@ -53,7 +53,7 @@ concurrency:
 jobs:
   check-default-setup:
     name: Check CodeQL Default Setup
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -155,7 +155,7 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: check-default-setup
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
