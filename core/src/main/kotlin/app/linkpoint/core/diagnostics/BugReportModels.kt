@@ -356,11 +356,10 @@ object BugReportSanitizer {
      * CommandBufferAgeCounter in-flight ages) so the same panic groups
      * across devices and occurrences.
      */
-    private fun normalizeNativeCauseLine(line: String): String =
-        standaloneNumberRegex.replace(
-            buildIdRegex.replace(hexRegex.replace(line, "0x#"), "#"),
-            "#",
-        ).replace(Regex("""\s+"""), " ").trim().take(160)
+    private fun normalizeNativeCauseLine(line: String): String = standaloneNumberRegex.replace(
+        buildIdRegex.replace(hexRegex.replace(line, "0x#"), "#"),
+        "#",
+    ).replace(Regex("""\s+"""), " ").trim().take(160)
 
     /** Normalized, device-stable head of a native/tombstone/exit-info trace; "" if none found. */
     internal fun nativeTraceHead(stackTrace: String): String {

@@ -537,7 +537,10 @@ fun OfflineLanguagePacksSheet(
                                     LinkpointLoadingState(
                                         layout = LinkpointLoadingLayout.Inline,
                                         size = 20.dp,
-                                        contentDescription = viewerStringResource("settings_chat_translation_pack_downloading", "Downloading…"),
+                                        contentDescription = viewerStringResource(
+                                            "settings_chat_translation_pack_downloading",
+                                            "Downloading…",
+                                        ),
                                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
                                         modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),
                                     )

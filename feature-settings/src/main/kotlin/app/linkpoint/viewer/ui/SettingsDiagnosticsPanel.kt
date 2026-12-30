@@ -58,7 +58,9 @@ fun SettingsDiagnosticsPanel(
             val onLabel = viewerStringResource("world_always_run_state_on", "On")
             val offLabel = viewerStringResource("settings_cellular_data_saver_mode_off", "Off")
             Text(
-                viewerStringResource("shell_more_developer_settings_3d_hud_log", "Developer Settings (3D HUD: %1\$s · Log Export: %2\$s · Perf: %3\$s)",
+                viewerStringResource(
+                    "shell_more_developer_settings_3d_hud_log",
+                    "Developer Settings (3D HUD: %1\$s · Log Export: %2\$s · Perf: %3\$s)",
                     if (developerMode) onLabel else offLabel,
                     if (autoSaveDownloads) onLabel else offLabel,
                     if (performanceMonitor) onLabel else offLabel,
