@@ -22,6 +22,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -142,6 +151,20 @@ fun Modifier.audioClickable(
  * - [onLongClickLabel] must be non-null and non-blank whenever [onLongClick] is provided, and
  *   registers a matching [CustomAccessibilityAction] so TalkBack and keyboard users can invoke
  *   the secondary action without a timed touch gesture.
+ * - When [enabled] is `true`, [enableLongClickKeypadShortcut] is `true`, and [onLongClick] is
+ *   non-null, unmodified [KeyEventType.KeyDown] events for [Key.Menu] and [Key.SoftLeft] invoke
+ *   the wrapped long-click handler (including [longClickSound]) so hardware keypad and D-pad users
+ *   can trigger the secondary action without touch long-press. Pass
+ *   `enableLongClickKeypadShortcut = false` if a specific caller must reserve [Key.Menu] or
+ *   [Key.SoftLeft] for a parent handler (and provide an explicit focusable companion control).
+ * - Preserves `onLongClick = null` so drag-and-drop gestures and parent key handlers are not
+ *   intercepted when no long-click handler is provided.
+
+ * - When [enabled] is true, [onLongClick] is non-null, and [keypadLongClickShortcutEnabled] is
+ *   true (the default), unmodified [KeyEventType.KeyDown] events for [Key.Menu] and [Key.SoftLeft]
+ *   invoke the wrapped long-click handler with audio feedback and consume the key event. Callers
+ *   that must reserve [Key.Menu] or [Key.SoftLeft] for a parent handler may pass
+ *   `keypadLongClickShortcutEnabled = false` alongside an explicit focusable companion control.
  * - Preserves `onLongClick = null` so drag-and-drop gestures are not intercepted when no
  *   long-click handler is provided.
  */
@@ -159,50 +182,32 @@ fun Modifier.audioCombinedClickable(
     hapticEffect: HapticEffect? = null,
     interactionSource: MutableInteractionSource? = null,
     indication: Indication? = null,
-    onClick: () -> Unit,
-): Modifier {
-    require(onClickLabel.isNotBlank()) {
-        "Modifier.audioCombinedClickable requires a non-blank onClickLabel."
-    }
-    if (onLongClick != null) {
-        require(!onLongClickLabel.isNullOrBlank()) {
-            "Modifier.audioCombinedClickable requires a non-blank onLongClickLabel when onLongClick is provided."
-        }
-    }
-    val performUiAudio = LocalUiAudioFeedback.current
-    val performHaptic = rememberHapticPerformer()
-    val hapticsEnabled = LocalHapticsEnabled.current
-    val wrappedLongClick: (() -> Unit)? = onLongClick?.let { handler ->
-        {
-            if (longClickSound != null) {
-                performUiAudio(longClickSound)
+    enableLongClickKeypadShortcut: Boolean = true,
+
+    val withKeypadShortcut = if (enabled && keypadLongClickShortcutEnabled && wrappedLongClick != null) {
+        // ui-audio-primitive: Modifier.audioCombinedClickable delegates Key.Menu/Key.SoftLeft to wrappedLongClick with longClickSound
+        this.onKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown &&
+                !event.isCtrlPressed &&
+                !event.isAltPressed &&
+                !event.isShiftPressed &&
+                !event.isMetaPressed &&
+                (event.key == Key.Menu || event.key == Key.SoftLeft)
+            ) {
+                wrappedLongClick()
+                true
+            } else {
+                false
             }
-            handler()
         }
-    }
-    val wrappedDoubleClick: (() -> Unit)? = onDoubleClick?.let { handler ->
-        {
-            if (sound != null) {
-                performUiAudio(sound)
-            }
-            if (hapticEffect != null) {
-                performHaptic(hapticEffect)
-            }
-            handler()
-        }
-    }
-    val wrappedOnClick: () -> Unit = {
-        if (sound != null) {
-            performUiAudio(sound)
-        }
-        if (hapticEffect != null) {
-            performHaptic(hapticEffect)
-        }
-        onClick()
+    } else {
+        this
     }
     val base = if (interactionSource != null || indication != null) {
         // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
-        this.combinedClickable(
+        keyHandled.combinedClickable(
+
+        withKeypadShortcut.combinedClickable(
             interactionSource = interactionSource,
             indication = indication,
             enabled = enabled,
@@ -216,7 +221,9 @@ fun Modifier.audioCombinedClickable(
         )
     } else {
         // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
-        this.combinedClickable(
+        keyHandled.combinedClickable(
+
+        withKeypadShortcut.combinedClickable(
             enabled = enabled,
             onClickLabel = onClickLabel,
             role = role,

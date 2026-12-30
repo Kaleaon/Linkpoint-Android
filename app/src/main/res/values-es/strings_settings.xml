@@ -658,6 +658,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio espacial con seguimiento de cabeza activado para auriculares compatibles</string>
     <string name="settings_audio_voice_master_note">Controla el audio del mundo, la música y los medios de parcela.</string>
     <string name="settings_audio_voice_master_volume_label">Volumen maestro</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Silenciar el audio 3D del mundo, la música y los medios de parcela al cambiar de app</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Silenciar audio al minimizar</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mezclador de sonido en vivo</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Abrir sonidos de interfaz y vistas previas</string>
     <string name="settings_audio_voice_open_voice_button">Abrir mezclador de voz y enrutamiento</string>
@@ -1011,7 +1013,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Dividir mensajes de más de 1.023 bytes en límites de palabras en paquetes ordenados</string>
     <string name="settings_chat_auto_split_long_messages_title">Dividir mensajes largos automáticamente</string>
     <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; las palabras sin barra se envían al chat local</string>
-    <string name="settings_chat_bar_command_line_summary_on">Ejecutar comandos de Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sin barra inicial</string>
+    <string name="settings_chat_bar_command_line_summary_on">Ejecutar comandos de Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) sin barra inicial</string>
     <string name="settings_chat_bar_command_line_title">Línea de comandos en la barra de chat</string>
     <string name="settings_chat_behavior_panel_title">Comportamiento y entrada del chat</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Autorreemplazo</string>
@@ -1042,6 +1044,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Desactivado — el avatar mantiene su pose actual al escribir en el chat local</string>
     <string name="settings_chat_play_typing_animation_summary_on">Activado — reproducir la animación de escritura del avatar en el chat local</string>
     <string name="settings_chat_play_typing_animation_title">Reproducir animación de escritura</string>
+    <string name="settings_chat_rez_platform_size_summary">Ancho predeterminado en metros usado por /rezplat y Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Tamaño predeterminado de plataforma</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Desactivado — ocultar tu indicador de escritura en mensajes instantáneos 1 a 1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Activado — avisar al otro residente cuando escribes en mensajes instantáneos 1 a 1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Enviar notificaciones de escritura en MI</string>
@@ -1156,11 +1160,6 @@
     <string name="settings_compact_density_summary_off">Espaciado predeterminado del diseño — actívalo para márgenes y listas más compactos en todos los diseños</string>
     <string name="settings_compact_density_summary_on">Activado — márgenes y espaciado de listas más compactos en todos los diseños manteniendo áreas táctiles de 48dp</string>
     <string name="settings_compact_density_title">Modo de densidad compacta</string>
-    <string name="settings_compact_groups_pin_summary_off">Mantener la barra inferior compacta predeterminada de 6 elementos.</string>
-    <string name="settings_compact_groups_pin_summary_on">Grupos reemplaza a %1$s en la barra inferior compacta de 6 elementos.</string>
-    <string name="settings_compact_groups_pin_title">Fijar Grupos en la barra inferior compacta</string>
-    <string name="settings_compact_groups_slot_label">Ranura de la barra compacta para reemplazar por Grupos</string>
-    <string name="settings_compact_groups_slot_replace">Reemplazar %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Desactivado — una conexión perdida permanece desconectada hasta que vuelvas a iniciar sesión</string>
     <string name="settings_connection_auto_reconnect_summary_on">Activo — si la conexión cae o cambia las redes, Linkpoint vuelve a conectarse en su última ubicación automáticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconectar después del cambio de red</string>
@@ -3403,7 +3402,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Abrir ajustes del canal</string>
     <string name="sound_notif_dnd_rotation_guard_title">Se restablecerá Omitir No molestar</string>
     <string name="sound_notif_os_settings">Ajustes del SO</string>
-    <string name="sound_notif_panel_subtitle">5 canales unificados de Android</string>
+    <string name="sound_notif_panel_subtitle">15 canales unificados de Android</string>
     <string name="sound_notif_panel_title">Alertas de notificación y tonos</string>
     <string name="sound_notif_picker_title">Elegir tono para %1$s</string>
     <string name="sound_notif_preview">Probar</string>
@@ -3479,7 +3478,6 @@
     <string name="sound_ui_preview_teleport">Teletransporte</string>
     <string name="sound_ui_reset_button">Restablecer</string>
     <string name="sound_ui_source_android_tone">Tono de Android</string>
-    <string name="sound_ui_source_android_tone_silent">Tono de Android · Silencio</string>
     <string name="sound_ui_source_custom">Sonido de SL personalizado</string>
     <string name="sound_ui_source_custom_named">Sonido de SL personalizado · %1$s</string>
     <string name="sound_ui_source_default_chime">Tono predeterminado</string>

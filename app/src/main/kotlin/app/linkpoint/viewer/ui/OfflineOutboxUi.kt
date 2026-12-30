@@ -678,20 +678,28 @@ internal fun OfflineOutboxItemCard(
                     tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = tsLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Text(
+                    text = tsLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentCs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 OfflineOutboxStatusBadge(status = item.status)
             }
 

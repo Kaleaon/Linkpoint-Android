@@ -634,9 +634,13 @@
     <string name="hud_visibility_voice_captions_summary">Sottotitoli vocali dal vivo sullo schermo durante le sessioni vocali</string>
     <string name="hud_visibility_voice_captions_title">Sottotitoli vocali dal vivo</string>
     <string name="land_watchdog_action_calendar">Calendario</string>
+    <string name="land_watchdog_action_calendar_cd">Esporta %1$s nel calendario</string>
     <string name="land_watchdog_action_delete">Elimina</string>
+    <string name="land_watchdog_action_delete_cd">Elimina %1$s</string>
     <string name="land_watchdog_action_edit">Modifica</string>
+    <string name="land_watchdog_action_edit_cd">Modifica %1$s</string>
     <string name="land_watchdog_action_teleport">Teletrasporta</string>
+    <string name="land_watchdog_action_teleport_cd">Teletrasporta a %1$s</string>
     <string name="land_watchdog_add_lease">Aggiungi affitto</string>
     <string name="land_watchdog_add_lease_title">Aggiungi contratto di affitto</string>
     <string name="land_watchdog_confirm_subtitle">Monitora questa cassa d\'affitto con promemoria offline 48h, 24h e 2h prima della scadenza.</string>
@@ -674,6 +678,7 @@
     <string name="land_watchdog_stage_48h">48 ore prima</string>
     <string name="land_watchdog_stages_summary">Programma automaticamente promemoria 48h, 24h e 2h prima della scadenza.</string>
     <string name="land_watchdog_track_lease">Monitora affitto</string>
+    <string name="land_watchdog_urgent_badge">Urgente</string>
     <string name="my_land_action_map">Mappa</string>
     <string name="my_land_action_refresh">Aggiorna</string>
     <string name="my_land_action_retry">Riprova</string>
@@ -700,6 +705,9 @@
     <string name="my_land_tier_percent_used">%1$s%% usato</string>
     <string name="my_land_tier_used_of_total">%1$s di %2$s m² usati</string>
     <string name="offline_build_asset_picker_textures_only">La navigazione offline supporta solo texture locali.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Gli oggetti fogliame non possono essere convertiti in mesh modificabili.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Geometria mesh non supportata</string>
+    <string name="offline_build_sub_object_unsupported_loading">La geometria mesh o sculpt deve terminare il caricamento prima della conversione in mesh modificabile.</string>
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="outfits_avatar_health_card_subtitle">Ferma animazioni bloccate, revoca permessi script o ripristina scheletro deformato</string>
     <string name="outfits_avatar_health_open_button">Apri</string>
@@ -805,6 +813,8 @@
     <string name="phototools_scene_preset_empty">Salva una scena per richiamare Cielo, Aspetto, Qualità e Fotocamera con un tocco.</string>
     <string name="phototools_scene_preset_menu_cd">Opzioni per %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Nome preimpostazione</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">%1$s applicato · Limitato: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">%1$s applicato · Limitato: %2$s · Ignorati: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">Applicato %1$s · Saltati: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Saltati per %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Sovrascrivi con attuale</string>
@@ -815,11 +825,14 @@
     <string name="phototools_scene_preset_selective_apply">Applicazione selettiva…</string>
     <string name="phototools_scene_preset_skip_battery">Risparmio energetico</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Fotocamera non disponibile</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Dispositivo limitato</string>
+    <string name="phototools_scene_preset_skip_gles">Limite GLES</string>
     <string name="phototools_scene_preset_skip_gles2">Limite GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">Risorsa EEP non disponibile</string>
     <string name="phototools_scene_preset_skip_not_saved">Non salvato</string>
     <string name="phototools_scene_preset_skip_rlva">Bloccato da RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Limitazione termica</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Pre-limitazione termica</string>
     <string name="phototools_split_compare">Dividi</string>
     <string name="phototools_split_compare_cd">Attiva o disattiva il confronto live a schermo diviso</string>
     <string name="phototools_split_fallback_battery">Divisione live in pausa con Risparmio energetico; tieni premuto Confronta per l\'anteprima.</string>
@@ -1680,12 +1693,15 @@
     <string name="world_area_search_empty_selection">Nessun oggetto selezionato. Scegli un oggetto in Vicini o ispeziona l’oggetto più vicino.</string>
     <string name="world_area_search_filter_all">Tutti</string>
     <string name="world_area_search_filter_click_action_any">Qualsiasi</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s ha disattivato %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">Nome del creatore o UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contiene testo nella descrizione…</string>
     <string name="world_area_search_filter_display_header">Visualizzazione e raggio</string>
     <string name="world_area_search_filter_distance_header">Distanza (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Escludi %1$s</string>
     <string name="world_area_search_filter_exclude_header">Escludi</string>
     <string name="world_area_search_filter_group_placeholder">Nome del gruppo o UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Includi %1$s</string>
     <string name="world_area_search_filter_max_distance">Massimo (m)</string>
     <string name="world_area_search_filter_min_distance">Minimo (m)</string>
     <string name="world_area_search_filter_mine">Miei</string>
@@ -1693,7 +1709,9 @@
     <string name="world_area_search_filter_object_flags_header">Flag oggetto</string>
     <string name="world_area_search_filter_owner_placeholder">Nome del proprietario o UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permessi</string>
+    <string name="world_area_search_filter_range_header">Raggio</string>
     <string name="world_area_search_filter_reset">Ripristina filtri</string>
+    <string name="world_area_search_filter_sort_header">Ordinamento</string>
     <string name="world_area_search_filter_temp">Temporaneo</string>
     <string name="world_area_search_filters_subtitle">Filtra per flag, azione clic, distanza, metadati e vendita</string>
     <string name="world_area_search_filters_title">Filtri ricerca area</string>
@@ -1764,6 +1782,20 @@
         <item quantity="many">Controlli catturati</item>
         <item quantity="other">Controlli catturati</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Salva in I miei outfit prima del ripristino</string>
+    <string name="world_avatar_health_character_test_backup_title">Salva prima un backup dell\'outfit attuale</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Ripristina Crowd Diet prima di eseguire il test personaggio.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Termina o annulla la prova prima di eseguire il test personaggio.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Annulla</string>
+    <string name="world_avatar_health_character_test_confirm_button">Ripristina avatar</string>
+    <string name="world_avatar_health_character_test_description">Sostituisci il tuo outfit attuale con un avatar iniziale pulito dalla Libreria per risolvere gli stati nuvola.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Questo sostituisce la cartella Outfit attuale e gli allegati indossati con l\'avatar iniziale femminile pulito della Libreria.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Questo sostituisce la cartella Outfit attuale e gli allegati indossati con l\'avatar iniziale maschile pulito della Libreria.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Ripristinare l\'avatar femminile predefinito?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Ripristinare l\'avatar maschile predefinito?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Donna</string>
+    <string name="world_avatar_health_character_test_male_button">Test Uomo</string>
+    <string name="world_avatar_health_character_test_title">Test personaggio (Avatar predefinito)</string>
     <string name="world_avatar_health_close_cd">Chiudi Salute avatar</string>
     <string name="world_avatar_health_complexity_detach">Stacca</string>
     <string name="world_avatar_health_complexity_empty">Nessun oggetto indossato sul corpo rilevato.</string>
@@ -1932,7 +1964,6 @@
     <string name="world_build_array_param_count">Quantità</string>
     <string name="world_build_array_param_grid_x">Colonne (X)</string>
     <string name="world_build_array_param_grid_y">Righe (Y)</string>
-    <string name="world_build_array_param_grid_z">Livelli (Z)</string>
     <string name="world_build_array_param_offset_x">Spostamento X</string>
     <string name="world_build_array_param_offset_y">Spostamento Y</string>
     <string name="world_build_array_param_offset_z">Spostamento Z</string>
@@ -1941,7 +1972,6 @@
     <string name="world_build_array_param_rot_step_z">Passo rotazione Z</string>
     <string name="world_build_array_param_spacing_x">Spaziatura X</string>
     <string name="world_build_array_param_spacing_y">Spaziatura Y</string>
-    <string name="world_build_array_param_spacing_z">Spaziatura Z</string>
     <string name="world_build_array_param_span_angle">Angolo apertura</string>
     <string name="world_build_array_param_steps">Gradini</string>
     <string name="world_build_array_param_total_sweep">Rotazione totale</string>
@@ -1975,6 +2005,7 @@
         <item quantity="many">Eliminati %1$d prim parziali.</item>
         <item quantity="other">Eliminati %1$d prim parziali.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Impossibile confermare la serie generata.</string>
     <string name="world_build_array_status_failed">Generazione serie non riuscita.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">Generato %1$d prim.</item>
@@ -2026,18 +2057,46 @@
     <string name="world_build_edit_kind_transform">Trasformazione</string>
     <string name="world_build_foliage_grass">Erba</string>
     <string name="world_build_foliage_grass_catalog_hint">6 specie di erba o Casuale</string>
+    <string name="world_build_foliage_grass_species_0">Erba 0</string>
+    <string name="world_build_foliage_grass_species_1">Erba 1</string>
+    <string name="world_build_foliage_grass_species_2">Erba 2</string>
+    <string name="world_build_foliage_grass_species_3">Erba 3</string>
+    <string name="world_build_foliage_grass_species_4">Erba 4</string>
+    <string name="world_build_foliage_grass_species_5">Sottobosco 1</string>
     <string name="world_build_foliage_rez_grass">Crea erba (%1$s)</string>
     <string name="world_build_foliage_rez_tree">Crea albero (%1$s)</string>
     <string name="world_build_foliage_species_label">Specie</string>
     <string name="world_build_foliage_species_random">Casuale</string>
     <string name="world_build_foliage_tree">Albero</string>
     <string name="world_build_foliage_tree_catalog_hint">21 specie di alberi o Casuale</string>
+    <string name="world_build_foliage_tree_species_0">Pino 1</string>
+    <string name="world_build_foliage_tree_species_1">Quercia</string>
+    <string name="world_build_foliage_tree_species_10">Frangipane</string>
+    <string name="world_build_foliage_tree_species_11">Pino invernale 1</string>
+    <string name="world_build_foliage_tree_species_12">Pioppo invernale</string>
+    <string name="world_build_foliage_tree_species_13">Pino invernale 2</string>
+    <string name="world_build_foliage_tree_species_14">Eucalipto</string>
+    <string name="world_build_foliage_tree_species_15">Felce</string>
+    <string name="world_build_foliage_tree_species_16">Zostera</string>
+    <string name="world_build_foliage_tree_species_17">Spada marina</string>
+    <string name="world_build_foliage_tree_species_18">Alga kelp 1</string>
+    <string name="world_build_foliage_tree_species_19">Erba di spiaggia 1</string>
+    <string name="world_build_foliage_tree_species_2">Cespuglio tropicale 1</string>
+    <string name="world_build_foliage_tree_species_20">Alga kelp 2</string>
+    <string name="world_build_foliage_tree_species_3">Palma 1</string>
+    <string name="world_build_foliage_tree_species_4">Corniolo</string>
+    <string name="world_build_foliage_tree_species_5">Cespuglio tropicale 2</string>
+    <string name="world_build_foliage_tree_species_6">Palma 2</string>
+    <string name="world_build_foliage_tree_species_7">Cipresso 1</string>
+    <string name="world_build_foliage_tree_species_8">Cipresso 2</string>
+    <string name="world_build_foliage_tree_species_9">Pino 2</string>
     <string name="world_build_import_oxp_linkset">Importa linkset (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Sposta elemento nell\'inventario</string>
     <string name="world_build_redo_kind_applied">Modifica %1$s ripristinata</string>
     <string name="world_build_redo_kind_cd">Ripristina %1$s</string>
     <string name="world_build_refresh_contents_cd">Aggiorna contenuti</string>
     <string name="world_build_remove_item_cd">Rimuovi elemento</string>
+    <string name="world_build_rez_platform_chip">Rezza piattaforma (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Land Impact stimato (indicativo): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Solo stima indicativa; GetObjectCost del simulatore è autorevole quando connesso.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Pesi indicativi — Download: %1$s · Fisica: %2$s · Server: %3$s</string>
@@ -2068,6 +2127,11 @@
     <string name="world_build_rez_studio_plan_budget_label">Budget target: %1$d LI (%2$d rimanenti)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">La stima indicativa (~%1$d LI) supera il budget target (%2$d LI) di %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Annulla</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Rezzing annullato. %1$d prim salvato. Tocca Riprendi rez per continuare senza duplicare prim o costi di caricamento.</item>
+        <item quantity="many">Rezzing annullato. %1$d prim salvati. Tocca Riprendi rez per continuare senza duplicare prim o costi di caricamento.</item>
+        <item quantity="other">Rezzing annullato. %1$d prim salvati. Tocca Riprendi rez per continuare senza duplicare prim o costi di caricamento.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzing annullato. %1$d prim è già stato rezzato nel mondo. Elimina i prim parziali prima di riprovare.</item>
         <item quantity="many">Rezzing annullato. %1$d prim sono già stati rezzati nel mondo. Elimina i prim parziali prima di riprovare.</item>
@@ -2165,6 +2229,11 @@
         <item quantity="other">La creazione è stata interrotta prima di qualsiasi caricamento o prim: mancano %1$d file di dati di asset inclusi referenziati. Esporta di nuovo il piano con i suoi asset oppure disattiva il caricamento degli asset inclusi.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timeout in attesa di ObjectUpdate dal simulatore per \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Rezzing non riuscito (%2$s). %1$d prim salvato. Tocca Riprendi rez per continuare senza duplicare prim o costi di caricamento.</item>
+        <item quantity="many">Rezzing non riuscito (%2$s). %1$d prim salvati. Tocca Riprendi rez per continuare senza duplicare prim o costi di caricamento.</item>
+        <item quantity="other">Rezzing non riuscito (%2$s). %1$d prim salvati. Tocca Riprendi rez per continuare senza duplicare prim o costi di caricamento.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez non riuscito (%2$s). %1$d prim è già stato rezzato nel mondo.</item>
         <item quantity="many">Rez non riuscito (%2$s). %1$d prim sono già stati rezzati nel mondo.</item>
@@ -2187,6 +2256,11 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Disconnesso prima del caricamento del materiale PBR %1$d di %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnesso prima del caricamento della texture %1$d di %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connessione persa durante il rezzing.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Connessione persa (%2$s). %1$d prim salvato. Riconnettiti e tocca Riprendi rez per continuare senza duplicare prim o costi di caricamento.</item>
+        <item quantity="many">Connessione persa (%2$s). %1$d prim salvati. Riconnettiti e tocca Riprendi rez per continuare senza duplicare prim o costi di caricamento.</item>
+        <item quantity="other">Connessione persa (%2$s). %1$d prim salvati. Riconnettiti e tocca Riprendi rez per continuare senza duplicare prim o costi di caricamento.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connessione persa (%2$s). %1$d prim è già stato rezzato nel mondo. Elimina i prim parziali prima di riprovare.</item>
         <item quantity="many">Connessione persa (%2$s). %1$d prim sono già stati rezzati nel mondo. Elimina i prim parziali prima di riprovare.</item>
@@ -2253,6 +2327,7 @@
         <item quantity="many">%1$d prim sono stati rimossi da questo piano dall\'ultima sincronizzazione.</item>
         <item quantity="other">%1$d prim sono stati rimossi da questo piano dall\'ultima sincronizzazione.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Riprendi rez</string>
     <string name="world_build_rez_studio_plan_rez_button">Rezza piano</string>
     <string name="world_build_rez_studio_plan_section_external_import">Identità del progetto importato</string>
     <string name="world_build_rez_studio_plan_section_plan">Piano selezionato</string>
@@ -3095,6 +3170,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
     <string name="world_build_studio_status_removed_item">Rimosso %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s creato</string>
+    <string name="world_build_studio_status_rezzed_platform">Piattaforma da %1$sm rezzata sotto l\'avatar</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializzato 2 m avanti</string>
     <string name="world_build_studio_status_rezzed_random_grass">Erba casuale creata</string>
     <string name="world_build_studio_status_rezzed_random_tree">Albero casuale creato</string>
@@ -3232,6 +3308,7 @@
     <string name="world_chat_error_invalid_slash_command">Comando slash non valido: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Nessun residente vicino corrisponde a \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Ricerca della regione non riuscita</string>
+    <string name="world_chat_error_rez_platform_failed">Impossibile rezzare la piattaforma</string>
     <string name="world_chat_error_teleport_altitude_not_started">Impossibile avviare il teletrasporto in quota</string>
     <string name="world_chat_error_teleport_camera_not_started">Impossibile avviare il teletrasporto alla telecamera</string>
     <string name="world_chat_error_teleport_ground_not_started">Impossibile avviare il teletrasporto a terra</string>
@@ -3253,6 +3330,7 @@
     <string name="world_chat_error_usage_mapto">Uso: %1$smapto &lt;regione&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Inserisci un messaggio dopo /%1$s</string>
     <string name="world_chat_error_usage_message_command">Uso: /%1$s &lt;messaggio&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Uso: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Uso: /roll [private] &lt;NdS[+/-M]&gt; (es. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Uso: /tp x y [z] o /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Uso: %1$stp2 &lt;nome del residente&gt;</string>
@@ -3276,6 +3354,7 @@
     <string name="world_chat_status_landmark_created">Segnalibro creato</string>
     <string name="world_chat_status_landmark_created_named">Segnalibro \"%1$s\" creato</string>
     <string name="world_chat_status_looking_at">Guardando %1$s</string>
+    <string name="world_chat_status_rez_platform">Piattaforma da %1$sm rezzata sotto l\'avatar</string>
     <string name="world_chat_status_teleport_altitude">Teletrasporto alla quota %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teletrasporto alla telecamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Teletrasporto a %1$d, %2$d, %3$d</string>
@@ -4381,7 +4460,6 @@
     <string name="world_map_landmarks_resolving">Risoluzione coordinate…</string>
     <string name="world_map_landmarks_teleport">Teletrasporta</string>
     <string name="world_map_landmarks_unresolved">Coordinate in attesa — tocca Teletrasporta per usare il segnalibro</string>
-    <string name="world_map_legend_button_cd">Legenda mappa e livelli</string>
     <string name="world_map_legend_layer_adult_events">Eventi per adulti</string>
     <string name="world_map_legend_layer_general_events">Eventi generali</string>
     <string name="world_map_legend_layer_infohubs">Infohub e telehub</string>
@@ -4391,17 +4469,13 @@
     <string name="world_map_legend_layer_photo_memories">Ricordi fotografici</string>
     <string name="world_map_legend_reset">Ripristina</string>
     <string name="world_map_legend_title">Legenda e livelli mappa</string>
-    <string name="world_map_mini_bookmark">Segnalibro</string>
-    <string name="world_map_mini_home">Teletrasporta a casa</string>
     <string name="world_map_mini_north">N</string>
-    <string name="world_map_mini_recenter">Ricentra</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Minimappa · Nord in alto · %1$d residente vicino</item>
         <item quantity="many">Minimappa · Nord in alto · %1$d residenti vicini</item>
         <item quantity="other">Minimappa · Nord in alto · %1$d residenti vicini</item>
     </plurals>
     <string name="world_map_mini_status_north_up">Minimappa · nord in alto</string>
-    <string name="world_map_mini_title">Minimappa · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navigazione attiva</string>
     <string name="world_map_no_regions_found">Nessuna regione online trovata per \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Acqua</string>
@@ -4967,7 +5041,6 @@
     <string name="world_phototools_dof_rack_set_b">Imposta B</string>
     <string name="world_phototools_dof_rack_set_b_value">Imposta B · %1$.1f m</string>
     <string name="world_phototools_dof_rack_title">Cambio fuoco (Rack)</string>
-    <string name="world_phototools_dof_reticle_cd">Reticolo di messa a fuoco a %1$.1f metri</string>
     <string name="world_phototools_dof_tap_focus">Tocca per mettere a fuoco</string>
     <string name="world_phototools_dof_tap_focus_prompt">Tocca il soggetto per mettere a fuoco</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">Tocca il soggetto per il Punto A</string>
@@ -5043,9 +5116,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">Pad orbitale 2D per luce da studio</string>
     <string name="world_phototools_studio_light_orbit_readout">Azimut %1$d° · Elevazione %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Riempimento</string>
-    <string name="world_phototools_studio_light_placement_front">Frontale</string>
     <string name="world_phototools_studio_light_placement_key">Principale</string>
-    <string name="world_phototools_studio_light_placement_overhead">Zenitale</string>
     <string name="world_phototools_studio_light_preset_butterfly">Farfalla</string>
     <string name="world_phototools_studio_light_preset_neon_rim">Bordo neon</string>
     <string name="world_phototools_studio_light_preset_rembrandt">Stile Rembrandt</string>
@@ -5545,7 +5616,7 @@
     <string name="world_script_debug_chat_type_whisper">Sussurra</string>
     <string name="world_script_debug_clear_on_close">Svuota alla chiusura</string>
     <string name="world_script_debug_command_input_cd">Inserimento comando canale LSL</string>
-    <string name="world_script_debug_command_placeholder">Comando sul can. %1$d...</string>
+    <string name="world_script_debug_command_placeholder">Comando sul can. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copiato negli appunti</string>
     <string name="world_script_debug_copy_line_cd">Copia riga di errore</string>
@@ -5583,7 +5654,6 @@
     <string name="world_script_debug_tag_error">[Errore]</string>
     <string name="world_script_debug_tag_object">[Oggetto]</string>
     <string name="world_script_debug_tag_owner_say">[Proprietario]</string>
-    <string name="world_script_debug_title">Debug script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d di %2$d byte</item>
         <item quantity="many">%1$d di %2$d byte</item>
@@ -5658,14 +5728,12 @@
     <string name="world_soft_key_move">Muovi</string>
     <string name="world_sound_3d_ambient_summary">Attenuazione per distanza e panning stereo costante; motore ibrido per effetti brevi e loop ambientali di 10–30 s.</string>
     <string name="world_sound_3d_volume_label">Volume oggetti 3D e suoni ambientali</string>
-    <string name="world_sound_bookmark_delete_cd">Elimina %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">Salva flusso</string>
     <string name="world_sound_bookmark_dialog_rename_title">Rinomina preferito</string>
     <string name="world_sound_bookmark_label_field">Nome del preferito</string>
     <string name="world_sound_bookmark_label_placeholder">Radio DJ Club Neon</string>
     <string name="world_sound_bookmark_more_cd">Altre azioni per %1$s</string>
     <string name="world_sound_bookmark_play_cd">Riproduci %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">Rinomina %1$s</string>
     <string name="world_sound_bookmark_save_action">Salva</string>
     <string name="world_sound_bookmark_stream">Salva flusso</string>
     <string name="world_sound_bookmarks_empty">Nessun flusso salvato. Salva il flusso attivo della parcella o un URL personalizzato per riascoltarlo quando vuoi.</string>
@@ -5813,9 +5881,7 @@
     <string name="world_sound_track_copy_cd">Copia %1$s</string>
     <string name="world_sound_track_more_cd">Altre azioni per %1$s</string>
     <string name="world_sound_track_search">Cerca brano</string>
-    <string name="world_sound_track_search_cd">Cerca %1$s</string>
     <string name="world_sound_track_share">Condividi brano</string>
-    <string name="world_sound_track_share_cd">Condividi %1$s</string>
     <string name="world_sound_track_share_chooser">Condividi brano</string>
     <string name="world_sound_underwater_rolloff_factor">Attenuazione subacquea</string>
     <string name="world_sound_unmute_world_audio">Riattiva audio del mondo</string>
@@ -5966,7 +6032,6 @@
     <string name="world_tools_snapshot">Istantanea</string>
     <string name="world_tools_stats">Statistiche</string>
     <string name="world_tools_stats_on">Statistiche · ON</string>
-    <string name="world_tools_teleports">Teletrasporti</string>
     <string name="world_tools_terrain_sculpt">Scultura terreno</string>
     <string name="world_tools_visual_comfort">Comfort visivo</string>
     <string name="world_tools_visual_comfort_active">Comfort visivo · %1$s</string>

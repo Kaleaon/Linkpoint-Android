@@ -102,6 +102,7 @@ internal fun createViewerHostSoundController(runtime: ViewerHostRuntime, domain:
             muteNonHud3dSounds = { with(runtime.host) { griefPanicShieldControllerRef?.state?.value?.effectiveMuteNonHud3dSounds == true } },
             policyGate = systemAudioPolicyGate,
             audioFocusCoordinator = audioFocusCoordinator,
+            appInForeground = appInForeground,
             isAppInForeground = { with(runtime.host) { appInForeground.value } },
             isVoiceOrRingingActive = ::isVoiceOrRingingActive,
             weatherSettings = { with(runtime.host) { weatherSettings.value } },
