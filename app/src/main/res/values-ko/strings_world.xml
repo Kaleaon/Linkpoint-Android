@@ -4261,6 +4261,10 @@
     <string name="world_object_trait_particles">파티클</string>
     <string name="world_object_trait_root">루트</string>
     <string name="world_object_trait_shared_media">공유 미디어</string>
+    <string name="world_object_updates_legend_full">전체</string>
+    <string name="world_object_updates_legend_kill">제거</string>
+    <string name="world_object_updates_legend_material">재질</string>
+    <string name="world_object_updates_legend_terse">간략</string>
     <string name="world_object_weights_download">다운로드</string>
     <string name="world_object_weights_error">오브젝트 가중치를 불러오지 못했습니다 (%1$s).</string>
     <string name="world_object_weights_land_impact">랜드 임팩트</string>
@@ -5212,6 +5216,8 @@
     <string name="world_shared_media_url_placeholder">미디어 URL 입력</string>
     <string name="world_shared_media_video_cd">공유 미디어 동영상 플레이어</string>
     <string name="world_shared_media_webview_cd">공유 미디어 웹 페이지</string>
+    <string name="world_show_object_updates_summary">간략, 전체, 제거 및 재질 업데이트에 상승하는 3D 블립을 표시합니다</string>
+    <string name="world_show_object_updates_title">오브젝트 업데이트 표시</string>
     <string name="world_slider_milestone_cd">기준점 %1$s</string>
     <string name="world_snapshot_360_capturing">큐브맵 6면 캡처 중…</string>
     <string name="world_snapshot_360_interrupted">360° 캡처가 중단되었습니다</string>

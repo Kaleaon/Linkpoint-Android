@@ -900,6 +900,7 @@ fun QuickPrefsDrawer(
                                 } +
                                     (if (renderDebugFilter.showWireframe) 1 else 0) +
                                     (if (renderDebugFilter.showPhysicsShapes) 1 else 0) +
+                                    (if (renderDebugFilter.showObjectUpdates) 1 else 0) +
                                     (if (renderDebugFilter.highlightTransparent) 1 else 0) +
                                     renderDebugFilter.activeRenderMetadataCount
                                 ThemedAccordionSection(
@@ -936,6 +937,18 @@ fun QuickPrefsDrawer(
                                             unit = SliderValueUnit.METERS,
                                             valueFormatter = { "${it.roundToInt()} m" },
                                             sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
+                                        )
+                                    }
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.world_show_object_updates_title),
+                                        summary = stringResource(R.string.world_show_object_updates_summary),
+                                        checked = renderDebugFilter.showObjectUpdates,
+                                        onCheckedChange = host::setShowObjectUpdates,
+                                        modifier = Modifier.testTag("quick_prefs_show_object_updates"),
+                                    )
+                                    if (renderDebugFilter.showObjectUpdates) {
+                                        ObjectUpdatesLegendRow(
+                                            modifier = Modifier.testTag("quick_prefs_object_updates_legend"),
                                         )
                                     }
                                     ThemedSwitchRow(

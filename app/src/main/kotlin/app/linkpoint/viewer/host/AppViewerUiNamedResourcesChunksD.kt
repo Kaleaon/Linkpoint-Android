@@ -1198,6 +1198,10 @@ internal fun resolveStringResChunk26(name: String): Int = when (name) {
     "world_minimap_autopilot_announce_waypoint_ended" -> R.string.world_minimap_autopilot_announce_waypoint_ended
     "world_object_fallback_name" -> R.string.world_object_fallback_name
     "world_object_perm_none" -> R.string.world_object_perm_none
+    "world_object_updates_legend_full" -> R.string.world_object_updates_legend_full
+    "world_object_updates_legend_kill" -> R.string.world_object_updates_legend_kill
+    "world_object_updates_legend_material" -> R.string.world_object_updates_legend_material
+    "world_object_updates_legend_terse" -> R.string.world_object_updates_legend_terse
     "world_object_weights_download" -> R.string.world_object_weights_download
     "world_object_weights_error" -> R.string.world_object_weights_error
     "world_object_weights_land_impact" -> R.string.world_object_weights_land_impact
@@ -1385,6 +1389,8 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_render_metadata_triangle_count_summary" -> R.string.world_render_metadata_triangle_count_summary
     "world_render_metadata_triangle_count_title" -> R.string.world_render_metadata_triangle_count_title
     "world_shared_media_error_no_browser" -> R.string.world_shared_media_error_no_browser
+    "world_show_object_updates_summary" -> R.string.world_show_object_updates_summary
+    "world_show_object_updates_title" -> R.string.world_show_object_updates_title
     "world_sound_head_tracked_spatial_audio" -> R.string.world_sound_head_tracked_spatial_audio
     "world_sound_mute_world_audio" -> R.string.world_sound_mute_world_audio
     "world_sound_unmute_world_audio" -> R.string.world_sound_unmute_world_audio

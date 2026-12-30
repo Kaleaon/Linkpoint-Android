@@ -146,7 +146,13 @@ private fun SkinCheckboxIndicatorContent(
 
         CheckboxControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(4.dp)
-            val stargateCheckboxColors = resolveStargateCheckboxColors(cs, stateTokens, checked)
+            val stargateCheckboxColors = resolveStargateCheckboxColors(
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                checked = checked,
+                textFloor = resolved.textFloor,
+                chromeFloor = resolved.chromeFloor,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)

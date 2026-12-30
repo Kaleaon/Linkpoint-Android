@@ -665,6 +665,7 @@ fun hudSurfaceColors(
                 highlight = glossHighlight,
                 isLight = isLight,
                 refractionStrength = 0.95f,
+                minTextContrast = textFloor,
             )
             val frostedHudEnvelope = listOf(refBg) +
                 frostedPanelCompositeEnvelope(

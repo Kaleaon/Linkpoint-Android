@@ -3525,6 +3525,45 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun desktopTaskbarChatControllerSurfacesOfflineFeedbackAndPreservesDraftOnDisconnectRace() {
+        var connected = false
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.Ignored
+        val feedback = mutableListOf<String>()
+        var savedDraft = ""
+        val offlineMessage = "Offline — reconnect to send."
+        val controller = DesktopTaskbarChatController(
+            initialDraft = "",
+            onDraftChanged = { savedDraft = it },
+            onDispatch = { nextResult },
+            validateError = { raw ->
+                validateSlashCommandError(
+                    raw = raw,
+                    range = LocalChatRange.SAY,
+                    commandLineEnabled = true,
+                )
+            },
+            onSurfaceFeedback = { feedback += it },
+            isConnected = { connected },
+            offlineMessage = offlineMessage,
+        )
+
+        controller.updateDraft("Hello while disconnecting")
+        controller.submit()
+        assertEquals("Hello while disconnecting", controller.draft)
+        assertEquals("Hello while disconnecting", savedDraft)
+        assertEquals(offlineMessage, controller.errorAnnouncement)
+        assertEquals(listOf(offlineMessage), feedback)
+
+        // After reconnecting, the preserved draft submits and clears both input and error announcement.
+        connected = true
+        nextResult = SlashCommandDispatchResult.ChatSent
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("", controller.errorAnnouncement)
+    }
+
+    @Test
     fun ctrlZAndCtrlYResolveToUndoAndRedoWhenUnblockedAndReturnNullWhenBlocked() {
         val undoEntry = requireNotNull(
             DesktopShortcutCatalog.ALL.firstOrNull { it.action == DesktopMenuAction.Undo },

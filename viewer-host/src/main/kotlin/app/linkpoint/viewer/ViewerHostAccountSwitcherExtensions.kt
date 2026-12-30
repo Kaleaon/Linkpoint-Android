@@ -145,6 +145,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
             aoController.reset()
             aoRuntime.value = AoRuntimeState()
         }
+        danceDeckController.reset()
         assetBlacklistStore.loadPermanent(
             entries = emptyList(),
             clearTemporary = false,

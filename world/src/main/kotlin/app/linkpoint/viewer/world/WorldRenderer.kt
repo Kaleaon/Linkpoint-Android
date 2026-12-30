@@ -908,6 +908,13 @@ class WorldRenderer(
     internal val categoryBeaconMaterials = java.util.EnumMap<BeaconCategory, MaterialInstance>(BeaconCategory::class.java)
     internal val categoryBeaconCustomFilamat = java.util.EnumMap<BeaconCategory, Boolean>(BeaconCategory::class.java)
     internal val categoryBeaconCollector = CategoryBeaconCollector()
+    internal var objectUpdateBlipFace: GpuFace? = null
+    internal val objectUpdateBlipEntities = ArrayList<Int>()
+    internal val objectUpdateBlipInScene = ArrayList<Boolean>()
+    internal val objectUpdateBlipAssignedKind = ArrayList<ObjectUpdateBlipKind?>()
+    internal val objectUpdateBlipMaterials =
+        java.util.EnumMap<ObjectUpdateBlipKind, MaterialInstance>(ObjectUpdateBlipKind::class.java)
+    internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
 
     /** Optional listener notified of camera pose each frame for Ears-at-Camera 3D audio. */
     @Volatile override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
