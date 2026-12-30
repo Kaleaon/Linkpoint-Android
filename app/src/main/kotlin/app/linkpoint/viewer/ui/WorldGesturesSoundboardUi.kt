@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGrid
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGridSection
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -554,6 +556,15 @@ private fun GestureTileCustomizeDialog(
     )
     val gestureName = gesture.name.ifBlank { gesture.trigger.ifBlank { fallbackName } }
     var newPackName by remember { mutableStateOf("") }
+    var pendingDeletePack by remember { mutableStateOf<GestureSoundboardPack?>(null) }
+    val activePendingDeletePack = pendingDeletePack?.let { pending ->
+        packs.firstOrNull { it.id == pending.id }
+    }
+    LaunchedEffect(packs, pendingDeletePack) {
+        if (pendingDeletePack != null && activePendingDeletePack == null) {
+            pendingDeletePack = null
+        }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.world_gestures_soundboard_customize_title),
@@ -621,7 +632,7 @@ private fun GestureTileCustomizeDialog(
                                     .testTag("world_gesture_customize_pack_${pack.id}"),
                             )
                             ThemedIconButton(
-                                onClick = { onDeletePack(pack.id) },
+                                onClick = { pendingDeletePack = pack },
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("world_gesture_customize_delete_pack_${pack.id}"),
@@ -717,6 +728,24 @@ private fun GestureTileCustomizeDialog(
                 }
             }
         }
+    }
+
+    activePendingDeletePack?.let { pack ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_gestures_soundboard_pack_delete_confirm_title),
+            message = stringResource(
+                R.string.world_gestures_soundboard_pack_delete_confirm_message,
+                pack.name,
+            ),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                pendingDeletePack = null
+                onDeletePack(pack.id)
+            },
+            onDismiss = { pendingDeletePack = null },
+            confirmTestTag = "world_gesture_customize_delete_pack_confirm",
+            dismissTestTag = "world_gesture_customize_delete_pack_cancel",
+        )
     }
 }
 

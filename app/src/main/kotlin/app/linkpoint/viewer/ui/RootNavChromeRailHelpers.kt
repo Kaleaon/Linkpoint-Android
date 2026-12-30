@@ -151,23 +151,24 @@ internal fun resolveRuleAndRailTitleLetterSpacing(
 }
 
 /**
- * Resolves a WCAG 2.1 AA non-text contrast (>= 3.0:1) active tab indicator color for
+ * Resolves a non-text contrast active tab indicator color meeting [chromeFloor] for
  * [RuleAndRailShell]'s wide left rail bar and compact bottom bar stripe against
  * [primaryContainer].
  *
- * Keeps raw [primary] when it already meets [ColorContrast.WCAG_AA_CHROME] against
- * [primaryContainer], falls back to [onPrimaryContainer] when [primary] fails, and adjusts
- * lightness via [ColorContrast.ensureMinContrast] if neither token passes on a custom theme.
+ * Keeps raw [primary] when it already meets [chromeFloor] against [primaryContainer], falls back
+ * to [onPrimaryContainer] when [primary] fails, and adjusts lightness via
+ * [ColorContrast.ensureMinContrast] if neither token passes on a custom theme.
  */
 internal fun resolveRuleAndRailActiveTabIndicatorColor(
     primary: Color,
     primaryContainer: Color,
     onPrimaryContainer: Color,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): Color = ColorContrast.bestOnColor(
     container = primaryContainer,
     preferred = primary,
     alternate = onPrimaryContainer,
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = chromeFloor,
 )
 
 /**

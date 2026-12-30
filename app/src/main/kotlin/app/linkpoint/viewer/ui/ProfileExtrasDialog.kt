@@ -537,6 +537,26 @@ internal fun ProfileExtrasDialog(
 
             val imeVisible = rememberImeVisible()
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val quickActionsBarContent: @Composable () -> Unit = {
+                QuickActionsBar(
+                    host = host,
+                    id = id,
+                    isOwnProfile = isOwnProfile,
+                    showSocialQuickActions = showSocialQuickActions,
+                    isConnected = isConnected,
+                    isBlocked = isBlocked,
+                    friendRecord = friendRecord,
+                    isFriendOfferSent = isFriendOfferSent,
+                    resolvedTitle = resolvedTitle,
+                    onSendIm = onSendIm,
+                    onPayResident = onPayResident,
+                    onDismiss = dismissDialog,
+                )
+            }
+            val latestQuickActionsBar by rememberUpdatedState(quickActionsBarContent)
+            val movableQuickActionsBar = remember {
+                movableContentOf { latestQuickActionsBar() }
+            }
             // Scrollable body
             Column(
                 modifier = Modifier
@@ -607,38 +627,12 @@ internal fun ProfileExtrasDialog(
                     }
                 }
                 if (imeVisible) {
-                    QuickActionsBar(
-                        host = host,
-                        id = id,
-                        isOwnProfile = isOwnProfile,
-                        showSocialQuickActions = showSocialQuickActions,
-                        isConnected = isConnected,
-                        isBlocked = isBlocked,
-                        friendRecord = friendRecord,
-                        isFriendOfferSent = isFriendOfferSent,
-                        resolvedTitle = resolvedTitle,
-                        onSendIm = onSendIm,
-                        onPayResident = onPayResident,
-                        onDismiss = dismissDialog,
-                    )
+                    movableQuickActionsBar()
                 }
             }
 
             if (!imeVisible) {
-                QuickActionsBar(
-                    host = host,
-                    id = id,
-                    isOwnProfile = isOwnProfile,
-                    showSocialQuickActions = showSocialQuickActions,
-                    isConnected = isConnected,
-                    isBlocked = isBlocked,
-                    friendRecord = friendRecord,
-                    isFriendOfferSent = isFriendOfferSent,
-                    resolvedTitle = resolvedTitle,
-                    onSendIm = onSendIm,
-                    onPayResident = onPayResident,
-                    onDismiss = dismissDialog,
-                )
+                movableQuickActionsBar()
             }
         }
 

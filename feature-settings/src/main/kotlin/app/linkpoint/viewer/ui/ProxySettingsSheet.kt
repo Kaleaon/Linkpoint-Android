@@ -51,8 +51,8 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlinx.coroutines.launch
 
 private sealed class ProxyStatusBanner {
     data class Running(val text: String) : ProxyStatusBanner()

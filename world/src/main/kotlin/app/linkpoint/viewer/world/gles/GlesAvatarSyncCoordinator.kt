@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarPose
+import app.linkpoint.core.scene.ClassicVertexMorphWeights
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LlMesh
@@ -233,6 +234,7 @@ internal object GlesAvatarSyncCoordinator {
                     val prevCx = d.localPosedCenter[0]
                     val prevCy = d.localPosedCenter[1]
                     val prevCz = d.localPosedCenter[2]
+                    var geometryUpdated = false
                     if (d.isGpuSkinned) {
                         if (morphChanged && d.hasOwnedFaces && updateRiggedVertices != null) {
                             val activeMorphs = st.effectiveVertexMorphs
@@ -258,9 +260,16 @@ internal object GlesAvatarSyncCoordinator {
                             }
                             d.appliedVertexMorphRevision = st.vertexMorphRevision
                             d.appliedVertexMorphs = activeMorphs
+                            geometryUpdated = true
+                        } else if (morphChanged && !d.hasOwnedFaces && st.effectiveVertexMorphs.isNeutral) {
+                            d.appliedVertexMorphRevision = st.vertexMorphRevision
+                            d.appliedVertexMorphs = ClassicVertexMorphWeights.NEUTRAL
                         }
-                        if (poseChanged && updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, null)) {
-                            drawCacheInvalidated = true
+                        if (poseChanged) {
+                            if (updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, null)) {
+                                drawCacheInvalidated = true
+                            }
+                            geometryUpdated = true
                         }
                     } else if (cpuSkinScratch != null && updateStaticVerticesRaw != null) {
                         val compacted = st.cachedBodyCompactedMesh
@@ -306,6 +315,7 @@ internal object GlesAvatarSyncCoordinator {
                         }
                         d.appliedVertexMorphRevision = st.vertexMorphRevision
                         d.appliedVertexMorphs = st.shapeMorph.vertexMorphs
+                        geometryUpdated = true
                     } else {
                         val skinned = AvatarBodyMesh.skinFor(st.pose, st.shapeMorph.vertexMorphs)
                         for (i in d.faces.indices) {
@@ -315,10 +325,13 @@ internal object GlesAvatarSyncCoordinator {
                         }
                         d.appliedVertexMorphRevision = st.vertexMorphRevision
                         d.appliedVertexMorphs = st.shapeMorph.vertexMorphs
+                        geometryUpdated = true
                     }
                     notifyTransparentSortIfPosedCenterMoved(d, hadPosedCenter, prevCx, prevCy, prevCz)
                     d.appliedPoseRevision = st.poseRevision
-                    onDynamicShadowMotion?.invoke()
+                    if (geometryUpdated) {
+                        onDynamicShadowMotion?.invoke()
+                    }
                 }
             } else if (d.isAnimesh && d.riggedSkin != null) {
                 val animeshRootId = d.animeshRootLocalId ?: localId

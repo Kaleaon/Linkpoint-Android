@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.LocalCoordinates
 import app.linkpoint.core.tools.MapTiles
@@ -35,6 +36,7 @@ import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -295,6 +297,82 @@ internal fun MapInspectorSearchAndSelectionSection(
                 Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_map_teleport_to, sel.regionName))
+            }
+            val regionTrackerState by host.regionTrackerController.state.collectAsStateWithLifecycle()
+            val trackedEntry = remember(regionTrackerState.items, sel.regionName) {
+                regionTrackerState.entryForRegion(sel.regionName)
+            }
+            var showTrackDialog by remember(sel.regionName) { mutableStateOf(false) }
+            ThemedButton(
+                variant = ThemedButtonVariant.OUTLINED,
+                onClick = { showTrackDialog = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("map_selected_track_region_button"),
+            ) {
+                Icon(
+                    imageVector = if (trackedEntry != null) {
+                        LinkpointIcons.Places.Bookmark
+                    } else {
+                        LinkpointIcons.Places.BookmarkAdd
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.tightSpacing))
+                Text(
+                    text = if (trackedEntry != null) {
+                        stringResource(R.string.region_tracker_tracked_action)
+                    } else {
+                        stringResource(R.string.region_tracker_track_region_action)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (showTrackDialog) {
+                RegionTrackerTrackDialog(
+                    title = if (trackedEntry != null) {
+                        stringResource(R.string.region_tracker_edit_label_title)
+                    } else {
+                        stringResource(R.string.region_tracker_track_region_title)
+                    },
+                    regionName = sel.regionName,
+                    initialLabel = trackedEntry?.customLabel.orEmpty(),
+                    confirmLabel = stringResource(R.string.world_map_bookmark_save),
+                    onDismiss = { showTrackDialog = false },
+                    onConfirm = { customLabel ->
+                        val result = host.regionTrackerController.trackRegion(
+                            regionName = sel.regionName,
+                            customLabel = customLabel,
+                            gridX = sel.gridX,
+                            gridY = sel.gridY,
+                        )
+                        showTrackDialog = false
+                        val message = when (result) {
+                            TrackRegionResult.ADDED -> context.getString(
+                                R.string.region_tracker_added_status,
+                                sel.regionName,
+                            )
+
+                            TrackRegionResult.UPDATED -> context.getString(
+                                R.string.region_tracker_updated_status,
+                                sel.regionName,
+                            )
+
+                            TrackRegionResult.LIMIT_REACHED -> context.getString(
+                                R.string.region_tracker_limit_reached,
+                                regionTrackerState.maxTrackedRegions,
+                            )
+
+                            TrackRegionResult.INVALID_NAME -> context.getString(
+                                R.string.region_tracker_invalid_region_name,
+                            )
+                        }
+                        scope.launch { snack.showSnackbar(message) }
+                    },
+                )
             }
         }
     }
