@@ -1667,10 +1667,10 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
 
-        // Default rez_prim permission is OFF -> row is displayed in disabled state and run button is disabled.
+        // Default rez_prim permission is OFF -> top match shows Off badge and run button is disabled.
         composeRule.onNodeWithTag("command_palette_search_input").performTextInput("rez prim")
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("command_palette_row_tool:rez_prim").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("command_palette_badge_off_tool:rez_prim").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("command_palette_run_tool:rez_prim").assertIsNotEnabled()
     }
 }

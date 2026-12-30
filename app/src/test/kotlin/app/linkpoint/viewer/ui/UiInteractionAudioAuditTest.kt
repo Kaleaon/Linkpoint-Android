@@ -1218,21 +1218,21 @@ class UiInteractionAudioAuditTest {
             fun DoubleFireThemedAudioScreen() {
                 val badForward = Modifier
                     .pointerInput(Unit) {
-                        detectTapGestures(onTap = { })
+                        detectTapGestures(onTap = { performUiAudio(UiInteractionSound.BUTTON_TAP) })
                     }
                     .themedAudioClickable { }
                 val badBackward = Modifier
                     .themedAudioClickable { }
                     .pointerInput(Unit) {
-                        detectTapGestures(onTap = { })
+                        detectTapGestures(onTap = { performUiAudio(UiInteractionSound.BUTTON_TAP) })
                     }
             }
             """.trimIndent()
         val doubleFireViolations = UiInteractionAudioScanner.scanSource("DoubleFireThemedAudioScreen.kt", doubleFireSample)
         assertEquals(
             listOf(
-                UiInteractionAudioScanner.DOUBLE_FIRE_TAP_GESTURE_VIOLATION,
-                UiInteractionAudioScanner.DOUBLE_FIRE_TAP_GESTURE_VIOLATION,
+                UiInteractionAudioScanner.DOUBLE_FIRING_GESTURE_VIOLATION,
+                UiInteractionAudioScanner.DOUBLE_FIRING_GESTURE_VIOLATION,
             ),
             doubleFireViolations.map { it.modifierName },
         )

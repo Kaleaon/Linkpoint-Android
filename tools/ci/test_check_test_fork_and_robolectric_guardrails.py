@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from check_test_fork_and_robolectric_guardrails import (
     ANDROID_LIBRARY_PLUGIN_REL,
+    ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL,
     TEST_CONFIG_HELPERS_REL,
     check_repository,
     main,
@@ -58,6 +59,27 @@ class AndroidLibraryConventionPlugin {
         val configuredTestForkEvery = resolveConfiguredTestForkEvery(
             providers = target.providers,
             moduleProp = "linkpoint.${camelModuleName}TestForkEvery",
+            defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
+        )
+        configureTestWorkerIsolation(
+            test = test,
+            forkEvery = configuredTestForkEvery,
+            maxMetaspaceSize = DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE,
+        )
+    }
+}
+"""
+
+MINIMAL_ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN = """\
+package app.linkpoint.buildlogic
+
+class AndroidLibraryRobolectricConventionPlugin {
+    fun configure() {
+        target.pluginManager.apply("linkpoint.android-library")
+        target.pluginManager.apply("linkpoint.robolectric-test-limiter")
+        val configuredTestForkEvery = resolveConfiguredTestForkEvery(
+            providers = target.providers,
+            moduleProp = "linkpoint.${camelModuleName}TestForkEvery",
             defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
         )
         configureTestWorkerIsolation(
@@ -80,6 +102,11 @@ def _write(root: Path, rel: str, content: str) -> Path:
 def _create_valid_repo(root: Path) -> None:
     _write(root, TEST_CONFIG_HELPERS_REL, MINIMAL_TEST_CONFIG_HELPERS)
     _write(root, ANDROID_LIBRARY_PLUGIN_REL, MINIMAL_ANDROID_LIBRARY_PLUGIN)
+    _write(
+        root,
+        ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL,
+        MINIMAL_ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN,
+    )
     _write(
         root,
         "core/build.gradle.kts",
@@ -159,7 +186,7 @@ android {
     _write(
         root,
         "viewer-data/build.gradle.kts",
-        'plugins { id("linkpoint.android-library") }\n',
+        'plugins {\n    id("linkpoint.android-library")\n    id("linkpoint.android-library-robolectric")\n}\n',
     )
     _write(
         root,
@@ -175,6 +202,16 @@ android {
         root,
         "viewer-data/src/test/kotlin/ViewerDataSampleTest.kt",
         "class ViewerDataSampleTest\n",
+    )
+    _write(
+        root,
+        "viewer-contracts/build.gradle.kts",
+        'plugins {\n    id("linkpoint.android-library")\n}\ndependencies {\n    testImplementation(libs.junit)\n}\n',
+    )
+    _write(
+        root,
+        "viewer-contracts/src/test/kotlin/ViewerContractsSampleTest.kt",
+        "class ViewerContractsSampleTest\n",
     )
 
 
@@ -197,8 +234,9 @@ class TestCheckTestForkAndRobolectricGuardrails(unittest.TestCase):
             _create_valid_repo(root)
             errors, stats = check_repository(root)
             self.assertEqual(errors, [])
-            self.assertEqual(stats["modules_checked"], 4)
+            self.assertEqual(stats["modules_checked"], 5)
             self.assertEqual(stats["android_modules_checked"], 3)
+            self.assertEqual(stats["pure_jvm_android_modules_checked"], 1)
 
     def test_fails_when_module_omits_fork_every_isolation_helper(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -406,6 +444,81 @@ class CommentAndStringTest {
             self.assertTrue(any("test.forkEvery assignment" in e for e in errors), msg=errors)
             self.assertTrue(any("G1GC JVM arg" in e for e in errors), msg=errors)
             self.assertTrue(any("linkpoint.testForkEvery" in e for e in errors), msg=errors)
+
+    def test_fails_when_pure_jvm_android_library_uses_run_with_without_robolectric_plugin(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_valid_repo(root)
+            _write(
+                root,
+                "viewer-contracts/src/test/kotlin/AccidentalRobolectricTest.kt",
+                "@RunWith(RobolectricTestRunner::class)\nclass AccidentalRobolectricTest\n",
+            )
+            errors, _ = check_repository(root)
+            self.assertTrue(
+                any(
+                    "AccidentalRobolectricTest.kt" in e
+                    and "@RunWith" in e
+                    and "linkpoint.android-library-robolectric" in e
+                    for e in errors
+                ),
+                msg=f"Expected @RunWith violation for pure-JVM library, got: {errors}",
+            )
+
+    def test_fails_when_pure_jvm_android_library_declares_libs_robolectric(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_valid_repo(root)
+            _write(
+                root,
+                "viewer-contracts/build.gradle.kts",
+                'plugins {\n    id("linkpoint.android-library")\n}\ndependencies {\n    testImplementation(libs.robolectric)\n}\n',
+            )
+            errors, _ = check_repository(root)
+            self.assertTrue(
+                any(
+                    "viewer-contracts/build.gradle.kts" in e
+                    and "libs.robolectric" in e
+                    and "linkpoint.android-library-robolectric" in e
+                    for e in errors
+                ),
+                msg=f"Expected libs.robolectric violation for pure-JVM library, got: {errors}",
+            )
+
+    def test_ignores_run_with_in_comments_and_strings_of_pure_jvm_android_library(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_valid_repo(root)
+            _write(
+                root,
+                "viewer-contracts/src/test/kotlin/CommentOnlyTest.kt",
+                '// @RunWith(RobolectricTestRunner::class)\nclass CommentOnlyTest { val s = "@RunWith(Foo::class)" }\n',
+            )
+            errors, _ = check_repository(root)
+            self.assertEqual(errors, [])
+
+    def test_fails_when_robolectric_plugin_downgrades_metaspace_to_512m(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_valid_repo(root)
+            _write(
+                root,
+                ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL,
+                MINIMAL_ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN.replace(
+                    "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                    "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                ),
+            )
+            errors, _ = check_repository(root)
+            self.assertTrue(
+                any(
+                    ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL in e and "1024m" in e
+                    for e in errors
+                ),
+                msg=f"Expected 1024m metaspace error for Robolectric plugin, got: {errors}",
+            )
 
 
 if __name__ == "__main__":

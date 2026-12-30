@@ -80,6 +80,14 @@ internal class ViewerSessionAppearanceState(
     val lookAtTargetsLock = Any()
     val lookAtTargetsBySource = LinkedHashMap<UUID, LookAtTargetState>()
     val _lookAtTargets = MutableStateFlow<List<LookAtTargetState>>(emptyList())
+    val _privatePointAtTarget = MutableStateFlow(false)
+    val pointAtEffectId: UUID = UUID.randomUUID()
+    val pointAtTargetsLock = Any()
+    val pointAtTargetsBySource = LinkedHashMap<UUID, PointAtTargetState>()
+    val _pointAtTargets = MutableStateFlow<List<PointAtTargetState>>(emptyList())
+    val outgoingPointAtLock = Any()
+    var lastPointAtSentAtMs: Long = Long.MIN_VALUE
+    var hasActiveOutgoingPointAt: Boolean = false
     val avatarGroupsBacking = SynchronizedLruMap<UUID, List<AvatarGroupEntry>>(session.tierDefaults.avatarGroupsCacheCap)
     val _appearanceSyncState = MutableStateFlow<AppearanceSyncState>(AppearanceSyncState.Idle)
     var hoverClockMs: () -> Long = System::currentTimeMillis
@@ -180,6 +188,22 @@ internal val ViewerSession.lookAtEffectId get() = appearanceState.lookAtEffectId
 internal val ViewerSession.lookAtTargetsLock get() = appearanceState.lookAtTargetsLock
 internal val ViewerSession.lookAtTargetsBySource get() = appearanceState.lookAtTargetsBySource
 internal val ViewerSession._lookAtTargets get() = appearanceState._lookAtTargets
+internal val ViewerSession._privatePointAtTarget get() = appearanceState._privatePointAtTarget
+internal val ViewerSession.pointAtEffectId get() = appearanceState.pointAtEffectId
+internal val ViewerSession.pointAtTargetsLock get() = appearanceState.pointAtTargetsLock
+internal val ViewerSession.pointAtTargetsBySource get() = appearanceState.pointAtTargetsBySource
+internal val ViewerSession._pointAtTargets get() = appearanceState._pointAtTargets
+internal val ViewerSession.outgoingPointAtLock get() = appearanceState.outgoingPointAtLock
+internal var ViewerSession.lastPointAtSentAtMs: Long
+    get() = appearanceState.lastPointAtSentAtMs
+    set(value) {
+        appearanceState.lastPointAtSentAtMs = value
+    }
+internal var ViewerSession.hasActiveOutgoingPointAt: Boolean
+    get() = appearanceState.hasActiveOutgoingPointAt
+    set(value) {
+        appearanceState.hasActiveOutgoingPointAt = value
+    }
 internal val ViewerSession.avatarGroupsBacking get() = appearanceState.avatarGroupsBacking
 internal var ViewerSession.hoverClockMs: () -> Long
     get() = appearanceState.hoverClockMs
