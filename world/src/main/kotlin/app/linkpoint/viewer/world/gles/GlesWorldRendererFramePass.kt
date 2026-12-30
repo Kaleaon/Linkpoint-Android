@@ -1601,6 +1601,10 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
                     ?.let { meshes.peek(it.assetId)?.faces }
             },
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            budgetTier = currentBudget.tier,
         )
     }
 
