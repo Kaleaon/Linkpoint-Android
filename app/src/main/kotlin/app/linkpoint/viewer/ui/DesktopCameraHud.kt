@@ -150,6 +150,7 @@ internal fun DesktopCameraHud(
         isSharpBevel = isSharpBevel,
         flatOverlayChrome = look.flatOverlayChrome,
         isChamfer = isChamfer,
+        chamferMode = layout.chamferMode,
     )
     val buttonShape: Shape = if (isSharpBevel) {
         hudChrome.buttonShape
@@ -577,6 +578,7 @@ internal fun DesktopCameraHudTaskbarToggle(
             desktopAdaptation = look.desktopAdaptation,
             isSharpBevel = true,
             isChamfer = isChamfer,
+            chamferMode = layout.chamferMode,
         ).buttonShape
     } else {
         resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
