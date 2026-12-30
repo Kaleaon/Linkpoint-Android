@@ -3,6 +3,8 @@
     <string name="app_functions_error_cancelled">AppFunction 실행이 취소되었습니다.</string>
     <string name="app_functions_error_disabled">기기 내 AppFunctions가 Linkpoint 에이전트 제어 센터에서 비활성화되어 있습니다.</string>
     <string name="app_functions_error_disallowed_routine_tool">차단됨: 빠른 루틴 \'%1$s\'에 AppFunctions로 허용되지 않는 도구 \'%2$s\'이(가) 포함되어 있습니다.</string>
+    <string name="app_functions_error_external_routine_timeout">루틴 실행이 브로드캐스트 대기 제한 시간을 초과하여 백그라운드에서 계속 진행됩니다.</string>
+    <string name="app_functions_error_external_routine_unexpected">외부 루틴 브로드캐스트를 처리하는 중 예기치 않은 오류가 발생했습니다.</string>
     <string name="app_functions_error_kill_switch_engaged">차단됨: Linkpoint 긴급 차단 스위치가 활성화되어 있습니다.</string>
     <string name="app_functions_error_missing_routine_selector">\'routineId\' 또는 \'routineName\'을 지정하세요. 사용 가능한 루틴: %1$s</string>
     <string name="app_functions_error_routine_already_running">다른 빠른 루틴(\'%1$s\')이 이미 실행 중입니다.</string>

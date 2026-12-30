@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +39,11 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
@@ -46,6 +51,8 @@ import app.linkpoint.core.audio.SoundSourceOverrides
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -1339,5 +1346,156 @@ class SoundRadarOverlayComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun resolveSoundRadarCaptionTextStylesClampsToTerminalMetadataFloorAndScalesNormally() {
+        val terminalPack = LayoutPacks.TERMINAL
+        val terminalMinMetadataDp = LpLayoutModel.geometryFor(terminalPack.key).minMetadataDp
+        assertEquals(12, terminalMinMetadataDp)
+        val terminalTypography = LayoutPacks.typographyFor(terminalPack)
+
+        // At minimum cluster scale (0.75f), Terminal clamps all three styles to >= 12.sp
+        // and preserves proportional line heights without shrinking below the floor.
+        val terminalMinScaled = resolveSoundRadarCaptionTextStyles(
+            typography = terminalTypography,
+            scale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            minMetadataDp = terminalMinMetadataDp,
+        )
+        assertEquals(12f, terminalMinScaled.speaker.fontSize.value, 1e-3f)
+        assertEquals(12f, terminalMinScaled.distance.fontSize.value, 1e-3f)
+        assertEquals(12f, terminalMinScaled.caption.fontSize.value, 1e-3f)
+        assertEquals(terminalTypography.labelSmall.lineHeight.value, terminalMinScaled.speaker.lineHeight.value, 1e-3f)
+        assertEquals(terminalTypography.labelSmall.lineHeight.value, terminalMinScaled.distance.lineHeight.value, 1e-3f)
+        assertEquals(terminalTypography.bodySmall.lineHeight.value, terminalMinScaled.caption.lineHeight.value, 1e-3f)
+        assertEquals(FontWeight.SemiBold, terminalMinScaled.speaker.fontWeight)
+        assertEquals("tnum", terminalMinScaled.distance.fontFeatureSettings)
+
+        // At maximum cluster scale (1.40f), Terminal scales up normally above 12.sp.
+        val terminalMaxScaled = resolveSoundRadarCaptionTextStyles(
+            typography = terminalTypography,
+            scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            minMetadataDp = terminalMinMetadataDp,
+        )
+        assertEquals(
+            terminalTypography.labelSmall.fontSize.value * HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            terminalMaxScaled.speaker.fontSize.value,
+            1e-3f,
+        )
+        assertEquals(
+            terminalTypography.labelSmall.fontSize.value * HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            terminalMaxScaled.distance.fontSize.value,
+            1e-3f,
+        )
+        assertEquals(
+            terminalTypography.bodySmall.fontSize.value * HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            terminalMaxScaled.caption.fontSize.value,
+            1e-3f,
+        )
+        assertTrue(terminalMaxScaled.speaker.fontSize.value > 12f)
+        assertTrue(terminalMaxScaled.distance.fontSize.value > 12f)
+        assertTrue(terminalMaxScaled.caption.fontSize.value > 12f)
+
+        // Layout packs with minMetadataDp = 0 preserve existing un-clamped scaled sizes.
+        val defaultPack = LayoutPacks.DEFAULT
+        val defaultMinMetadataDp = LpLayoutModel.geometryFor(defaultPack.key).minMetadataDp
+        assertEquals(0, defaultMinMetadataDp)
+        val defaultTypography = LayoutPacks.typographyFor(defaultPack)
+        val defaultMinScaled = resolveSoundRadarCaptionTextStyles(
+            typography = defaultTypography,
+            scale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            minMetadataDp = defaultMinMetadataDp,
+        )
+        assertEquals(
+            defaultTypography.labelSmall.fontSize.value * HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            defaultMinScaled.speaker.fontSize.value,
+            1e-3f,
+        )
+        assertEquals(
+            defaultTypography.labelSmall.fontSize.value * HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            defaultMinScaled.distance.fontSize.value,
+            1e-3f,
+        )
+        assertEquals(
+            defaultTypography.bodySmall.fontSize.value * HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            defaultMinScaled.caption.fontSize.value,
+            1e-3f,
+        )
+        assertTrue(defaultMinScaled.speaker.fontSize.value < 12f)
+
+        // Non-sp and TextUnit.Unspecified fontSize/lineHeight pass through unchanged.
+        val nonSpTypography = Typography(
+            labelSmall = TextStyle(fontSize = TextUnit.Unspecified, lineHeight = 1.4.em),
+            bodySmall = TextStyle(fontSize = 1.em, lineHeight = TextUnit.Unspecified),
+        )
+        val nonSpResolved = resolveSoundRadarCaptionTextStyles(
+            typography = nonSpTypography,
+            scale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            minMetadataDp = terminalMinMetadataDp,
+        )
+        assertEquals(TextUnit.Unspecified, nonSpResolved.speaker.fontSize)
+        assertTrue(nonSpResolved.speaker.lineHeight.isEm)
+        assertTrue(nonSpResolved.caption.fontSize.isEm)
+        assertEquals(TextUnit.Unspecified, nonSpResolved.caption.lineHeight)
+    }
+
+    @Test
+    fun soundRadarOverlayUpdatesClampedCaptionPillsWhenSwitchingBetweenTerminalAndDefaultAtMinAndMaxScale() {
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:terminal-floor",
+                    kind = SoundRadarBlipKind.VOICE,
+                    sourceId = UUID.randomUUID(),
+                    azimuthRad = (PI / 2.0).toFloat(),
+                    elevationRad = 0f,
+                    distanceMeters = 7f,
+                    intensity = 0.9f,
+                    label = "Terminal Speaker",
+                    captionText = "Verifying 12sp metadata floor at minimum HUD scale",
+                    captionIsLive = true,
+                    captionTimestampMs = 1_000L,
+                ),
+            ),
+        )
+        var layout by mutableStateOf(LayoutPacks.TERMINAL)
+        var scale by mutableStateOf(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layout,
+            ) {
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                        showEdgeVoiceCaptionPills = true,
+                        allowVoiceSpeakerNames = true,
+                        allowVoiceCaptions = true,
+                        scale = scale,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+
+        // Scale up to 1.40f in Terminal.
+        composeRule.runOnUiThread { scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+
+        // Switch back to min scale and change layout pack to DEFAULT (minMetadataDp = 0).
+        composeRule.runOnUiThread {
+            scale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE
+            layout = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
     }
 }

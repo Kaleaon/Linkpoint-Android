@@ -88,6 +88,28 @@ class GlesUniformBuffers {
     val isInstanceReady: Boolean get() = instanceUbo != 0
     internal val boneBufferCapacityBytes: Int get() = boneBuf.capacity()
 
+    /**
+     * Resident GPU byte estimate for allocated ES 3.0 UBO ring buffers (`frameRing`, `boneRing`,
+     * and `instanceRing`). Zero-allocation and null-safe against `Unsafe.allocateInstance` fixtures.
+     */
+    val estimatedGpuBytes: Long
+        get() {
+            var total = 0L
+            if (frameUbo != 0) {
+                val ring: UboRingCursor? = frameRing
+                total += (ring?.capacityBytes?.toLong() ?: 0L).coerceAtLeast(0L)
+            }
+            if (boneUbo != 0) {
+                val ring: UboRingCursor? = boneRing
+                total += (ring?.capacityBytes?.toLong() ?: 0L).coerceAtLeast(0L)
+            }
+            if (instanceUbo != 0) {
+                val ring: UboRingCursor? = instanceRing
+                total += (ring?.capacityBytes?.toLong() ?: 0L).coerceAtLeast(0L)
+            }
+            return total
+        }
+
     internal fun configureRings(queriedAlignment: Int) {
         val alignment = sanitizeUboOffsetAlignment(queriedAlignment)
         uboOffsetAlignment = alignment

@@ -51,6 +51,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
@@ -1374,6 +1375,87 @@ class AlphaBodyMapSheetComposeRobolectricTest {
             composeRule.onNodeWithTag("alpha_body_map_view_front").assertIsNotEnabled()
             composeRule.onNodeWithTag("alpha_body_map_view_back").assertIsNotEnabled()
             composeRule.onNodeWithTag("alpha_body_map_mirror_toggle").assertIsNotEnabled()
+        } finally {
+            val _ = uploadGate.complete(
+                UploadedAssetResult(
+                    assetId = UUID.randomUUID(),
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = UUID(0L, 0L),
+                ),
+            )
+            setSessionState(app.host.session, ConnectionState.DISCONNECTED)
+            setWornWearables(app.host.session, emptyMap())
+        }
+    }
+
+    @Test
+    fun skeuomorphViewToggleRendersTouchTargetsSwitchesSelectionEmitsAudioAndDisablesWhileSaving() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionState(app.host.session, ConnectionState.CONNECTED)
+        setWornWearables(app.host.session, emptyMap())
+
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        val uploadGate = CompletableDeferred<UploadedAssetResult>()
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { sound -> capturedSounds += sound }) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.SKEUOMORPH,
+                    ) {
+                        AlphaBodyMapSheet(
+                            host = app.host,
+                            onDismiss = {},
+                            previewDispatcher = Dispatchers.Unconfined,
+                            onPushAlphaPreviewMasks = {},
+                            onClearAlphaPreviewMasks = {},
+                            requestUploadQuoteAction = { testUploadQuote(10) },
+                            uploadTextureAction = { _, _ -> uploadGate.await() },
+                            saveWearableInPlaceAction = { _, _ -> UUID.randomUUID() },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("alpha_body_map_view_toggle")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("alpha_body_map_view_front")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertIsSelected()
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("alpha_body_map_view_back")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertIsNotSelected()
+                .assertHeightIsAtLeast(48.dp)
+
+            capturedSounds.clear()
+            composeRule.onNodeWithTag("alpha_body_map_view_back").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("alpha_body_map_view_back").assertIsSelected()
+            composeRule.onNodeWithTag("alpha_body_map_view_front").assertIsNotSelected()
+            assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+            capturedSounds.clear()
+            composeRule.onNodeWithTag("alpha_body_map_view_front").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("alpha_body_map_view_front").assertIsSelected()
+            composeRule.onNodeWithTag("alpha_body_map_view_back").assertIsNotSelected()
+            assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+            composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("alpha_body_map_view_front").assertIsNotEnabled()
+            composeRule.onNodeWithTag("alpha_body_map_view_back").assertIsNotEnabled()
         } finally {
             val _ = uploadGate.complete(
                 UploadedAssetResult(
