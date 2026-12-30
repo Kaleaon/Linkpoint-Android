@@ -1,6 +1,20 @@
 package app.linkpoint.viewer.world
 
+import android.view.View
 import android.view.ViewConfiguration
+
+internal fun isHudEditAllowedForTouch(
+    isMeasureMode: Boolean,
+    isHudEditActive: () -> Boolean,
+): Boolean = !isMeasureMode && isHudEditActive()
+
+internal fun dispatchGuardedHudGrabDown(
+    isMeasureMode: Boolean,
+    view: View,
+    x: Float,
+    y: Float,
+    onHudGrabDown: (View, Float, Float) -> Boolean,
+): Boolean = !isMeasureMode && onHudGrabDown(view, x, y)
 
 internal fun WorldRenderer.createTouchController(): ViewportTouchController {
     val viewConfig = ViewConfiguration.get(context)
@@ -12,10 +26,12 @@ internal fun WorldRenderer.createTouchController(): ViewportTouchController {
         tapMaxDurationMs = WorldRenderer.TAP_MAX_MS,
         doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong().coerceAtLeast(150L),
         doubleTapSlopPx = doubleTapSlop,
-        isHudEditActive = { !gizmoController.isMeasureMode && hudControls.isHudEditActive() },
+        isHudEditActive = { isHudEditAllowedForTouch(gizmoController.isMeasureMode, hudControls::isHudEditActive) },
         onHudPinch = hudControls::onHudPinch,
         onHudPan = hudControls::onHudPan,
-        onHudGrabDown = { view, x, y -> !gizmoController.isMeasureMode && hudControls.onHudGrabDown(view, x, y) },
+        onHudGrabDown = { view, x, y ->
+            dispatchGuardedHudGrabDown(gizmoController.isMeasureMode, view, x, y, hudControls::onHudGrabDown)
+        },
         onHudGrabMove = hudControls::onHudGrabMove,
         onHudGrabUp = hudControls::onHudGrabUp,
         onHudGrabCancel = hudControls::onHudGrabCancel,

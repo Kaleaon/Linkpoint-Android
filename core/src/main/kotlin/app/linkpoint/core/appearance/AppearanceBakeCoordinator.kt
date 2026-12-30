@@ -105,7 +105,7 @@ class AppearanceBakeCoordinator(
     private val onLegacyAppearanceWithIndices: ((isRebake: Boolean, forcedRebakeIndices: Set<Int>) -> Unit)? = null,
     private val onBakeState: (AppearanceSyncState) -> Unit = {},
     private val awaitCofBeforeLegacySync: () -> Boolean = { true },
-    private val onCancelLegacyBake: () -> Unit = {},
+    private val onCancelLegacyBake: () -> Boolean = { false },
     private val onInvalidateLegacyBakeCache: (regionGeneration: Long) -> Unit = {},
     private val regionResolutionTimeoutMs: Long = DEFAULT_REGION_RESOLUTION_TIMEOUT_MS,
 ) {
@@ -263,7 +263,7 @@ class AppearanceBakeCoordinator(
         explicitSsaJobToCancel?.cancel()
         onInvalidateLegacyBakeCache(gen)
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.REGION_CHANGING)
-        onCancelLegacyBake()
+        val _ = onCancelLegacyBake()
         _regionGenerationFlow.update { current -> maxOf(current, gen) }
         onBakeState(AppearanceSyncState.Idle)
         return gen
@@ -382,7 +382,7 @@ class AppearanceBakeCoordinator(
         explicitSsaJobToCancel?.cancel()
         if (shouldCancelLegacyBake) {
             onInvalidateLegacyBakeCache(gen)
-            onCancelLegacyBake()
+            val _ = onCancelLegacyBake()
         }
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.CONFIGURED)
         if (deferredLegacyToFlush != null && isConnected()) {
@@ -478,7 +478,7 @@ class AppearanceBakeCoordinator(
         explicitSsaJobToCancel?.cancel()
         onInvalidateLegacyBakeCache(gen)
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.DISCONNECTED)
-        onCancelLegacyBake()
+        val _ = onCancelLegacyBake()
         _regionGenerationFlow.update { current -> maxOf(current, gen) }
         onBakeState(AppearanceSyncState.Idle)
     }
@@ -528,7 +528,7 @@ class AppearanceBakeCoordinator(
             syncEpoch
         }
         if (cancelLegacyBake) {
-            onCancelLegacyBake()
+            val _ = onCancelLegacyBake()
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -611,20 +611,30 @@ class AppearanceBakeCoordinator(
         mutation: suspend () -> T,
     ): T {
         var cancelLegacyBake = false
+        var regionGenAtEnqueue = 0L
         val epochAtEnqueue = synchronized(scheduleLock) {
             pendingMutations++
+            regionGenAtEnqueue = regionGeneration.get()
             if (triggerSync) {
-                if (bakeJob != null) {
-                    val _ = bakeGeneration.incrementAndGet()
-                    bakeJob?.cancel()
+                val previousBakeJob = bakeJob
+                if (previousBakeJob != null) {
+                    if (previousBakeJob.isActive) {
+                        val _ = bakeGeneration.incrementAndGet()
+                        pendingSyncNeeded = true
+                        previousBakeJob.cancel()
+                    }
                     bakeJob = null
                 }
                 cancelLegacyBake = true
             }
             syncEpoch
         }
-        if (cancelLegacyBake) {
-            onCancelLegacyBake()
+        if (cancelLegacyBake && onCancelLegacyBake()) {
+            synchronized(scheduleLock) {
+                if (regionGeneration.get() == regionGenAtEnqueue && syncEpoch == epochAtEnqueue) {
+                    pendingSyncNeeded = true
+                }
+            }
         }
         var shouldTriggerAfterMutation = false
         return try {
@@ -983,7 +993,7 @@ class AppearanceBakeCoordinator(
             }
         }
         if (cancelLegacyBake) {
-            onCancelLegacyBake()
+            val _ = onCancelLegacyBake()
             return
         }
         if (legacyToDispatch != null) {

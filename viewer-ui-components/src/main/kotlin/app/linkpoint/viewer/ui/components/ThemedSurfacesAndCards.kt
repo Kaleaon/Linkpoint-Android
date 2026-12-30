@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +60,50 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
+/**
+ * Propagates the effective opaque hosting backdrop color from [ThemedSurface], [ThemedCard],
+ * and [ThemedClickableSurface] to descendant chrome (such as Art Deco section dividers,
+ * [CardStyle.RULE] / [CardStyle.QUIET] hairline rules, and [ThemedInlineStatusBanner]) without
+ * altering [LocalThemedContainerContrastColor] or [LocalThemedContainerBackgroundColor].
+ */
+val LocalThemedSurfaceBackdropColor = compositionLocalOf<Color?> { null }
+
+/**
+ * Resolves the effective opaque backdrop color painted by a container over [parentBackdropColor]
+ * (or [fallbackSurface] at the root). Transparent or unspecified containers inherit the parent
+ * backdrop rather than resetting to [fallbackSurface], while translucent containers are composited
+ * over the parent backdrop via [ColorContrast.compositeOver].
+ */
+fun resolveEffectiveHostBackdropColor(
+    containerColor: Color?,
+    parentBackdropColor: Color?,
+    fallbackSurface: Color,
+): Color {
+    val baseBackdrop = parentBackdropColor
+        ?.takeIf { it != Color.Unspecified && it != Color.Transparent && it.alpha > 0f }
+        ?.let { backdrop ->
+            if (backdrop.alpha < 1f) {
+                ColorContrast.compositeOver(backdrop, fallbackSurface)
+            } else {
+                backdrop.copy(alpha = 1f)
+            }
+        }
+        ?: fallbackSurface.copy(alpha = 1f)
+    if (
+        containerColor == null ||
+        containerColor == Color.Unspecified ||
+        containerColor == Color.Transparent ||
+        containerColor.alpha <= 0f
+    ) {
+        return baseBackdrop
+    }
+    return if (containerColor.alpha < 1f) {
+        ColorContrast.compositeOver(containerColor, baseBackdrop)
+    } else {
+        containerColor.copy(alpha = 1f)
+    }
+}
+
 @Immutable
 data class ThemedCardRuleStyle(
     val topRuleWidth: Dp,
@@ -75,6 +120,7 @@ fun resolveThemedSurfaceRuleStyle(
     containerColor: Color? = null,
     colorScheme: ColorScheme? = null,
     allowRuleBorderRouting: Boolean = true,
+    hostBackdropColor: Color? = null,
 ): ThemedCardRuleStyle {
     val routeExplicitBorder = shouldRouteExplicitCardBorderToRule(
         look = look,
@@ -103,17 +149,33 @@ fun resolveThemedSurfaceRuleStyle(
             ruleColor = Color.Transparent,
         )
     }
+    val fallbackBackdrop = colorScheme?.surface ?: look.cardContrastSurface
+    val effectiveHostBackdrop = hostBackdropColor
+        ?.takeIf { it != Color.Unspecified && it != Color.Transparent && it.alpha > 0f }
+        ?.let { backdrop ->
+            if (backdrop.alpha < 1f) {
+                ColorContrast.compositeOver(backdrop, fallbackBackdrop)
+            } else {
+                backdrop.copy(alpha = 1f)
+            }
+        }
     val contrastBg = when {
-        containerColor == null || containerColor == Color.Transparent -> look.cardContrastSurface
-        containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
-        else -> containerColor
+        containerColor == null || containerColor == Color.Transparent || containerColor == Color.Unspecified ->
+            effectiveHostBackdrop ?: look.cardContrastSurface
+
+        containerColor.alpha < 1f ->
+            ColorContrast.compositeOver(containerColor, effectiveHostBackdrop ?: fallbackBackdrop)
+
+        else -> containerColor.copy(alpha = 1f)
     }
     val routedBorderColor = if (routeExplicitBorder) (border?.brush as? SolidColor)?.value else null
     val tintColor = routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
-    val resolvedRuleColor = tintColor
-        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, look.chromeFloor) }
-        ?: look.headerDividerColor
+    val resolvedRuleColor = ColorContrast.ensureMinContrast(
+        fg = tintColor ?: look.headerDividerColor,
+        bg = contrastBg,
+        minRatio = look.chromeFloor,
+    )
     return ThemedCardRuleStyle(
         topRuleWidth = topWidth,
         bottomRuleWidth = bottomWidth,
@@ -130,6 +192,7 @@ fun resolveThemedCardRuleStyle(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     allowRuleBorderRouting: Boolean = true,
+    hostBackdropColor: Color? = null,
 ): ThemedCardRuleStyle {
     val routeExplicitBorder = shouldRouteExplicitCardBorderToRule(
         look = look,
@@ -157,18 +220,34 @@ fun resolveThemedCardRuleStyle(
             ruleColor = Color.Transparent,
         )
     }
+    val fallbackBackdrop = colorScheme?.surface ?: look.cardContrastSurface
+    val effectiveHostBackdrop = hostBackdropColor
+        ?.takeIf { it != Color.Unspecified && it != Color.Transparent && it.alpha > 0f }
+        ?.let { backdrop ->
+            if (backdrop.alpha < 1f) {
+                ColorContrast.compositeOver(backdrop, fallbackBackdrop)
+            } else {
+                backdrop.copy(alpha = 1f)
+            }
+        }
     val contrastBg = when {
-        containerColor == null || containerColor == Color.Transparent -> look.cardContrastSurface
-        containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
-        else -> containerColor
+        containerColor == null || containerColor == Color.Transparent || containerColor == Color.Unspecified ->
+            effectiveHostBackdrop ?: look.cardContrastSurface
+
+        containerColor.alpha < 1f ->
+            ColorContrast.compositeOver(containerColor, effectiveHostBackdrop ?: fallbackBackdrop)
+
+        else -> containerColor.copy(alpha = 1f)
     }
     val routedBorderColor = if (routeExplicitBorder) (border?.brush as? SolidColor)?.value else null
     val tintColor = accentBarColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
-    val resolvedRuleColor = tintColor
-        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, look.chromeFloor) }
-        ?: look.headerDividerColor
+    val resolvedRuleColor = ColorContrast.ensureMinContrast(
+        fg = tintColor ?: look.headerDividerColor,
+        bg = contrastBg,
+        minRatio = look.chromeFloor,
+    )
     return ThemedCardRuleStyle(
         topRuleWidth = topWidth,
         bottomRuleWidth = bottomWidth,
@@ -565,6 +644,7 @@ fun ThemedSurface(
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
     enabled: Boolean = true,
+    backdropColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -574,6 +654,10 @@ fun ThemedSurface(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
     val parentTonalTier = LocalTonalContainerTier.current
+    val parentHostBackdrop = LocalThemedSurfaceBackdropColor.current
+    val effectiveParentHostBackdrop = backdropColor
+        ?.takeIf { it != Color.Unspecified && it != Color.Transparent && it.alpha > 0f }
+        ?: parentHostBackdrop
     val effectiveSurfaceTreatment = applySurfaceTreatment && allowSurfaceTreatment
     val (style, surfacePolicy) = resolveThemedSurfacePolicy(
         look = look,
@@ -620,6 +704,7 @@ fun ThemedSurface(
         containerColor = style.containerColor,
         colorScheme = cs,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        hostBackdropColor = effectiveParentHostBackdrop,
     )
     val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
         Modifier.drawWithContent {
@@ -744,12 +829,18 @@ fun ThemedSurface(
         ) {
             FrostedSurfaceContentTheme(frostedSpec = frostedSurfaceSpec, colorScheme = cs) {
                 val containerBackgroundColor = if (containerContrastColor != null) style.containerColor else null
+                val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
+                    containerColor = resolvedTreatmentContainer,
+                    parentBackdropColor = effectiveParentHostBackdrop,
+                    fallbackSurface = cs.surface,
+                )
                 if (becomesFrostedHost) {
                     CompositionLocalProvider(
                         LocalFrostedBackdropHost provides true,
                         LocalContentColor provides resolvedSurfaceColors.contentColor,
                         LocalThemedContainerContrastColor provides containerContrastColor,
                         LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
                         LocalTonalContainerTier provides childTonalTier,
                     ) {
                         content()
@@ -758,6 +849,7 @@ fun ThemedSurface(
                     CompositionLocalProvider(
                         LocalThemedContainerContrastColor provides containerContrastColor,
                         LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
                         LocalTonalContainerTier provides childTonalTier,
                     ) {
                         content()
@@ -1063,6 +1155,7 @@ fun ThemedCard(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
     val parentTonalTier = LocalTonalContainerTier.current
+    val parentHostBackdrop = LocalThemedSurfaceBackdropColor.current
     val resolvedShape = shape ?: look.cardShape
     val resolvedContainer = resolveThemedSurfaceContainerColor(
         look = look,
@@ -1142,6 +1235,7 @@ fun ThemedCard(
         border = border,
         borderColor = borderColor,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        hostBackdropColor = parentHostBackdrop,
     )
     val topRuleWidth = ruleStyle.topRuleWidth
     val bottomRuleWidth = ruleStyle.bottomRuleWidth
@@ -1270,6 +1364,11 @@ fun ThemedCard(
         colorScheme = cs,
     )
     val containerBackgroundColor = if (containerContrastColor != null) resolvedContainer else null
+    val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
+        containerColor = resolvedContainer,
+        parentBackdropColor = parentHostBackdrop,
+        fallbackSurface = cs.surface,
+    )
 
     val body: @Composable () -> Unit = {
         FrostedSurfaceContentTheme(frostedSpec = frostedCardSpec, colorScheme = cs) {
@@ -1287,6 +1386,7 @@ fun ThemedCard(
                         LocalContentColor provides effectiveCardContent,
                         LocalThemedContainerContrastColor provides containerContrastColor,
                         LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
                         LocalTonalContainerTier provides childTonalTier,
                     ) {
                         content()
@@ -1295,6 +1395,7 @@ fun ThemedCard(
                     CompositionLocalProvider(
                         LocalThemedContainerContrastColor provides containerContrastColor,
                         LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
                         LocalTonalContainerTier provides childTonalTier,
                     ) {
                         content()
@@ -1388,6 +1489,7 @@ fun ThemedClickableSurface(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
     val parentTonalTier = LocalTonalContainerTier.current
+    val parentHostBackdrop = LocalThemedSurfaceBackdropColor.current
     val highContrast = LocalHighContrastEnabled.current
     val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
@@ -1434,6 +1536,7 @@ fun ThemedClickableSurface(
         containerColor = style.containerColor,
         colorScheme = cs,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        hostBackdropColor = parentHostBackdrop,
     )
     val ruleDecorationModifier = Modifier.themedSurfaceRuleDecoration(ruleStyle)
     val becomesFrostedHost = applySurfaceTreatment &&
@@ -1559,6 +1662,11 @@ fun ThemedClickableSurface(
                     propagateMinConstraints = true,
                 ) {
                     FrostedSurfaceContentTheme(frostedSpec = frostedClickableSpec, colorScheme = cs) {
+                        val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
+                            containerColor = resolvedTreatmentContainer,
+                            parentBackdropColor = parentHostBackdrop,
+                            fallbackSurface = cs.surface,
+                        )
                         if (becomesFrostedHost) {
                             CompositionLocalProvider(
                                 LocalFrostedBackdropHost provides true,
@@ -1566,6 +1674,7 @@ fun ThemedClickableSurface(
                                 LocalFocusRingShape provides look.tileShape,
                                 LocalThemedContainerContrastColor provides containerContrastColor,
                                 LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
                                 LocalTonalContainerTier provides childTonalTier,
                             ) {
                                 content()
@@ -1575,6 +1684,7 @@ fun ThemedClickableSurface(
                                 LocalFocusRingShape provides look.tileShape,
                                 LocalThemedContainerContrastColor provides containerContrastColor,
                                 LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
                                 LocalTonalContainerTier provides childTonalTier,
                             ) {
                                 content()

@@ -35,7 +35,28 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.world.PointerCaptureStateTracker
 import app.linkpoint.viewer.world.WorldSurfaceView
+
+internal fun handleViewportTouchDownRecapture(
+    desktopModalOverlayOpen: Boolean,
+    pointerCaptured: Boolean,
+    pointerCaptureTracker: PointerCaptureStateTracker,
+    requestViewportFocus: () -> Unit,
+    evaluatePointerCapturePolicy: (desktopFloaterFocusedOverride: Boolean) -> Boolean,
+    syncPointerCapture: (Boolean) -> Unit,
+) {
+    requestViewportFocus()
+    val shouldCapture = evaluatePointerCapturePolicy(desktopModalOverlayOpen)
+    if (pointerCaptureTracker.shouldRecaptureOnViewportClick(
+            shouldCapture = shouldCapture,
+            pointerCaptured = pointerCaptured,
+        )
+    ) {
+        pointerCaptureTracker.onPolicyUpdated(shouldCapture)
+        syncPointerCapture(true)
+    }
+}
 
 internal val LocalPipViewportBoundsReporter =
     staticCompositionLocalOf<((PictureInPicturePolicy.PipViewportBounds?) -> Unit)?> { null }
@@ -174,16 +195,18 @@ internal fun WorldScreenState.WorldViewportSurface(
                                         surfaceHasViewFocus = newFocus == null || newFocus === sv
                                     }
                                     sv.onViewportTouchDown = {
-                                        requestViewportFocus(clearComposeFocus = true)
-                                        val shouldCapture = evaluatePointerCapturePolicy()
-                                        if (pointerCaptureTracker.shouldRecaptureOnViewportClick(
-                                                shouldCapture = shouldCapture,
-                                                pointerCaptured = host.worldInput.pointerCaptured.value,
-                                            )
-                                        ) {
-                                            pointerCaptureTracker.onPolicyUpdated(shouldCapture)
-                                            surfaceViewRef?.syncPointerCapture(true)
-                                        }
+                                        handleViewportTouchDownRecapture(
+                                            desktopModalOverlayOpen = desktopModalOverlayOpen,
+                                            pointerCaptured = host.worldInput.pointerCaptured.value,
+                                            pointerCaptureTracker = pointerCaptureTracker,
+                                            requestViewportFocus = { requestViewportFocus(clearComposeFocus = true) },
+                                            evaluatePointerCapturePolicy = { override ->
+                                                evaluatePointerCapturePolicy(desktopFloaterFocusedOverride = override)
+                                            },
+                                            syncPointerCapture = { capture ->
+                                                surfaceViewRef?.syncPointerCapture(capture)
+                                            },
+                                        )
                                     }
                                     sv.shouldConsumePrimaryMouseClickForRecapture = {
                                         pointerCaptureTracker.shouldRecaptureOnViewportClick(

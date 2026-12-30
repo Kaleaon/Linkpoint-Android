@@ -299,9 +299,8 @@ internal fun GroupsRolesSubView(
                 items(roleList, key = { "role_${it.roleId}" }) { role ->
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.tileShape,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth().testTagForRoleId("group_role_row", role.roleId),
                     ) {
                         Column(

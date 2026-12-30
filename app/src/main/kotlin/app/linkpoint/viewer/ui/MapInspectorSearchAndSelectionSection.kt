@@ -79,9 +79,8 @@ internal fun MapInspectorSearchAndSelectionSection(
         } else if (parsedLocalCoordinates != null || searchResults.isNotEmpty()) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = cs.surfaceContainer,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("map_search_results_list"),

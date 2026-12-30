@@ -1040,7 +1040,7 @@ fun AreaSearchPanel(
                                     Text(stringResource(R.string.commerce_grid_search_filters))
                                     if (activeFilterCount > 0) {
                                         ThemedSurface(
-                                            shape = MaterialTheme.shapes.small,
+                                            shape = LocalLinkpointLook.current.tileShape,
                                             containerColor = cs.primary,
                                             modifier = Modifier.testTag("area_search_filter_badge"),
                                         ) {

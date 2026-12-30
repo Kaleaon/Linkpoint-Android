@@ -991,7 +991,6 @@ private fun InspectedAttachmentCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("inspect_attachment_card_${item.localId}"),
@@ -1030,7 +1029,6 @@ private fun InspectedAttachmentCard(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
                                 containerColor = cs.surfaceContainerHigh,
-                                borderColor = cs.outlineVariant,
                                 modifier = Modifier.testTag("inspect_attachment_mesh_badge_${item.localId}"),
                             ) {
                                 Text(
