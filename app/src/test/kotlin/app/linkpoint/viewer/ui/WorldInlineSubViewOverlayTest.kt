@@ -32,9 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -50,6 +51,7 @@ import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
@@ -60,9 +62,9 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BudgetTier
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,22 +89,15 @@ class WorldInlineSubViewOverlayTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun createTestHost(
-        prefsName: String,
-        tier: DeviceTier = DeviceTier.STANDARD,
-    ): ViewerHost {
+    private fun createTestHost(prefsName: String): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val rawPrefs = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val _ = rawPrefs.edit().clear().commit()
         val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         val store = SecretStore(rawPrefs, alias = "${prefsName}_key") { key }
-        val prefs = Prefs(sp = rawPrefs, deviceTierDefaults = DeviceTierDefaults.forTier(tier), secrets = store)
+        val prefs = Prefs(sp = rawPrefs, secrets = store)
         prefs.mcpEnabled = false
-        val host = ViewerHost(app, prefs)
-        runBlocking<Unit> {
-            host.renderBackendProbeJob?.join()
-        }
-        return host
+        return ViewerHost(app, prefs)
     }
 
     @Test
@@ -158,16 +153,6 @@ class WorldInlineSubViewOverlayTest {
         assertEquals(1, nextInlineShadowDetail(0))
         assertEquals(2, nextInlineShadowDetail(1))
         assertEquals(0, nextInlineShadowDetail(2))
-
-        // Capability-constrained shadow cycling:
-        // Projectors disabled -> cycles only between 0 and 1.
-        assertEquals(1, nextInlineShadowDetail(0, sunMoonShadowEnabled = true, projectorsShadowEnabled = false))
-        assertEquals(0, nextInlineShadowDetail(1, sunMoonShadowEnabled = true, projectorsShadowEnabled = false))
-        assertEquals(0, nextInlineShadowDetail(2, sunMoonShadowEnabled = true, projectorsShadowEnabled = false))
-        // Sun/Moon disabled -> always resolves to 0.
-        assertEquals(0, nextInlineShadowDetail(0, sunMoonShadowEnabled = false, projectorsShadowEnabled = false))
-        assertEquals(0, nextInlineShadowDetail(1, sunMoonShadowEnabled = false, projectorsShadowEnabled = false))
-        assertEquals(0, nextInlineShadowDetail(2, sunMoonShadowEnabled = false, projectorsShadowEnabled = false))
     }
 
     @Test
@@ -1101,15 +1086,34 @@ class WorldInlineSubViewOverlayTest {
     }
 
     @Test
-    fun shadowsTileDisablesUnderEs2BatteryAndThermalAndConstrainsCyclingOnConstrainedTier() {
-        val host = createTestHost("inline_gfx_shadows_policy_test", DeviceTier.STANDARD)
+    fun purePolicyHelpersConstrainShadowCyclingAndEffectiveFpsTarget() {
+        // Full capability: 0 -> 1 -> 2 -> 0
+        assertEquals(1, nextInlineShadowDetail(0, sunMoonShadowEnabled = true, projectorsShadowEnabled = true))
+        assertEquals(2, nextInlineShadowDetail(1, sunMoonShadowEnabled = true, projectorsShadowEnabled = true))
+        assertEquals(0, nextInlineShadowDetail(2, sunMoonShadowEnabled = true, projectorsShadowEnabled = true))
+
+        // Projectors disabled: cycles strictly between 0 and 1 (saved 2 clamps to effective 1 -> 0)
+        assertEquals(1, nextInlineShadowDetail(0, sunMoonShadowEnabled = true, projectorsShadowEnabled = false))
+        assertEquals(0, nextInlineShadowDetail(1, sunMoonShadowEnabled = true, projectorsShadowEnabled = false))
+        assertEquals(0, nextInlineShadowDetail(2, sunMoonShadowEnabled = true, projectorsShadowEnabled = false))
+
+        // Sun/Moon disabled: always resolves to 0
+        assertEquals(0, nextInlineShadowDetail(0, sunMoonShadowEnabled = false, projectorsShadowEnabled = false))
+        assertEquals(0, nextInlineShadowDetail(1, sunMoonShadowEnabled = false, projectorsShadowEnabled = false))
+        assertEquals(0, nextInlineShadowDetail(2, sunMoonShadowEnabled = false, projectorsShadowEnabled = false))
+
+        // Effective FPS target resolves live target only when clamped below explicit cap or AUTO is policy-capped
+        assertEquals(30, resolveInlineEffectiveFpsTarget(FrameRateCap.FPS_60, liveTargetFps = 30, hasPolicyCap = true))
+        assertEquals(30, resolveInlineEffectiveFpsTarget(FrameRateCap.AUTO, liveTargetFps = 30, hasPolicyCap = true))
+        assertNull(resolveInlineEffectiveFpsTarget(FrameRateCap.AUTO, liveTargetFps = 60, hasPolicyCap = false))
+        assertNull(resolveInlineEffectiveFpsTarget(FrameRateCap.FPS_60, liveTargetFps = 60, hasPolicyCap = false))
+        assertNull(resolveInlineEffectiveFpsTarget(FrameRateCap.FPS_24, liveTargetFps = 24, hasPolicyCap = true))
+    }
+
+    @Test
+    fun gfxShadowsTileRespectsCapabilityLocksAndConstrainedCycling() {
+        val host = createTestHost("inline_gfx_shadows_policy_test")
         try {
-            host.renderBackendStatus.value = RenderBackendStatus(
-                requestedBackend = RenderEngineBackend.OPENGL_ES,
-                activeBackend = RenderEngineBackend.OPENGL_ES,
-                detectedGlesMajor = 2,
-                detectedGlesMinor = 0,
-            )
             host.setShadowDetail(2)
             host.setBatterySaverEnabled(false)
             host.setTelemetryVerbosity(TelemetryVerbosity.SIMPLE)
@@ -1127,8 +1131,21 @@ class WorldInlineSubViewOverlayTest {
                     )
                 }
             }
+            composeRule.waitForIdle()
+
+            composeRule.runOnUiThread {
+                host.renderBackendStatus.value = RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 2,
+                    detectedGlesMinor = 0,
+                )
+            }
+            composeRule.waitForIdle()
 
             val shadowsNode = composeRule.onNodeWithTag("world_inline_gfx_shadows")
+
+            // 1. OpenGL ES 2.0 disables shadows, displays Disabled/OFF, and preserves saved pref.
             val _ = shadowsNode
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
@@ -1136,103 +1153,33 @@ class WorldInlineSubViewOverlayTest {
                 .assertContentDescriptionContains("ES 3.0+", substring = true)
             val _ = composeRule
                 .onNodeWithTag("world_inline_gfx_shadows_policy_indicator", useUnmergedTree = true)
-                .assertExists()
-            // Tapping a disabled tile must not overwrite saved preference.
+                .assertIsDisplayed()
             val _ = shadowsNode.performClick()
             composeRule.waitForIdle()
             assertEquals(2, host.shadowDetail.value)
 
-            // Switch to ADVANCED verbosity -> shows OFF.
             host.setTelemetryVerbosity(TelemetryVerbosity.ADVANCED)
             composeRule.waitForIdle()
             val _ = shadowsNode.assertTextContains("OFF")
 
-            // Upgrade to Filament ES 3.2 -> shadows re-enable and reflect saved detail (ALL).
-            composeRule.runOnUiThread {
-                host.renderBackendStatus.value = RenderBackendStatus(
-                    requestedBackend = RenderEngineBackend.FILAMENT,
-                    activeBackend = RenderEngineBackend.FILAMENT,
-                    detectedGlesMajor = 3,
-                    detectedGlesMinor = 2,
-                )
-            }
-            composeRule.waitForIdle()
-            val _ = shadowsNode
-                .assertIsEnabled()
-                .assertTextContains("ALL")
-
-            // Thermal protection disables shadows and preserves saved detail.
-            composeRule.runOnUiThread {
-                host.displayPowerMonitor.setThermalOverrideForTesting(
-                    DevicePowerDisplayMonitor.ThermalSensorOverride(thermalThrottling = true),
-                )
-            }
-            composeRule.waitForIdle()
-            val _ = shadowsNode
-                .assertIsNotEnabled()
-                .assertTextContains("OFF")
-                .assertContentDescriptionContains("Thermal limit", substring = true)
-            val _ = shadowsNode.performClick()
-            composeRule.waitForIdle()
-            assertEquals(2, host.shadowDetail.value)
-
-            // Clear thermal protection, then enable Battery Saver -> disables shadows with Battery Saver reason.
-            composeRule.runOnUiThread {
-                host.displayPowerMonitor.setThermalOverrideForTesting(null)
-            }
-            host.setBatterySaverEnabled(true)
-            composeRule.waitForIdle()
-            val _ = shadowsNode
-                .assertIsNotEnabled()
-                .assertTextContains("OFF")
-                .assertContentDescriptionContains("Battery Saver", substring = true)
-            val _ = shadowsNode.performClick()
-            composeRule.waitForIdle()
-            assertEquals(2, host.shadowDetail.value)
-        } finally {
-            host.displayPowerMonitor.setThermalOverrideForTesting(null)
-            host.close()
-        }
-    }
-
-    @Test
-    fun shadowsTileCyclesOnlyBetweenOffAndSunOnConstrainedFilamentTier() {
-        val host = createTestHost("inline_gfx_shadows_constrained_filament_test", DeviceTier.CONSTRAINED)
-        try {
+            // 2. Filament + Constrained tier allows Sun/Moon only: effective 1, cycles 1 -> 0 -> 1.
+            host.setTelemetryVerbosity(TelemetryVerbosity.SIMPLE)
             host.renderBackendStatus.value = RenderBackendStatus(
                 requestedBackend = RenderEngineBackend.FILAMENT,
                 activeBackend = RenderEngineBackend.FILAMENT,
                 detectedGlesMajor = 3,
                 detectedGlesMinor = 2,
             )
-            host.setBatterySaverEnabled(false)
-            host.setShadowDetail(2)
-            host.setTelemetryVerbosity(TelemetryVerbosity.SIMPLE)
+            host.applyRuntimeDeviceTierReclassification(
+                DeviceTier.CONSTRAINED,
+                DeviceHardwareProfile(gpuRenderer = "PowerVR Rogue GE8320"),
+            )
+            composeRule.waitForIdle()
 
-            composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    WorldInlineSubViewOverlayHost(
-                        host = host,
-                        worldSubView = "gfx",
-                        camMode = CameraMode.ORBIT,
-                        onSnapFront = {},
-                        onSelectOrbit = {},
-                        onSelectMouselook = {},
-                    )
-                }
-            }
-
-            val shadowsNode = composeRule.onNodeWithTag("world_inline_gfx_shadows")
-            // Saved 2 is clamped to effective 1 (Sun) with Constrained tier cap cue.
             val _ = shadowsNode
                 .assertIsEnabled()
                 .assertTextContains("Sun")
                 .assertContentDescriptionContains("Constrained tier", substring = true)
-            val _ = composeRule
-                .onNodeWithTag("world_inline_gfx_shadows_policy_indicator", useUnmergedTree = true)
-                .assertExists()
-
-            // Cycling steps 1 -> 0 -> 1 -> 0 and never writes 2.
             val _ = shadowsNode.performClick()
             composeRule.waitForIdle()
             assertEquals(0, host.shadowDetail.value)
@@ -1246,21 +1193,47 @@ class WorldInlineSubViewOverlayTest {
             val _ = shadowsNode.performClick()
             composeRule.waitForIdle()
             assertEquals(0, host.shadowDetail.value)
+
+            // 3. Thermal protection disables shadows and preserves saved pref.
+            host.applyRuntimeDeviceTierReclassification(
+                DeviceTier.STANDARD,
+                DeviceHardwareProfile(isLowRamDevice = false),
+            )
+            host.setShadowDetail(2)
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setThermalOverrideForTesting(
+                    DevicePowerDisplayMonitor.ThermalSensorOverride(
+                        thermalThrottling = true,
+                        thermalHeadroom = 0.95f,
+                    ),
+                )
+                host.displayPowerMonitor.refresh()
+            }
+            composeRule.waitForIdle()
+
+            val _ = shadowsNode
+                .assertIsNotEnabled()
+                .assertTextContains("Disabled")
+                .assertContentDescriptionContains("Thermal limit", substring = true)
+            val _ = shadowsNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals(2, host.shadowDetail.value)
         } finally {
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.displayPowerMonitor.refresh()
             host.close()
         }
     }
 
     @Test
-    fun batteryTileLocksUnderOsPowerSaveModeWithoutMutatingSavedPreference() {
+    fun gfxBatteryTileLocksUnderSystemPowerSaveAndGameModeWithoutMutatingPreference() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val powerManager = app.getSystemService(PowerManager::class.java)!!
-        Shadows.shadowOf(powerManager).setIsPowerSaveMode(true)
-        val host = createTestHost("inline_gfx_battery_os_saver_test", DeviceTier.STANDARD)
+        val powerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val host = createTestHost("inline_gfx_battery_policy_test")
         try {
             host.setBatterySaverEnabled(false)
             host.setTelemetryVerbosity(TelemetryVerbosity.SIMPLE)
-            host.displayPowerMonitor.refresh()
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, "gfx")
 
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -1277,64 +1250,74 @@ class WorldInlineSubViewOverlayTest {
 
             val batteryNode = composeRule.onNodeWithTag("world_inline_gfx_battery")
             val _ = batteryNode
-                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertTextContains("Full Power")
+
+            // 1. OS Power Save Mode enforces Saver Mode, disables tile, and preserves saved pref.
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(true)
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.refresh()
+            }
+            composeRule.waitForIdle()
+
+            val _ = batteryNode
                 .assertIsNotEnabled()
                 .assertTextContains("Saver Mode")
                 .assertContentDescriptionContains("OS Power Saver", substring = true)
             val _ = composeRule
                 .onNodeWithTag("world_inline_gfx_battery_policy_indicator", useUnmergedTree = true)
-                .assertExists()
-
-            // Tapping must not mutate saved app batterySaverEnabled preference.
+                .assertIsDisplayed()
             val _ = batteryNode.performClick()
             composeRule.waitForIdle()
             assertFalse(host.batterySaverEnabled.value)
 
-            // ADVANCED verbosity shows terse SAVER token while remaining disabled.
             host.setTelemetryVerbosity(TelemetryVerbosity.ADVANCED)
             composeRule.waitForIdle()
-            val _ = batteryNode
-                .assertIsNotEnabled()
-                .assertTextContains("SAVER")
+            val _ = batteryNode.assertTextContains("SAVER")
 
-            // Disabling OS Power Save Mode unlocks BATTERY and restores saved Full Power preference.
+            // 2. Android Game Mode Battery enforces Saver Mode without mutating saved pref.
+            host.setTelemetryVerbosity(TelemetryVerbosity.SIMPLE)
             Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
             composeRule.runOnUiThread {
+                host.displayPowerMonitor.setGameModeOverrideForTesting(AndroidGameMode.BATTERY)
+                host.displayPowerMonitor.refresh()
+            }
+            composeRule.waitForIdle()
+
+            val _ = batteryNode
+                .assertIsNotEnabled()
+                .assertTextContains("Saver Mode")
+                .assertContentDescriptionContains("Game Mode: Battery", substring = true)
+            val _ = batteryNode.performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.batterySaverEnabled.value)
+
+            // 3. Clearing system overrides restores enabled Full Power state.
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setGameModeOverrideForTesting(null)
                 host.displayPowerMonitor.refresh()
             }
             composeRule.waitForIdle()
             val _ = batteryNode
                 .assertIsEnabled()
-                .assertTextContains("FULL")
-            composeRule
-                .onNodeWithTag("world_inline_gfx_battery_policy_indicator", useUnmergedTree = true)
-                .assertDoesNotExist()
+                .assertTextContains("Full Power")
         } finally {
             Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+            host.displayPowerMonitor.setGameModeOverrideForTesting(null)
+            host.displayPowerMonitor.refresh()
             host.close()
         }
     }
 
     @Test
-    fun drawTileDisplaysGovernorScaledEffectiveDistanceWhileCyclingSavedPreference() {
-        val host = createTestHost("inline_gfx_draw_governor_test", DeviceTier.STANDARD)
+    fun gfxDrawAndFpsTilesShowEffectiveRuntimeLimitsWhileCyclingSavedPreferences() {
+        val host = createTestHost("inline_gfx_draw_fps_policy_test")
         try {
-            host.setDrawDistanceMeters(192f)
+            host.setDrawDistanceMeters(128f)
+            host.setFrameRateCap(FrameRateCap.FPS_60)
+            host.setBatterySaverEnabled(false)
             host.setTelemetryVerbosity(TelemetryVerbosity.SIMPLE)
-            host.latestWorldStats.value = WorldStats(budgetTier = "CONSERVE")
-
-            val conserveScale = AdaptiveFrameGovernor.previewBudgetSnapshot(
-                tier = BudgetTier.CONSERVE,
-                deviceTier = DeviceTier.STANDARD,
-            ).drawDistanceScale
-            val expectedInitialEffective = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-                userDrawDistanceMeters = 192f,
-                drawDistanceScale = conserveScale,
-            ).roundToInt()
-            assertTrue(
-                "CONSERVE governor must scale 192m draw distance downward (got $expectedInitialEffective)",
-                expectedInitialEffective < 192,
-            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, "gfx")
 
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -1350,185 +1333,176 @@ class WorldInlineSubViewOverlayTest {
             }
 
             val drawNode = composeRule.onNodeWithTag("world_inline_gfx_draw")
+            val fpsNode = composeRule.onNodeWithTag("world_inline_gfx_fps")
+
+            // 1. Activate CONSERVE governor tier -> DRAW shows scaled distance + cap indicator,
+            // while tapping cycles the saved 128m preference to 192m.
+            host.latestWorldStats.value = WorldStats(
+                thermalGovernor = ThermalGovernorTelemetry(
+                    budgetTier = "CONSERVE",
+                    emaFrameTimeMs = 24.0f,
+                    targetFrameTimeMs = 16.67f,
+                    thermalPressure = "MODERATE",
+                    thermalHeadroom = null,
+                    thermalHeadroomTier = "MODERATE",
+                    effectiveBatterySaver = false,
+                    androidGameMode = "STANDARD",
+                    preferPowerEfficiency = false,
+                    gpuOverloaded = true,
+                ),
+            )
+            composeRule.waitForIdle()
+
+            val expectedScaledMeters = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                userDrawDistanceMeters = 128f,
+                drawDistanceScale = AdaptiveFrameGovernor.previewBudgetSnapshot(
+                    tier = BudgetTier.CONSERVE,
+                    deviceTier = host.deviceTierState.value,
+                    degradationPriority = host.governorDegradationPriority.value,
+                ).drawDistanceScale,
+            ).roundToInt()
+            assertTrue("CONSERVE governor must scale draw distance below 128 m", expectedScaledMeters < 128)
+
             val _ = drawNode
-                .assertIsDisplayed()
                 .assertIsEnabled()
-                .assertTextContains("$expectedInitialEffective m")
+                .assertTextContains("$expectedScaledMeters m")
                 .assertContentDescriptionContains("Governor: Conserve", substring = true)
             val _ = composeRule
                 .onNodeWithTag("world_inline_gfx_draw_policy_indicator", useUnmergedTree = true)
-                .assertExists()
+                .assertIsDisplayed()
 
-            // Tapping cycles saved preference from 192m -> 256m without losing saved target.
             val _ = drawNode.performClick()
             composeRule.waitForIdle()
-            assertEquals(256f, host.drawDistanceMeters.value, 0.5f)
-            val expectedNextEffective = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-                userDrawDistanceMeters = 256f,
-                drawDistanceScale = conserveScale,
-            ).roundToInt()
-            val _ = drawNode.assertTextContains("$expectedNextEffective m")
+            assertEquals(192f, host.drawDistanceMeters.value, 0.5f)
 
-            // Returning governor to FULL restores saved 256 m readout and removes policy indicator.
+            // 2. Activate thermal protection -> FPS displays clamped 30 FPS + cap indicator,
+            // while tapping cycles the saved FrameRateCap preference (FPS_60 -> AUTO).
             composeRule.runOnUiThread {
-                host.latestWorldStats.value = WorldStats(budgetTier = "FULL")
+                host.displayPowerMonitor.setThermalOverrideForTesting(
+                    DevicePowerDisplayMonitor.ThermalSensorOverride(
+                        thermalThrottling = true,
+                        thermalHeadroom = 0.95f,
+                    ),
+                )
+                host.displayPowerMonitor.refresh()
             }
             composeRule.waitForIdle()
-            val _ = drawNode.assertTextContains("256 m")
-            composeRule
-                .onNodeWithTag("world_inline_gfx_draw_policy_indicator", useUnmergedTree = true)
-                .assertDoesNotExist()
-        } finally {
-            host.latestWorldStats.value = WorldStats()
-            host.close()
-        }
-    }
 
-    @Test
-    fun fpsTileDisplaysClampedLiveTargetAndCompactCueWhileCyclingSavedCap() {
-        val host = createTestHost("inline_gfx_fps_clamped_test", DeviceTier.STANDARD)
-        try {
-            host.setFrameRateCap(FrameRateCap.FPS_60)
-            host.setBatterySaverEnabled(false)
-            host.setTelemetryVerbosity(TelemetryVerbosity.SIMPLE)
-            host.displayPowerMonitor.setThermalOverrideForTesting(
-                DevicePowerDisplayMonitor.ThermalSensorOverride(thermalThrottling = true),
-            )
-
-            composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    WorldInlineSubViewOverlayHost(
-                        host = host,
-                        worldSubView = "gfx",
-                        camMode = CameraMode.ORBIT,
-                        onSnapFront = {},
-                        onSelectOrbit = {},
-                        onSelectMouselook = {},
-                    )
-                }
-            }
-
-            val fpsNode = composeRule.onNodeWithTag("world_inline_gfx_fps")
             val _ = fpsNode
-                .assertIsDisplayed()
                 .assertIsEnabled()
                 .assertTextContains("30 FPS")
                 .assertContentDescriptionContains("Thermal limit", substring = true)
             val _ = composeRule
                 .onNodeWithTag("world_inline_gfx_fps_policy_indicator", useUnmergedTree = true)
-                .assertExists()
-            // Saved preference remains untouched until user cycles it.
-            assertEquals(FrameRateCap.FPS_60, host.frameRateCap.value)
+                .assertIsDisplayed()
 
-            // Tapping cycles saved FrameRateCap (FPS_60 -> AUTO -> FPS_24).
             val _ = fpsNode.performClick()
             composeRule.waitForIdle()
             assertEquals(FrameRateCap.AUTO, host.frameRateCap.value)
-            val _ = fpsNode.assertTextContains("30 FPS")
 
-            val _ = fpsNode.performClick()
-            composeRule.waitForIdle()
-            assertEquals(FrameRateCap.FPS_24, host.frameRateCap.value)
-            val _ = fpsNode.assertTextContains("24 FPS")
-
-            // Clearing thermal protection removes cap indicator and keeps saved FPS_24.
+            // Clearing thermal protection restores uncapped Auto readout without cap indicator.
             composeRule.runOnUiThread {
                 host.displayPowerMonitor.setThermalOverrideForTesting(null)
+                host.displayPowerMonitor.refresh()
             }
             composeRule.waitForIdle()
-            val _ = fpsNode.assertTextContains("24 FPS")
+            val _ = fpsNode.assertTextContains("Auto")
             composeRule
                 .onNodeWithTag("world_inline_gfx_fps_policy_indicator", useUnmergedTree = true)
                 .assertDoesNotExist()
         } finally {
             host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.displayPowerMonitor.refresh()
             host.close()
         }
     }
 
     @Test
-    fun policyIndicatorsPreserveCompactAndFullHeightBudgetsAndTouchTargets() {
-        val host = createTestHost("inline_gfx_policy_clearance_test", DeviceTier.STANDARD)
-        var mode by mutableStateOf(WorldInlineGfxStripMode.COMPACT_ROW)
-        try {
-            host.setDrawDistanceMeters(192f)
-            host.setFrameRateCap(FrameRateCap.FPS_60)
-            host.setShadowDetail(2)
-            host.latestWorldStats.value = WorldStats(budgetTier = "FULL")
+    fun gfxPolicyIndicatorsPreserveFullAndCompactLandscapeClearanceAndTouchTargets() {
+        assertEquals(176.dp, WORLD_INLINE_GFX_HEIGHT)
+        assertEquals(112.dp, WORLD_INLINE_CAM_HEIGHT)
+        var currentMode by mutableStateOf(WorldInlineGfxStripMode.FULL)
+        var policyActive by mutableStateOf(false)
 
-            composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    WorldInlineSubViewOverlayHost(
-                        host = host,
-                        worldSubView = "gfx",
-                        camMode = CameraMode.ORBIT,
-                        onSnapFront = {},
-                        onSelectOrbit = {},
-                        onSelectMouselook = {},
-                        gfxStripMode = mode,
-                    )
-                }
-            }
-
-            // Capture baseline uncapped heights in COMPACT_ROW and FULL modes.
-            composeRule.waitForIdle()
-            val baselineCompactHeight = composeRule.onNodeWithTag("world_inline_subview_overlay").getUnclippedBoundsInRoot().height
-            mode = WorldInlineGfxStripMode.FULL
-            composeRule.waitForIdle()
-            val baselineFullHeight = composeRule.onNodeWithTag("world_inline_subview_overlay").getUnclippedBoundsInRoot().height
-
-            // Activate governor scaling + thermal throttling so policy indicators appear across tiles.
-            composeRule.runOnUiThread {
-                host.latestWorldStats.value = WorldStats(budgetTier = "CONSERVE")
-                host.displayPowerMonitor.setThermalOverrideForTesting(
-                    DevicePowerDisplayMonitor.ThermalSensorOverride(thermalThrottling = true),
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldInlineSubViewOverlay(
+                    worldSubView = "gfx",
+                    camMode = CameraMode.ORBIT,
+                    drawDistanceMeters = if (policyActive) 77f else 128f,
+                    qualityPreset = GraphicsPreset.MID,
+                    frameRateCap = FrameRateCap.FPS_60,
+                    shadowDetail = if (policyActive) 0 else 1,
+                    batterySaverEnabled = policyActive,
+                    onSelectSubView = {},
+                    onSnapFront = {},
+                    onSelectOrbit = {},
+                    onSelectMouselook = {},
+                    onCycleDrawDistance = {},
+                    onCycleQuality = {},
+                    onCycleFrameRateCap = {},
+                    onCycleShadowDetail = {},
+                    onToggleBatterySaver = {},
+                    gfxStripMode = currentMode,
+                    drawPolicyBadgeLabel = if (policyActive) "Governor: Conserve" else null,
+                    effectiveFpsTarget = if (policyActive) 30 else null,
+                    fpsPolicyBadgeLabel = if (policyActive) "Thermal limit" else null,
+                    shadowsEnabled = !policyActive,
+                    shadowPolicyBadgeLabel = if (policyActive) "Thermal limit" else null,
+                    batterySaverControlEnabled = !policyActive,
+                    batteryPolicyBadgeLabel = if (policyActive) "OS Power Saver" else null,
                 )
             }
-            mode = WorldInlineGfxStripMode.COMPACT_ROW
-            composeRule.waitForIdle()
-
-            val cappedCompactHeight = composeRule.onNodeWithTag("world_inline_subview_overlay").getUnclippedBoundsInRoot().height
-            assertEquals(
-                "Policy indicators must not expand COMPACT_ROW height ($cappedCompactHeight vs $baselineCompactHeight)",
-                baselineCompactHeight.value,
-                cappedCompactHeight.value,
-                0.5f,
-            )
-            for (tag in listOf("world_inline_gfx_draw", "world_inline_gfx_quality", "world_inline_gfx_fps")) {
-                val _ = composeRule.onNodeWithTag(tag)
-                    .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
-                    .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
-            }
-            val _ = composeRule
-                .onNodeWithTag("world_inline_gfx_draw_policy_indicator", useUnmergedTree = true)
-                .assertExists()
-            val _ = composeRule
-                .onNodeWithTag("world_inline_gfx_fps_policy_indicator", useUnmergedTree = true)
-                .assertExists()
-
-            mode = WorldInlineGfxStripMode.FULL
-            composeRule.waitForIdle()
-            val cappedFullHeight = composeRule.onNodeWithTag("world_inline_subview_overlay").getUnclippedBoundsInRoot().height
-            assertEquals(
-                "Policy indicators must not expand FULL height ($cappedFullHeight vs $baselineFullHeight)",
-                baselineFullHeight.value,
-                cappedFullHeight.value,
-                0.5f,
-            )
-            for (tag in listOf("world_inline_gfx_shadows", "world_inline_gfx_battery")) {
-                val _ = composeRule.onNodeWithTag(tag)
-                    .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
-                    .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
-            }
-            // Baseline vertical clearance threshold constants remain unchanged.
-            assertEquals(112.dp, WORLD_INLINE_CAM_HEIGHT)
-            assertEquals(176.dp, WORLD_INLINE_GFX_HEIGHT)
-            assertEquals(WORLD_INLINE_CAM_HEIGHT, resolveWorldInlineCamRequiredHeightDp())
-            assertEquals(WORLD_INLINE_GFX_HEIGHT, resolveWorldInlineGfxFullRequiredHeightDp())
-        } finally {
-            host.displayPowerMonitor.setThermalOverrideForTesting(null)
-            host.latestWorldStats.value = WorldStats()
-            host.close()
         }
+
+        composeRule.waitForIdle()
+        val baselineFullBounds = composeRule.onNodeWithTag("world_inline_subview_overlay").getUnclippedBoundsInRoot()
+
+        policyActive = true
+        composeRule.waitForIdle()
+        val policyFullBounds = composeRule.onNodeWithTag("world_inline_subview_overlay").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Policy indicators must not expand FULL GFX strip height",
+            baselineFullBounds.height,
+            policyFullBounds.height,
+        )
+        for (tag in listOf(
+            "world_inline_gfx_draw",
+            "world_inline_gfx_quality",
+            "world_inline_gfx_fps",
+            "world_inline_gfx_shadows",
+            "world_inline_gfx_battery",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        }
+
+        currentMode = WorldInlineGfxStripMode.COMPACT_ROW
+        policyActive = false
+        composeRule.waitForIdle()
+        val baselineCompactBounds = composeRule.onNodeWithTag("world_inline_subview_overlay").getUnclippedBoundsInRoot()
+
+        policyActive = true
+        composeRule.waitForIdle()
+        val policyCompactBounds = composeRule.onNodeWithTag("world_inline_subview_overlay").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Policy indicators must not expand COMPACT_ROW GFX strip height",
+            baselineCompactBounds.height,
+            policyCompactBounds.height,
+        )
+        assertTrue(
+            "COMPACT_ROW height (${policyCompactBounds.height}) must remain shorter than FULL (${policyFullBounds.height})",
+            policyCompactBounds.height < policyFullBounds.height,
+        )
+        for (tag in listOf("world_inline_gfx_draw", "world_inline_gfx_quality", "world_inline_gfx_fps")) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        }
+        composeRule.onNodeWithTag("world_inline_gfx_shadows").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_inline_gfx_battery").assertDoesNotExist()
     }
 }

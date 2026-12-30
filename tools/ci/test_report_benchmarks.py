@@ -7534,6 +7534,55 @@ jobs:
             self.assertIn("targetManifestSha256", val_err.getvalue())
             self.assertIn("is stale", val_err.getvalue())
 
+    def test_region_crossing_opensim_and_macrobenchmark_reporting(self) -> None:
+        self.assertEqual(
+            report_benchmarks._infer_macrobenchmark_tier_id("viewportFilamentRegionCrossingFrameTiming"),
+            "region-crossing",
+        )
+        self.assertIn("region-crossing", report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE)
+        self.assertIn(
+            "borderCrossingAvgDurationMs",
+            report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["region-crossing"],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "region-crossing.json")
+            _write_json(
+                report_path,
+                {
+                    "manifestVersion": 1,
+                    "manifestSha256": report_benchmarks.compute_canonical_manifest_sha256(),
+                    "tierId": "region-crossing",
+                    "executionMode": report_benchmarks.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+                    "profile": "region-crossing",
+                    "seed": 1337,
+                    "regions": ["Test Isle", "Neighbour Isle", "Churn Isle"],
+                    "accountsProvisioned": 2,
+                    "accountsConnected": 1,
+                    "loginDurationMs": 900.0,
+                    "streamSettleDurationMs": 450.0,
+                    "primGeometryBuildMs": 18.0,
+                    "textureDecodeTotalMs": 620.0,
+                    "meshesRequested": 4,
+                    "meshDecodeTotalMs": 11.0,
+                    "borderCrossingCyclesCompleted": 2,
+                    "borderCrossingCount": 8,
+                    "borderCrossingTotalDurationMs": 9600.0,
+                    "borderCrossingAvgDurationMs": 1200.0,
+                    "borderCrossingTextureFetches": 84,
+                    "borderCrossingDistinctTexturesSeen": 84,
+                    "borderCrossingCacheEvictions": 32,
+                    "totalAsset404Count": 0,
+                    "heapDeltaMb": 3.5,
+                },
+            )
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([tmp])
+            self.assertEqual(file_count, 1)
+            self.assertEqual(errors, [])
+            key = "region-crossing::borderCrossingAvgDurationMs"
+            self.assertIn(key, records)
+            self.assertEqual(records[key]["median"], 1200.0)
+            self.assertEqual(records[key]["unit"], "ms")
+
 
 if __name__ == "__main__":
     unittest.main()
