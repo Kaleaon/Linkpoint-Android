@@ -185,6 +185,12 @@ QUOTE_DOMAIN_BASE_RE = re.compile(r"\bquot(?:es?|ed|ing)\b", re.IGNORECASE)
 ZH_TRAILING_NAME_ARTIFACT_RE = re.compile(r"Name\s*$")
 ZH_BASE_SEPARATOR_RE = re.compile(r"[·→]")
 ZH_CORRUPTED_SEPARATOR_RE = re.compile(r"""\^|\\(?!['"ntr@?u])""")
+GENERAL_LABEL_BASE_RE = re.compile(r"\bgeneral\b", re.IGNORECASE)
+MATURITY_KEY_EXCLUDE_RE = re.compile(r"(?:^|_)maturity(?:_|$)")
+CONTACT_SHEET_BASE_RE = re.compile(r"\bcontact\s+sheets?\b", re.IGNORECASE)
+SETTINGS_BASE_RE = re.compile(r"\bsettings\b", re.IGNORECASE)
+NO_TOYS_DISCOVERED_BASE_RE = re.compile(r"\bno\s+toys\s+discovered\b", re.IGNORECASE)
+ARROW_PATH_BASE_RE = re.compile(r"→")
 DIRECT_OPEN_CALL_RE = re.compile(
     r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
 )
@@ -230,6 +236,7 @@ class GlossaryRule:
     base_pattern: re.Pattern[str]
     banned_pattern: re.Pattern[str]
     base_exclude_pattern: re.Pattern[str] | None = None
+    key_exclude_pattern: re.Pattern[str] | None = None
 
 
 # Rules intentionally kept 1:1 with UiLocalizationCoverageTest.kt.
@@ -745,6 +752,55 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         base_pattern=re.compile(r"\btap\b", re.IGNORECASE),
         banned_pattern=re.compile(r"磁带"),
     ),
+    # CJK maturity rating badge bleed onto non-maturity General labels
+    GlossaryRule(
+        locale_dir_name="values-ko",
+        category="glossary_maturity_badge_bleed",
+        base_pattern=GENERAL_LABEL_BASE_RE,
+        banned_pattern=re.compile(r"\(G\)|전체\s*이용가"),
+        key_exclude_pattern=MATURITY_KEY_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_maturity_badge_bleed",
+        base_pattern=GENERAL_LABEL_BASE_RE,
+        banned_pattern=re.compile(r"\(G\)"),
+        key_exclude_pattern=MATURITY_KEY_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_maturity_badge_bleed",
+        base_pattern=GENERAL_LABEL_BASE_RE,
+        banned_pattern=re.compile(r"\(G\)"),
+        key_exclude_pattern=MATURITY_KEY_EXCLUDE_RE,
+    ),
+    # Arabic photography Contact Sheet mistranslated as calling/communication board
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_contact_sheet_mistranslation",
+        base_pattern=CONTACT_SHEET_BASE_RE,
+        banned_pattern=re.compile(r"لوحة\s+الاتصال"),
+    ),
+    # Lovense setup prompt regressions (Arabic transliteration hallucination & Japanese double negative)
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_lovense_setup_mistranslation",
+        base_pattern=SETTINGS_BASE_RE,
+        banned_pattern=re.compile(r"ستينينغز"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_lovense_setup_mistranslation",
+        base_pattern=NO_TOYS_DISCOVERED_BASE_RE,
+        banned_pattern=re.compile(r"未発見のおもちゃはありません"),
+    ),
+    # Corrupted caret separator on arrowed setup instruction paths
+    GlossaryRule(
+        locale_dir_name="*",
+        category="glossary_arrow_path_corruption",
+        base_pattern=ARROW_PATH_BASE_RE,
+        banned_pattern=re.compile(r"\^"),
+    ),
 )
 
 
@@ -766,6 +822,7 @@ def check_glossary_and_prefix_violations(
     location: str,
     base_text: str,
     localized_text: str,
+    resource_name: str = "",
 ) -> list[LocalizationViolation]:
     found: list[LocalizationViolation] = []
     if (
@@ -815,7 +872,9 @@ def check_glossary_and_prefix_violations(
         else localized_text
     )
     for rule in GLOSSARY_RULES:
-        if rule.locale_dir_name != locale_dir_name:
+        if rule.locale_dir_name != "*" and rule.locale_dir_name != locale_dir_name:
+            continue
+        if rule.key_exclude_pattern is not None and rule.key_exclude_pattern.search(resource_name) is not None:
             continue
         if rule.base_pattern.search(base_text) is None:
             continue
@@ -1310,6 +1369,7 @@ def check_xml_localization(
                             location=f"{locale_dir_name}/{file_name}:string:{name}",
                             base_text=base_entry.text,
                             localized_text=text,
+                            resource_name=name,
                         )
                     )
 
@@ -1432,6 +1492,7 @@ def check_xml_localization(
                                 location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
                                 base_text=base_plural.other_text,
                                 localized_text=item_text,
+                                resource_name=name,
                             )
                         )
 

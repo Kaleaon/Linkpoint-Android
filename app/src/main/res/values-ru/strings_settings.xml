@@ -24,8 +24,8 @@
     <string name="automation_routine_copy_name">%1$s (копия)</string>
     <string name="avatar_render_settings_add_resident">+ Добавить резидента</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Добавить исключение отрисовки аватара</string>
-    <string name="avatar_render_settings_always_show_friends_summary">Отрисовывать друзей полностью даже выше лимита ARC %1$s</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Отрисовывать друзей полностью даже при активном глобальном лимите ARC</string>
+    <string name="avatar_render_settings_always_show_friends_summary">Приоритетно отрисовывать друзей в полной детализации выше лимита ARC %1$s в пределах активных ограничений устройства по числу аватаров и безопасности</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Приоритетно отрисовывать друзей в полной детализации при активном глобальном лимите ARC в пределах активных ограничений устройства по числу аватаров и безопасности</string>
     <string name="avatar_render_settings_always_show_friends_title">Всегда показывать друзей обычно</string>
     <string name="avatar_render_settings_clear_all">Очистить все</string>
     <string name="avatar_render_settings_clear_all_confirm">Очистить все</string>
