@@ -1303,6 +1303,8 @@
     <string name="settings_controls_reset_defaults_undo">Reinicie as ligações de teclado e gamepad para os padrões.</string>
     <string name="settings_controls_scan_controllers_cd">Procurar controles</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilidade e eixos</string>
+    <string name="settings_controls_settings_automatic_fly">Segurar pular ou agachar para voar</string>
+    <string name="settings_controls_settings_automatic_fly_summary">Segure Pular no chão para começar a voar, ou segure Agachar enquanto voa para pousar</string>
     <string name="settings_controls_settings_bind_esc">Vincular Esc</string>
     <string name="settings_controls_settings_bind_tab">Vincular Tab</string>
     <string name="settings_controls_settings_binding_conflict">Conflito de ligação</string>
@@ -1323,6 +1325,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">Reiniciar os Padrões SL</string>
     <string name="settings_controls_settings_stick_deadzone">Stic Deadzone: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Toque em qualquer chave ou chip de botão de controle para religar</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">Toque duplo e segurar para correr</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">Toque duas vezes e segure Avançar no teclado ou controle para correr temporariamente</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Setas movem, Shift+A/D deslocamento lateral, E/C pular/agachar, F voar, M visão em primeira pessoa</string>
     <string name="settings_controls_stick_deadzone">Zona morta do analógico</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Controle %2$s</string>

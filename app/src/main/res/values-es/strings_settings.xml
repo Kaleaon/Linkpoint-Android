@@ -1303,6 +1303,8 @@
     <string name="settings_controls_reset_defaults_undo">Reiniciar el teclado y las uniones del teclado del juego a los predeterminados</string>
     <string name="settings_controls_scan_controllers_cd">Buscar mandos</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilidad y ejes</string>
+    <string name="settings_controls_settings_automatic_fly">Mantener salto o agacharse para volar</string>
+    <string name="settings_controls_settings_automatic_fly_summary">Mantén Saltar en el suelo para empezar a volar, o mantén Agacharse mientras vuelas para aterrizar</string>
     <string name="settings_controls_settings_bind_esc">Asignar Esc</string>
     <string name="settings_controls_settings_bind_tab">Asignar Tab</string>
     <string name="settings_controls_settings_binding_conflict">Conflicto vinculante</string>
@@ -1323,6 +1325,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">Restablecer valores SL</string>
     <string name="settings_controls_settings_stick_deadzone">Zona muerta del stick: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Pulse cualquier tecla o botón del controlador para rebinar</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">Tocar dos veces y mantener para correr</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">Pulsa dos veces y mantén Adelante en el teclado o mando para esprintar temporalmente</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Flechas mueven, Shift+A/D desplazamiento lateral, E/C saltar/agacharse, F volar, M vista de ratón</string>
     <string name="settings_controls_stick_deadzone">Zona muerta del joystick</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Mando %2$s</string>

@@ -1270,6 +1270,8 @@
     <string name="settings_controls_reset_defaults_undo">Zurücksetzen der Tastatur- und Gamepad-Bindungen auf Standardwerte</string>
     <string name="settings_controls_scan_controllers_cd">Nach Controllern suchen</string>
     <string name="settings_controls_sensitivity_axes_title">Empfindlichkeit &amp; Achsen</string>
+    <string name="settings_controls_settings_automatic_fly">Springen oder Ducken halten zum Fliegen</string>
+    <string name="settings_controls_settings_automatic_fly_summary">Springen am Boden gedrückt halten, um zu fliegen, oder Ducken im Flug gedrückt halten, um zu landen</string>
     <string name="settings_controls_settings_bind_esc">Esc belegen</string>
     <string name="settings_controls_settings_bind_tab">Tab belegen</string>
     <string name="settings_controls_settings_binding_conflict">Verbindlicher Konflikt</string>
@@ -1290,6 +1292,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">SL Defaults zurücksetzen</string>
     <string name="settings_controls_settings_stick_deadzone">Stick-Totzone: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Tippen Sie auf einen beliebigen Tasten- oder Controller-Knopfchip zum Rebind</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">Doppeltippen und halten zum Rennen</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">Vorwärts auf Tastatur oder Controller doppelt drücken und halten, um vorübergehend zu sprinten</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Pfeile bewegen, Shift + A / D strafe, E / C springen / Crouch, F fliegen, M mouselook</string>
     <string name="settings_controls_stick_deadzone">Stick-Totzone</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s-Gamepad</string>

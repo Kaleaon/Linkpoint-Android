@@ -1303,6 +1303,8 @@
     <string name="settings_controls_reset_defaults_undo">Réinitialiser les attaches clavier et gamepad aux valeurs par défaut</string>
     <string name="settings_controls_scan_controllers_cd">Rechercher des manettes</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilité et axes</string>
+    <string name="settings_controls_settings_automatic_fly">Maintenir sauter ou s\'accroupir pour voler</string>
+    <string name="settings_controls_settings_automatic_fly_summary">Maintenez Sauter au sol pour commencer à voler, ou maintenez S\'accroupir en vol pour atterrir</string>
     <string name="settings_controls_settings_bind_esc">Associer Échap</string>
     <string name="settings_controls_settings_bind_tab">Onglet de reliure</string>
     <string name="settings_controls_settings_binding_conflict">Conflit contraignant</string>
@@ -1323,6 +1325,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">Réinitialiser les valeurs par défaut de SL</string>
     <string name="settings_controls_settings_stick_deadzone">Zone morte du bâton: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Appuyez sur n\'importe quelle clé ou bouton de contrôleur puce pour rebind</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">Double appui maintenu pour courir</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">Appuyez deux fois et maintenez Avancer au clavier ou à la manette pour sprinter temporairement</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Flèches déplacer, Maj+A/D pas latéral, E/C sauter/s\'accroupir, F voler, M vue subjective</string>
     <string name="settings_controls_stick_deadzone">Zone morte du joystick</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Manette %2$s</string>

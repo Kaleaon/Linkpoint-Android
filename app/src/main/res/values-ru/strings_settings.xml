@@ -1336,6 +1336,8 @@
     <string name="settings_controls_reset_defaults_undo">Привязки клавиатуры и геймпада сброшены по умолчанию</string>
     <string name="settings_controls_scan_controllers_cd">Поиск геймпадов</string>
     <string name="settings_controls_sensitivity_axes_title">Чувствительность и оси</string>
+    <string name="settings_controls_settings_automatic_fly">Удерживайте прыжок или приседание для полёта</string>
+    <string name="settings_controls_settings_automatic_fly_summary">Удерживайте Прыжок на земле, чтобы взлететь, или Приседание в полёте, чтобы приземлиться</string>
     <string name="settings_controls_settings_bind_esc">Назначить Esc</string>
     <string name="settings_controls_settings_bind_tab">Назначить Tab</string>
     <string name="settings_controls_settings_binding_conflict">Конфликт привязки</string>
@@ -1356,6 +1358,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">Сбросить на стандарт SL</string>
     <string name="settings_controls_settings_stick_deadzone">Мёртвая зона стика: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Нажмите любую клавишу или кнопку контроллера для переназначения</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">Двойное нажатие и удержание для бега</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">Дважды нажмите и удерживайте Вперёд на клавиатуре или геймпаде для временного спринта</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Стрелки — движение, Shift+A/D — шаг вбок, E/C — прыжок/присед, F — полёт, M — вид от 1-го лица</string>
     <string name="settings_controls_stick_deadzone">Мёртвая зона стика</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Геймпад %2$s</string>

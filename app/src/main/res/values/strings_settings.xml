@@ -1276,6 +1276,8 @@
     <string name="settings_controls_reset_defaults_undo">Reset keyboard and gamepad bindings to defaults</string>
     <string name="settings_controls_scan_controllers_cd">Scan for controllers</string>
     <string name="settings_controls_sensitivity_axes_title">Sensitivity &amp; Axes</string>
+    <string name="settings_controls_settings_automatic_fly">Hold jump or crouch to fly</string>
+    <string name="settings_controls_settings_automatic_fly_summary">Hold Jump while grounded to start flying, or hold Crouch while flying to land</string>
     <string name="settings_controls_settings_bind_esc">Bind Esc</string>
     <string name="settings_controls_settings_bind_tab">Bind Tab</string>
     <string name="settings_controls_settings_binding_conflict">Binding Conflict</string>
@@ -1296,6 +1298,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">Reset SL Defaults</string>
     <string name="settings_controls_settings_stick_deadzone">Stick Deadzone: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Tap any key or controller button chip to rebind</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">Tap-tap-hold to run</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">Double-tap and hold Forward on keyboard or controller to sprint temporarily</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Arrows move, Shift+A/D strafe, E/C jump/crouch, F fly, M mouselook</string>
     <string name="settings_controls_stick_deadzone">Stick Deadzone</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s Gamepad</string>

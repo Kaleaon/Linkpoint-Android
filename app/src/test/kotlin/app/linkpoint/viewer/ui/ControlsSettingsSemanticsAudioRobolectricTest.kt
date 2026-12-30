@@ -16,10 +16,13 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -132,6 +135,8 @@ class ControlsSettingsSemanticsAudioRobolectricTest {
         for ((tag, expectedCd, stateAndLabel) in chipCases) {
             val (expectedState, expectedActionLabel) = stateAndLabel
             capturedSounds.clear()
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+            composeRule.waitForIdle()
             val node = composeRule.onNodeWithTag(tag)
             val _ = node
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
@@ -280,6 +285,47 @@ class ControlsSettingsSemanticsAudioRobolectricTest {
                 listOf(chipTapConstant),
                 recordingView.performedConstants,
             )
+        }
+    }
+
+    @Test
+    fun automaticFlyAndTapTapHoldRunTogglesExposeSemanticsAndUpdateInputConfig() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousConfig = host.worldInput.config.value
+        val onState = app.getString(R.string.world_always_run_state_on)
+        val offState = app.getString(R.string.world_always_run_state_off)
+
+        host.updateInputConfig(InputConfig.DEFAULT)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    ControlsSettingsScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val autoFlyNode = composeRule.onNodeWithTag("controls_automatic_fly_toggle")
+            val _ = autoFlyNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, onState))
+            val _ = autoFlyNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals(false, host.worldInput.config.value.automaticFly)
+            val _ = autoFlyNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, offState))
+
+            val tapRunNode = composeRule.onNodeWithTag("controls_tap_tap_hold_run_toggle")
+            val _ = tapRunNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, onState))
+            val _ = tapRunNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals(false, host.worldInput.config.value.tapTapHoldRun)
+            val _ = tapRunNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, offState))
+
+            val _ = autoFlyNode.performClick()
+            val _ = tapRunNode.performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.worldInput.config.value.automaticFly)
+            assertTrue(host.worldInput.config.value.tapTapHoldRun)
+        } finally {
+            host.updateInputConfig(previousConfig)
         }
     }
 }

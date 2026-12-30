@@ -1237,6 +1237,8 @@
     <string name="settings_controls_reset_defaults_undo">キーボードとゲームパッドのバインディングをデフォルトにリセット</string>
     <string name="settings_controls_scan_controllers_cd">コントローラーをスキャン</string>
     <string name="settings_controls_sensitivity_axes_title">感度と軸</string>
+    <string name="settings_controls_settings_automatic_fly">ジャンプまたはしゃがみ長押しで飛行</string>
+    <string name="settings_controls_settings_automatic_fly_summary">地上でジャンプを長押しすると飛行を開始し、飛行中にしゃがみを長押しすると着陸します</string>
     <string name="settings_controls_settings_bind_esc">ビンドエスク</string>
     <string name="settings_controls_settings_bind_tab">ビンタブ</string>
     <string name="settings_controls_settings_binding_conflict">結合の紛争</string>
@@ -1257,6 +1259,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">SL デフォルトをリセットする</string>
     <string name="settings_controls_settings_stick_deadzone">棒のデッドゾーン: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">キーまたはコントローラーボタンチップをタップして、リバインド</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">ダブルタップ長押しで走る</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">キーボードまたはコントローラーで前進を2回押して長押しすると一時的にダッシュします</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD/矢印移動、シフト+A/Dストレーフェ、E/Cジャンプ/クロッシング、Fフライ、マウスルック</string>
     <string name="settings_controls_stick_deadzone">スティックのデッドゾーン</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$sゲームパッド</string>

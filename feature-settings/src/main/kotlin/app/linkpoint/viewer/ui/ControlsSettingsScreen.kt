@@ -307,6 +307,42 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             .semantics(mergeDescendants = true) { stateDescription = if (config.gamepadEnabled) onOffState.first else onOffState.second }
                             .testTag("controls_gamepad_toggle"),
                     )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    ThemedSwitchRow(
+                        title = viewerStringResource("settings_controls_settings_automatic_fly", "Hold jump or crouch to fly"),
+                        summary = viewerStringResource(
+                            "settings_controls_settings_automatic_fly_summary",
+                            "Hold Jump while grounded to start flying, or hold Crouch while flying to land",
+                        ),
+                        checked = config.automaticFly,
+                        onCheckedChange = { host.updateInputConfig(config.copy(automaticFly = it)) },
+                        leadingContent = {
+                            Icon(LinkpointIcons.Avatar.Fly, contentDescription = null, tint = cs.primary)
+                        },
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) { stateDescription = if (config.automaticFly) onOffState.first else onOffState.second }
+                            .testTag("controls_automatic_fly_toggle"),
+                    )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    ThemedSwitchRow(
+                        title = viewerStringResource("settings_controls_settings_tap_tap_hold_run", "Tap-tap-hold to run"),
+                        summary = viewerStringResource(
+                            "settings_controls_settings_tap_tap_hold_run_summary",
+                            "Double-tap and hold Forward on keyboard or controller to sprint temporarily",
+                        ),
+                        checked = config.tapTapHoldRun,
+                        onCheckedChange = { host.updateInputConfig(config.copy(tapTapHoldRun = it)) },
+                        leadingContent = {
+                            Icon(LinkpointIcons.Avatar.Walk, contentDescription = null, tint = cs.secondary)
+                        },
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) { stateDescription = if (config.tapTapHoldRun) onOffState.first else onOffState.second }
+                            .testTag("controls_tap_tap_hold_run_toggle"),
+                    )
                 }
             }
 

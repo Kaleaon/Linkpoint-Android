@@ -1237,6 +1237,8 @@
     <string name="settings_controls_reset_defaults_undo">重置键盘和游戏盘绑定默认值</string>
     <string name="settings_controls_scan_controllers_cd">扫描手柄</string>
     <string name="settings_controls_sensitivity_axes_title">灵敏度与摇杆轴</string>
+    <string name="settings_controls_settings_automatic_fly">长按跳跃或下蹲以飞行</string>
+    <string name="settings_controls_settings_automatic_fly_summary">在地面长按跳跃开始飞行，或在飞行时长按下蹲着陆</string>
     <string name="settings_controls_settings_bind_esc">绑定 Esc</string>
     <string name="settings_controls_settings_bind_tab">绑定标签</string>
     <string name="settings_controls_settings_binding_conflict">具有约束力的冲突</string>
@@ -1257,6 +1259,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">重置 SL 默认值</string>
     <string name="settings_controls_settings_stick_deadzone">死区: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">点击任意键或控制器按钮芯片进行重置</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">双击并按住以奔跑</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">在键盘或手柄上双击并按住前进键以临时冲刺</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / 箭头移动, Shift+A/D strafe, E/C 跳出/ crouch, F fly, M 鼠标外观</string>
     <string name="settings_controls_stick_deadzone">摇杆死区</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 手柄</string>

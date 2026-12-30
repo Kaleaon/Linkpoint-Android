@@ -1303,6 +1303,8 @@
     <string name="settings_controls_reset_defaults_undo">Assegnazioni tastiera e controller ripristinate ai predefiniti</string>
     <string name="settings_controls_scan_controllers_cd">Cerca controller</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilità e assi</string>
+    <string name="settings_controls_settings_automatic_fly">Tieni premuto salto o accovacciati per volare</string>
+    <string name="settings_controls_settings_automatic_fly_summary">Tieni premuto Salta a terra per iniziare a volare, oppure tieni premuto Accovacciati in volo per atterrare</string>
     <string name="settings_controls_settings_bind_esc">Assegna Esc</string>
     <string name="settings_controls_settings_bind_tab">Assegna Tab</string>
     <string name="settings_controls_settings_binding_conflict">Conflitto assegnazione</string>
@@ -1323,6 +1325,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">Ripristina predefiniti SL</string>
     <string name="settings_controls_settings_stick_deadzone">Zona morta stick: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Tocca un tasto o un pulsante del controller per riassegnarlo</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">Doppio tocco e tieni premuto per correre</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">Premi due volte e tieni premuto Avanti su tastiera o controller per scattare temporaneamente</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Frecce movimento, Shift+A/D passo laterale, E/C salta/accovacciati, F vola, M visuale in 1ª persona</string>
     <string name="settings_controls_stick_deadzone">Zona morta levetta</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Gamepad %2$s</string>

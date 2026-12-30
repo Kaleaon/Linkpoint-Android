@@ -1237,6 +1237,8 @@
     <string name="settings_controls_reset_defaults_undo">키보드와 gamepad 바인딩을 기본적으로 재설정</string>
     <string name="settings_controls_scan_controllers_cd">컨트롤러 검색</string>
     <string name="settings_controls_sensitivity_axes_title">감도 및 축</string>
+    <string name="settings_controls_settings_automatic_fly">점프 또는 웅크리기 길게 눌러 비행</string>
+    <string name="settings_controls_settings_automatic_fly_summary">지상에서 점프를 길게 누르면 비행을 시작하고, 비행 중 웅크리기를 길게 누르면 착륙합니다</string>
     <string name="settings_controls_settings_bind_esc">Bind 에스크</string>
     <string name="settings_controls_settings_bind_tab">Bind 탭</string>
     <string name="settings_controls_settings_binding_conflict">묶는 Conflict</string>
@@ -1257,6 +1259,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">SL 기본값으로 재설정</string>
     <string name="settings_controls_settings_stick_deadzone">스틱 데드존: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">재할당할 키 또는 컨트롤러 버튼 칩을 탭하세요</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">두 번 탭 후 길게 눌러 달리기</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">키보드 또는 컨트롤러에서 앞으로를 두 번 누르고 길게 유지하면 일시적으로 전력 질주합니다</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / 방향키 이동, Shift+A/D 옆걸음, E/C 점프/앉기, F 비행, M 마우스룩</string>
     <string name="settings_controls_stick_deadzone">스틱 데드존</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 게임패드</string>

@@ -1114,6 +1114,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controls_reset_defaults_undo" -> R.string.settings_controls_reset_defaults_undo
     "settings_controls_scan_controllers_cd" -> R.string.settings_controls_scan_controllers_cd
     "settings_controls_sensitivity_axes_title" -> R.string.settings_controls_sensitivity_axes_title
+    "settings_controls_settings_automatic_fly" -> R.string.settings_controls_settings_automatic_fly
+    "settings_controls_settings_automatic_fly_summary" -> R.string.settings_controls_settings_automatic_fly_summary
     "settings_controls_settings_bind_esc" -> R.string.settings_controls_settings_bind_esc
     "settings_controls_settings_bind_tab" -> R.string.settings_controls_settings_bind_tab
     "settings_controls_settings_binding_conflict" -> R.string.settings_controls_settings_binding_conflict
@@ -1134,6 +1136,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controls_settings_reset_sl_defaults" -> R.string.settings_controls_settings_reset_sl_defaults
     "settings_controls_settings_stick_deadzone" -> R.string.settings_controls_settings_stick_deadzone
     "settings_controls_settings_tap_any_key_or_controller" -> R.string.settings_controls_settings_tap_any_key_or_controller
+    "settings_controls_settings_tap_tap_hold_run" -> R.string.settings_controls_settings_tap_tap_hold_run
+    "settings_controls_settings_tap_tap_hold_run_summary" -> R.string.settings_controls_settings_tap_tap_hold_run_summary
     "settings_controls_settings_wasd_arrows_move_shift_a" -> R.string.settings_controls_settings_wasd_arrows_move_shift_a
     "settings_controls_stick_deadzone" -> R.string.settings_controls_stick_deadzone
     "settings_controls_subtitle_gamepad" -> R.string.settings_controls_subtitle_gamepad

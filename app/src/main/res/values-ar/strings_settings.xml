@@ -1402,6 +1402,8 @@
     <string name="settings_controls_reset_defaults_undo">تمت إعادة تعيين اختصارات لوحة المفاتيح وذراع التحكم إلى الافتراضي</string>
     <string name="settings_controls_scan_controllers_cd">البحث عن وحدات التحكم</string>
     <string name="settings_controls_sensitivity_axes_title">الحساسية والمحاور</string>
+    <string name="settings_controls_settings_automatic_fly">اضغط مطولاً على القفز أو الانحناء للطيران</string>
+    <string name="settings_controls_settings_automatic_fly_summary">اضغط مطولاً على القفز أثناء الوقوف على الأرض لبدء الطيران، أو اضغط مطولاً على الانحناء أثناء الطيران للهبوط</string>
     <string name="settings_controls_settings_bind_esc">تعيين Esc</string>
     <string name="settings_controls_settings_bind_tab">البند تاب</string>
     <string name="settings_controls_settings_binding_conflict">النزاع الملزم</string>
@@ -1422,6 +1424,8 @@
     <string name="settings_controls_settings_reset_sl_defaults">إعادة تعيين افتراضيات SL</string>
     <string name="settings_controls_settings_stick_deadzone">ستيك ميتزون: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">تَصْب أيّ مفتاح أَو رقاقة زرّ متحكمِ إلى rebind</string>
+    <string name="settings_controls_settings_tap_tap_hold_run">النقر المزدوج مع الضغط المطول للجري</string>
+    <string name="settings_controls_settings_tap_tap_hold_run_summary">انقر مرتين واضغط مطولاً على للأمام في لوحة المفاتيح أو وحدة التحكم للركض السريع مؤقتاً</string>
     <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / الأسهم للحركة، Shift+A/D للحركة الجانبية، E/C للقفز/الانحناء، F للطيران، M لمنظور الشخص الأول</string>
     <string name="settings_controls_stick_deadzone">المنطقة الميتة لعصا التحكم</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · وحدة تحكم %2$s</string>
