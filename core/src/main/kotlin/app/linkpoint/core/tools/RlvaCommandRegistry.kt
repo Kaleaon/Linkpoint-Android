@@ -2,6 +2,7 @@ package app.linkpoint.core.tools
 
 import app.linkpoint.core.WornAttachmentTracker
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.isHiddenRlvFolderName
 import kotlin.math.PI
 
 /**
@@ -405,7 +406,7 @@ internal fun formatRlvaSharedFolderReply(
     selfWornMask: String,
     childWornMasks: Map<String, String>,
 ): String {
-    val clean = subFolderNames.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(".") }.sorted()
+    val clean = subFolderNames.map { it.trim() }.filter { !isHiddenRlvFolderName(it) }.sorted()
     return if (!includeWornState) {
         clean.joinToString(",")
     } else {
