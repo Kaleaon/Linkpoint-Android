@@ -1084,17 +1084,23 @@ internal fun shouldShowViewportLookCompareOverlay(
     hud2dEditLayoutMode: Boolean,
     hudEditLayoutMode: Boolean,
     cameraPassthroughActive: Boolean,
-): Boolean = liveSplitAvailable &&
-    splitWipeEnabled &&
-    !bypassActive &&
-    !capturingPhoto &&
-    !capturing360 &&
-    !showSnapshotPreview &&
-    !isInPip &&
-    !zenMode &&
-    !hud2dEditLayoutMode &&
-    !hudEditLayoutMode &&
-    !cameraPassthroughActive
+    isHidingCaptureOverlaysForSnapshot: Boolean = false,
+): Boolean = shouldShowViewportLookCompareOverlay(
+    liveSplitAvailable = liveSplitAvailable,
+    splitWipeEnabled = splitWipeEnabled,
+    bypassActive = bypassActive,
+    modeState = ViewportOverlayModeState(
+        zenMode = zenMode,
+        capturingPhoto = capturingPhoto,
+        capturing360 = capturing360,
+        isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+        showSnapshotPreview = showSnapshotPreview,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        hudEditLayoutMode = hudEditLayoutMode,
+        cameraPassthroughActive = cameraPassthroughActive,
+        isInPip = isInPip,
+    ),
+)
 
 @Composable
 internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
@@ -1114,14 +1120,7 @@ internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
             liveSplitAvailable = liveSplitAvailability.available,
             splitWipeEnabled = liveComparison.splitWipeEnabled,
             bypassActive = liveComparison.bypassActive,
-            capturingPhoto = state.capturingPhoto,
-            capturing360 = state.capturing360,
-            showSnapshotPreview = state.showSnapshotPreview,
-            isInPip = state.isInPip,
-            zenMode = state.zenMode,
-            hud2dEditLayoutMode = state.hud2dEditLayoutMode,
-            hudEditLayoutMode = state.hudEditLayoutMode,
-            cameraPassthroughActive = state.cameraPassthroughState.active,
+            modeState = state.viewportOverlayModeState(),
         ),
         splitRatio = liveComparison.splitRatio,
         beforeLabel = liveComparison.referenceLabel,

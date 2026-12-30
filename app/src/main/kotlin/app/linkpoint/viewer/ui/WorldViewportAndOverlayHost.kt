@@ -32,6 +32,18 @@ internal fun shouldCancelActiveTouchGestures(
     hudLoupeActive: Boolean,
 ): Boolean = (!isActive || isInPip) || (anyOverlayOpen && !hudLoupeActive)
 
+internal fun WorldScreenState.viewportOverlayModeState(): ViewportOverlayModeState = ViewportOverlayModeState(
+    zenMode = zenMode,
+    capturingPhoto = capturingPhoto,
+    capturing360 = capturing360,
+    isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+    showSnapshotPreview = showSnapshotPreview,
+    hud2dEditLayoutMode = hud2dEditLayoutMode,
+    hudEditLayoutMode = hudEditLayoutMode,
+    cameraPassthroughActive = cameraPassthroughState.active,
+    isInPip = isInPip,
+)
+
 internal fun shouldShowDofTapFocusReticleOverlay(
     activeTool: ActiveWorldTool,
     dofEnabled: Boolean,
@@ -41,14 +53,20 @@ internal fun shouldShowDofTapFocusReticleOverlay(
     isHidingCaptureOverlaysForSnapshot: Boolean,
     hud2dEditLayoutMode: Boolean,
     showSnapshotPreview: Boolean,
-): Boolean = activeTool == ActiveWorldTool.PHOTOTOOLS &&
-    dofEnabled &&
-    !zenMode &&
-    !capturingPhoto &&
-    !capturing360 &&
-    !isHidingCaptureOverlaysForSnapshot &&
-    !hud2dEditLayoutMode &&
-    !showSnapshotPreview
+    cameraPassthroughActive: Boolean = false,
+): Boolean = shouldShowDofTapFocusReticleOverlay(
+    activeTool = activeTool,
+    dofEnabled = dofEnabled,
+    modeState = ViewportOverlayModeState(
+        zenMode = zenMode,
+        capturingPhoto = capturingPhoto,
+        capturing360 = capturing360,
+        isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+        showSnapshotPreview = showSnapshotPreview,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        cameraPassthroughActive = cameraPassthroughActive,
+    ),
+)
 
 @Composable
 internal fun WorldScreenState.WorldViewportAndOverlayHost(
@@ -202,16 +220,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         WorldViewportSurface(boxScope = this)
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
+            val overlayModeState = viewportOverlayModeState()
             WorldViewportLabelsAndReticle(boxScope = this)
             if (shouldShowDofTapFocusReticleOverlay(
                     activeTool = activeTool,
                     dofEnabled = cinematicLook.dofEnabled,
-                    zenMode = zenMode,
-                    capturingPhoto = capturingPhoto,
-                    capturing360 = capturing360,
-                    isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
-                    hud2dEditLayoutMode = hud2dEditLayoutMode,
-                    showSnapshotPreview = showSnapshotPreview,
+                    modeState = overlayModeState,
                 )
             ) {
                 val liveDofDist by renderer.liveDofFocusDistanceMeters.collectAsStateWithLifecycle()
@@ -252,8 +266,13 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (activeTool == ActiveWorldTool.BUILD_STUDIO &&
-                (buildBoxSelectMode || buildCopySelectionMode || buildMarqueeRect != null)
+            if (shouldShowBuildMarqueeOverlay(
+                    activeTool = activeTool,
+                    buildBoxSelectMode = buildBoxSelectMode,
+                    buildCopySelectionMode = buildCopySelectionMode,
+                    hasBuildMarqueeRect = buildMarqueeRect != null,
+                    modeState = overlayModeState,
+                )
             ) {
                 val marqueeSelectedCount = buildMultiSelectedIds.size.takeIf { it > 0 }
                     ?: if (buildStudioTarget?.first?.obj != null) 1 else 0
