@@ -36,6 +36,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
@@ -822,6 +823,67 @@ class ParcelAudioBarComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(2, muteClicks)
         assertTrue(settings.musicOn)
+    }
+
+    @Test
+    fun flatCardPackParcelAudioBarDividerScalesToTwoDpInHighContrast() {
+        var highContrast by mutableStateOf(false)
+        val state = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/live",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Metro High Contrast", station = "Grid FM"),
+        )
+        val settings = AudioSettings(musicOn = true, musicVolume = 0.75f)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = LayoutPacks.METRO,
+                highContrastOverride = highContrast,
+            ) {
+                ParcelAudioBarContent(
+                    audioState = state,
+                    audioSettings = settings,
+                    compact = false,
+                    floatingOverlay = false,
+                    onPrimaryAction = {},
+                    onToggleMusicMute = {},
+                    onVolumeChange = {},
+                    onOpenSleepTimer = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Docked METRO (CardStyle.FLAT, panelBorder == null) renders bottom divider at ~1.dp in standard mode
+        val stdDividerHeight = composeRule.onNodeWithTag("parcel_audio_bar_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .height
+        assertTrue(
+            "Standard Metro parcel_audio_bar_divider height ($stdDividerHeight) must stay ~1.dp",
+            stdDividerHeight >= 0.5.dp && stdDividerHeight <= 1.5.dp,
+        )
+
+        // In High Contrast mode, docked METRO bottom divider scales to >= 2.dp while controls keep 48.dp targets
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcDividerHeight = composeRule.onNodeWithTag("parcel_audio_bar_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .height
+        assertTrue(
+            "High Contrast Metro parcel_audio_bar_divider height ($hcDividerHeight) must be >= 2.dp",
+            hcDividerHeight >= 2.dp,
+        )
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_primary_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_sleep_timer_chip")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

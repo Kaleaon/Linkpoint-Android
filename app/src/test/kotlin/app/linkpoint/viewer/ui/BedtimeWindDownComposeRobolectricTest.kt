@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,6 +32,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SleepTimerPostFadeAction
@@ -38,6 +41,7 @@ import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
 import app.linkpoint.viewer.ui.components.BedtimeWindDownSheetContent
@@ -602,6 +606,78 @@ class BedtimeWindDownComposeRobolectricTest {
         assertFalse(
             "Decorative middle-dot separators must be cleared from preview semantics: $mergedTexts",
             mergedTexts.any { it == "·" },
+        )
+    }
+
+    @Test
+    fun pressHighContrastScalesBedtimeDividersToTwoDpAndPreservesRectangularCardShape() {
+        var layoutPack by mutableStateOf(LayoutPacks.PRESS)
+        var highContrast by mutableStateOf(false)
+        var capturedCardShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = layoutPack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedCardShape = LocalLinkpointLook.current.cardShape
+                BedtimeWindDownSheetContent(
+                    sleepTimerState = SleepTimerState(
+                        isActive = true,
+                        remainingMs = 15 * 60_000L,
+                        totalDurationMs = 15 * 60_000L,
+                        fadeDurationMs = 30_000L,
+                    ),
+                    audioSettings = AudioSettings(),
+                    onStartPreset = {},
+                    onFadeSecondsChange = {},
+                    onPostFadeActionChange = {},
+                    onExtend15m = {},
+                    onCancelTimer = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Standard Press: 1.dp hairline dividers and RectangleShape cards
+        assertEquals("Press cardShape must be RectangleShape", RectangleShape, capturedCardShape)
+        for (tag in listOf("bedtime_action_divider_1", "bedtime_action_divider_2")) {
+            val height = composeRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .getUnclippedBoundsInRoot()
+                .height
+            assertTrue(
+                "Standard Press $tag height ($height) must stay ~1.dp",
+                height >= 0.5.dp && height <= 1.5.dp,
+            )
+        }
+        composeRule.onNodeWithTag("bedtime_notification_preview").performScrollTo().assertIsDisplayed()
+
+        // High Contrast Press: >= 2.dp dividers and RectangleShape cards
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        assertEquals("High Contrast Press cardShape must stay RectangleShape", RectangleShape, capturedCardShape)
+        for (tag in listOf("bedtime_action_divider_1", "bedtime_action_divider_2")) {
+            val height = composeRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .getUnclippedBoundsInRoot()
+                .height
+            assertTrue(
+                "High Contrast Press $tag height ($height) must be >= 2.dp",
+                height >= 2.dp,
+            )
+        }
+
+        // Non-Press pack preserves its own rounded card shape
+        composeRule.runOnUiThread {
+            layoutPack = LayoutPacks.DEFAULT
+            highContrast = false
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Default pack cardShape must remain non-rectangular (got $capturedCardShape)",
+            capturedCardShape != RectangleShape,
         )
     }
 }
