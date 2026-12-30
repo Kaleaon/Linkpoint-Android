@@ -118,6 +118,9 @@ class TabletRailNonOverflowContractRobolectricTest {
         onLogout = {},
         selectedDestination = selected,
         onSelectDestination = onSelect,
+        // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+        // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+        navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         packGeometry = LpLayoutModel.geometryFor(pack.key),
