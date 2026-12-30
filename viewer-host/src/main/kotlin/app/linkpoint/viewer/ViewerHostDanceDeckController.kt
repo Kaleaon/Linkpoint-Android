@@ -57,6 +57,7 @@ internal class ViewerHostDanceDeckController(
     private var scopeRef: CoroutineScope? = null
     private var manualTickerJob: Job? = null
     private var lastProcessedChatEntryId: Long = 0L
+    private var chatCursorEpoch: Long = 0L
 
     /** Shared parcel beat hub serving both music beat haptics and the Dance Deck. */
     val parcelBeatHub: ParcelBeatHub = ParcelBeatHub(
@@ -82,7 +83,10 @@ internal class ViewerHostDanceDeckController(
                 var selfId: UUID? = null
                 var parcelId: String? = null
                 var resolvedContext = false
-                lastProcessedChatEntryId = entries.forEachNewLiveChatEntry(lastProcessedChatEntryId) { entry ->
+                val (startCursor, startEpoch) = synchronized(stateLock) {
+                    lastProcessedChatEntryId to chatCursorEpoch
+                }
+                val updatedCursor = entries.forEachNewLiveChatEntry(startCursor) { entry ->
                     if (entry.kind == ChatKind.IM && !entry.outgoing && SyncedGroupDanceCoordinator.isDanceSyncPayload(entry.text)) {
                         val fromId = entry.fromId ?: return@forEachNewLiveChatEntry
                         if (!resolvedContext) {
@@ -102,6 +106,11 @@ internal class ViewerHostDanceDeckController(
                         if (effect != null) {
                             applySyncEffect(effect)
                         }
+                    }
+                }
+                synchronized(stateLock) {
+                    if (chatCursorEpoch == startEpoch) {
+                        lastProcessedChatEntryId = updatedCursor
                     }
                 }
             }
@@ -321,41 +330,68 @@ internal class ViewerHostDanceDeckController(
         }
     }
 
-    private fun refreshManualTicker(clockSnapshot: BeatClockSnapshot) {
-        val shouldRun = danceDeckBeatDemandActive &&
-            clockSnapshot.source == BeatClockSource.MANUAL_TAP &&
-            clockSnapshot.hasTempo
-        if (!shouldRun) {
+    /**
+     * Resets all account- and session-scoped Dance Deck queue, sync coordinator, manual tempo
+     * ticker, and chat sync cursor state on session teardown, grid switch, or account removal.
+     */
+    fun reset() {
+        val (deckState, syncState) = synchronized(stateLock) {
             manualTickerJob?.cancel()
             manualTickerJob = null
-            return
+            danceDeckBeatDemandActive = false
+            lastProcessedChatEntryId = 0L
+            chatCursorEpoch += 1L
+            val deckTransition = deck.reset()
+            val syncEffect = syncCoordinator.leaveSession(
+                selfId = sessionProvider().selfId ?: Messages.NULL_UUID,
+            )
+            deckTransition.state to syncEffect.state
         }
-        val scope = scopeRef ?: return
-        if (manualTickerJob?.isActive == true) return
-        manualTickerJob = scope.launch {
-            while (isActive) {
-                val snap = parcelBeatHub.clockState.value
-                if (!danceDeckBeatDemandActive || snap.source != BeatClockSource.MANUAL_TAP || !snap.hasTempo) {
-                    break
+        _danceDeckState.value = deckState
+        _syncedGroupDanceState.value = syncState
+        parcelBeatHub.onPlaybackInactive()
+    }
+
+    private fun refreshManualTicker(clockSnapshot: BeatClockSnapshot) {
+        synchronized(stateLock) {
+            val shouldRun = danceDeckBeatDemandActive &&
+                clockSnapshot.source == BeatClockSource.MANUAL_TAP &&
+                clockSnapshot.hasTempo
+            if (!shouldRun) {
+                manualTickerJob?.cancel()
+                manualTickerJob = null
+                return
+            }
+            val scope = scopeRef ?: return
+            if (manualTickerJob?.isActive == true) return
+            manualTickerJob = scope.launch {
+                while (isActive) {
+                    val snap = parcelBeatHub.clockState.value
+                    if (!danceDeckBeatDemandActive || snap.source != BeatClockSource.MANUAL_TAP || !snap.hasTempo) {
+                        break
+                    }
+                    val intervalMs = (60_000f / snap.bpm).roundToLong().coerceIn(333L, 1_000L)
+                    delay(intervalMs)
+                    if (!danceDeckBeatDemandActive) break
+                    val _ = parcelBeatHub.advanceManualBeatTick()
                 }
-                val intervalMs = (60_000f / snap.bpm).roundToLong().coerceIn(333L, 1_000L)
-                delay(intervalMs)
-                if (!danceDeckBeatDemandActive) break
-                val _ = parcelBeatHub.advanceManualBeatTick()
             }
         }
     }
 
     private fun onDisconnected() {
-        manualTickerJob?.cancel()
-        manualTickerJob = null
-        val deckTransition = synchronized(stateLock) { deck.stop() }
-        _danceDeckState.value = deckTransition.state
-        danceDeckBeatDemandActive = false
-        val syncEffect = synchronized(stateLock) {
-            syncCoordinator.leaveSession(selfId = sessionProvider().selfId ?: Messages.NULL_UUID)
+        val (deckState, syncState) = synchronized(stateLock) {
+            manualTickerJob?.cancel()
+            manualTickerJob = null
+            danceDeckBeatDemandActive = false
+            val deckTransition = deck.stop()
+            val syncEffect = syncCoordinator.leaveSession(
+                selfId = sessionProvider().selfId ?: Messages.NULL_UUID,
+            )
+            deckTransition.state to syncEffect.state
         }
-        _syncedGroupDanceState.value = syncEffect.state
+        _danceDeckState.value = deckState
+        _syncedGroupDanceState.value = syncState
         parcelBeatHub.onPlaybackInactive()
     }
 

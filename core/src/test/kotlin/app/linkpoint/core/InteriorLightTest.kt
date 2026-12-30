@@ -5,6 +5,8 @@ import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
 import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
 import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
 import app.linkpoint.core.scene.BounceLight
+import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.core.scene.exposureLuminanceProxy
 import app.linkpoint.core.scene.luminance709
@@ -183,5 +185,49 @@ class InteriorLightTest {
         val ev = exposure.update(AdaptiveExposure.REFERENCE_LUMINANCE * 1.5f, 0.1f)
         val steps = ev / AdaptiveExposure.QUANTUM_EV
         assertEquals(kotlin.math.round(steps), steps, 1e-4f)
+    }
+
+    @Test
+    fun resolveAdaptiveExposureEnabledHonorsPreferenceEs3PowerThermalTierAndGovernorCaps() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                "Adaptive exposure should be enabled on $tier when all guards are clear",
+                FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
+                    requestedEnabled = true,
+                    es3Supported = true,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    capOptionalPostFx = RenderTierPolicy.forTier(tier).capOptionalPostFx,
+                    allowOptionalPostFx = true,
+                ),
+            )
+        }
+
+        assertFalse(
+            "User preference off disables adaptive exposure",
+            FilamentRenderPolicy.resolveAdaptiveExposureEnabled(requestedEnabled = false),
+        )
+        assertFalse(
+            "ES 2.0-only backend disables adaptive exposure",
+            FilamentRenderPolicy.resolveAdaptiveExposureEnabled(es3Supported = false),
+        )
+        assertFalse(
+            "Battery Saver disables adaptive exposure",
+            FilamentRenderPolicy.resolveAdaptiveExposureEnabled(batterySaverEnabled = true),
+        )
+        assertFalse(
+            "Thermal throttling disables adaptive exposure",
+            FilamentRenderPolicy.resolveAdaptiveExposureEnabled(thermalThrottling = true),
+        )
+        assertFalse(
+            "DeviceTier.CONSTRAINED capOptionalPostFx disables adaptive exposure",
+            FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
+                capOptionalPostFx = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).capOptionalPostFx,
+            ),
+        )
+        assertFalse(
+            "Disallowed governor optional post-FX budget disables adaptive exposure",
+            FilamentRenderPolicy.resolveAdaptiveExposureEnabled(allowOptionalPostFx = false),
+        )
     }
 }

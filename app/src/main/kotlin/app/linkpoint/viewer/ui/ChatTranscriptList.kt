@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -39,11 +40,14 @@ import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
+import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -115,6 +119,7 @@ internal fun TranscriptList(
     showChatTimestampSeconds: Boolean = false,
     chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     friendIds: Set<UUID> = emptySet(),
+    onQuickReplyMirrored: ((MirroredReplyTarget) -> Unit)? = null,
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
@@ -138,7 +143,10 @@ internal fun TranscriptList(
 
     val scrollItems = remember(messages, queuedMessages, lures) {
         buildList(messages.size + queuedMessages.size + lures.size) {
-            messages.forEach { add(TranscriptScrollItem(id = "msg_${it.id}", isOutgoing = it.outgoing)) }
+            messages.forEach {
+                val scopeTag = it.mirroredReplyTarget?.keyTag ?: "local"
+                add(TranscriptScrollItem(id = "msg_${scopeTag}_${it.id}", isOutgoing = it.outgoing))
+            }
             queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
             lures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
         }
@@ -269,7 +277,13 @@ internal fun TranscriptList(
         val effectiveSenderHeader = if (msg.namesHidden) {
             msg.senderHeader
         } else {
-            senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
+            val alias = senderSetInfo?.alias?.takeIf { it.isNotBlank() }
+            val mirroredTarget = msg.mirroredReplyTarget
+            when {
+                alias == null -> msg.senderHeader
+                mirroredTarget != null -> "${mirroredTarget.channelLabel} · $alias"
+                else -> alias
+            }
         }
         val isActiveSearchMessage = activeSearchMatch != null && activeSearchMatch.messageId == msg.id
         val activeSenderOccurrence = if (
@@ -313,7 +327,7 @@ internal fun TranscriptList(
             null
         }
         val rawSourceColor = ChatDisplayPrefs.sanitizeColorArgb(sourceColorArgb)?.let(::Color)
-        val (rowSurfaceStyle, effectiveBodyColor) = resolveChatTranscriptRowVisuals(
+        val (baseSurfaceStyle, baseBodyColor) = resolveChatTranscriptRowVisuals(
             look = look,
             colorScheme = cs,
             resolvedAlertStyle = resolvedAlertStyle,
@@ -324,6 +338,40 @@ internal fun TranscriptList(
             customBodyColor = rawSourceColor,
             highContrast = highContrast,
         )
+        val mirroredTarget = msg.mirroredReplyTarget
+        val isMirroredGroup = mirroredTarget != null && msg.channel == TranscriptChatChannel.GROUP
+        val mirroredAccentRaw = when {
+            mirroredTarget == null -> null
+            rawSourceColor != null -> rawSourceColor
+            isMirroredGroup -> cs.secondary
+            else -> cs.primary
+        }
+        val rowSurfaceStyle = if (mirroredAccentRaw != null && !isKeywordMatch && !isCommandPromptChrome) {
+            val mirroredTone = if (isMirroredGroup) ContainerTone.SECONDARY else ContainerTone.PRIMARY
+            val mirroredContainer = cs.subtleContainerTint(
+                tone = mirroredTone,
+                alpha = if (isMirroredGroup) 0.16f else 0.12f,
+                highContrast = highContrast,
+            )
+            val mirroredBgOpaque = ColorContrast.compositeOver(mirroredContainer, cs.surface)
+            val accentBarColor = ColorContrast.ensureMinContrast(
+                fg = mirroredAccentRaw,
+                bg = mirroredBgOpaque,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            baseSurfaceStyle.copy(
+                containerColor = mirroredContainer,
+                border = look.borderStroke(
+                    color = cs.themedBorderTint(accentBarColor, alpha = 0.35f),
+                    width = look.controlBorderWidth.coerceAtLeast(1.dp),
+                ),
+                startAccentBarWidth = 3.dp,
+                startAccentBarColor = accentBarColor,
+            )
+        } else {
+            baseSurfaceStyle
+        }
+        val effectiveBodyColor = baseBodyColor
         val effectiveBubbleSurface = when {
             rowSurfaceStyle.containerColor == Color.Transparent -> cs.surface
             rowSurfaceStyle.containerColor.alpha < 1f -> ColorContrast.compositeOver(rowSurfaceStyle.containerColor, cs.surface)
@@ -347,9 +395,64 @@ internal fun TranscriptList(
                 ) ?: if (msg.outgoing) cs.primary else cs.onSurface
             }
 
+            mirroredAccentRaw != null -> {
+                ColorContrast.ensureMinContrast(
+                    fg = mirroredAccentRaw,
+                    bg = cs.background,
+                    minRatio = ColorContrast.textFloor(highContrast),
+                )
+            }
+
             msg.outgoing -> cs.primary
 
             else -> cs.onSurface
+        }
+        val replyButtonLabel = stringResource(R.string.notif_action_reply)
+        val renderQuickReplyButton: (@Composable () -> Unit)? = if (
+            mirroredTarget != null &&
+            onQuickReplyMirrored != null &&
+            !readOnly
+        ) {
+            {
+                val replyCd = stringResource(
+                    R.string.chat_mirrored_reply_cd,
+                    mirroredTarget.accessibleTargetLabel,
+                )
+                val buttonBg = if (isMirroredGroup) cs.secondaryContainer else cs.primaryContainer
+                val buttonFg = if (isMirroredGroup) cs.onSecondaryContainer else cs.onPrimaryContainer
+                ThemedSurface(
+                    onClick = { onQuickReplyMirrored(mirroredTarget) },
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = buttonBg,
+                    contentColor = buttonFg,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = replyCd
+                        }
+                        .testTag("chat_mirrored_reply_${msg.id}"),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = replyButtonLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = buttonFg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        } else {
+            null
         }
         val renderMessageBody: @Composable () -> Unit = {
             if (readOnly) {
@@ -447,7 +550,25 @@ internal fun TranscriptList(
                             )
                         }
                     },
-                    bodyContent = renderMessageBody,
+                    bodyContent = {
+                        if (renderQuickReplyButton != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    renderMessageBody()
+                                }
+                                renderQuickReplyButton()
+                            }
+                        } else {
+                            renderMessageBody()
+                        }
+                    },
                 )
                 if (dividerIndex == idx) {
                     PreviousSessionDivider(onOpenFullLog = onOpenFullLog)
@@ -532,11 +653,30 @@ internal fun TranscriptList(
                         }
                         .testTag("$rowTestTagPrefix${msg.id}"),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(start = rowSurfaceStyle.startAccentBarWidth).padding(LocalLinkpointDensity.current.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        renderMessageBody()
+                    if (renderQuickReplyButton != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = rowSurfaceStyle.startAccentBarWidth)
+                                .padding(LocalLinkpointDensity.current.cardPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                renderMessageBody()
+                            }
+                            renderQuickReplyButton()
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.padding(start = rowSurfaceStyle.startAccentBarWidth).padding(LocalLinkpointDensity.current.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            renderMessageBody()
+                        }
                     }
                 }
                 if (dividerIndex == idx) {
@@ -564,7 +704,7 @@ internal fun TranscriptList(
                     )
                 }
                 messages.forEachIndexed { idx, msg ->
-                    key(msg.id) {
+                    key("${msg.mirroredReplyTarget?.keyTag ?: "local"}_${msg.id}") {
                         renderMessageItem(idx, msg)
                     }
                 }
@@ -608,7 +748,10 @@ internal fun TranscriptList(
                         )
                     }
                 }
-                itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
+                itemsIndexed(
+                    messages,
+                    key = { _, msg -> "${msg.mirroredReplyTarget?.keyTag ?: "local"}_${msg.id}" },
+                ) { idx, msg ->
                     renderMessageItem(idx, msg)
                 }
                 items(queuedMessages, key = { "queued_${it.clientId}" }) { queued ->
