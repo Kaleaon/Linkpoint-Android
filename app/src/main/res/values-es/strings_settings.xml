@@ -1123,6 +1123,10 @@
         <item quantity="many">%1$,d mensajes</item>
         <item quantity="other">%1$,d mensajes</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">No se pudo borrar el historial: %1$s</string>
+    <string name="settings_clear_history_error_load">No se pudieron cargar los recuentos del historial: %1$s</string>
+    <string name="settings_clear_history_error_partial">No se pudo borrar %1$s; inténtalo de nuevo.</string>
+    <string name="settings_clear_history_retry">Reintentar</string>
     <string name="settings_clear_history_scope_active">Grid activo (%1$s)</string>
     <string name="settings_clear_history_scope_all">Todos los grids</string>
     <string name="settings_clear_history_sheet_subtitle">Las cachés de texturas y mallas 3D permanecen intactas.</string>

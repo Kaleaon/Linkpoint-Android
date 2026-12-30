@@ -1057,6 +1057,10 @@
     <plurals name="settings_clear_history_count_messages">
         <item quantity="other">%1$,d 条消息</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">无法清除历史记录：%1$s</string>
+    <string name="settings_clear_history_error_load">无法加载历史记录计数：%1$s</string>
+    <string name="settings_clear_history_error_partial">无法清除%1$s，请重试。</string>
+    <string name="settings_clear_history_retry">重试</string>
     <string name="settings_clear_history_scope_active">当前网格 (%1$s)</string>
     <string name="settings_clear_history_scope_all">所有网格</string>
     <string name="settings_clear_history_sheet_subtitle">3D 纹理与网格缓存将保持不变。</string>

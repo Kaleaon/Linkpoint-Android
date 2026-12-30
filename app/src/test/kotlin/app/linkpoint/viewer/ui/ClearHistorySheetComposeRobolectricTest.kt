@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -21,6 +22,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.ClearHistoryCategory
 import app.linkpoint.viewer.ClearHistoryCountsSnapshot
+import app.linkpoint.viewer.ClearHistoryResult
+import app.linkpoint.viewer.ClearHistoryScope
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.savePassword
@@ -183,5 +186,171 @@ class ClearHistorySheetComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("settings_clear_history_status")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun clearHistorySheetShowsInlineErrorAndRetriesWhenSnapshotLoadFails() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var loadAttempts = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ClearHistorySheet(
+                    host = host,
+                    onDismissRequest = {},
+                    onCleared = {},
+                    loadSnapshot = { scope ->
+                        loadAttempts++
+                        if (loadAttempts == 1) {
+                            throw IllegalStateException("Snapshot read failed")
+                        }
+                        ClearHistoryCountsSnapshot(
+                            scope = scope,
+                            activeGridLabel = "Second Life",
+                            teleportHistoryCount = 3,
+                        )
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_SHEET_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_ERROR_BANNER_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_RETRY_TAG)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(2, loadAttempts)
+        composeRule.onNodeWithTag(CLEAR_HISTORY_ERROR_BANNER_TAG).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag(clearHistoryRowTestTag(ClearHistoryCategory.TELEPORT_HISTORY))
+            .assertIsEnabled()
+            .assertIsOn()
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_CONFIRM_TAG).assertIsEnabled()
+    }
+
+    @Test
+    fun clearHistorySheetShowsInlineErrorKeepsSheetOpenAndRetriesAfterClearException() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var clearAttempts = 0
+        var dismissed = false
+        var clearedSummary: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ClearHistorySheet(
+                    host = host,
+                    onDismissRequest = { dismissed = true },
+                    onCleared = { clearedSummary = it },
+                    loadSnapshot = { scope ->
+                        ClearHistoryCountsSnapshot(
+                            scope = scope,
+                            activeGridLabel = "Second Life",
+                            teleportHistoryCount = 2,
+                        )
+                    },
+                    clearHistory = { request ->
+                        clearAttempts++
+                        if (clearAttempts == 1) {
+                            throw IllegalStateException("Chat log account changed")
+                        }
+                        ClearHistoryResult(
+                            scope = request.scope,
+                            clearedCategories = request.categories,
+                            activeGridLabel = "Second Life",
+                        )
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_CONFIRM_TAG)
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(1, clearAttempts)
+        assertFalse("Sheet must stay open after clear failure", dismissed)
+        assertEquals(null, clearedSummary)
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_SHEET_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_ERROR_BANNER_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_CONFIRM_TAG).assertIsEnabled()
+
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_RETRY_TAG)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(2, clearAttempts)
+        assertTrue("Sheet should dismiss after retry succeeds", dismissed)
+        assertTrue("Expected summary callback after retry succeeds", !clearedSummary.isNullOrBlank())
+    }
+
+    @Test
+    fun clearHistorySheetHandlesPartialFailureRefreshesCountsAndClearsErrorOnScopeChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var teleportsRemaining = 2
+        val searchItemsRemaining = 4
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ClearHistorySheet(
+                    host = host,
+                    onDismissRequest = { dismissed = true },
+                    onCleared = {},
+                    loadSnapshot = { scope ->
+                        ClearHistoryCountsSnapshot(
+                            scope = scope,
+                            activeGridLabel = "Second Life",
+                            teleportHistoryCount = teleportsRemaining,
+                            systemSearchIndexCount = searchItemsRemaining,
+                        )
+                    },
+                    clearHistory = { request ->
+                        teleportsRemaining = 0
+                        ClearHistoryResult(
+                            scope = request.scope,
+                            clearedCategories = setOf(ClearHistoryCategory.TELEPORT_HISTORY),
+                            activeGridLabel = "Second Life",
+                            failedCategories = setOf(ClearHistoryCategory.SYSTEM_SEARCH_INDEX),
+                        )
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_CONFIRM_TAG)
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitForIdle()
+        assertFalse("Sheet must stay open on partial failure", dismissed)
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_ERROR_BANNER_TAG)
+            .assertIsDisplayed()
+            .assertTextContains("System Search Index", substring = true)
+
+        // Cleared category refreshed to 0 -> disabled and unchecked; failed category stays checked.
+        val _ = composeRule.onNodeWithTag(clearHistoryRowTestTag(ClearHistoryCategory.TELEPORT_HISTORY))
+            .assertIsNotEnabled()
+            .assertIsOff()
+        val _ = composeRule.onNodeWithTag(clearHistoryRowTestTag(ClearHistoryCategory.SYSTEM_SEARCH_INDEX))
+            .assertIsEnabled()
+            .assertIsOn()
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_CONFIRM_TAG).assertIsEnabled()
+
+        // Switching scope clears stale error banner.
+        val _ = composeRule.onNodeWithTag(CLEAR_HISTORY_SCOPE_ALL_TAG).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(CLEAR_HISTORY_ERROR_BANNER_TAG).assertDoesNotExist()
     }
 }
