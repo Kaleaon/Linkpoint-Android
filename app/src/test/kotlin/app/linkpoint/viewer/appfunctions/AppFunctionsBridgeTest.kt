@@ -3,6 +3,7 @@ package app.linkpoint.viewer.appfunctions
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpAppFunctionsSchema
 import app.linkpoint.core.mcp.McpApprovalChoice
@@ -46,6 +47,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -62,6 +64,8 @@ import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 class AppFunctionsBridgeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class RecordingBridge(
         private val handler: (String, JsonObject) -> McpExecutionResult = { tool, args ->

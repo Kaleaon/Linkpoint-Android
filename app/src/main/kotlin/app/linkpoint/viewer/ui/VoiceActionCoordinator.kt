@@ -857,7 +857,6 @@ internal fun VoiceLiveCaptionOverlayContent(
     ThemedViewportOverlay(
         containerColor = captionSurfaceColor,
         contentColor = recessedColors?.content,
-        shape = MaterialTheme.shapes.small,
         borderColor = captionBorderColor,
         modifier = modifier
             .widthIn(max = resolvedMaxWidth)

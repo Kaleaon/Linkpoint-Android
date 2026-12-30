@@ -2,13 +2,17 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.CurrentOutfitItemAction
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TaskInventoryParser
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
@@ -30,6 +34,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -44,6 +49,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -54,6 +60,9 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 class BuildAndTaskInventoryTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun textureEntrySerializeRoundTripsDefaultAndPerFaceOverrides() {
         val texDefault = UUID.fromString("11111111-2222-3333-4444-555555555555")
@@ -3357,6 +3366,191 @@ class BuildAndTaskInventoryTest {
                 session.chat.value.drop(chatCountBefore).any { it.text.contains("Added \"Restored OXP Script\" to object #555") },
             )
         } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun copyInventoryToTaskEnforcesCurrentOutfitProtectedFolderAndWornNoCopyGuards() = runBlocking {
+        val sim = FakeSim()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000301")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000302")
+        val protectedId = UUID.fromString("00000000-0000-4000-8000-000000000303")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000346")
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+        }
+        val scheduler = TestCoroutineScheduler()
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val notices = CopyOnWriteArrayList<ViewerNotice>()
+        val noticeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            session.notices.collect { notices += it }
+        }
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 96,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://fake.local/seed",
+                firstName = "Drop",
+                lastName = "Guard",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = listOf(
+                    InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                    InventoryFolder(protectedId, rootId, "No-Copy Vault", -1, 1),
+                    InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                ),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            val _ = session.region.awaitState(what = "region") { it != null }
+            session.setUserProtectedFolderIds(setOf(protectedId))
+
+            val cofItem = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = cofId,
+                name = "Outfit Object",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.randomUUID(),
+                ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+            )
+            val protectedNoCopyItem = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = protectedId,
+                name = "Protected Gacha",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.randomUUID(),
+                ownerMask = InventoryItem.PERM_TRANSFER,
+            )
+            val wornNoCopyAttach = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = objectsId,
+                name = "Worn No-Copy HUD",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.randomUUID(),
+                ownerMask = InventoryItem.PERM_TRANSFER,
+            )
+            val wornCopyableAttach = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = objectsId,
+                name = "Worn Copyable HUD",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.randomUUID(),
+                ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+            )
+            session.updateInventoryState { st, index ->
+                index[cofItem.id] = cofId
+                index[protectedNoCopyItem.id] = protectedId
+                index[wornNoCopyAttach.id] = objectsId
+                index[wornCopyableAttach.id] = objectsId
+                st.copy(
+                    items = st.items + mapOf(
+                        cofId to listOf(cofItem),
+                        protectedId to listOf(protectedNoCopyItem),
+                        objectsId to listOf(wornNoCopyAttach, wornCopyableAttach),
+                    ),
+                )
+            }
+            session.attachmentStateReconciler.recordAttach(
+                listOf(wornNoCopyAttach.id, wornCopyableAttach.id),
+                attachmentPt = 2,
+            )
+            sim.packets.clear()
+
+            // 1. Item in Current Outfit is blocked (even when copyable).
+            notices.clear()
+            val _ = assertThrows(IllegalArgumentException::class.java) {
+                session.copyInventoryToTask(localId = 556L, item = cofItem)
+            }
+            assertTrue(
+                notices.any {
+                    (it as? ViewerNotice.Error)?.typedReason ==
+                        SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.ADD_TO_OBJECT)
+                },
+            )
+
+            // 2. No-copy item inside a protected folder is blocked even when called with a stale snapshot.
+            notices.clear()
+            val protectedErr = assertThrows(InventoryGuardException::class.java) {
+                session.copyInventoryToTask(
+                    localId = 556L,
+                    item = protectedNoCopyItem.copy(parentId = objectsId),
+                )
+            }
+            assertEquals(
+                SessionNoticeReason.ItemInsideProtectedFolder("Protected Gacha", "No-Copy Vault"),
+                protectedErr.noticeReason,
+            )
+            assertTrue(
+                notices.any {
+                    (it as? ViewerNotice.Error)?.typedReason ==
+                        SessionNoticeReason.ItemInsideProtectedFolder("Protected Gacha", "No-Copy Vault")
+                },
+            )
+
+            // 3. Actively worn no-copy attachment is blocked.
+            notices.clear()
+            val wornErr = assertThrows(InventoryGuardException::class.java) {
+                session.copyInventoryToTask(localId = 556L, item = wornNoCopyAttach)
+            }
+            assertEquals(
+                SessionNoticeReason.WornItemCannotAddToObject("Worn No-Copy HUD"),
+                wornErr.noticeReason,
+            )
+            assertTrue(
+                notices.any {
+                    (it as? ViewerNotice.Error)?.typedReason ==
+                        SessionNoticeReason.WornItemCannotAddToObject("Worn No-Copy HUD")
+                },
+            )
+
+            assertTrue(
+                "Blocked drops must send zero UpdateTaskInventory packets",
+                sim.packets.none { it.first == Msg.UpdateTaskInventory },
+            )
+
+            // 4. Actively worn copyable attachment is allowed.
+            session.copyInventoryToTask(localId = 556L, item = wornCopyableAttach)
+            val _ = sim.awaitPacket(Msg.UpdateTaskInventory)
+            assertEquals(1, sim.packets.count { it.first == Msg.UpdateTaskInventory })
+        } finally {
+            noticeJob.cancel()
             session.logout()
             scope.cancel()
             sim.close()

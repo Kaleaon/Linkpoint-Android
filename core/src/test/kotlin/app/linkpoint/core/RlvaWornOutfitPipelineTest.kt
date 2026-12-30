@@ -15,6 +15,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.CoroutineScope
@@ -26,10 +27,13 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaWornOutfitPipelineTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `RlvaEngine routes worn-outfit commands preserves folder routing and enforces opt-in and channel validation`() {
@@ -201,6 +205,17 @@ class RlvaWornOutfitPipelineTest {
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 session.setRlvaEnabled(true)
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = session.agentId,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    authoritative = true,
+                )
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "initial AgentSetAppearance after populated self appearance") { g ->
+                    g.packetsReceived.count { it == Msg.AgentSetAppearance }.takeIf { it >= 1 }
+                }
 
                 val selfLocalId = 100L
                 val chestLocalId = 201L
@@ -762,6 +777,17 @@ class RlvaWornOutfitPipelineTest {
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 session.setRlvaEnabled(true)
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = session.agentId,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    authoritative = true,
+                )
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "initial AgentSetAppearance after populated self appearance") { g ->
+                    g.packetsReceived.count { it == Msg.AgentSetAppearance }.takeIf { it >= 1 }
+                }
 
                 val selfLocalId = 100L
                 val collarLocalId = 401L

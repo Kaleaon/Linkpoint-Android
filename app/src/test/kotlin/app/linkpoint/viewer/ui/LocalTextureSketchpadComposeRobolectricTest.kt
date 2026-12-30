@@ -2,7 +2,12 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -20,6 +25,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +38,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
@@ -48,15 +55,20 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.min
 
 @RunWith(RobolectricTestRunner::class)
 class LocalTextureSketchpadComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1196,5 +1208,107 @@ class LocalTextureSketchpadComposeRobolectricTest {
             allowRetryFinish.countDown()
             val _ = host.session.localTextures.clear()
         }
+    }
+
+    @Test
+    fun sketchpadCanvasRegistersCapSafeSystemGestureExclusionAndClearsOnDiscardConfirmationOrDismiss() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+        val boundId = AtomicReference<UUID?>(null)
+        var showDialog by mutableStateOf(true)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showDialog) {
+                        LocalTextureSketchpadDialog(
+                            host = host,
+                            displayName = "Exclusion Test",
+                            onBoundLocalTexture = { boundId.set(it.id) },
+                            onPromoteToUpload = {},
+                            onDismiss = { showDialog = false },
+                            hotReloadLocalTexture = { _, _, _, _, _, _ -> null },
+                        )
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { boundId.get() != null }
+            composeRule.waitForIdle()
+
+            val density = composeRule.density.density
+            val canvasNode = composeRule.onNodeWithTag("sketchpad_canvas")
+            val _ = canvasNode.assertIsDisplayed()
+            val canvasBounds = canvasNode.getUnclippedBoundsInRoot()
+
+            val sketchpadDecorView = requireNotNull(ShadowDialog.getLatestDialog()?.window?.decorView) {
+                "Expected active LocalTextureSketchpadDialog window"
+            }
+            val activeRects = collectSystemGestureExclusionRects(sketchpadDecorView)
+            assertEquals("Expected one systemGestureExclusion rect for sketchpad_canvas", 1, activeRects.size)
+            val activeRect = activeRects.single()
+            val canvasHeightPx = (canvasBounds.bottom.value - canvasBounds.top.value) * density
+            val expectedHeightPx = min(canvasHeightPx, 200f * density)
+            val expectedCenterYPx = ((canvasBounds.top.value + canvasBounds.bottom.value) * 0.5f) * density
+            val actualCenterYPx = (activeRect.top + activeRect.bottom) * 0.5f
+            assertTrue(
+                "Sketchpad exclusion height (${activeRect.height() / density}dp) must stay within 200dp cap",
+                activeRect.height() / density <= 200.5f,
+            )
+            assertTrue(
+                "Sketchpad exclusion height (${activeRect.height()}) should match capped height ($expectedHeightPx)",
+                abs(activeRect.height() - expectedHeightPx) <= 2f,
+            )
+            assertTrue(
+                "Sketchpad exclusion rect must stay vertically centered (actual=$actualCenterYPx, expected=$expectedCenterYPx)",
+                abs(actualCenterYPx - expectedCenterYPx) <= 2f,
+            )
+
+            // Draw a dirty stroke whose hot-reload fails, then click Close to open discard confirmation.
+            val _ = canvasNode.performTouchInput {
+                down(Offset(width * 0.2f, height * 0.2f))
+                moveTo(Offset(width * 0.7f, height * 0.2f))
+                up()
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("sketchpad_reload_error_banner").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            val _ = composeRule.onNodeWithTag("sketchpad_close_btn").performClick()
+            composeRule.waitForIdle()
+
+            // While discard confirmation is active, sketchpad_canvas must clear its exclusion rect.
+            val rectsDuringConfirmation = collectSystemGestureExclusionRects(sketchpadDecorView)
+            assertTrue(
+                "Sketchpad discard confirmation must clear systemGestureExclusion rects, found $rectsDuringConfirmation",
+                rectsDuringConfirmation.isEmpty(),
+            )
+
+            composeRule.runOnUiThread { showDialog = false }
+            composeRule.waitForIdle()
+            val rectsAfterDismiss = collectSystemGestureExclusionRects(sketchpadDecorView)
+            assertTrue(
+                "Dismissed sketchpad dialog must clear systemGestureExclusion rects, found $rectsAfterDismiss",
+                rectsAfterDismiss.isEmpty(),
+            )
+        } finally {
+            val _ = host.session.localTextures.clear()
+        }
+    }
+
+    private fun collectSystemGestureExclusionRects(root: View): List<android.graphics.Rect> {
+        val rects = mutableListOf<android.graphics.Rect>()
+        fun visit(view: View) {
+            val _ = rects.addAll(view.systemGestureExclusionRects)
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) {
+                    visit(view.getChildAt(i))
+                }
+            }
+        }
+        visit(root)
+        return rects
     }
 }

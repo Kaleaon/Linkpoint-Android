@@ -29,11 +29,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,6 +93,7 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -104,6 +107,7 @@ import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
@@ -268,12 +272,10 @@ fun WorldChatBar(
     }
     var activeToasts by remember(host.session) { mutableStateOf<List<NearbyChatToastItem>>(emptyList()) }
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
     val localTypingPeers by host.session.localTypingPeers.collectAsStateWithLifecycle()
-    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canShowNames()
-    }
+    val hideNearbyNames = privacyPolicy.hideNames
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
 
     fun openMiniFeed() {
         setShowFeed(true)
@@ -311,12 +313,21 @@ fun WorldChatBar(
         }
     }
 
-    LaunchedEffect(allChat, mutedIds, suppressChatSpeech) {
+    LaunchedEffect(allChat, mutedIds, suppressChatSpeech, hideNearbyNames, anonymousResidentLabel) {
         if (
             coalescer.ingest(
                 entries = allChat,
                 mutedIds = mutedIds,
                 suppress = suppressChatSpeech,
+                senderDisplay = { entry ->
+                    NearbyChatNamePolicy.displayChatEntrySender(
+                        entry = entry,
+                        selfId = host.session.selfId,
+                        canShowNames = !hideNearbyNames,
+                        localizedFallback = anonymousResidentLabel,
+                        systemNoticeLabel = chatAnnounceLabels.systemNotice,
+                    )
+                },
                 entryFilter = { isWorldChatLocalKind(it.kind) },
             )
         ) {
@@ -604,6 +615,8 @@ fun WorldChatBar(
                     openMiniFeed()
                 },
                 chatFontSize = chatFontSize,
+                hideNames = hideNearbyNames,
+                selfId = host.session.selfId,
             )
         }
 
@@ -634,6 +647,8 @@ fun WorldChatBar(
                 chatFontSize = chatFontSize,
                 chatTextColors = chatTextColors,
                 friendIds = friendIds,
+                hideNames = hideNearbyNames,
+                selfId = host.session.selfId,
             )
         }
 
@@ -669,7 +684,7 @@ fun WorldChatBar(
 
             val localTypingText = rememberLocalTypingText(
                 typingPeers = localTypingPeers,
-                redactNames = hideNearbyNames || privacyShield.isActive,
+                redactNames = hideNearbyNames,
             )
             if (localTypingText != null) {
                 LocalTypingIndicatorRow(
@@ -967,12 +982,15 @@ fun WorldChatBar(
                         }
                     }
 
-                    var lastChatBarLayoutMode by remember { mutableIntStateOf(-1) }
-                    var restoreFocusAfterLayoutChange by remember { mutableStateOf(false) }
-
-                    val chatInputRow: @Composable (Modifier, Boolean, Boolean) -> Unit = { rowModifier, isCompact, showChannelBadge ->
+                    val chatInputFocusController = remember { MovableFocusController(null) }
+                    val currentChatInputRow = rememberUpdatedState<@Composable (Modifier, Boolean, Boolean) -> Unit> {
+                            rowModifier,
+                            isCompact,
+                            showChannelBadge,
+                        ->
                         Row(
                             modifier = rowModifier
+                                .movableFocusPreserving(chatInputFocusController)
                                 .defaultMinSize(minHeight = resolvedTargetSize)
                                 .padding(
                                     horizontal = if (isCompact) 0.dp else LocalLinkpointDensity.current.microSpacing,
@@ -1081,9 +1099,7 @@ fun WorldChatBar(
                                         .onFocusChanged { focusState ->
                                             val wasFocused = inputFocused
                                             inputFocused = focusState.isFocused
-                                            if (focusState.isFocused) {
-                                                restoreFocusAfterLayoutChange = false
-                                            } else if (wasFocused && !restoreFocusAfterLayoutChange) {
+                                            if (wasFocused && !focusState.isFocused && !chatInputFocusController.restoreFocusPending) {
                                                 onDismissed()
                                             }
                                         }
@@ -1094,6 +1110,11 @@ fun WorldChatBar(
                                         .testTag("world_chat_input"),
                                 )
                             }
+                        }
+                    }
+                    val chatInputRow = remember {
+                        movableContentOf<Modifier, Boolean, Boolean> { rowModifier, isCompact, showChannelBadge ->
+                            currentChatInputRow.value(rowModifier, isCompact, showChannelBadge)
                         }
                     }
 
@@ -1193,17 +1214,7 @@ fun WorldChatBar(
                                 extraInputChromeWidth = extraInputChromeWidth,
                                 layoutDensity = density.density,
                             )
-                            val layoutMode = if (useTwoRowCompact) 2 else 1
-                            if (lastChatBarLayoutMode != -1 && lastChatBarLayoutMode != layoutMode && inputFocused) {
-                                restoreFocusAfterLayoutChange = true
-                            }
-                            lastChatBarLayoutMode = layoutMode
-                            LaunchedEffect(layoutMode, restoreFocusAfterLayoutChange) {
-                                if (restoreFocusAfterLayoutChange) {
-                                    focusRequester.requestFocus()
-                                    restoreFocusAfterLayoutChange = false
-                                }
-                            }
+                            chatInputFocusController.onTransitionKey(if (useTwoRowCompact) 2 else 1)
                             if (useTwoRowCompact) {
                                 val rowSpacing = look.densityTokens.compactSpacing
                                 val rowHorizontalPadding = 4.dp
@@ -1424,17 +1435,7 @@ fun WorldChatBar(
                                 }
                             }
                         } else {
-                            val layoutMode = 0
-                            if (lastChatBarLayoutMode != -1 && lastChatBarLayoutMode != layoutMode && inputFocused) {
-                                restoreFocusAfterLayoutChange = true
-                            }
-                            lastChatBarLayoutMode = layoutMode
-                            LaunchedEffect(layoutMode, restoreFocusAfterLayoutChange) {
-                                if (restoreFocusAfterLayoutChange) {
-                                    focusRequester.requestFocus()
-                                    restoreFocusAfterLayoutChange = false
-                                }
-                            }
+                            chatInputFocusController.onTransitionKey(0)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

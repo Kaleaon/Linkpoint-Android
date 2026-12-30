@@ -134,31 +134,42 @@ object GlesDrawListPlanner {
         }
 
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
-        if (items.isEmpty()) return GlesDrawListBuckets(emptyList(), emptyList(), emptyList())
+        if (items.isEmpty()) return GlesDrawListBuckets(emptyList(), emptyList(), emptyList(), emptyList())
         val opaque = ArrayList<GlesDrawItem<T>>(items.size)
         val transparent = ArrayList<GlesDrawItem<T>>(items.size / 4)
+        val transmissive = ArrayList<GlesDrawItem<T>>(0)
         for (i in items.indices) {
             val item = items[i]
-            if (item.isTransparent) {
-                transparent += item
-            } else {
-                opaque += item
+            when {
+                item.isTransparent -> transparent += item
+                isGlesTransmissiveDrawItem(item) -> transmissive += item
+                else -> opaque += item
             }
         }
         opaque.sortWith(OPAQUE_COMPARATOR)
         transparent.sortWith(TRANSPARENT_COMPARATOR)
+        if (transmissive.size > 1) {
+            transmissive.sortWith(TRANSPARENT_COMPARATOR)
+        }
         val opaqueBatches = planOpaqueInstanceBatches(opaque)
-        return GlesDrawListBuckets(opaque = opaque, transparent = transparent, opaqueBatches = opaqueBatches)
+        return GlesDrawListBuckets(
+            opaque = opaque,
+            transparent = transparent,
+            opaqueBatches = opaqueBatches,
+            transmissive = transmissive,
+        )
     }
 
     /**
      * Returns `true` when [item] is eligible for ES 3.0 static hardware instancing.
      *
-     * Excludes transparent faces, rigged/skinned faces, avatar loading/reveal silhouettes, and
-     * animated-UV faces so they continue through the existing single-item draw path.
+     * Excludes transparent faces, transmissive PBR faces, rigged/skinned faces, avatar
+     * loading/reveal silhouettes, and animated-UV faces so they continue through the existing
+     * single-item draw path.
      */
     fun <T> isEligibleForStaticInstancing(item: GlesDrawItem<T>): Boolean {
         if (item.isTransparent ||
+            isGlesTransmissiveDrawItem(item) ||
             item.isRigged ||
             item.boneMatrices != null ||
             item.isSilhouette ||
@@ -214,6 +225,12 @@ object GlesDrawListPlanner {
         val sheenColorB: Float,
         val sheenRoughnessFactor: Float,
         val avatarSkinSubsurface: Boolean,
+        val pbrDiffuseTransmissionSubsurface: Boolean,
+        val subsurfaceThickness: Float,
+        val subsurfacePower: Float,
+        val subsurfaceColorR: Float,
+        val subsurfaceColorG: Float,
+        val subsurfaceColorB: Float,
         val hasNormalMap: Boolean,
         val normalTexGlId: Int,
         val normalTexFlipY: Boolean,
@@ -314,6 +331,12 @@ object GlesDrawListPlanner {
             sheenColorB = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenColorB) else 0f,
             sheenRoughnessFactor = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenRoughnessFactor) else 0f,
             avatarSkinSubsurface = isLit && item.avatarSkinSubsurface && !item.isTransparent,
+            pbrDiffuseTransmissionSubsurface = isLit && item.pbrDiffuseTransmissionSubsurface && !item.isTransparent,
+            subsurfaceThickness = if (isLit && item.pbrDiffuseTransmissionSubsurface && !item.isTransparent) normalizeZero(item.subsurfaceThickness) else 0f,
+            subsurfacePower = if (isLit && item.pbrDiffuseTransmissionSubsurface && !item.isTransparent) normalizeZero(item.subsurfacePower) else 0f,
+            subsurfaceColorR = if (isLit && item.pbrDiffuseTransmissionSubsurface && !item.isTransparent) normalizeZero(item.subsurfaceColorR) else 0f,
+            subsurfaceColorG = if (isLit && item.pbrDiffuseTransmissionSubsurface && !item.isTransparent) normalizeZero(item.subsurfaceColorG) else 0f,
+            subsurfaceColorB = if (isLit && item.pbrDiffuseTransmissionSubsurface && !item.isTransparent) normalizeZero(item.subsurfaceColorB) else 0f,
             hasNormalMap = isLit && item.hasNormalMap,
             normalTexGlId = if (isLit && item.hasNormalMap) item.normalTexGlId else 0,
             normalTexFlipY = isLit && item.hasNormalMap && item.normalTexGlId != 0 && item.normalTexFlipY,

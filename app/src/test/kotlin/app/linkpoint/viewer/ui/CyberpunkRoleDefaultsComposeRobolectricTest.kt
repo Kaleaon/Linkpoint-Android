@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AttachmentBodyRegion
 import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.AttachmentSlotOccupancy
@@ -57,6 +58,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class CyberpunkRoleDefaultsComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

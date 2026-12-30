@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.StudioLightSlot
 import app.linkpoint.core.scene.StudioLightState
@@ -10,10 +11,14 @@ import app.linkpoint.viewer.world.gles.mergeGlesStudioLight
 import app.linkpoint.viewer.world.gles.prioritizeGlesStudioLights
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /** Behavioral tests for [SharedStudioLightBudgetPartitioner] and GLES parity. */
 class SharedStudioLightBudgetPartitionerTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun light(
         slot: StudioLightSlot,
