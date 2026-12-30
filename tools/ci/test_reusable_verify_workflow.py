@@ -267,6 +267,8 @@ def _find_slim_sdk_skip_native_build_violations(workflows: dict[str, dict]) -> l
                 arrays_with_flag = _arrays_with_skip_native_build(run_script)
                 step_label = str(step.get("name") or step.get("id") or f"step[{step_idx}]")
                 for line in build_lines:
+                    if "-Plinkpoint.jvmOnly=true" in line:
+                        continue
                     has_flag = "-Plinkpoint.skipNativeBuild=true" in line or any(
                         var_name in arrays_with_flag
                         for var_name in _BASH_ARRAY_EXPANSION_RE.findall(line)
@@ -2184,6 +2186,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ("benchmark-baseline-refresh.yml", "refresh-baseline"),
             ("publish.yml", "build-wear"),
             ("dependency-submission.yml", "submit-gradle-dependencies"),
+            ("refresh-verification-metadata.yml", "compute-refresh"),
         ):
             self.assertIn(expected_job, slim_sdk_jobs)
         self.assertEqual(
@@ -2294,6 +2297,23 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                             },
                         ]
                     },
+                    "compliant-jvm-only-mixed-job": {
+                        "steps": [
+                            {
+                                "uses": "./.github/actions/setup-android-sdk",
+                                "with": {"include-ndk": False},
+                            },
+                            {
+                                "name": "JVM-only and Android skipNativeBuild Gradle calls",
+                                "run": (
+                                    "./gradlew :core:test \\\n"
+                                    "  -Plinkpoint.jvmOnly=true\n"
+                                    "./gradlew :app:compileDebugUnitTestKotlin \\\n"
+                                    "  -Plinkpoint.skipNativeBuild=true\n"
+                                ),
+                            },
+                        ]
+                    },
                     "missing-flag-array-job": {
                         "steps": [
                             {
@@ -2322,6 +2342,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertTrue(any("missing-flag-array-job" in v for v in violations), violations)
         self.assertFalse(any("compliant-job" in v for v in violations), violations)
         self.assertFalse(any("compliant-array-job" in v for v in violations), violations)
+        self.assertFalse(any("compliant-jvm-only-mixed-job" in v for v in violations), violations)
 
     def test_non_shader_jobs_skip_filament_materials_and_matc_setup(self) -> None:
         all_workflows = {
@@ -2419,9 +2440,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "app-unit-tests task-signature must not skip Filament materials",
             )
 
-        # refresh-verification-metadata.yml compute-refresh skips unused matc/ccache setup
-        # and passes skipNativeBuild/skipFilamentMaterials on its Android Gradle commands.
+        # refresh-verification-metadata.yml compute-refresh uses slim SDK (include-ndk: false),
+        # skips unused matc/ccache setup, and passes skipNativeBuild/skipFilamentMaterials on its Android Gradle commands.
         refresh_steps = all_workflows["refresh-verification-metadata.yml"]["jobs"]["compute-refresh"]["steps"]
+        refresh_sdk_steps = [
+            s
+            for s in refresh_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-android-sdk"
+        ]
+        self.assertEqual(
+            len(refresh_sdk_steps),
+            1,
+            "refresh-verification-metadata.yml:compute-refresh must invoke setup-android-sdk once",
+        )
+        self.assertIs(
+            (refresh_sdk_steps[0].get("with") or {}).get("include-ndk"),
+            False,
+            "refresh-verification-metadata.yml:compute-refresh must set include-ndk: false on setup-android-sdk",
+        )
         refresh_uses = [str(s.get("uses") or "") for s in refresh_steps if isinstance(s, dict)]
         self.assertNotIn(
             "./.github/actions/setup-filament-matc",
