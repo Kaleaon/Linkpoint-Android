@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui.crystal
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import kotlin.math.min
 
 object TeleportCrystalHeroDefaults {
@@ -71,7 +68,7 @@ fun TeleportCrystalHero(
     size: Dp = 120.dp,
     contentDescription: String? = TeleportCrystalHeroDefaults.DEFAULT_CONTENT_DESCRIPTION,
 ) {
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion()
     // The English DEFAULT_CONTENT_DESCRIPTION stays as the pure-JVM test
     // seam; the production composable resolves the default description
     // from string resources so TalkBack speaks it in the app locale. A
@@ -93,11 +90,7 @@ fun TeleportCrystalHero(
     val targetOpacity = TeleportCrystalHeroDefaults.calculateCoreOpacity(validPct, isFailed)
     val targetScale = TeleportCrystalHeroDefaults.calculateScale(validPct, isFailed)
 
-    val transitionSpec = if (reducedMotion) {
-        snap<Float>()
-    } else {
-        tween(durationMillis = 300, easing = FastOutSlowInEasing)
-    }
+    val transitionSpec = motion.reflowSpec<Float>()
 
     val animatedGap by animateFloatAsState(
         targetValue = targetGap,

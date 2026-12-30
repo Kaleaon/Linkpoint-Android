@@ -79,6 +79,10 @@
         { type : float,  name : uIridescenceFactor, default : 0.0 },
         { type : float,  name : uIridescenceIor, default : 1.3 },
         { type : float,  name : uIridescenceThickness, default : 400.0 },
+        // KHR_materials_diffuse_transmission scalar parameters (Filament 1.82.0 lit shading model
+        // native diffuseTransmission / diffuseTransmissionColor; zero extra samplers).
+        { type : float,  name : uDiffuseTransmissionFactor, default : 0.0 },
+        { type : float3, name : uDiffuseTransmissionColor },
 //!ifdef PBR_LIT_EXT_FEATURE_LEVEL_2
 //!define PBR_LIT_EXT_HAS_ANISOTROPY_MAP
 //!endif

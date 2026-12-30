@@ -170,10 +170,11 @@ internal fun PhototoolsCaptureTabContent(
                 },
                 modifier = Modifier.testTag("phototools_backend_capability_chip"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = capabilityLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (offscreenPostEnabled) cs.primary else cs.onSurfaceVariant,
+                    color = if (offscreenPostEnabled) contentCs.primary else contentCs.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                 )
             }
@@ -722,7 +723,6 @@ internal fun PhototoolsAvatarQuickPrepCard(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val localHoverHeight by host.localHoverHeight.collectAsStateWithLifecycle()
@@ -734,6 +734,7 @@ internal fun PhototoolsAvatarQuickPrepCard(
             .fillMaxWidth()
             .testTag("phototools_avatar_controls_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -750,7 +751,7 @@ internal fun PhototoolsAvatarQuickPrepCard(
                         text = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.testTag("phototools_hover_height_value"),
                     )
                 },
@@ -802,7 +803,7 @@ internal fun PhototoolsAvatarQuickPrepCard(
                 Text(
                     text = stringResource(R.string.phototools_avatar_rebake_sent),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     modifier = Modifier
                         .linkpointPoliteStatus()
                         .testTag("phototools_rebake_status"),

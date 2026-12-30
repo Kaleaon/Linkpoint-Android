@@ -80,6 +80,10 @@
         { type : float,  name : uIridescenceFactor, default : 0.0 },
         { type : float,  name : uIridescenceIor, default : 1.3 },
         { type : float,  name : uIridescenceThickness, default : 400.0 },
+        // KHR_materials_diffuse_transmission scalar parameters (Filament 1.82.0 lit shading model
+        // native diffuseTransmission / diffuseTransmissionColor; zero extra samplers).
+        { type : float,  name : uDiffuseTransmissionFactor, default : 0.0 },
+        { type : float3, name : uDiffuseTransmissionColor },
         // Spot-light projectors (design §6, E-3 material pass, session 246;
         // pinned spotLightF.glsl + deferredUtil.glsl at cf58687): up to 2
         // bound textured spotlights resolved by SpotProjector.kt, sharing one

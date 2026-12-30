@@ -342,6 +342,7 @@ internal fun WorldRenderer.finishDestroyDrawnBody(
     destroyDrawnSkinningBuffer(d)
     untrackMultiFaceBlendDrawn(d)
     d.blendEntity = 0
+    d.headEntity = 0
     d.blendOrderEntity = 0
     d.appliedBlendOrders = null
     d.blendOrderState = null

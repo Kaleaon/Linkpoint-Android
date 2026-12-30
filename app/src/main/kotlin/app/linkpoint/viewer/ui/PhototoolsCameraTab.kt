@@ -36,6 +36,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -432,22 +433,17 @@ internal fun PhototoolsCameraRailSection(
     ) {
         ThemedHorizontalDivider()
         ThemedSectionTitle(stringResource(R.string.phototools_camera_rail_section))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.phototools_camera_rail_presets_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-                itemVerticalAlignment = Alignment.CenterVertically,
-                fillMaxWidth = false,
-            ) {
+        AdaptiveContentActionRow(
+            actionsModifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+            content = {
+                Text(
+                    text = stringResource(R.string.phototools_camera_rail_presets_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            },
+            actions = {
                 for (direction in CameraRailDirection.entries) {
                     ThemedChip(
                         selected = selectedDirection == direction,
@@ -456,8 +452,8 @@ internal fun PhototoolsCameraRailSection(
                         modifier = Modifier.testTag("phototools_rail_direction_${direction.shortKey}"),
                     )
                 }
-            }
-        }
+            },
+        )
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
             horizontalSpacing = 6.dp,

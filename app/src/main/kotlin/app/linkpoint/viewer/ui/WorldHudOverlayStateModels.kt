@@ -14,8 +14,9 @@ import app.linkpoint.viewer.world.HudTapMacro
 internal data class WorldHudBaseMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
+    val windowClass: LinkpointWindowClass,
     val foldableSafePanes: WorldHudFoldableSafePaneMetrics,
-    val isCompactPhone: Boolean,
+    val isCompactPane: Boolean,
     val isCompactHeight: Boolean,
     val isTabletViewport: Boolean,
     val isNarrowActionStack: Boolean,

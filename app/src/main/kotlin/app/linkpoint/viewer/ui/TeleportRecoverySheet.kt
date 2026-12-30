@@ -158,6 +158,7 @@ internal fun TeleportRecoverySheet(
             .linkpointAssertiveAlert()
             .testTag("teleport_recovery_sheet"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val accentBarWidth = 4.dp
         val accentBarColor = accentColor
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -192,7 +193,7 @@ internal fun TeleportRecoverySheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         shape = look.tileShape,
-                        containerColor = cs.surfaceContainerLow,
+                        containerColor = contentCs.surfaceContainerLow,
                         border = look.borderStroke(accentColor, width = 1.dp),
                         modifier = Modifier
                             .size(36.dp)
@@ -236,7 +237,7 @@ internal fun TeleportRecoverySheet(
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = monoFont,
                                     ),
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     modifier = Modifier.testTag("teleport_recovery_attempt_count"),
                                 )
                             }
@@ -245,7 +246,7 @@ internal fun TeleportRecoverySheet(
                             text = headlineText,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -259,7 +260,7 @@ internal fun TeleportRecoverySheet(
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.teleport_recovery_dismiss_cd),
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -268,16 +269,16 @@ internal fun TeleportRecoverySheet(
                 Text(
                     text = detailText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("teleport_recovery_reason"),
                 )
 
                 val targetPillShape = look.tileShape
-                val targetPillBorderColor = cs.outlineVariant
+                val targetPillBorderColor = contentCs.outlineVariant
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     shape = targetPillShape,
-                    containerColor = cs.surfaceContainerLowest,
+                    containerColor = contentCs.surfaceContainerLowest,
                     border = null,
                     useDefaultBorder = false,
                     allowBorderlessInBrutalist = true,
@@ -305,7 +306,7 @@ internal fun TeleportRecoverySheet(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = monoFont,
                         ),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -334,7 +335,7 @@ internal fun TeleportRecoverySheet(
                             )
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("teleport_recovery_maturity_summary"),
                     )
                 }
@@ -343,7 +344,7 @@ internal fun TeleportRecoverySheet(
                     Text(
                         text = maturityErrorReason.formatLocalized(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                        color = contentCs.error,
                         modifier = Modifier.testTag("teleport_recovery_maturity_error"),
                     )
                 }
@@ -359,7 +360,7 @@ internal fun TeleportRecoverySheet(
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.secondary,
+                        color = contentCs.secondary,
                         modifier = Modifier
                             .linkpointPoliteStatus()
                             .testTag("teleport_recovery_auto_retry_countdown"),
@@ -370,7 +371,7 @@ internal fun TeleportRecoverySheet(
                     Text(
                         text = stringResource(R.string.shell_reconnecting_action_unavailable),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                        color = contentCs.error,
                         modifier = Modifier
                             .linkpointPoliteStatus()
                             .testTag("teleport_recovery_disconnected_notice"),
@@ -401,8 +402,8 @@ internal fun TeleportRecoverySheet(
                         ThemedButton(
                             onClick = onSkipAndRetryLater,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.secondary,
-                                contentColor = cs.onSecondary,
+                                containerColor = contentCs.secondary,
+                                contentColor = contentCs.onSecondary,
                             ),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -419,8 +420,8 @@ internal fun TeleportRecoverySheet(
                             onClick = onRaiseMaturityAndRetry,
                             enabled = isConnected && !accountMaturity.updating,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.primary,
-                                contentColor = cs.onPrimary,
+                                containerColor = contentCs.primary,
+                                contentColor = contentCs.onPrimary,
                             ),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -457,8 +458,8 @@ internal fun TeleportRecoverySheet(
                             onClick = onRetry,
                             enabled = isConnected,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.primary,
-                                contentColor = cs.onPrimary,
+                                containerColor = contentCs.primary,
+                                contentColor = contentCs.onPrimary,
                             ),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

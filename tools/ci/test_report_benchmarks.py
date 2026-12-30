@@ -2541,7 +2541,8 @@ class ReportBenchmarksTest(unittest.TestCase):
         ):
             baseline_path = os.path.join(ci_dir, filename)
             with self.subTest(baseline=filename):
-                rc = report_benchmarks.main(["--validate-baseline", baseline_path])
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    rc = report_benchmarks.main(["--validate-baseline", baseline_path])
                 self.assertEqual(rc, 0)
 
         opensim_path = os.path.join(ci_dir, "opensim_workload_baseline.json")
@@ -7388,6 +7389,93 @@ jobs:
                 self.assertEqual(records[key]["unit"], "ms")
                 self.assertEqual(records[key]["sampleCount"], 5)
                 self.assertEqual(records[key]["tierId"], "heavy-combined")
+
+    def test_validate_workload_contract_rejects_stale_pending_calibration_targets(self) -> None:
+        canonical_contract = report_benchmarks.build_canonical_workload_contract()
+        base_contract = {
+            **canonical_contract,
+            "manifestSha256": "0" * 64,
+            "tierFingerprints": {
+                tier_id: "1" * 64 for tier_id in canonical_contract["tierFingerprints"]
+            },
+        }
+
+        # 1. Missing targetManifestSha256 is rejected.
+        missing_target = {
+            **base_contract,
+            "pendingCalibration": {
+                "reason": "Missing target digest.",
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "targetManifestSha256 must be a 64-character"):
+            report_benchmarks.validate_workload_contract(
+                missing_target,
+                allow_pending_calibration=True,
+                source="missing_target.json",
+            )
+
+        # 2. Stale targetManifestSha256 that lags canonical_workloads.json is rejected.
+        stale_manifest_target = {
+            **base_contract,
+            "pendingCalibration": {
+                "targetManifestSha256": "2" * 64,
+                "targetTierFingerprints": dict(canonical_contract["tierFingerprints"]),
+                "reason": "Stale target manifest digest.",
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "targetManifestSha256 .* is stale"):
+            report_benchmarks.validate_workload_contract(
+                stale_manifest_target,
+                allow_pending_calibration=True,
+                source="stale_manifest.json",
+            )
+
+        # 3. Stale targetTierFingerprints entry is rejected.
+        stale_tier_fps = dict(canonical_contract["tierFingerprints"])
+        stale_tier_fps["dense-pbr"] = "3" * 64
+        stale_tier_target = {
+            **base_contract,
+            "pendingCalibration": {
+                "targetManifestSha256": canonical_contract["manifestSha256"],
+                "targetTierFingerprints": stale_tier_fps,
+                "reason": "Stale target tier fingerprint.",
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "targetTierFingerprints\\['dense-pbr'\\] .* is stale"):
+            report_benchmarks.validate_workload_contract(
+                stale_tier_target,
+                allow_pending_calibration=True,
+                source="stale_tier.json",
+            )
+
+        # 4. CLI --validate-baseline fails closed on stale pendingCalibration targetManifestSha256.
+        with tempfile.TemporaryDirectory() as tmp:
+            stale_baseline = os.path.join(tmp, "stale_pending_baseline.json")
+            _write_json(
+                stale_baseline,
+                {
+                    "schemaVersion": 1,
+                    "workloadContract": stale_manifest_target,
+                    "defaults": {"softThresholdPct": 30.0, "hardThresholdPct": 75.0},
+                    "benchmarks": {
+                        "FrameTimingBenchmark::viewportDense.frameDurationCpuMs.P50": {
+                            "suite": "FrameTimingBenchmark",
+                            "metric": "viewportDense.frameDurationCpuMs.P50",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 12.0,
+                            "p95": 15.0,
+                        }
+                    },
+                },
+            )
+            val_err = io.StringIO()
+            with contextlib.redirect_stderr(val_err):
+                rc = report_benchmarks.main(["--validate-baseline", stale_baseline])
+            self.assertEqual(rc, 1)
+            self.assertIn("targetManifestSha256", val_err.getvalue())
+            self.assertIn("is stale", val_err.getvalue())
 
 
 if __name__ == "__main__":

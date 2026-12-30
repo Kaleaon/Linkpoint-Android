@@ -375,6 +375,7 @@ internal fun SnapshotPreviewFlickrSection(
                     .fillMaxWidth()
                     .testTag("snapshot_preview_flickr_account_card"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -391,13 +392,13 @@ internal fun SnapshotPreviewFlickrSection(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(look.hudStatusIndicatorShape)
-                                .background(cs.primary),
+                                .background(contentCs.primary),
                         )
                         Text(
                             text = stringResource(R.string.snapshot_preview_flickr_connected_as, account.displayHandle()),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("snapshot_preview_flickr_connected_handle"),
@@ -431,6 +432,7 @@ internal fun SnapshotPreviewFlickrSection(
                     .fillMaxWidth()
                     .testTag("snapshot_preview_flickr_unlinked_card"),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -440,7 +442,7 @@ internal fun SnapshotPreviewFlickrSection(
                     Text(
                         text = stringResource(R.string.snapshot_preview_flickr_connect_summary),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = frostedCs.onSurfaceVariant,
                     )
 
                     if (showApiCredentialsFields) {
@@ -562,7 +564,7 @@ internal fun SnapshotPreviewFlickrSection(
                         Text(
                             text = stringResource(R.string.snapshot_preview_flickr_verifier_hint),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                         )
                         ThemedTextField(
                             value = manualVerifier,

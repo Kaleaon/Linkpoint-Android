@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.world.PixelCopyCapturePolicy
@@ -89,10 +90,17 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 .coerceAtMost(expandedHeightDp)
             val liveHeightDp = (targetDetentHeight - with(density) { dockedDragDeltaPx.toDp() })
                 .coerceIn(dismissDragMinHeightDp, expandedHeightDp)
-            val animatedDockMaxHeight by animateDpAsState(
-                targetValue = targetDetentHeight,
-                label = "world_docked_host_height",
-            )
+            val motion = rememberEffectiveLinkpointMotion()
+            val animatedDockMaxHeight = if (motion.isMotionCollapsed) {
+                targetDetentHeight
+            } else {
+                val animated by animateDpAsState(
+                    targetValue = targetDetentHeight,
+                    animationSpec = motion.settleSpec(),
+                    label = "world_docked_host_height",
+                )
+                animated
+            }
             val effectiveDockMaxHeight = when {
                 dockedTrailingDrawerActive -> dockedHostLayout.maxHeightDp
                 activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded -> dockedHostLayout.maxHeightDp

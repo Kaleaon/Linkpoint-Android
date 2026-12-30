@@ -1214,31 +1214,60 @@ else:
     )
     print(status_line)
 
-renderer_trace_tokens = (
-    ".rendererFrameDurationMs.",
-    ".rendererRenderDurationMs.",
-    ".rendererGpuSubmitSwapDurationMs.",
+sys.path.insert(0, str(repo_root / "tools" / "ci"))
+from perfetto_trace_catalog import (  # noqa: E402
+    ALL_VIEWPORT_RENDERER_TRACE_METRICS,
+    CORE_VIEWPORT_RENDERER_TRACE_METRICS,
+    SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS,
 )
 
 
-def baseline_has_renderer_trace_entries(path: Path) -> bool:
+def baseline_renderer_trace_coverage(path: Path) -> tuple[int, list[str], list[str]]:
     if not path.is_file():
-        return False
+        return (
+            0,
+            list(CORE_VIEWPORT_RENDERER_TRACE_METRICS),
+            list(SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS),
+        )
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
+        return (
+            0,
+            list(CORE_VIEWPORT_RENDERER_TRACE_METRICS),
+            list(SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS),
+        )
     if not isinstance(payload, dict):
-        return False
+        return (
+            0,
+            list(CORE_VIEWPORT_RENDERER_TRACE_METRICS),
+            list(SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS),
+        )
     benchmarks = payload.get("benchmarks")
     if not isinstance(benchmarks, dict):
-        return False
-    return any(
-        token in key
-        for key in benchmarks
-        for token in renderer_trace_tokens
-    )
+        return (
+            0,
+            list(CORE_VIEWPORT_RENDERER_TRACE_METRICS),
+            list(SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS),
+        )
+    benchmark_keys = tuple(benchmarks.keys())
+    missing_core = [
+        metric
+        for metric in CORE_VIEWPORT_RENDERER_TRACE_METRICS
+        if not any(f".{metric}." in key for key in benchmark_keys)
+    ]
+    missing_subsystem = [
+        metric
+        for metric in SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS
+        if not any(f".{metric}." in key for key in benchmark_keys)
+    ]
+    present_total = len(ALL_VIEWPORT_RENDERER_TRACE_METRICS) - len(missing_core) - len(missing_subsystem)
+    return present_total, missing_core, missing_subsystem
 
+
+total_catalog_metrics = len(ALL_VIEWPORT_RENDERER_TRACE_METRICS)
+total_core_metrics = len(CORE_VIEWPORT_RENDERER_TRACE_METRICS)
+total_subsystem_metrics = len(SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS)
 
 promotion_warnings: list[tuple[str, str, str]] = []
 for scope_name, rel_baseline, strict_env, refresh_hint in (
@@ -1256,13 +1285,35 @@ for scope_name, rel_baseline, strict_env, refresh_hint in (
     ),
 ):
     strict_enabled = os.environ.get(strict_env, "0").strip().lower() in ("1", "true", "yes")
-    if not strict_enabled and not baseline_has_renderer_trace_entries(repo_root / rel_baseline):
-        promotion_warnings.append((
-            f"Promotion readiness ({scope_name})",
-            f"{rel_baseline} has 0 calibrated 3D renderer trace baseline(s) and {strict_env}=0; "
-            f"run {refresh_hint} to lock renderer trace gating.",
-            f"- Promotion readiness warning (`{scope_name}`): `{rel_baseline}` has 0 calibrated 3D renderer trace baselines (`{strict_env}=0`).",
-        ))
+    present_total, missing_core, missing_subsystem = baseline_renderer_trace_coverage(repo_root / rel_baseline)
+    if missing_core or missing_subsystem:
+        missing_all = [*missing_core, *missing_subsystem]
+        preview = ", ".join(missing_all[:5])
+        more = f", +{len(missing_all) - 5} more" if len(missing_all) > 5 else ""
+        missing_detail = (
+            f"missing {len(missing_core)}/{total_core_metrics} core, "
+            f"{len(missing_subsystem)}/{total_subsystem_metrics} subsystem: {preview}{more}"
+        )
+        if not strict_enabled:
+            promotion_warnings.append((
+                f"Promotion readiness ({scope_name})",
+                f"{rel_baseline} covers {present_total}/{total_catalog_metrics} cataloged 3D renderer trace metric(s) "
+                f"({missing_detail}) and {strict_env}=0; "
+                f"run {refresh_hint} to lock renderer trace gating.",
+                f"- Promotion readiness warning (`{scope_name}`): `{rel_baseline}` covers "
+                f"{present_total}/{total_catalog_metrics} cataloged 3D renderer trace metrics "
+                f"(missing {len(missing_core)} core, {len(missing_subsystem)} subsystem; `{strict_env}=0`).",
+            ))
+        else:
+            promotion_warnings.append((
+                f"Renderer trace coverage ({scope_name})",
+                f"{rel_baseline} covers {present_total}/{total_catalog_metrics} cataloged 3D renderer trace metric(s) "
+                f"({missing_detail}); "
+                f"run {refresh_hint} to calibrate full-catalog renderer trace baselines.",
+                f"- Renderer trace coverage warning (`{scope_name}`): `{rel_baseline}` covers "
+                f"{present_total}/{total_catalog_metrics} cataloged 3D renderer trace metrics "
+                f"(missing {len(missing_core)} core, {len(missing_subsystem)} subsystem).",
+            ))
 
 startup_profile_path = repo_root / "app" / "src" / "main" / "startup-prof.txt"
 strict_profile_enabled = os.environ.get("STRICT_BASELINE_PROFILE", "0").strip().lower() in ("1", "true", "yes")

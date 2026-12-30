@@ -483,7 +483,7 @@ class OneHandedHudComposeRobolectricTest {
         return WorldHudLayoutMetrics(
             maxWidth = widthDp,
             maxHeight = heightDp,
-            isCompactPhone = windowClass.isCompactPhone,
+            isCompactPane = widthDp < HUD_COMPACT_PHONE_MAX_WIDTH,
             isCompactHeight = heightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT,
             isTabletViewport = windowClass.useTabletHud,
             isNarrowActionStack = widthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH,

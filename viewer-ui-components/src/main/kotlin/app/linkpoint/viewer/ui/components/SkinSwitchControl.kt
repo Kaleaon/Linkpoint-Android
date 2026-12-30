@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +23,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -33,7 +35,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -41,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -49,7 +49,6 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SwitchControlStyle
@@ -88,6 +87,12 @@ fun SkinSwitchIndicator(
         stateTokens = stateTokens,
     )
 }
+
+private val M3_EXPRESSIVE_SWITCH_TRACK_WIDTH = 52.dp
+private val M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT = 32.dp
+private val M3_EXPRESSIVE_SWITCH_CHECKED_THUMB_SIZE = 24.dp
+private val M3_EXPRESSIVE_SWITCH_UNCHECKED_THUMB_SIZE = 16.dp
+private val M3_EXPRESSIVE_SWITCH_INSET = 4.dp
 
 data class ArtDecoDiamondSwitchGeometry(
     val trackWidth: Dp,
@@ -136,10 +141,37 @@ private fun SkinSwitchIndicatorContent(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
+    val motion = rememberEffectiveLinkpointMotion()
+    val toggleFloatSpec = remember(motion) { motion.toggleSlideSpec<Float>() }
+    val toggleColorSpec = remember(motion) { motion.toggleSlideSpec<Color>() }
+    val toggleDpSpec = remember(motion) { motion.toggleSlideSpec<Dp>() }
+    val animatedThumbProgress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = toggleFloatSpec,
+        label = "skin_switch_thumb_progress",
+    )
+    val thumbProgress = if (motion.isMotionCollapsed) (if (checked) 1f else 0f) else animatedThumbProgress
+    val thumbAlignment = BiasAlignment(
+        horizontalBias = (thumbProgress * 2f - 1f).coerceIn(-1f, 1f),
+        verticalBias = 0f,
+    )
 
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
-            val fill = if (checked) cs.primary else cs.background
+            val targetFill = if (checked) cs.primary else cs.background
+            val animatedFill by animateColorAsState(
+                targetValue = targetFill,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_terminal_fill",
+            )
+            val fill = if (motion.isMotionCollapsed) targetFill else animatedFill
+            val targetBorder = if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor
+            val animatedBorder by animateColorAsState(
+                targetValue = targetBorder,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_terminal_border",
+            )
+            val border = if (motion.isMotionCollapsed) targetBorder else animatedBorder
             val fg = resolveTerminalSwitchForegroundColor(checked = checked, look = resolved, colorScheme = cs)
             Box(
                 modifier = modifier
@@ -148,7 +180,7 @@ private fun SkinSwitchIndicatorContent(
                     .background(fill)
                     .border(
                         resolved.controlBorderWidth,
-                        if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor,
+                        border,
                         resolved.controlTrackShape,
                     )
                     .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
@@ -156,13 +188,11 @@ private fun SkinSwitchIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = stringResource(
-                        if (checked) {
-                            ViewerResourceBridge.stringResByName("shell_skin_switch_terminal_on", "[ ON ]")
-                        } else {
-                            ViewerResourceBridge.stringResByName("shell_skin_switch_terminal_off", "[OFF]")
-                        },
-                    ),
+                    text = if (checked) {
+                        viewerStringResource("shell_skin_switch_terminal_on", "[ ON ]")
+                    } else {
+                        viewerStringResource("shell_skin_switch_terminal_off", "[OFF]")
+                    },
                     modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
@@ -184,13 +214,11 @@ private fun SkinSwitchIndicatorContent(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = stringResource(
-                        if (checked) {
-                            ViewerResourceBridge.stringResByName("shell_skin_switch_metro_on", "On")
-                        } else {
-                            ViewerResourceBridge.stringResByName("shell_skin_switch_metro_off", "Off")
-                        },
-                    ),
+                    text = if (checked) {
+                        viewerStringResource("shell_skin_switch_metro_on", "On")
+                    } else {
+                        viewerStringResource("shell_skin_switch_metro_off", "Off")
+                    },
                     modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     color = if (checked) cs.primary else cs.onSurfaceVariant,
@@ -205,14 +233,21 @@ private fun SkinSwitchIndicatorContent(
                         .border(resolveSkinControlBorderWidth(resolved, 2.dp), cs.onSurface, RectangleShape)
                         .padding(3.dp),
                 ) {
+                    val targetTrackFill = if (checked) cs.primary else Color.Transparent
+                    val animatedTrackFill by animateColorAsState(
+                        targetValue = targetTrackFill,
+                        animationSpec = toggleColorSpec,
+                        label = "skin_switch_metro_track",
+                    )
+                    val trackFill = if (motion.isMotionCollapsed) targetTrackFill else animatedTrackFill
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(if (checked) cs.primary else Color.Transparent),
+                            .background(trackFill),
                     )
                     Box(
                         modifier = Modifier
-                            .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                            .align(thumbAlignment)
                             .width(12.dp)
                             .fillMaxHeight()
                             .background(cs.onSurface),
@@ -231,13 +266,25 @@ private fun SkinSwitchIndicatorContent(
                 checked = checked,
                 enabled = enabled,
             )
+            val animatedTrackFill by animateColorAsState(
+                targetValue = lcarsSwitchColors.trackFill,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_lcars_track",
+            )
+            val lcarsTrackFill = if (motion.isMotionCollapsed) lcarsSwitchColors.trackFill else animatedTrackFill
+            val animatedBorder by animateColorAsState(
+                targetValue = lcarsSwitchColors.border,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_lcars_border",
+            )
+            val lcarsBorder = if (motion.isMotionCollapsed) lcarsSwitchColors.border else animatedBorder
             Row(
                 modifier = modifier
                     .testTag("skin_switch_lcars")
                     .defaultMinSize(minWidth = 64.dp, minHeight = 28.dp)
                     .clip(pillShape)
-                    .background(lcarsSwitchColors.trackFill)
-                    .border(resolved.controlBorderWidth, lcarsSwitchColors.border, pillShape)
+                    .background(lcarsTrackFill)
+                    .border(resolved.controlBorderWidth, lcarsBorder, pillShape)
                     .padding(horizontal = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
@@ -288,19 +335,25 @@ private fun SkinSwitchIndicatorContent(
                 checked = checked,
                 chromeFloor = resolved.chromeFloor,
             )
+            val animatedTrackFill by animateColorAsState(
+                targetValue = stargateSwitchColors.trackFill,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_stargate_track",
+            )
+            val stargateTrackFill = if (motion.isMotionCollapsed) stargateSwitchColors.trackFill else animatedTrackFill
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 24.dp)
                     .clip(shape)
-                    .background(stargateSwitchColors.trackFill)
+                    .background(stargateTrackFill)
                     .border(resolveSkinControlBorderWidth(resolved, 1.25.dp), stargateSwitchColors.border, shape)
                     .padding(3.dp)
                     .testTag("skin_switch_stargate"),
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(width = 18.dp, height = 16.dp)
                         .clip(ChamferedCornerShape(3.dp))
                         .background(stargateSwitchColors.thumb),
@@ -310,6 +363,20 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.WINAMP_LED -> {
             val retroBevel = resolveWinampNativeBevel(resolved)
+            val targetBg = if (checked) cs.surfaceContainerHighest else cs.surfaceContainer
+            val animatedBg by animateColorAsState(
+                targetValue = targetBg,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_winamp_bg",
+            )
+            val winampBg = if (motion.isMotionCollapsed) targetBg else animatedBg
+            val targetLed = if (checked) cs.primary else stateTokens.switchUncheckedLedIndicatorColor
+            val animatedLed by animateColorAsState(
+                targetValue = targetLed,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_winamp_led",
+            )
+            val winampLed = if (motion.isMotionCollapsed) targetLed else animatedLed
             Row(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -318,7 +385,7 @@ private fun SkinSwitchIndicatorContent(
                         thickness = retroBevel.thickness,
                         doubleBevel = retroBevel.doubleBevel,
                     )
-                    .background(if (checked) cs.surfaceContainerHighest else cs.surfaceContainer)
+                    .background(winampBg)
                     .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("skin_switch_winamp"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -328,12 +395,14 @@ private fun SkinSwitchIndicatorContent(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(resolved.controlThumbShape)
-                        .background(if (checked) cs.primary else stateTokens.switchUncheckedLedIndicatorColor),
+                        .background(winampLed),
                 )
                 Text(
-                    text = stringResource(
-                        if (checked) ViewerResourceBridge.stringResByName("shell_skin_switch_on", "ON") else ViewerResourceBridge.stringResByName("shell_skin_switch_off", "OFF"),
-                    ),
+                    text = if (checked) {
+                        viewerStringResource("shell_skin_switch_on", "ON")
+                    } else {
+                        viewerStringResource("shell_skin_switch_off", "OFF")
+                    },
                     modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
@@ -347,6 +416,13 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.WIN95_BEVEL -> {
             val retroBevel = resolveWin95NativeBevel(resolved)
+            val targetBg = if (checked) cs.primaryContainer else cs.surfaceContainer
+            val animatedBg by animateColorAsState(
+                targetValue = targetBg,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_win95_bg",
+            )
+            val win95Bg = if (motion.isMotionCollapsed) targetBg else animatedBg
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -355,15 +431,17 @@ private fun SkinSwitchIndicatorContent(
                         thickness = retroBevel.thickness,
                         doubleBevel = retroBevel.doubleBevel,
                     )
-                    .background(if (checked) cs.primaryContainer else cs.surfaceContainer)
+                    .background(win95Bg)
                     .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("skin_switch_win95"),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = stringResource(
-                        if (checked) ViewerResourceBridge.stringResByName("shell_skin_switch_on", "ON") else ViewerResourceBridge.stringResByName("shell_skin_switch_off", "OFF"),
-                    ),
+                    text = if (checked) {
+                        viewerStringResource("shell_skin_switch_on", "ON")
+                    } else {
+                        viewerStringResource("shell_skin_switch_off", "OFF")
+                    },
                     modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
@@ -410,7 +488,7 @@ private fun SkinSwitchIndicatorContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(20.dp)
                         .clip(CircleShape)
                         .then(
@@ -438,6 +516,7 @@ private fun SkinSwitchIndicatorContent(
         SwitchControlStyle.FROSTED_GLASS -> FrostedGlassSwitchIndicator(
             checked = checked,
             disabledAlpha = disabledAlpha,
+            thumbAlignment = thumbAlignment,
             modifier = modifier,
         )
 
@@ -462,13 +541,19 @@ private fun SkinSwitchIndicatorContent(
                 modifier = modifier.alpha(disabledAlpha).size(width = 48.dp, height = 26.dp).then(trackModifier).padding(3.dp).testTag("skin_switch_aero"),
             ) {
                 Box(
-                    modifier = Modifier.align(if (checked) Alignment.CenterEnd else Alignment.CenterStart).size(20.dp).clip(thumbShape).then(thumbModifier),
+                    modifier = Modifier.align(thumbAlignment).size(20.dp).clip(thumbShape).then(thumbModifier),
                 )
             }
         }
 
         SwitchControlStyle.XMB_LINE -> {
             val colors = resolveXmbSwitchColors(resolved, checked)
+            val animatedTrackLine by animateColorAsState(
+                targetValue = colors.trackLine,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_xmb_track",
+            )
+            val trackLineColor = if (motion.isMotionCollapsed) colors.trackLine else animatedTrackLine
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -480,11 +565,11 @@ private fun SkinSwitchIndicatorContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp)
-                        .background(colors.trackLine),
+                        .background(trackLineColor),
                 )
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(14.dp)
                         .clip(CircleShape)
                         .background(colors.thumbFill)
@@ -495,7 +580,13 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.SWISS_HAIRLINE -> {
             // International Typographic Style: 0dp hairline-bordered switch with rectangular thumb
-            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val targetTrackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val animatedTrackBg by animateColorAsState(
+                targetValue = targetTrackBg,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_swiss_track",
+            )
+            val trackBg = if (motion.isMotionCollapsed) targetTrackBg else animatedTrackBg
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
             Box(
                 modifier = modifier
@@ -513,7 +604,7 @@ private fun SkinSwitchIndicatorContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(width = 16.dp, height = 16.dp)
                         .clip(resolved.controlThumbShape)
                         .background(thumbBg),
@@ -523,7 +614,13 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.BRUTALIST_BLOCK -> {
             // Raw Brutalist 0dp hard-bordered rectangular switch matching approved Stitch design
-            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val targetTrackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val animatedTrackBg by animateColorAsState(
+                targetValue = targetTrackBg,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_brutalist_track",
+            )
+            val trackBg = if (motion.isMotionCollapsed) targetTrackBg else animatedTrackBg
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
             Box(
                 modifier = modifier
@@ -537,7 +634,7 @@ private fun SkinSwitchIndicatorContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(16.dp)
                         .clip(resolved.controlThumbShape)
                         .background(thumbBg)
@@ -568,14 +665,13 @@ private fun SkinSwitchIndicatorContent(
                 surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             )
-            val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
             val targetThumbOffsetX = if (checked) 24.dp else 0.dp
             val animatedThumbOffsetX by animateDpAsState(
                 targetValue = targetThumbOffsetX,
-                animationSpec = if (reducedMotion) snap() else tween(durationMillis = 160),
+                animationSpec = toggleDpSpec,
                 label = "skeuomorph_switch_thumb_offset",
             )
-            val thumbOffsetX = if (reducedMotion) targetThumbOffsetX else animatedThumbOffsetX
+            val thumbOffsetX = if (motion.isMotionCollapsed) targetThumbOffsetX else animatedThumbOffsetX
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -642,19 +738,25 @@ private fun SkinSwitchIndicatorContent(
         SwitchControlStyle.CYBERPUNK_HUD -> {
             // Cyberpunk HUD chamfered wireframe switch
             val switchColors = resolveCyberpunkSwitchColors(resolved, checked)
+            val animatedTrack by animateColorAsState(
+                targetValue = switchColors.track,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_cyberpunk_track",
+            )
+            val cyberpunkTrack = if (motion.isMotionCollapsed) switchColors.track else animatedTrack
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
-                    .background(switchColors.track)
+                    .background(cyberpunkTrack)
                     .border(switchColors.borderWidth, switchColors.border, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_cyberpunk"),
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(width = 18.dp, height = 16.dp)
                         .clip(resolved.controlThumbShape)
                         .background(switchColors.thumb),
@@ -665,7 +767,13 @@ private fun SkinSwitchIndicatorContent(
         SwitchControlStyle.ART_DECO_DIAMOND -> {
             // Art Deco architectural rule switch with rotated diamond thumb
             val geometry = resolveArtDecoDiamondSwitchGeometry(resolved.controlBorderWidth)
-            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val targetTrackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val animatedTrackBg by animateColorAsState(
+                targetValue = targetTrackBg,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_artdeco_track",
+            )
+            val trackBg = if (motion.isMotionCollapsed) targetTrackBg else animatedTrackBg
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
             Box(
                 modifier = modifier
@@ -679,7 +787,7 @@ private fun SkinSwitchIndicatorContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(geometry.thumbRotatedBounds)
                         .testTag("skin_switch_artdeco_thumb"),
                     contentAlignment = Alignment.Center,
@@ -697,7 +805,13 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.EDITORIAL_RULE -> {
             // Press editorial switch with hairline rule framing and crisp square block thumb
-            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val targetTrackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val animatedTrackBg by animateColorAsState(
+                targetValue = targetTrackBg,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_editorial_track",
+            )
+            val trackBg = if (motion.isMotionCollapsed) targetTrackBg else animatedTrackBg
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
             Box(
                 modifier = modifier
@@ -711,7 +825,7 @@ private fun SkinSwitchIndicatorContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(width = 16.dp, height = 16.dp)
                         .clip(resolved.controlThumbShape)
                         .background(thumbBg),
@@ -726,19 +840,25 @@ private fun SkinSwitchIndicatorContent(
                 specularHighlight = lp.specularHighlight,
                 checked = checked,
             )
+            val animatedTrackFill by animateColorAsState(
+                targetValue = colors.trackFill,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_orbital_track",
+            )
+            val orbitalTrackFill = if (motion.isMotionCollapsed) colors.trackFill else animatedTrackFill
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 26.dp)
                     .clip(resolved.controlTrackShape)
-                    .background(colors.trackFill)
+                    .background(orbitalTrackFill)
                     .border(resolved.controlBorderWidth, colors.border, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_orbital"),
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(18.dp)
                         .clip(resolved.controlThumbShape)
                         .background(colors.thumbFill)
@@ -749,7 +869,13 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.COMPACT_CAPSULE -> {
             // Ultra-slim compact dock switch conserving horizontal chrome
-            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val targetTrackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val animatedTrackBg by animateColorAsState(
+                targetValue = targetTrackBg,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_compact_track",
+            )
+            val trackBg = if (motion.isMotionCollapsed) targetTrackBg else animatedTrackBg
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
             Box(
                 modifier = modifier
@@ -763,7 +889,7 @@ private fun SkinSwitchIndicatorContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(16.dp)
                         .clip(resolved.controlThumbShape)
                         .background(thumbBg),
@@ -772,32 +898,56 @@ private fun SkinSwitchIndicatorContent(
         }
 
         SwitchControlStyle.M3_EXPRESSIVE_PILL -> {
-            // Bold M3 Expressive pill switch with emphasized thumb scale contrast
-            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            // Bold M3 Expressive pill switch with standard Material 3 track/thumb geometry
+            val targetTrackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val animatedTrackBg by animateColorAsState(
+                targetValue = targetTrackBg,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_m3_expressive_track",
+            )
+            val trackBg = if (motion.isMotionCollapsed) targetTrackBg else animatedTrackBg
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            val targetThumbSize = if (checked) {
+                M3_EXPRESSIVE_SWITCH_CHECKED_THUMB_SIZE
+            } else {
+                M3_EXPRESSIVE_SWITCH_UNCHECKED_THUMB_SIZE
+            }
+            val animatedThumbSize by animateDpAsState(
+                targetValue = targetThumbSize,
+                animationSpec = toggleDpSpec,
+                label = "skin_switch_m3_expressive_thumb_size",
+            )
+            val thumbSize = if (motion.isMotionCollapsed) targetThumbSize else animatedThumbSize
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .size(width = 52.dp, height = 28.dp)
+                    .size(width = M3_EXPRESSIVE_SWITCH_TRACK_WIDTH, height = M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(resolveSkinControlBorderWidth(resolved, if (checked) 1.5.dp else 1.dp), if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(horizontal = LocalLinkpointDensity.current.hudChipIconGap, vertical = 3.dp)
+                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(M3_EXPRESSIVE_SWITCH_INSET)
                     .testTag("skin_switch_m3_expressive"),
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
-                        .size(if (checked) 20.dp else 16.dp)
+                        .align(thumbAlignment)
+                        .size(thumbSize)
                         .clip(resolved.controlThumbShape)
-                        .background(thumbBg),
+                        .background(thumbBg)
+                        .testTag("skin_switch_m3_expressive_thumb"),
                 )
             }
         }
 
         SwitchControlStyle.DOCK_PILL -> {
             // Polished floating dock pill switch
-            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val targetTrackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val animatedTrackBg by animateColorAsState(
+                targetValue = targetTrackBg,
+                animationSpec = toggleColorSpec,
+                label = "skin_switch_polished_track",
+            )
+            val trackBg = if (motion.isMotionCollapsed) targetTrackBg else animatedTrackBg
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
             Box(
                 modifier = modifier
@@ -811,7 +961,7 @@ private fun SkinSwitchIndicatorContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .align(thumbAlignment)
                         .size(18.dp)
                         .clip(resolved.controlThumbShape)
                         .background(thumbBg),
@@ -825,6 +975,7 @@ private fun SkinSwitchIndicatorContent(
 private fun FrostedGlassSwitchIndicator(
     checked: Boolean,
     disabledAlpha: Float,
+    thumbAlignment: Alignment,
     modifier: Modifier = Modifier,
 ) {
     val resolved = LocalLinkpointLook.current
@@ -879,7 +1030,7 @@ private fun FrostedGlassSwitchIndicator(
     ) {
         Box(
             modifier = Modifier
-                .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                .align(thumbAlignment)
                 .then(thumbModifier),
         )
     }

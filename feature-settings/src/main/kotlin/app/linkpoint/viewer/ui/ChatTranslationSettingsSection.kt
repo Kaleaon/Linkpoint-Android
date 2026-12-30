@@ -152,7 +152,10 @@ fun ChatTranslationSettingsPanel(
 
     ThemedToolPanel(
         title = viewerStringResource("settings_chat_translation_title", "On-Device Chat Translation"),
-        subtitle = viewerPluralStringResource("settings_chat_translation_subtitle", "Target: %1\$s · %2\$d offline pack installed", "Target: %1\$s · %2\$d offline packs installed",
+        subtitle = viewerPluralStringResource(
+            "settings_chat_translation_subtitle",
+            "Target: %1\$s · %2\$d offline pack installed",
+            "Target: %1\$s · %2\$d offline packs installed",
             downloadedModels.size,
             targetSummaryLabel,
             downloadedModels.size,
@@ -199,6 +202,7 @@ fun ChatTranslationSettingsPanel(
 
         if (downloadedModels.isNotEmpty()) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -207,7 +211,7 @@ fun ChatTranslationSettingsPanel(
                         text = viewerStringResource("settings_chat_translation_downloaded_packs_header", "Downloaded offline packs"),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -292,7 +296,9 @@ fun TranslationTargetLanguageSheet(
     }
     val resolvedAppTargetCode = SupportedTranslationLanguages.normalizeCode(activeLocale.language) ?: "en"
     val resolvedAppTargetName = SupportedTranslationLanguages.displayNameFor(resolvedAppTargetCode, activeLocale)
-    val followAppLabel = viewerStringResource("settings_chat_translation_follow_app_language_summary", "Follow app language (%1\$s)",
+    val followAppLabel = viewerStringResource(
+        "settings_chat_translation_follow_app_language_summary",
+        "Follow app language (%1\$s)",
         resolvedAppTargetName,
     )
     val trimmedQuery = query.trim().lowercase(activeLocale)
@@ -314,6 +320,7 @@ fun TranslationTargetLanguageSheet(
         subtitle = viewerStringResource("settings_chat_translation_picker_subtitle", "Runs privately on device via ML Kit (59 languages)"),
         onClose = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         modifier = Modifier.testTag("translation_language_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -446,7 +453,6 @@ fun OfflineLanguagePacksSheet(
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     var query by remember { mutableStateOf("") }
@@ -465,9 +471,11 @@ fun OfflineLanguagePacksSheet(
         subtitle = viewerStringResource("settings_chat_translation_packs_subtitle", "Download or delete ~30 MB on-device translation models"),
         onClose = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         modifier = Modifier.testTag("offline_language_packs_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedTextField(
             value = query,
             onValueChange = { query = it },
@@ -505,7 +513,7 @@ fun OfflineLanguagePacksSheet(
                                     text = "${lang.localizedDisplayName(activeLocale)} (${lang.code.uppercase(activeLocale)})",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isDownloaded) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -518,7 +526,7 @@ fun OfflineLanguagePacksSheet(
                                 Text(
                                     text = statusText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (failureMessage != null) cs.error else cs.onSurfaceVariant,
+                                    color = if (failureMessage != null) contentCs.error else contentCs.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -530,7 +538,9 @@ fun OfflineLanguagePacksSheet(
                                     LinkpointLoadingState(
                                         layout = LinkpointLoadingLayout.Inline,
                                         size = 20.dp,
-                                        contentDescription = viewerStringResource("settings_chat_translation_pack_downloading", "Downloading…",
+                                        contentDescription = viewerStringResource(
+                                            "settings_chat_translation_pack_downloading",
+                                            "Downloading…",
                                         ),
                                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
                                         modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),

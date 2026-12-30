@@ -535,9 +535,9 @@ internal fun createViewerHostBoxUnpackCoordinator(runtime: ViewerHostRuntime, do
                 }
             },
             messages = BoxUnpackMessages(
-                unpackedItemFallback = { with(runtime.host) { ViewerHostBridge.getString(app, ViewerHostStringKey.UNPACK_FALLBACK_ITEM) } },
-                unpackedObjectFallback = { with(runtime.host) { ViewerHostBridge.getString(app, ViewerHostStringKey.UNPACK_FALLBACK_OBJECT) } },
-                itemFallback = { with(runtime.host) { ViewerHostBridge.getString(app, ViewerHostStringKey.NOTECARD_ASSET_TYPE_ITEM) } },
+                unpackedItemFallback = { with(runtime.host) { ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.UNPACK_FALLBACK_ITEM) } },
+                unpackedObjectFallback = { with(runtime.host) { ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.UNPACK_FALLBACK_OBJECT) } },
+                itemFallback = { with(runtime.host) { ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.NOTECARD_ASSET_TYPE_ITEM) } },
             ),
             onUnpackSucceeded = {
                 with(runtime.host) {

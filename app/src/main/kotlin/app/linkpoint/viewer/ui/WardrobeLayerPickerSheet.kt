@@ -101,7 +101,6 @@ fun WardrobeLayerPickerSheet(
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var selectedSlot by remember(initialSlot) { mutableStateOf(initialSlot) }
@@ -188,6 +187,7 @@ fun WardrobeLayerPickerSheet(
         modifier = Modifier.testTag("bom_wardrobe_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val parentUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -226,7 +226,7 @@ fun WardrobeLayerPickerSheet(
                                 currentCandidates.size,
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                     ThemedIconButton(
@@ -298,14 +298,14 @@ fun WardrobeLayerPickerSheet(
                 if (unloadedFolders.isNotEmpty()) {
                     ThemedSurface(
                         shape = LocalLinkpointLook.current.tileShape,
-                        containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
+                        containerColor = contentCs.themedSubtleContainerTint(ContainerTone.SECONDARY),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, tint = cs.secondary)
+                            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, tint = contentCs.secondary)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = pluralStringResource(
@@ -319,7 +319,7 @@ fun WardrobeLayerPickerSheet(
                                 Text(
                                     text = stringResource(R.string.bom_wardrobe_unloaded_hint),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                             if (fetchingFolders) {
@@ -358,7 +358,7 @@ fun WardrobeLayerPickerSheet(
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
@@ -366,7 +366,7 @@ fun WardrobeLayerPickerSheet(
                 if (currentCandidates.isEmpty()) {
                     ThemedSurface(
                         shape = LocalLinkpointLook.current.tileShape,
-                        containerColor = cs.surfaceContainerLow,
+                        containerColor = contentCs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     ) {
                         Text(
@@ -378,7 +378,7 @@ fun WardrobeLayerPickerSheet(
                                 },
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         )
                     }
@@ -451,6 +451,7 @@ private fun WardrobeCandidateRow(
         containerColor = if (candidate.isAlreadyWorn) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         borderColor = if (candidate.isAlreadyWorn) cs.primary else null,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -471,7 +472,7 @@ private fun WardrobeCandidateRow(
                     Text(
                         text = "${stringResource(candidate.typeBadgeLabelRes)} · ${candidate.folderBreadcrumb}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -479,7 +480,7 @@ private fun WardrobeCandidateRow(
                         Text(
                             text = attachBlockReason,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.error,
+                            color = contentCs.error,
                             modifier = Modifier.testTag("bom_pick_lock_reason_${candidate.item.id}"),
                         )
                     }
@@ -487,18 +488,18 @@ private fun WardrobeCandidateRow(
                 if (candidate.isAlreadyWorn) {
                     ThemedSurface(
                         shape = LocalLinkpointLook.current.badgeShape,
-                        containerColor = cs.primaryContainer,
+                        containerColor = contentCs.primaryContainer,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
-                            Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(12.dp), tint = cs.onPrimaryContainer)
+                            Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(12.dp), tint = contentCs.onPrimaryContainer)
                             Text(
                                 stringResource(R.string.bom_wardrobe_badge_worn),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onPrimaryContainer,
+                                color = contentCs.onPrimaryContainer,
                             )
                         }
                     }

@@ -1157,7 +1157,6 @@ private fun OfflineGridAssetUploadFeeDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val fee = pending.quote.uploadPrice
     val shortfall = AssetUploadLogic.balanceShortfall(balanceLinden, pending.quote)
@@ -1169,6 +1168,7 @@ private fun OfflineGridAssetUploadFeeDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("offline_grid_asset_fee_confirm_dialog"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
@@ -1189,7 +1189,7 @@ private fun OfflineGridAssetUploadFeeDialog(
                     )
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             if (balanceLinden != null && remaining != null) {
                 Text(
@@ -1199,7 +1199,7 @@ private fun OfflineGridAssetUploadFeeDialog(
                         stringResource(R.string.thumbnail_upload_confirm_balance, balanceLinden, remaining)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (shortfall > 0) cs.error else cs.onSurfaceVariant,
+                    color = if (shortfall > 0) contentCs.error else contentCs.onSurfaceVariant,
                 )
             }
             ThemedFlowActionRow(
