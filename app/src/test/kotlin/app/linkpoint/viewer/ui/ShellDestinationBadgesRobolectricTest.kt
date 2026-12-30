@@ -14,9 +14,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -499,5 +502,117 @@ class ShellDestinationBadgesRobolectricTest {
             assertTrue("Expected start menu label in $descriptions", startMenuLabel in descriptions)
             assertTrue("Expected localized unread semantics in $descriptions", expectedUnread in descriptions)
         }
+    }
+
+    @Test
+    fun metroPivotOnly_rendersRolledUpMoreBadgeOverflowMenuBadgesAndSingleSpeechPivotSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pivotItems = listOf(
+            NavDestination.WORLD,
+            NavDestination.CHAT,
+            NavDestination.INVENTORY,
+        )
+        val navLayout = NavigationLayoutProjection(
+            pivotItems = pivotItems,
+            overflowItems = NavDestination.ALL_ITEMS.filterNot { it in pivotItems },
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var badges by mutableStateOf<Map<NavDestination, Int>>(emptyMap())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                val chromeState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Region",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    destinationBadges = badges,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = { selected = it },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    navLayout = navLayout,
+                )
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(navChrome = NavChrome.TOP_PIVOT, state = chromeState) {
+                        Text("Metro body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Zero unread + pivot tab active: no MORE badge and null stateDescription.
+        composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
+        val zeroNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertNull(zeroNode.config.getOrNull(SemanticsProperties.StateDescription))
+
+        // 2. Unread rolled onto MORE + unread on pivot tab CHAT + unread on overflow tab GROUPS.
+        composeRule.runOnUiThread {
+            badges = mapOf(
+                NavDestination.CHAT to 4,
+                NavDestination.GROUPS to 3,
+                NavDestination.MORE to 3,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedMoreUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3)
+        val expectedChatUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 4, 4)
+
+        // Rolled-up MORE badge renders visually with cleared speech semantics so TalkBack speaks once.
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
+        val moreBadgeNode = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).fetchSemanticsNode()
+        assertNull(moreBadgeNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertNull(moreBadgeNode.config.getOrNull(SemanticsProperties.Text))
+
+        // metro_appbar_more_button announces unread count via stateDescription and preserves 48.dp touch target.
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").assertWidthIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").assertHeightIsAtLeast(48.dp)
+        val unreadOnlyNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertEquals(expectedMoreUnread, unreadOnlyNode.config.getOrNull(SemanticsProperties.StateDescription))
+
+        // MetroCompactPivotTab uses ShellTabBadge so TalkBack speaks unread count once (no raw number in Text).
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_chat", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("nav_badge_chat", useUnmergedTree = true).assertDoesNotExist()
+        val chatTabNode = composeRule.onNodeWithTag("nav_tab_chat").fetchSemanticsNode()
+        assertEquals(listOf(expectedChatUnread), chatTabNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        val chatTabTexts = chatTabNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        assertTrue("Expected chat tab label in $chatTabTexts", chatTabTexts.isNotEmpty())
+        assertTrue("Expected no raw badge count '4' in merged tab text $chatTabTexts", "4" !in chatTabTexts)
+
+        // 3. Active overflow destination + unread MORE count combines both in stateDescription.
+        composeRule.runOnUiThread { selected = NavDestination.GROUPS }
+        composeRule.waitForIdle()
+        val groupsLabel = app.getString(R.string.tab_groups)
+        val activeAndUnreadNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertEquals(
+            "$groupsLabel, $expectedMoreUnread",
+            activeAndUnreadNode.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        // 4. Open overflow menu: per-destination badge renders for GROUPS (3) and is omitted for MAP (0).
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_groups_badge", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("metro_appbar_dest_map_badge", useUnmergedTree = true).assertDoesNotExist()
+        val groupsMenuItemNode = composeRule.onNodeWithTag("metro_appbar_dest_groups").fetchSemanticsNode()
+        assertEquals(
+            listOf(expectedMoreUnread),
+            groupsMenuItemNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        // 5. Clearing unread while overflow destination remains active keeps destination-only stateDescription.
+        composeRule.runOnUiThread { badges = emptyMap() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
+        val activeOnlyNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertEquals(groupsLabel, activeOnlyNode.config.getOrNull(SemanticsProperties.StateDescription))
     }
 }

@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -1010,16 +1011,30 @@ internal fun MetroPivotShell(
                         state.isUltraCompactWidth ||
                             shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
                     val pivotItems = state.navLayout.pivotItems
+                    val moreBadgeCount = state.badgeCount(NavDestination.MORE)
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
                         includeHeaderActions = compactWorldMode,
                         pivotItems = pivotItems,
                     )
-                    val overflowStateDescription = if (state.selectedDestination !in pivotItems) {
+                    val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
                         localizedTabLabel(state.selectedDestination)
                     } else {
                         null
                     }
+                    val unreadLabel = if (moreBadgeCount > 0) {
+                        pluralStringResource(
+                            R.plurals.shell_tab_unread_count,
+                            moreBadgeCount,
+                            moreBadgeCount,
+                        )
+                    } else {
+                        null
+                    }
+                    val overflowStateDescription = formatMetroOverflowStateDescription(
+                        activeOverflowLabel = activeOverflowLabel,
+                        unreadLabel = unreadLabel,
+                    )
                     ShellBottomBarContainer(
                         minHeight = compactAppBarMinHeight,
                         color = cs.surfaceContainerLow,
@@ -1039,6 +1054,7 @@ internal fun MetroPivotShell(
                             ),
                             actions = overflowActions,
                             overflowStateDescription = overflowStateDescription,
+                            moreBadgeCount = moreBadgeCount,
                         )
                     }
                 }
