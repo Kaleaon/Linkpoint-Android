@@ -87,6 +87,7 @@ fun BuildStudioLegacyTextureCard(
         borderColor = if (isLocalLegacyTexture) cs.tertiary else null,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -99,7 +100,7 @@ fun BuildStudioLegacyTextureCard(
                 Icon(
                     imageVector = LinkpointIcons.Inventory.Texture,
                     contentDescription = null,
-                    tint = if (isLocalLegacyTexture) cs.tertiary else cs.primary,
+                    tint = if (isLocalLegacyTexture) contentCs.tertiary else contentCs.primary,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -111,7 +112,7 @@ fun BuildStudioLegacyTextureCard(
                                 viewerStringResource("world_build_studio_custom_uuid", "Custom UUID")
                             },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("build_legacy_tex_name"),

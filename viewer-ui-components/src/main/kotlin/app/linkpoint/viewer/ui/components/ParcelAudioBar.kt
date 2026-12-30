@@ -696,10 +696,11 @@ fun ParcelAudioBarContent(
         shadowElevation = barElevation,
         applySurfaceTreatment = false,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         FrostedBackdropScope(
             active = frostedBarSpec != null,
             containerTint = baseContainerColor,
-            rawContentColor = frostedBarSpec?.titleColor ?: cs.onSurface,
+            rawContentColor = frostedBarSpec?.titleColor ?: contentCs.onSurface,
             glassAlpha = PARCEL_AUDIO_BAR_FROSTED_ALPHA,
             refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
         ) {
@@ -721,9 +722,9 @@ fun ParcelAudioBarContent(
                             imageVector = LinkpointIcons.Media.AudioStream,
                             contentDescription = null,
                             tint = if (badge == ParcelAudioBadge.LIVE) {
-                                frostedBarSpec?.liveIconColor ?: cs.primary
+                                frostedBarSpec?.liveIconColor ?: contentCs.primary
                             } else {
-                                frostedBarSpec?.secondaryIconColor ?: cs.onSurfaceVariant
+                                frostedBarSpec?.secondaryIconColor ?: contentCs.onSurfaceVariant
                             },
                             modifier = Modifier.size(18.dp),
                         )
@@ -731,7 +732,7 @@ fun ParcelAudioBarContent(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = frostedBarSpec?.titleColor ?: cs.onSurface,
+                        color = frostedBarSpec?.titleColor ?: contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -878,9 +879,9 @@ fun ParcelAudioBarContent(
                             text = "$volumePercent%",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (audioSettings.effectiveMusicOn) {
-                                frostedBarSpec?.titleColor ?: cs.onSurface
+                                frostedBarSpec?.titleColor ?: contentCs.onSurface
                             } else {
-                                frostedBarSpec?.secondaryIconColor ?: cs.onSurfaceVariant
+                                frostedBarSpec?.secondaryIconColor ?: contentCs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("parcel_audio_bar_volume_percent"),
                         )
@@ -888,8 +889,8 @@ fun ParcelAudioBarContent(
                 }
 
                 if (alertText != null) {
-                    val alertContainerColor = if (isErrorAlert) cs.errorContainer else cs.secondaryContainer
-                    val alertContentColor = if (isErrorAlert) cs.onErrorContainer else cs.onSecondaryContainer
+                    val alertContainerColor = if (isErrorAlert) contentCs.errorContainer else contentCs.secondaryContainer
+                    val alertContentColor = if (isErrorAlert) contentCs.onErrorContainer else contentCs.onSecondaryContainer
                     ThemedSurface(
                         containerColor = alertContainerColor,
                         shape = look.badgeShape,

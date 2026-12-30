@@ -559,6 +559,7 @@ fun VipDndOverrideStatusBanner(
                 .linkpointPoliteStatus()
                 .testTag("${testTagPrefix}_required"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(listSpacing),
@@ -577,14 +578,14 @@ fun VipDndOverrideStatusBanner(
                         text = viewerStringResource("notif_vip_dnd_override_required_title", "Android Do Not Disturb override is off"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.linkpointHeading(),
                     )
                 }
                 Text(
                     text = viewerStringResource("notif_vip_dnd_override_required_body", "VIP friend IMs bypass in-world Busy mode, but Android requires enabling Override Do Not Disturb in system channel settings to break through device Do Not Disturb."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 ThemedButton(
                     onClick = onOpenChannelSettings,

@@ -337,7 +337,6 @@ private fun BuildStudioGroupPickerDialog(
     onSelectGroup: (UUID, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val groupClearedMsg = viewerStringResource("world_build_studio_perms_group_cleared", "Cleared object group")
     val groupUpdatedTemplate = viewerStringResource("world_build_studio_perms_group_updated", "Group set to %1\$s", "%1\$s")
     ThemedDialog(
@@ -353,6 +352,7 @@ private fun BuildStudioGroupPickerDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -369,7 +369,7 @@ private fun BuildStudioGroupPickerDialog(
                 Text(
                     text = viewerStringResource("world_build_studio_perms_group_empty", "You are not a member of any groups."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 groups.forEach { group ->

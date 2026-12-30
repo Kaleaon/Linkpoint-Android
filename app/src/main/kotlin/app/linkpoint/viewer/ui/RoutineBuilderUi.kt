@@ -121,7 +121,6 @@ internal fun RoutineBuilderSheet(
     onSave: (QuickRoutine) -> Unit,
     inventoryLockedByRlva: Boolean = false,
 ) {
-    val cs = MaterialTheme.colorScheme
     var name by remember(initialRoutine) { mutableStateOf(initialRoutine?.name.orEmpty()) }
     var selectedIcon by remember(initialRoutine) {
         mutableStateOf(initialRoutine?.icon ?: QuickRoutineIcon.AUTO_AWESOME)
@@ -296,6 +295,7 @@ internal fun RoutineBuilderSheet(
         modifier = Modifier.testTag("routine_builder_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -603,7 +603,7 @@ internal fun RoutineBuilderSheet(
                 Text(
                     text = stepValidationHint,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
@@ -747,7 +747,7 @@ internal fun RoutineBuilderSheet(
                                     text = "${idx + 1}. ${step.localizedLabel(initialRoutine?.id, idx)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isEditingThis) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isEditingThis) cs.primary else cs.onSurface,
+                                    color = if (isEditingThis) contentCs.primary else contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.fillMaxWidth(),
@@ -825,7 +825,7 @@ internal fun RoutineBuilderSheet(
                                     Icon(
                                         LinkpointIcons.Action.Trash,
                                         contentDescription = stringResource(R.string.automation_delete_button),
-                                        tint = cs.error,
+                                        tint = contentCs.error,
                                     )
                                 }
                             },
@@ -875,7 +875,7 @@ internal fun RoutineBuilderSheet(
                 Text(
                     text = routineSaveHint,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()

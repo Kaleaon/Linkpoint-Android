@@ -30,6 +30,7 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 
 /**
  * Contrast-verified error, disabled, and selected state tokens derived from [ResolvedLook]
@@ -1213,7 +1214,11 @@ fun resolveThemedSurfaceContainerColor(
             look.cardSurface
         }
 
-        ThemedSurfaceRole.TILE -> look.tileSurface
+        ThemedSurfaceRole.TILE -> if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+            resolveSteppedTonalTileContainerColor(look, colorScheme, parentTonalTier)
+        } else {
+            look.tileSurface
+        }
 
         ThemedSurfaceRole.BADGE -> look.sectionSurface
 
@@ -1225,13 +1230,31 @@ fun resolveThemedSurfaceContainerColor(
     if (
         allowNeutralCardFillNormalization &&
         (role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) &&
-        (look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET) &&
-        defaultContainer == Color.Transparent &&
         containerColor.alpha == 1f &&
         isNeutralSurfaceRoleColor(containerColor, colorScheme) &&
         !isSemanticContainerRoleColor(containerColor, colorScheme)
     ) {
-        return defaultContainer
+        if (
+            (look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET) &&
+            defaultContainer == Color.Transparent
+        ) {
+            return defaultContainer
+        }
+        if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+            val nonMatchingFallback = if (parentTonalTier == TonalSurfaceTier.BASE) {
+                TonalSurfaceTier.HIGHEST
+            } else {
+                TonalSurfaceTier.BASE
+            }
+            val callerTier = resolveTonalSurfaceTier(
+                containerColor = containerColor,
+                colorScheme = colorScheme,
+                fallback = nonMatchingFallback,
+            )
+            if (callerTier == parentTonalTier) {
+                return defaultContainer
+            }
+        }
     }
     return containerColor
 }

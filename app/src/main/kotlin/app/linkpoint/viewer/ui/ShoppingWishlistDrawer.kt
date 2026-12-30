@@ -663,6 +663,7 @@ internal fun ShoppingWishlistDrawerContent(
                         .fillMaxWidth()
                         .testTag("shopping_wishlist_empty_state"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Column(
                         verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                     ) {
@@ -670,12 +671,12 @@ internal fun ShoppingWishlistDrawerContent(
                             text = stringResource(R.string.commerce_wishlist_empty_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                         Text(
                             text = stringResource(R.string.commerce_wishlist_empty_body),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                 }

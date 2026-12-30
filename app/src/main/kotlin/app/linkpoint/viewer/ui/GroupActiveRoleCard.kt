@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,10 +34,10 @@ internal fun GroupActiveRoleCard(
     onPostNotice: () -> Unit,
     onInviteMember: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
@@ -50,7 +51,7 @@ internal fun GroupActiveRoleCard(
                     Text(
                         text = stringResource(R.string.group_active_role_label),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     Text(
                         text = activeRoleTitle,
@@ -64,12 +65,12 @@ internal fun GroupActiveRoleCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = LocalLinkpointLook.current.tileShape,
-                        containerColor = cs.surfaceContainerHigh,
+                        containerColor = contentCs.surfaceContainerHigh,
                     ) {
                         Text(
                             text = pluralStringResource(R.plurals.group_role_count_badge, roleCount, roleCount),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                         )
                     }

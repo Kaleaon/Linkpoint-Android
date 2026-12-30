@@ -372,11 +372,12 @@ fun EstateAdminTabs(
                         .fillMaxWidth()
                         .testTag("estate_access_list_card"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     if (filteredIds.isEmpty()) {
                         Text(
                             text = stringResource(R.string.settings_estate_admin_empty_list),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                         )
                     } else {
@@ -397,7 +398,7 @@ fun EstateAdminTabs(
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
@@ -435,6 +436,7 @@ fun EstateAdminTabs(
                         .fillMaxWidth()
                         .testTag("estate_quick_region_actions_card"),
                 ) {
+                    val frostedCs = MaterialTheme.colorScheme
                     Column(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
@@ -442,7 +444,7 @@ fun EstateAdminTabs(
                         Text(
                             text = stringResource(R.string.settings_estate_admin_quick_actions),
                             style = MaterialTheme.typography.titleMedium,
-                            color = cs.onSurface,
+                            color = frostedCs.onSurface,
                             modifier = Modifier.linkpointHeading(),
                         )
                         ThemedButton(
@@ -460,7 +462,7 @@ fun EstateAdminTabs(
                             onClick = { confirmTpAllHome = true },
                             enabled = canEdit,
                             variant = ThemedButtonVariant.OUTLINED,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = frostedCs.error),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -472,7 +474,7 @@ fun EstateAdminTabs(
                             onClick = { residentPickerMode = EstateResidentPickerMode.KICK_FROM_ESTATE },
                             enabled = canEdit,
                             variant = ThemedButtonVariant.OUTLINED,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = frostedCs.error),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1014,7 +1016,6 @@ private fun EstateResidentPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (app.linkpoint.core.model.NearbyAvatar, String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedDialog(
         title = stringResource(R.string.settings_estate_admin_pick_resident_title),
         onDismissRequest = onDismiss,
@@ -1024,11 +1025,12 @@ private fun EstateResidentPickerDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (candidates.isEmpty()) {
             Text(
                 text = stringResource(R.string.settings_estate_admin_no_nearby_residents),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
@@ -1174,6 +1176,7 @@ private fun EstateRegionDebugConsoleCard(
             .fillMaxWidth()
             .testTag("estate_debug_console_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
@@ -1198,7 +1201,7 @@ private fun EstateRegionDebugConsoleCard(
                 Text(
                     text = unavailableReason,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("estate_debug_console_unavailable_reason"),
                 )
             }
@@ -1286,6 +1289,7 @@ private fun EstateObjectReturnCard(
             .fillMaxWidth()
             .testTag("estate_debug_object_return_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
@@ -1293,7 +1297,7 @@ private fun EstateObjectReturnCard(
             Text(
                 text = stringResource(R.string.settings_estate_admin_debug_return_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.linkpointHeading(),
             )
             Row(
@@ -1350,7 +1354,7 @@ private fun EstateObjectReturnCard(
                 onClick = onReturnClick,
                 enabled = canEdit && hasResolvedTarget,
                 variant = ThemedButtonVariant.OUTLINED,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)

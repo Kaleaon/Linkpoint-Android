@@ -459,11 +459,12 @@ fun ViewportGizmoOverlay(
                     .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("viewport_gizmo_delta_badge"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = deltaText,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.padding(horizontal = densitySpacing.listSpacing, vertical = 6.dp),
                 )
             }
@@ -501,6 +502,7 @@ fun ViewportGizmoOverlay(
                         .linkpointPoliteStatus(mergeDescendants = true)
                         .testTag("viewport_gizmo_measure_badge"),
                 ) {
+                    val frostedCs = MaterialTheme.colorScheme
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(
@@ -512,12 +514,12 @@ fun ViewportGizmoOverlay(
                             text = totalLabel,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = frostedCs.onSurface,
                         )
                         Text(
                             text = deltasLine,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                         )
                     }
                 }
@@ -540,10 +542,11 @@ fun ViewportGizmoOverlay(
                         .linkpointPoliteStatus(mergeDescendants = true)
                         .testTag("viewport_gizmo_measure_hint"),
                 ) {
+                    val innerCs = MaterialTheme.colorScheme
                     Text(
                         text = viewerStringResource("world_build_studio_measure_pin_a_hint", "Point A pinned — tap Point B"),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
+                        color = innerCs.onSurface,
                         modifier = Modifier.padding(
                             horizontal = densitySpacing.listSpacing,
                             vertical = densitySpacing.compactSpacing,
@@ -583,11 +586,12 @@ fun ViewportGizmoOverlay(
                             .linkpointPoliteStatus(mergeDescendants = true)
                             .testTag("viewport_gizmo_clearance_badge_$index"),
                     ) {
+                        val surfaceCs = MaterialTheme.colorScheme
                         Text(
                             text = badgeText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = surfaceCs.onSurface,
                             modifier = Modifier.padding(
                                 horizontal = densitySpacing.listSpacing,
                                 vertical = densitySpacing.compactSpacing,
@@ -626,11 +630,12 @@ fun ViewportGizmoOverlay(
                             .linkpointPoliteStatus(mergeDescendants = true)
                             .testTag("viewport_gizmo_avatar_badge"),
                     ) {
+                        val sheetCs = MaterialTheme.colorScheme
                         Text(
                             text = avatarBadgeText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (silhouette.clearanceInsufficient) avatarWarnColor else cs.onSurface,
+                            color = if (silhouette.clearanceInsufficient) avatarWarnColor else sheetCs.onSurface,
                             modifier = Modifier.padding(
                                 horizontal = densitySpacing.listSpacing,
                                 vertical = densitySpacing.compactSpacing,

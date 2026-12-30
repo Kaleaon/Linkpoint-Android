@@ -3,9 +3,7 @@ package app.linkpoint.viewer.ui
 import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -88,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -728,7 +727,13 @@ private fun ShoulderButtonHotspot(
         isBound -> cs.surfaceContainerHighest
         else -> cs.surfaceContainer
     }
-    val container by animateColorAsState(targetContainer, spring(stiffness = Spring.StiffnessMediumLow), label = "shoulder_bg")
+    val motion = rememberEffectiveLinkpointMotion()
+    val animatedContainer by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = motion.pressSpec(),
+        label = "shoulder_bg",
+    )
+    val container = if (motion.isMotionCollapsed) targetContainer else animatedContainer
     val contentColor = when {
         pressed -> cs.onPrimary
         selected -> cs.onSecondaryContainer
@@ -798,6 +803,7 @@ private fun ShoulderButtonHotspot(
             )
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(modifier = Modifier.fillMaxWidth()) {
             if (analogPull > 0.02f) {
                 Box(
@@ -810,7 +816,7 @@ private fun ShoulderButtonHotspot(
                         modifier = Modifier
                             .fillMaxWidth(analogPull.coerceIn(0f, 1f))
                             .height(4.dp)
-                            .background(cs.primary),
+                            .background(contentCs.primary),
                     )
                 }
             }
@@ -826,7 +832,7 @@ private fun ShoulderButtonHotspot(
                     text = spec.shortGlyph,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (pressed) cs.onPrimary else cs.primary,
+                    color = if (pressed) contentCs.onPrimary else contentCs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -996,16 +1002,19 @@ private fun PadNodeButton(
     val isBound = boundAction != null
     val shortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
 
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            pressed -> cs.primary
-            selected -> cs.secondaryContainer
-            isBound -> cs.surfaceContainerHighest
-            else -> cs.surface
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+    val motion = rememberEffectiveLinkpointMotion()
+    val targetBgColor = when {
+        pressed -> cs.primary
+        selected -> cs.secondaryContainer
+        isBound -> cs.surfaceContainerHighest
+        else -> cs.surface
+    }
+    val animatedBgColor by animateColorAsState(
+        targetValue = targetBgColor,
+        animationSpec = motion.pressSpec(),
         label = "pad_node_bg_${spec.keyCode}",
     )
+    val bgColor = if (motion.isMotionCollapsed) targetBgColor else animatedBgColor
     val glyphColor = when {
         pressed -> cs.onPrimary
         selected -> cs.onSecondaryContainer
@@ -1120,8 +1129,21 @@ private fun AnalogStickCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val animX by animateFloatAsState(axisX.coerceIn(-1f, 1f), spring(stiffness = Spring.StiffnessMedium), label = "sx")
-    val animY by animateFloatAsState(axisY.coerceIn(-1f, 1f), spring(stiffness = Spring.StiffnessMedium), label = "sy")
+    val motion = rememberEffectiveLinkpointMotion()
+    val clampedX = axisX.coerceIn(-1f, 1f)
+    val clampedY = axisY.coerceIn(-1f, 1f)
+    val animatedX by animateFloatAsState(
+        targetValue = clampedX,
+        animationSpec = motion.pressSpec(),
+        label = "sx",
+    )
+    val animatedY by animateFloatAsState(
+        targetValue = clampedY,
+        animationSpec = motion.pressSpec(),
+        label = "sy",
+    )
+    val animX = if (motion.isMotionCollapsed) clampedX else animatedX
+    val animY = if (motion.isMotionCollapsed) clampedY else animatedY
     val stickActive = abs(axisX) > 0.04f || abs(axisY) > 0.04f
 
     ThemedSurface(
@@ -1129,6 +1151,7 @@ private fun AnalogStickCard(
         containerColor = cs.surfaceContainer,
         borderColor = if (stickActive) cs.primary else null,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1151,9 +1174,9 @@ private fun AnalogStickCard(
                     add(viewerStringResource("settings_controller_stick_deflection_down", "down %1\$d%%", quantizedY))
                 }
             }.takeIf { it.isNotEmpty() }?.joinToString(", ")
-            val socketBg = cs.surfaceContainerHighest
-            val ringStroke = if (stickActive) cs.primary else cs.outline
-            val puckColor = if (stickActive || clickPressed) cs.primary else cs.secondary
+            val socketBg = contentCs.surfaceContainerHighest
+            val ringStroke = if (stickActive) contentCs.primary else contentCs.outline
+            val puckColor = if (stickActive || clickPressed) contentCs.primary else contentCs.secondary
             Canvas(
                 modifier = Modifier
                     .size(44.dp)
@@ -1185,14 +1208,14 @@ private fun AnalogStickCard(
                     text = stickTitle,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = roleLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

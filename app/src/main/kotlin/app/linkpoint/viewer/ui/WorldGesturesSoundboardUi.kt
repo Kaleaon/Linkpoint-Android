@@ -888,6 +888,7 @@ internal fun WorldQuickSoundboardStrip(
             .fillMaxWidth()
             .testTag("world_quick_soundboard_strip"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -920,7 +921,7 @@ internal fun WorldQuickSoundboardStrip(
                                     resolveTileIcon(style.icon)
                                 },
                                 contentDescription = null,
-                                tint = if (isFavorite) cs.primary else cs.onSurfaceVariant,
+                                tint = if (isFavorite) contentCs.primary else contentCs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                         },

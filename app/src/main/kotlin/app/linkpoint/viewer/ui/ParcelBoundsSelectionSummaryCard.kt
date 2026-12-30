@@ -35,6 +35,7 @@ internal fun ParcelBoundsSelectionSummaryCard(
             .fillMaxWidth()
             .testTag("parcel_selection_summary"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -65,7 +66,7 @@ internal fun ParcelBoundsSelectionSummaryCard(
                     stringResource(R.string.settings_parcel_bounds_area_none)
                 },
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
+                color = contentCs.primary,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.testTag("parcel_selection_area_text"),
             )
@@ -74,7 +75,7 @@ internal fun ParcelBoundsSelectionSummaryCard(
                 Text(
                     text = inspectedName,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("parcel_selection_inspected_name_text"),

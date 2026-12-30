@@ -168,6 +168,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                 .fillMaxWidth()
                 .testTag("voice_head_tracking_card"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             AdaptiveCompactEntityHeader(
                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -175,7 +176,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                     Icon(
                         imageVector = LinkpointIcons.Media.AudioEqualizer,
                         contentDescription = null,
-                        tint = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
+                        tint = if (isVoiceHeadTrackingActive) contentCs.primary else contentCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 },
@@ -183,7 +184,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                     Text(
                         text = stringResource(R.string.social_voice_head_tracking_title),
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -192,7 +193,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                     Text(
                         text = headTrackingStatusText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
+                        color = if (isVoiceHeadTrackingActive) contentCs.primary else contentCs.onSurfaceVariant,
                         modifier = Modifier.linkpointPoliteStatus().testTag("voice_head_tracking_status"),
                     )
                 },

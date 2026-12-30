@@ -64,6 +64,7 @@ internal fun CompanionAltMonitorBadge(
                 stateDescription = unreadLabel
             }.testTag("topbar_alt_monitor_badge"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.listSpacing, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -72,14 +73,14 @@ internal fun CompanionAltMonitorBadge(
             Icon(
                 imageVector = LinkpointIcons.Nav.FriendsGroups,
                 contentDescription = null,
-                tint = if (unreadCount > 0) cs.onPrimaryContainer else cs.primary,
+                tint = if (unreadCount > 0) contentCs.onPrimaryContainer else contentCs.primary,
                 modifier = Modifier.size(16.dp),
             )
             Text(
                 text = badgeLabel,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = if (unreadCount > 0) cs.onPrimaryContainer else cs.onSurface,
+                color = if (unreadCount > 0) contentCs.onPrimaryContainer else contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

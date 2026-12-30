@@ -323,10 +323,11 @@ private fun BoxScope.MouselookRecaptureHint(
             .padding(top = LocalLinkpointDensity.current.minTouchTarget + LocalLinkpointDensity.current.sectionSpacing)
             .testTag("world_mouselook_recapture_hint"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = stringResource(R.string.world_mouselook_click_to_recapture),
             style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurface,
+            color = contentCs.onSurface,
         )
     }
 }

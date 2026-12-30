@@ -79,7 +79,6 @@ fun BuildStudioBulkScriptRecompileSheet(
     onStatus: (String, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -195,6 +194,7 @@ fun BuildStudioBulkScriptRecompileSheet(
         modifier = Modifier.testTag("contents_scripts_recompile_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
@@ -206,7 +206,7 @@ fun BuildStudioBulkScriptRecompileSheet(
                 Text(
                     text = viewerStringResource("world_build_studio_scripts_recompile_target_label", "Target Runtime"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -287,13 +287,13 @@ fun BuildStudioBulkScriptRecompileSheet(
                         Text(
                             text = progressHeading,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             modifier = Modifier.weight(1f).testTag("contents_scripts_recompile_progress_label"),
                         )
                         Text(
                             text = viewerStringResource("world_build_studio_scripts_recompile_percent", "%1\$d%%", percent),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             modifier = Modifier.padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                         )
                     }
@@ -317,7 +317,7 @@ fun BuildStudioBulkScriptRecompileSheet(
             val maxLogHeight = recompileLogMaxHeight(rememberWindowHeightDp())
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                containerColor = cs.surfaceContainerLow,
+                containerColor = contentCs.surfaceContainerLow,
                 shape = LocalLinkpointLook.current.cardShape,
                 modifier = Modifier
                     .fillMaxWidth()
