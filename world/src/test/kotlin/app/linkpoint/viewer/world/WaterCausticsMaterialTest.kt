@@ -75,34 +75,52 @@ class WaterCausticsMaterialTest {
     }
 
     @Test fun refractedModulatedByCaustics() {
-        // The refracted colour is scaled by 1 + C/10 * caustic, after the
-        // refracted colour is computed — so C = 0 reproduces today's
-        // colour exactly.
-        assertTrue(
-            "refracted colour modulated by uCaustics",
-            src.contains("refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;"),
-        )
-        val refractedAt = src.indexOf("vec3 refracted = clamp(fogLinear")
-        val causticAt = src.indexOf("float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);")
-        val modulateAt = src.indexOf("refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;")
-        assertTrue("refracted colour present", refractedAt >= 0)
-        assertTrue("caustic term present", causticAt >= 0)
-        assertTrue("modulation present", modulateAt >= 0)
-        assertTrue("caustic computed after refracted is defined", refractedAt < causticAt)
-        assertTrue("modulation applied after the caustic term", causticAt < modulateAt)
+        // The refracted colour is scaled by 1 + C/10 * caustic inside a
+        // uCaustics > 0.001 zero-guard so constrained/throttled devices
+        // skip the pow() ALU completely when uCaustics is 0.
+        for (matName in listOf("water.mat", "water_lit.mat")) {
+            val matSrc = mat(matName)
+            assertTrue(
+                "$matName guards caustic pow behind uCaustics > 0.001",
+                matSrc.contains("if (materialParams.uCaustics > 0.001) {"),
+            )
+            assertTrue(
+                "$matName computes caustic term from surface normal tilt",
+                matSrc.contains("float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);"),
+            )
+            assertTrue(
+                "$matName modulates refracted colour by uCaustics",
+                matSrc.contains("refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;"),
+            )
+            val refractedAt = matSrc.indexOf("vec3 refracted = clamp(fogLinear")
+            val guardAt = matSrc.indexOf("if (materialParams.uCaustics > 0.001) {")
+            val causticAt = matSrc.indexOf("float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);")
+            val modulateAt = matSrc.indexOf("refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;")
+            assertTrue("$matName refracted colour present", refractedAt >= 0)
+            assertTrue("$matName caustic guard present", guardAt >= 0)
+            assertTrue("$matName caustic term present", causticAt >= 0)
+            assertTrue("$matName modulation present", modulateAt >= 0)
+            assertTrue("$matName guard placed after refracted is defined", refractedAt < guardAt)
+            assertTrue("$matName caustic computed inside guard", guardAt < causticAt)
+            assertTrue("$matName modulation applied after caustic term", causticAt < modulateAt)
+        }
     }
 
-    @Test fun causticsReadInExactlyOnePlace() {
-        // One application site — the refracted-colour modulation — and no
-        // other consumer in water.mat (the sky reflection and the glint
+    @Test fun causticsReadInExactlyTwoPlaces() {
+        // Two reads of uCaustics in water.mat and water_lit.mat: the
+        // zero-guard (skipping pow() when gated off) and the refracted
+        // modulation itself. No other consumer (sky reflection and glint
         // are not modulated).
-        val uses = Regex("materialParams\\.uCaustics").findAll(src).count()
-        assertTrue("uCaustics read exactly once (refracted modulation), found $uses", uses == 1)
+        for (matName in listOf("water.mat", "water_lit.mat")) {
+            val matSrc = mat(matName)
+            val uses = Regex("materialParams\\.uCaustics").findAll(matSrc).count()
+            assertTrue("$matName uCaustics read exactly twice (guard + modulation), found $uses", uses == 2)
+        }
     }
 
     @Test fun primRendererSetsCausticsFromResolvedParams() {
         // WaterMaterialDriver sets uCaustics from params.caustics, and
-        // WaterPrimRenderer forwards the resolved description value (absent = 0).
+        // WaterPrimRenderer forwards the policy-gated value via effectsState.
         val driver = File(
             materialsDir().parentFile,
             "world/src/main/kotlin/app/linkpoint/viewer/world/WaterMaterialDriver.kt",
@@ -117,9 +135,14 @@ class WaterCausticsMaterialTest {
             "world/src/main/kotlin/app/linkpoint/viewer/world/WaterPrimRenderer.kt",
         )
         assertTrue("WaterPrimRenderer.kt found under ${materialsDir().parentFile}", renderer.isFile)
+        val rendererText = renderer.readText()
         assertTrue(
-            "prim renderer forwards p.caustics to WaterMaterialDriver",
-            renderer.readText().contains("caustics = p.caustics ?: 0f"),
+            "prim renderer records raw p.caustics into policy-gated effectsState",
+            rendererText.contains("rawCaustics = p.caustics"),
+        )
+        assertTrue(
+            "prim renderer forwards policy-gated appliedCaustics to WaterMaterialDriver",
+            rendererText.contains("caustics = pw.effectsState.appliedCaustics"),
         )
     }
 }

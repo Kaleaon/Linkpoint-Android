@@ -1093,7 +1093,7 @@ internal fun resolveBenchmarkWorkloadPbrEnabled(workloadExtra: String?): Boolean
         ?.replace('_', '-')
         ?: return null
     return when (normalized) {
-        "dense-pbr", "crowded-avatars", "teleport-churn" -> true
+        "dense-pbr", "crowded-avatars", "teleport-churn", "heavy-combined", "region-crossing" -> true
         "sparse-baseline", "local" -> false
         else -> null
     }
