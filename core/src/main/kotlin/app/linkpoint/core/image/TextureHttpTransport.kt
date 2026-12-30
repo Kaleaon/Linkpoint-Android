@@ -167,7 +167,7 @@ private suspend fun TextureFetcher.fetchFromHttpWithRetry(id: UUID, url: String,
                 }
             }
             if (r.ok) return r.body
-            telemetry.recordHttpError()
+            telemetry.recordHttpStatusError(r.status)
             val err = HttpStatusException(r.status, "Texture $id: HTTP ${r.status}")
             if (err.isPermanentClientError) throw err
             lastError = err
@@ -177,10 +177,11 @@ private suspend fun TextureFetcher.fetchFromHttpWithRetry(id: UUID, url: String,
             if (e.isPermanentClientError) throw e
             lastError = e
         } catch (e: IOException) {
-            telemetry.recordHttpError()
+            telemetry.recordHttpTransportError(e)
             lastError = e
         }
         if (attempt + 1 < TextureFetcher.MAX_HTTP_ATTEMPTS) {
+            telemetry.recordHttpRetry()
             delay(TextureFetcher.HTTP_RETRY_DELAY_MS)
         }
     }

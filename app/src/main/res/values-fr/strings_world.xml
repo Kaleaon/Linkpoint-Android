@@ -700,6 +700,9 @@
     <string name="my_land_tier_percent_used">%1$s%% utilisé</string>
     <string name="my_land_tier_used_of_total">%1$s sur %2$s m² utilisés</string>
     <string name="offline_build_asset_picker_textures_only">La navigation hors ligne prend uniquement en charge les textures locales.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Les objets de feuillage ne peuvent pas être convertis en maillages modifiables.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Géométrie de maillage non prise en charge</string>
+    <string name="offline_build_sub_object_unsupported_loading">La géométrie de maillage ou de sculpture doit finir de se charger avant la conversion en maillage modifiable.</string>
     <string name="offline_grid_cached_grids_title">Grilles en cache</string>
     <string name="outfits_avatar_health_card_subtitle">Arrêtez les animations bloquées, révoquez les permissions de scripts ou réinitialisez un squelette déformé</string>
     <string name="outfits_avatar_health_open_button">Ouvrir</string>
@@ -1932,7 +1935,6 @@
     <string name="world_build_array_param_count">Nombre</string>
     <string name="world_build_array_param_grid_x">Colonnes (X)</string>
     <string name="world_build_array_param_grid_y">Lignes (Y)</string>
-    <string name="world_build_array_param_grid_z">Couches (Z)</string>
     <string name="world_build_array_param_offset_x">Décalage X</string>
     <string name="world_build_array_param_offset_y">Décalage Y</string>
     <string name="world_build_array_param_offset_z">Décalage Z</string>
@@ -1941,7 +1943,6 @@
     <string name="world_build_array_param_rot_step_z">Pas de rotation Z</string>
     <string name="world_build_array_param_spacing_x">Espacement X</string>
     <string name="world_build_array_param_spacing_y">Espacement Y</string>
-    <string name="world_build_array_param_spacing_z">Espacement Z</string>
     <string name="world_build_array_param_span_angle">Angle d\'ouverture</string>
     <string name="world_build_array_param_steps">Marches</string>
     <string name="world_build_array_param_total_sweep">Balayage total</string>
@@ -1975,6 +1976,7 @@
         <item quantity="many">%1$d prims partielles supprimées.</item>
         <item quantity="other">%1$d prims partielles supprimées.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Échec de l\'enregistrement du réseau généré.</string>
     <string name="world_build_array_status_failed">Échec de la génération de la matrice.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">%1$d prim générée.</item>
@@ -2026,12 +2028,39 @@
     <string name="world_build_edit_kind_transform">Transformation</string>
     <string name="world_build_foliage_grass">Herbe</string>
     <string name="world_build_foliage_grass_catalog_hint">6 espèces d\'herbe ou Aléatoire</string>
+    <string name="world_build_foliage_grass_species_0">Herbe 0</string>
+    <string name="world_build_foliage_grass_species_1">Herbe 1</string>
+    <string name="world_build_foliage_grass_species_2">Herbe 2</string>
+    <string name="world_build_foliage_grass_species_3">Herbe 3</string>
+    <string name="world_build_foliage_grass_species_4">Herbe 4</string>
+    <string name="world_build_foliage_grass_species_5">Sous-bois 1</string>
     <string name="world_build_foliage_rez_grass">Créer de l\'herbe (%1$s)</string>
     <string name="world_build_foliage_rez_tree">Créer un arbre (%1$s)</string>
     <string name="world_build_foliage_species_label">Espèce</string>
     <string name="world_build_foliage_species_random">Aléatoire</string>
     <string name="world_build_foliage_tree">Arbre</string>
     <string name="world_build_foliage_tree_catalog_hint">21 espèces d\'arbres ou Aléatoire</string>
+    <string name="world_build_foliage_tree_species_0">Pin 1</string>
+    <string name="world_build_foliage_tree_species_1">Chêne</string>
+    <string name="world_build_foliage_tree_species_10">Frangipanier</string>
+    <string name="world_build_foliage_tree_species_11">Pin d\'hiver 1</string>
+    <string name="world_build_foliage_tree_species_12">Tremble d\'hiver</string>
+    <string name="world_build_foliage_tree_species_13">Pin d\'hiver 2</string>
+    <string name="world_build_foliage_tree_species_14">Gommier</string>
+    <string name="world_build_foliage_tree_species_15">Fougère</string>
+    <string name="world_build_foliage_tree_species_16">Zostère</string>
+    <string name="world_build_foliage_tree_species_17">Épée marine</string>
+    <string name="world_build_foliage_tree_species_18">Varech 1</string>
+    <string name="world_build_foliage_tree_species_19">Oyat 1</string>
+    <string name="world_build_foliage_tree_species_2">Buisson tropical 1</string>
+    <string name="world_build_foliage_tree_species_20">Varech 2</string>
+    <string name="world_build_foliage_tree_species_3">Palmier 1</string>
+    <string name="world_build_foliage_tree_species_4">Cornouiller</string>
+    <string name="world_build_foliage_tree_species_5">Buisson tropical 2</string>
+    <string name="world_build_foliage_tree_species_6">Palmier 2</string>
+    <string name="world_build_foliage_tree_species_7">Cyprès 1</string>
+    <string name="world_build_foliage_tree_species_8">Cyprès 2</string>
+    <string name="world_build_foliage_tree_species_9">Pin 2</string>
     <string name="world_build_import_oxp_linkset">Importer un ensemble (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Déplacer l\'élément dans l\'inventaire</string>
     <string name="world_build_redo_kind_applied">Modification (%1$s) rétablie</string>
@@ -2068,6 +2097,11 @@
     <string name="world_build_rez_studio_plan_budget_label">Budget cible : %1$d LI (%2$d restants)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">L\'estimation indicative (~%1$d LI) dépasse le budget cible (%2$d LI) de %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Annuler</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Rez annulé. %1$d prim enregistré. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="many">Rez annulé. %1$d prims enregistrés. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="other">Rez annulé. %1$d prims enregistrés. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rez annulé. %1$d prim a déjà été rezzé dans le monde. Supprimez les prims partiels avant de réessayer.</item>
         <item quantity="many">Rez annulé. %1$d prims ont déjà été rezzés dans le monde. Supprimez les prims partiels avant de réessayer.</item>
@@ -2165,6 +2199,11 @@
         <item quantity="other">Le rez s’est arrêté avant tout envoi ou prim : %1$d fichiers de données d’assets intégrés référencés sont manquants. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Délai dépassé en attendant ObjectUpdate du simulateur pour « %1$s ».</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Échec du rez (%2$s). %1$d prim enregistré. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="many">Échec du rez (%2$s). %1$d prims enregistrés. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="other">Échec du rez (%2$s). %1$d prims enregistrés. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Échec du rez (%2$s). %1$d prim a déjà été rezzé dans le monde.</item>
         <item quantity="many">Échec du rez (%2$s). %1$d prims ont déjà été rezzés dans le monde.</item>
@@ -2187,6 +2226,11 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Déconnecté avant l\'envoi du matériau PBR %1$d sur %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Déconnecté avant l\'envoi de la texture %1$d sur %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connexion perdue pendant le rez.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Connexion perdue (%2$s). %1$d prim enregistré. Reconnectez-vous et appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="many">Connexion perdue (%2$s). %1$d prims enregistrés. Reconnectez-vous et appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="other">Connexion perdue (%2$s). %1$d prims enregistrés. Reconnectez-vous et appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connexion perdue (%2$s). %1$d prim a déjà été rezzé dans le monde. Supprimez les prims partiels avant de réessayer.</item>
         <item quantity="many">Connexion perdue (%2$s). %1$d prims ont déjà été rezzés dans le monde. Supprimez les prims partiels avant de réessayer.</item>
@@ -2253,6 +2297,7 @@
         <item quantity="many">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
         <item quantity="other">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Reprendre le rez</string>
     <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
     <string name="world_build_rez_studio_plan_section_external_import">Identité du projet importé</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan sélectionné</string>
@@ -4381,7 +4426,6 @@
     <string name="world_map_landmarks_resolving">Résolution des coordonnées…</string>
     <string name="world_map_landmarks_teleport">Téléporter</string>
     <string name="world_map_landmarks_unresolved">Coordonnées en attente — appuyez sur Téléporter pour utiliser le repère</string>
-    <string name="world_map_legend_button_cd">Légende de la carte et calques</string>
     <string name="world_map_legend_layer_adult_events">Événements adultes</string>
     <string name="world_map_legend_layer_general_events">Événements généraux</string>
     <string name="world_map_legend_layer_infohubs">Infohubs et téléhubs</string>
@@ -4391,17 +4435,13 @@
     <string name="world_map_legend_layer_photo_memories">Souvenirs photo</string>
     <string name="world_map_legend_reset">Réinitialiser</string>
     <string name="world_map_legend_title">Légende et calques</string>
-    <string name="world_map_mini_bookmark">Signet</string>
-    <string name="world_map_mini_home">Téléportation</string>
     <string name="world_map_mini_north">N</string>
-    <string name="world_map_mini_recenter">Plus récent</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Minimap · Nord vers le haut · Résident %1$d à proximité</item>
         <item quantity="many">Minimap · Nord vers le haut · résidents %1$d à proximité</item>
         <item quantity="other">Minimap · Nord vers le haut · résidents %1$d à proximité</item>
     </plurals>
     <string name="world_map_mini_status_north_up">Minicarte · nord en haut</string>
-    <string name="world_map_mini_title">Carte Mini · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navigation activée</string>
     <string name="world_map_no_regions_found">Aucune région en ligne ne correspond à \"%1$s\".</string>
     <string name="world_map_offline_water">Hors ligne / Eau</string>
@@ -4967,7 +5007,6 @@
     <string name="world_phototools_dof_rack_set_b">Définir B</string>
     <string name="world_phototools_dof_rack_set_b_value">Définir B · %1$.1f m</string>
     <string name="world_phototools_dof_rack_title">Bascule de mise au point</string>
-    <string name="world_phototools_dof_reticle_cd">Réticule de mise au point à %1$.1f mètres</string>
     <string name="world_phototools_dof_tap_focus">Mise au point tactile</string>
     <string name="world_phototools_dof_tap_focus_prompt">Touchez le sujet pour faire le point</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">Touchez le sujet pour le point A</string>
@@ -5043,9 +5082,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">Pavé orbital 2D d’éclairage studio</string>
     <string name="world_phototools_studio_light_orbit_readout">Azimut %1$d° · Élévation %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Appoint</string>
-    <string name="world_phototools_studio_light_placement_front">Frontale</string>
     <string name="world_phototools_studio_light_placement_key">Principale</string>
-    <string name="world_phototools_studio_light_placement_overhead">Zénithale</string>
     <string name="world_phototools_studio_light_preset_butterfly">Papillon</string>
     <string name="world_phototools_studio_light_preset_neon_rim">Contour néon</string>
     <string name="world_phototools_studio_light_preset_rembrandt">Style Rembrandt</string>
@@ -5545,7 +5582,7 @@
     <string name="world_script_debug_chat_type_whisper">Chuchoter</string>
     <string name="world_script_debug_clear_on_close">Effacer à la fermeture</string>
     <string name="world_script_debug_command_input_cd">Saisie de commande de canal LSL</string>
-    <string name="world_script_debug_command_placeholder">Commande sur canal %1$d...</string>
+    <string name="world_script_debug_command_placeholder">Commande sur canal %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copié dans le presse-papiers</string>
     <string name="world_script_debug_copy_line_cd">Copier la ligne d\'erreur</string>
@@ -5583,7 +5620,6 @@
     <string name="world_script_debug_tag_error">[Erreur]</string>
     <string name="world_script_debug_tag_object">[Objet]</string>
     <string name="world_script_debug_tag_owner_say">[Propriétaire]</string>
-    <string name="world_script_debug_title">Débogage de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d octet</item>
         <item quantity="many">%1$d / %2$d octets</item>
@@ -5658,14 +5694,12 @@
     <string name="world_soft_key_move">Bouger</string>
     <string name="world_sound_3d_ambient_summary">Atténuation par distance et panoramique stéréo constant ; le moteur hybride lit effets courts et boucles ambiantes de 10–30 s.</string>
     <string name="world_sound_3d_volume_label">Volume des objets 3D et sons ambiants</string>
-    <string name="world_sound_bookmark_delete_cd">Supprimer %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">Enregistrer le flux</string>
     <string name="world_sound_bookmark_dialog_rename_title">Renommer le favori</string>
     <string name="world_sound_bookmark_label_field">Nom du favori</string>
     <string name="world_sound_bookmark_label_placeholder">Radio DJ Club Néon</string>
     <string name="world_sound_bookmark_more_cd">Plus d’actions pour %1$s</string>
     <string name="world_sound_bookmark_play_cd">Lire %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">Renommer %1$s</string>
     <string name="world_sound_bookmark_save_action">Enregistrer</string>
     <string name="world_sound_bookmark_stream">Enregistrer le flux</string>
     <string name="world_sound_bookmarks_empty">Aucun flux enregistré. Enregistrez le flux de la parcelle ou une URL personnalisée pour le réécouter à tout moment.</string>
@@ -5813,9 +5847,7 @@
     <string name="world_sound_track_copy_cd">Copier %1$s</string>
     <string name="world_sound_track_more_cd">Plus d’actions pour %1$s</string>
     <string name="world_sound_track_search">Rechercher le titre</string>
-    <string name="world_sound_track_search_cd">Rechercher %1$s</string>
     <string name="world_sound_track_share">Partager le titre</string>
-    <string name="world_sound_track_share_cd">Partager %1$s</string>
     <string name="world_sound_track_share_chooser">Partager le titre</string>
     <string name="world_sound_underwater_rolloff_factor">Atténuation sous-marine</string>
     <string name="world_sound_unmute_world_audio">Rétablir l\'audio du monde</string>
@@ -5966,7 +5998,6 @@
     <string name="world_tools_snapshot">Instantané</string>
     <string name="world_tools_stats">Statistiques</string>
     <string name="world_tools_stats_on">Statistiques · ON</string>
-    <string name="world_tools_teleports">Téléportations</string>
     <string name="world_tools_terrain_sculpt">Sculpture du terrain</string>
     <string name="world_tools_visual_comfort">Confort visuel</string>
     <string name="world_tools_visual_comfort_active">Confort visuel · %1$s</string>
