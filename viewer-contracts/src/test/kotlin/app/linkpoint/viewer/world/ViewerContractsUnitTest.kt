@@ -227,6 +227,7 @@ class ViewerContractsUnitTest {
                 profile.legacyMaterialCacheBytes +
                 profile.backgroundPendingWriteBytes +
                 profile.soundRawCacheBytes +
+                profile.settingsAssetCacheBytes +
                 profile.soundPcmCacheBytes +
                 profile.coilMemoryCacheBytes +
                 profile.mapTileCacheBytes +

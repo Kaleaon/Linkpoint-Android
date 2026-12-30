@@ -307,6 +307,42 @@ object RenderSettingBounds {
 
     fun defaultSoftShadowPcssForPresetLevel(level: Int): Boolean = clampBasePresetLevel(level) >= 5
 
+    // Legacy saved-preset reconstruction defaults, mirroring the GraphicsPreset ladder
+    // in :world (levels 2+ use the enum defaults for the avatar/PBR fields below).
+    fun defaultPbrMaterialsForPresetLevel(level: Int): Boolean = clampBasePresetLevel(level) >= 1
+
+    fun defaultAvatarPhysicsDetailForPresetLevel(level: Int): Float = when (clampBasePresetLevel(level)) {
+        0 -> 0.0f
+        1 -> 0.25f
+        2 -> 0.50f
+        3 -> 0.75f
+        else -> 1.0f
+    }
+
+    fun defaultAvatarLodFactorForPresetLevel(level: Int): Float = when (clampBasePresetLevel(level)) {
+        0 -> 0.75f
+        1 -> 1.0f
+        else -> DEFAULT_AVATAR_LOD_FACTOR
+    }
+
+    fun defaultAvatarPbrMaterialsModeForPresetLevel(level: Int): AvatarPbrMaterialsMode = when (clampBasePresetLevel(level)) {
+        0 -> AvatarPbrMaterialsMode.OFF
+        1 -> AvatarPbrMaterialsMode.BASE_COLOR_ONLY
+        else -> AvatarPbrMaterialsMode.DEFAULT
+    }
+
+    fun defaultAvatarDrawDistanceForPresetLevel(level: Int): Float = when (clampBasePresetLevel(level)) {
+        0 -> 48f
+        1 -> 64f
+        else -> DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+    }
+
+    fun defaultMaxAttachmentsPerAvatarForPresetLevel(level: Int): Int = when (clampBasePresetLevel(level)) {
+        0 -> 12
+        1 -> 20
+        else -> MAX_ATTACHMENTS_PER_AVATAR_AUTO
+    }
+
     fun presetLevelForKey(key: String?): Int = when (key?.lowercase()) {
         "low" -> 0
         "low_mid" -> 1
@@ -680,8 +716,8 @@ object SavedGraphicsPresetCodec {
         val preloadTex = obj.strictBoolean("preloadTex", true)
         val auroraGodRays = obj.strictBoolean("auroraGodRays", true)
         val auroraSky = obj.strictBoolean("auroraSky", true)
-        val pbrMaterials = obj.strictBoolean("pbrMaterials", true)
-        val avatarPhysics = obj.strictDouble("avatarPhysics", RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL.toDouble())
+        val pbrMaterials = obj.strictNullableBoolean("pbrMaterials")
+        val avatarPhysics = obj.strictNullableDouble("avatarPhysics")
         val maxNonImpostorAvatars = obj.strictInt("maxNonImpostorAvatars", RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO)
         val basePreset = obj.strictNullableInt("basePreset")
         val aniso = obj.strictNullableDouble("aniso")
@@ -689,10 +725,10 @@ object SavedGraphicsPresetCodec {
         val volClouds = obj.strictNullableBoolean("volClouds")
         val pcss = obj.strictNullableBoolean("pcss")
         val fxBudget = obj.strictNullableString("fxBudget")
-        val avatarLod = obj.strictDouble("avatarLod", RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR.toDouble())
-        val avatarPbr = obj.strictString("avatarPbr", AvatarPbrMaterialsMode.DEFAULT.key)
-        val avatarDraw = obj.strictDouble("avatarDraw", RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS.toDouble())
-        val maxAttachmentsPerAvatar = obj.strictInt("maxAttachmentsPerAvatar", RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO)
+        val avatarLod = obj.strictNullableDouble("avatarLod")
+        val avatarPbr = obj.strictNullableString("avatarPbr")
+        val avatarDraw = obj.strictNullableDouble("avatarDraw")
+        val maxAttachmentsPerAvatar = obj.strictNullableInt("maxAttachmentsPerAvatar")
 
         val aaMode = AntiAliasingMode.byKey(aa)
         val ssaoQual = SsaoQuality.byKey(ssao)
@@ -721,6 +757,21 @@ object SavedGraphicsPresetCodec {
             ?: RenderSettingBounds.defaultSoftShadowPcssForPresetLevel(resolvedBasePreset)
         val resolvedEffectsBudget = fxBudget?.let { EffectsBudgetTier.byKey(it) }
             ?: EffectsBudgetTier.forPresetLevel(resolvedBasePreset)
+        // Fields added after the legacy format: when absent, reconstruct the inferred
+        // tier's values (same pattern as anisotropy/triplanar/clouds/PCSS above) so a
+        // legacy Low preset still matches GraphicsPreset.LOW exactly.
+        val resolvedPbrMaterials = pbrMaterials
+            ?: RenderSettingBounds.defaultPbrMaterialsForPresetLevel(resolvedBasePreset)
+        val resolvedAvatarPhysics = avatarPhysics?.toFloat()
+            ?: RenderSettingBounds.defaultAvatarPhysicsDetailForPresetLevel(resolvedBasePreset)
+        val resolvedAvatarLod = avatarLod?.toFloat()
+            ?: RenderSettingBounds.defaultAvatarLodFactorForPresetLevel(resolvedBasePreset)
+        val resolvedAvatarPbr = avatarPbr?.let { AvatarPbrMaterialsMode.byKey(it) }
+            ?: RenderSettingBounds.defaultAvatarPbrMaterialsModeForPresetLevel(resolvedBasePreset)
+        val resolvedAvatarDraw = avatarDraw?.toFloat()
+            ?: RenderSettingBounds.defaultAvatarDrawDistanceForPresetLevel(resolvedBasePreset)
+        val resolvedMaxAttachments = maxAttachmentsPerAvatar
+            ?: RenderSettingBounds.defaultMaxAttachmentsPerAvatarForPresetLevel(resolvedBasePreset)
         val snap = GraphicsQualitySnapshot(
             drawDistanceMeters = draw.toFloat(),
             maxDrawnObjects = objs,
@@ -743,8 +794,8 @@ object SavedGraphicsPresetCodec {
             predictiveTexturePreloading = preloadTex,
             auroraGodRaysEnabled = auroraGodRays,
             auroraSkyEnabled = auroraSky,
-            pbrMaterialsEnabled = pbrMaterials,
-            avatarPhysicsDetail = avatarPhysics.toFloat(),
+            pbrMaterialsEnabled = resolvedPbrMaterials,
+            avatarPhysicsDetail = resolvedAvatarPhysics,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
             basePresetLevel = resolvedBasePreset,
             anisotropyLevel = resolvedAnisotropy,
@@ -752,10 +803,10 @@ object SavedGraphicsPresetCodec {
             volumetricCloudsEnabled = resolvedVolClouds,
             softShadowPcssEnabled = resolvedPcss,
             effectsBudgetTier = resolvedEffectsBudget,
-            avatarLodFactor = avatarLod.toFloat(),
-            avatarPbrMaterialsMode = AvatarPbrMaterialsMode.byKey(avatarPbr),
-            avatarDrawDistanceMeters = avatarDraw.toFloat(),
-            maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            avatarLodFactor = resolvedAvatarLod,
+            avatarPbrMaterialsMode = resolvedAvatarPbr,
+            avatarDrawDistanceMeters = resolvedAvatarDraw,
+            maxAttachmentsPerAvatar = resolvedMaxAttachments,
         ).clamped()
         return SavedGraphicsPreset(name = name, snapshot = snap)
     }

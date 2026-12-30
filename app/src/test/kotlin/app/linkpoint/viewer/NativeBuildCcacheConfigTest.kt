@@ -160,7 +160,7 @@ class NativeBuildCcacheConfigTest {
         assertTrue(
             "app/build.gradle.kts must support configuration-cache-safe ccache compiler launcher wiring",
             Regex("""(?:providers\s*)?\.gradleProperty\("linkpoint\.ccachePath"\)""").find(appBuild) != null &&
-                Regex("""(?:providers\s*)?\.environmentVariable\("CCACHE_PATH"\)""").find(appBuild) != null &&
+                Regex("""(?:providers\s*)?\.environmentVariable\("LINKPOINT_CCACHE_BIN"\)""").find(appBuild) != null &&
                 appBuild.contains("-DCMAKE_C_COMPILER_LAUNCHER=\$ccachePath") &&
                 appBuild.contains("-DCMAKE_CXX_COMPILER_LAUNCHER=\$ccachePath"),
         )

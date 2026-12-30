@@ -637,7 +637,7 @@ class MultiHudStateTest {
 
         for (source in listOf(worldRenderer, glesRenderer)) {
             assertTrue(source.contains("SharedHudControlCoordinator("))
-            assertTrue(source.contains("onHudGrabDown = hudControls::onHudGrabDown"))
+            assertTrue(source.contains("onHudGrabDown = { view, x, y -> !gizmoController.isMeasureMode && hudControls.onHudGrabDown(view, x, y) }"))
             assertTrue(source.contains("onHudGrabMove = hudControls::onHudGrabMove"))
             assertTrue(source.contains("onHudGrabUp = hudControls::onHudGrabUp"))
             assertTrue(source.contains("onHudGrabCancel = hudControls::onHudGrabCancel"))

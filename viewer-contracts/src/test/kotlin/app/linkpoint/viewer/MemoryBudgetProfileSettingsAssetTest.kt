@@ -45,7 +45,8 @@ class MemoryBudgetProfileSettingsAssetTest {
                 profile.sharedTexturePoolBytes +
                 profile.sharedGeometryPoolBytes +
                 profile.splitSpecularPackCacheBytes +
-                profile.splitTransmissionThicknessPackCacheBytes
+                profile.splitTransmissionThicknessPackCacheBytes +
+                profile.ormRepackPackCacheBytes
         assertEquals(expectedSum, profile.totalJvmHeapCacheBytes)
     }
 

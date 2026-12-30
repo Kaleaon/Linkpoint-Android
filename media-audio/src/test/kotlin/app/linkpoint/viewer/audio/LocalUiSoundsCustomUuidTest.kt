@@ -412,10 +412,11 @@ class LocalUiSoundsCustomUuidTest {
         assertEquals(1, assetPlayer.playedIds.size)
         assertTrue("Fallback must remain silent when channel tone is Silent", pool.playCalls.isEmpty())
 
-        // 3. Silent channel with uncached custom UUID preloads but does NOT fall back to procedural chime.
+        // 3. Silent channel with uncached custom UUID is admitted async,
+        // preloads, and does NOT fall back to procedural chime.
         assetPlayer.readyIds.clear()
         nowMs += 1_000L
-        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         scope.advanceUntilIdle()
         assertEquals(listOf(customId), assetPlayer.preloadedIds)
         assertTrue("Uncached custom UUID must not fall back to default chime on Silent channel", pool.playCalls.isEmpty())

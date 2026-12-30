@@ -882,6 +882,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     hopItineraryController.bindAccount(accountKey)
                     hypergridPassportController.bindAccount(accountKey)
                     shoppingWishlistController.bindAccount(accountKey)
+                    inventoryOrganizationController.bindAccount(accountKey)
                     landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                     landWatchdog.scheduleLocaleReconciliation()
                     parcelAudio.bindAccountScope(accountKey)

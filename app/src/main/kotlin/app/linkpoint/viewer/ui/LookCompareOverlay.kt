@@ -86,10 +86,12 @@ import app.linkpoint.viewer.setCinematicLookBypass
 import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -818,14 +820,21 @@ private fun SplitWipeDividerChrome(
             )
         }
 
-        // Vertical divider line with subtle scrim halo for legibility over bright skies.
+        // Vertical divider line with luminance-opposing halo for legibility over dark and bright scenes.
+        val dividerColors = cs.viewportDualToneStrokeColors(
+            strokeColor = cs.inverseOnSurface,
+            look = look,
+            extra = LocalLinkpoint.current,
+            preferredHaloAlpha = 0.80f,
+            preferredStrokeAlpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else 0.92f,
+        )
         Box(
             modifier = Modifier
                 .align(AbsoluteAlignment.TopLeft)
                 .fillMaxHeight()
                 .width(4.dp)
                 .absoluteOffset { IntOffset(splitXPx - scrimHalfWidthPx, 0) }
-                .background(cs.scrim.copy(alpha = 0.45f)),
+                .background(dividerColors.halo),
         )
         Box(
             modifier = Modifier
@@ -833,7 +842,7 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(2.dp)
                 .absoluteOffset { IntOffset(splitXPx - lineHalfWidthPx, 0) }
-                .background(cs.inverseOnSurface.copy(alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else 0.92f)),
+                .background(dividerColors.stroke),
         )
 
         // Dedicated 48dp touch strip centered on the split line so drags move the seam
