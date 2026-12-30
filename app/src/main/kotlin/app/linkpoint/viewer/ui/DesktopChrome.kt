@@ -97,7 +97,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopDockAlignment
@@ -1987,15 +1986,5 @@ private fun DesktopTaskbarOverflowStrip(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun desktopTaskbarFloaterTitle(floater: DesktopFloaterEntry): String {
-    val secondaryNumber = LpLayoutModel.inventoryInstanceNumber(floater.id)?.takeIf { it >= 2 }
-    return if (secondaryNumber != null) {
-        stringResource(R.string.inventory_window_numbered_title, secondaryNumber)
-    } else {
-        stringResource(floater.titleRes)
     }
 }
