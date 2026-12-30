@@ -2,9 +2,12 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.AutomationScheduleWindow
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.audio.SpokenAlertEvent
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.GroupNotificationDeliveryMode
 import app.linkpoint.viewer.data.GroupNotificationRule
@@ -16,10 +19,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -36,7 +41,14 @@ class GroupNotificationRulesPipelineTest {
     }
 
     private class RecordingPoster : BackgroundNotificationPoster {
+        data class PostedCall(
+            val snapshot: UnreadConversationSnapshot,
+            val onlyAlertOnce: Boolean,
+            val silent: Boolean,
+        )
+
         val posted = ArrayList<UnreadConversationSnapshot>()
+        val postedCalls = ArrayList<PostedCall>()
         val cancelled = ArrayList<Int>()
 
         override fun ensureChannelsRegistered() = Unit
@@ -47,6 +59,7 @@ class GroupNotificationRulesPipelineTest {
             silent: Boolean,
         ) {
             val _ = posted.add(snapshot)
+            val _ = postedCalls.add(PostedCall(snapshot, onlyAlertOnce, silent))
         }
 
         override fun postSummary(snapshot: UnreadSummarySnapshot) = Unit
@@ -79,19 +92,25 @@ class GroupNotificationRulesPipelineTest {
         localTime: () -> LocalWallClockTime,
         selfName: String = "Alex Resident",
         globalKeywords: KeywordAlertMatcher? = null,
+        sessionStateFlow: MutableStateFlow<ConnectionState> = MutableStateFlow(ConnectionState.CONNECTED),
+        notifyGroupChat: MutableStateFlow<Boolean> = MutableStateFlow(true),
+        appInForeground: MutableStateFlow<Boolean> = MutableStateFlow(false),
+        scope: CoroutineScope? = null,
     ): BackgroundNotificationManager {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val _ = managedScopes.add(scope)
+        val managerScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also {
+            val _ = managedScopes.add(it)
+        }
         return BackgroundNotificationManager(
-            session = ViewerSession(UrlConnectionHttp(), scope),
-            scope = scope,
-            appInForeground = MutableStateFlow(false),
+            session = ViewerSession(UrlConnectionHttp(), managerScope),
+            scope = managerScope,
+            appInForeground = appInForeground,
             notifyPrivateIm = MutableStateFlow(true),
-            notifyGroupChat = MutableStateFlow(true),
+            notifyGroupChat = notifyGroupChat,
             notifyLocalChat = MutableStateFlow(false),
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = nowMs,
+            sessionStateFlow = sessionStateFlow,
             ioDispatcher = Dispatchers.Unconfined,
             keywordMatcherProvider = { globalKeywords },
             groupNotificationRuleProvider = { gid: UUID -> rules[gid] ?: GroupNotificationRule() },
@@ -248,5 +267,459 @@ class GroupNotificationRulesPipelineTest {
         assertEquals(listOf(UiSoundEffect.KEYWORD_ALERT), playedEffects)
         assertEquals(1, spokenEvents.size)
         assertTrue(spokenEvents.single() is SpokenAlertEvent.GroupChat)
+    }
+
+    @Test
+    fun foregroundRouterEscalatesCriticalGroupNoticesAndSuppressesRoutineAndNegativeKeywordNotices() = runTest {
+        val groupId = UUID.randomUUID()
+        val groupNotices = MutableStateFlow<List<GroupNotice>>(emptyList())
+        data class DispatchedAudio(
+            val effect: UiSoundEffect,
+            val channel: AlertBackgroundChannel?,
+            val bucket: UiSoundCooldownBucket,
+        )
+        val dispatched = ArrayList<DispatchedAudio>()
+
+        val rule = GroupNotificationRule(
+            deliveryMode = GroupNotificationDeliveryMode.MENTIONS_AND_KEYWORDS,
+            positiveKeywords = "deploy",
+            negativeKeywords = "raffle",
+        )
+
+        val router = ForegroundAlertRouter(
+            scope = backgroundScope,
+            chat = MutableStateFlow(emptyList()),
+            groupChat = MutableStateFlow(emptyMap()),
+            conferenceChat = MutableStateFlow(emptyMap()),
+            offers = MutableStateFlow(emptyList()),
+            dialogs = MutableStateFlow(emptyList()),
+            scriptPermissions = MutableStateFlow(emptyList()),
+            paymentNotices = MutableStateFlow(emptyList()),
+            groupNotices = groupNotices,
+            radarPresenceEvents = MutableSharedFlow(extraBufferCapacity = 4),
+            shouldPlayRadarPresenceSound = { false },
+            scriptTeleportRequests = MutableSharedFlow(extraBufferCapacity = 4),
+            playSound = { effect, _, _, _, channel, bucket ->
+                val _ = dispatched.add(DispatchedAudio(effect, channel, bucket))
+            },
+            groupNotificationRuleProvider = { gid: UUID -> if (gid == groupId) rule else GroupNotificationRule() },
+            localTimeProvider = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            selfNameProvider = { "Alex Resident" },
+        )
+        router.start()
+        runCurrent()
+
+        val routine = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Guild",
+            senderName = "Officer",
+            subject = "Weekly Update",
+            body = "Nothing urgent today",
+            timestampMs = 1_700_000_000_000L,
+        )
+        val negative = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Guild",
+            senderName = "Officer",
+            subject = "Deploy Raffle",
+            body = "Enter our giveaway raffle",
+            timestampMs = 1_700_000_001_000L,
+        )
+        val keywordMatch = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Guild",
+            senderName = "Officer",
+            subject = "Urgent Deploy",
+            body = "Region restart in 5m",
+            timestampMs = 1_700_000_002_000L,
+        )
+        val mentionMatch = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Guild",
+            senderName = "Officer",
+            subject = "Maintenance",
+            body = "Hey Alex, please review build",
+            timestampMs = 1_700_000_003_000L,
+        )
+
+        // 1. Routine notice is suppressed in MENTIONS_AND_KEYWORDS mode.
+        groupNotices.value = listOf(routine)
+        runCurrent()
+        assertTrue(dispatched.isEmpty())
+
+        // 2. Negative keyword suppresses even when a positive keyword is present.
+        groupNotices.value = listOf(routine, negative)
+        runCurrent()
+        assertTrue(dispatched.isEmpty())
+
+        // 3. Watched keyword notice escalates to KEYWORD_ALERT on KEYWORD_ALERTS with KEYWORD_ALERT cooldown.
+        groupNotices.value = listOf(routine, negative, keywordMatch)
+        runCurrent()
+        assertEquals(
+            listOf(
+                DispatchedAudio(
+                    effect = UiSoundEffect.KEYWORD_ALERT,
+                    channel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                    bucket = UiSoundCooldownBucket.KEYWORD_ALERT,
+                ),
+            ),
+            dispatched,
+        )
+
+        // 4. Avatar mention notice also escalates to KEYWORD_ALERT.
+        groupNotices.value = listOf(routine, negative, keywordMatch, mentionMatch)
+        runCurrent()
+        assertEquals(2, dispatched.size)
+        assertEquals(
+            DispatchedAudio(
+                effect = UiSoundEffect.KEYWORD_ALERT,
+                channel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                bucket = UiSoundCooldownBucket.KEYWORD_ALERT,
+            ),
+            dispatched.last(),
+        )
+    }
+
+    @Test
+    fun backgroundManagerRoutesCriticalGroupNoticeToKeywordAlertsBypassingCooldownAndPreservesDigestQueueing() {
+        val groupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        val rules = mapOf(
+            groupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+                positiveKeywords = "deploy",
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+        )
+
+        // 1. Routine group notice in BATCHED_DIGEST mode queues without immediate post.
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Alice",
+                subject = "Weekly Notes",
+                body = "Routine summary",
+                timestampMs = currentNowMs,
+            ),
+        )
+        assertTrue(poster.posted.isEmpty())
+
+        // 2. Critical group notice posts immediately on KEYWORD_ALERTS and bypasses cooldown.
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Officer",
+                subject = "Deploy Now",
+                body = "Server update starting",
+                timestampMs = currentNowMs + 500L,
+            ),
+        )
+        assertEquals(1, poster.postedCalls.size)
+        val firstCritical = poster.postedCalls.single()
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, firstCritical.snapshot.deliveryChannel)
+        assertEquals(false, firstCritical.silent)
+
+        // 3. A second critical group notice immediately after still bypasses notification cooldown.
+        currentNowMs += 500L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Officer",
+                subject = "Deploy Complete",
+                body = "Verify services",
+                timestampMs = currentNowMs,
+            ),
+        )
+        assertEquals(2, poster.postedCalls.size)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postedCalls.last().snapshot.deliveryChannel)
+        assertEquals(false, poster.postedCalls.last().silent)
+
+        // 4. Advancing past the digest interval still flushes the queued routine notice.
+        currentNowMs += 16L * 60_000L
+        manager.flushPendingGroupDigests(nowMs = currentNowMs)
+        assertEquals(3, poster.posted.size)
+        assertTrue(poster.posted.last().messages.any { it.text.contains("Weekly Notes") })
+    }
+
+    @Test
+    fun cancelPrimaryBackgroundNotificationsCancelsPendingGroupDigestsAndTimers() = runTest {
+        val groupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        val rules = mapOf(
+            groupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            scope = backgroundScope,
+        )
+
+        manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Queued before disconnect", currentNowMs))
+        val scheduledJob = manager.pendingGroupDigestFlushJobs[groupId]
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        assertTrue(scheduledJob != null && scheduledJob.isActive)
+
+        manager.cancelPrimaryBackgroundNotifications()
+
+        assertTrue(manager.pendingGroupDigests.isEmpty())
+        assertTrue(manager.pendingGroupDigestFlushJobs.isEmpty())
+        assertTrue(scheduledJob!!.isCancelled)
+
+        // Advancing past the digest interval must not post a stale card.
+        currentNowMs += 16L * 60_000L
+        advanceTimeBy(16L * 60_000L)
+        runCurrent()
+        manager.flushPendingGroupDigests(nowMs = currentNowMs)
+        assertTrue(poster.posted.isEmpty())
+    }
+
+    @Test
+    fun cancelAllBackgroundNotificationsCancelsPendingGroupDigestsAndTimers() = runTest {
+        val groupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        val rules = mapOf(
+            groupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            scope = backgroundScope,
+        )
+
+        manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Queued before account switch", currentNowMs))
+        val scheduledJob = manager.pendingGroupDigestFlushJobs[groupId]
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        assertTrue(scheduledJob != null && scheduledJob.isActive)
+
+        manager.cancelAllBackgroundNotifications()
+
+        assertTrue(manager.pendingGroupDigests.isEmpty())
+        assertTrue(manager.pendingGroupDigestFlushJobs.isEmpty())
+        assertTrue(scheduledJob!!.isCancelled)
+
+        currentNowMs += 16L * 60_000L
+        advanceTimeBy(16L * 60_000L)
+        runCurrent()
+        manager.flushPendingGroupDigests(nowMs = currentNowMs)
+        assertTrue(poster.posted.isEmpty())
+    }
+
+    @Test
+    fun logoutTransitionClearsPendingGroupDigestsViaObserver() = runTest {
+        val groupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        val sessionState = MutableStateFlow(ConnectionState.CONNECTED)
+        val rules = mapOf(
+            groupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            sessionStateFlow = sessionState,
+            scope = backgroundScope,
+        )
+        manager.start()
+        runCurrent()
+
+        manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Queued before logout", currentNowMs))
+        val scheduledJob = manager.pendingGroupDigestFlushJobs[groupId]
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        assertTrue(scheduledJob != null && scheduledJob.isActive)
+
+        sessionState.value = ConnectionState.LOGGING_OUT
+        runCurrent()
+
+        assertTrue(manager.pendingGroupDigests.isEmpty())
+        assertTrue(manager.pendingGroupDigestFlushJobs.isEmpty())
+        assertTrue(scheduledJob!!.isCancelled)
+
+        // Even if the session later reconnects and time advances, nothing stale is posted.
+        sessionState.value = ConnectionState.CONNECTED
+        currentNowMs += 16L * 60_000L
+        advanceTimeBy(16L * 60_000L)
+        runCurrent()
+        assertTrue(poster.posted.isEmpty())
+    }
+
+    @Test
+    fun flushPendingGroupDigestClearsBucketWhenDisconnectedOrLoggingOut() {
+        val groupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        val sessionState = MutableStateFlow(ConnectionState.CONNECTED)
+        val rules = mapOf(
+            groupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            sessionStateFlow = sessionState,
+        )
+
+        manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Queued while connected", currentNowMs))
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+
+        sessionState.value = ConnectionState.DISCONNECTED
+        currentNowMs += 16L * 60_000L
+        manager.flushPendingGroupDigests(nowMs = currentNowMs)
+
+        assertTrue(poster.posted.isEmpty())
+        assertTrue(manager.pendingGroupDigests.isEmpty())
+
+        // Reconnecting later must not revive the cleared bucket.
+        sessionState.value = ConnectionState.CONNECTED
+        manager.flushPendingGroupDigests(nowMs = currentNowMs + 60_000L)
+        assertTrue(poster.posted.isEmpty())
+
+        // Same cleanup guarantee when flushing directly under LOGGING_OUT.
+        manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(2L, groupId, "Bob", "Queued before logging out", currentNowMs))
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        sessionState.value = ConnectionState.LOGGING_OUT
+        currentNowMs += 16L * 60_000L
+        manager.flushPendingGroupDigests(nowMs = currentNowMs)
+
+        assertTrue(poster.posted.isEmpty())
+        assertTrue(manager.pendingGroupDigests.isEmpty())
+    }
+
+    @Test
+    fun flushPendingGroupDigestDefersWhileReconnectingOrConnectingAndFlushesOnConnected() = runTest {
+        val groupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        val sessionState = MutableStateFlow(ConnectionState.CONNECTED)
+        val rules = mapOf(
+            groupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            sessionStateFlow = sessionState,
+            scope = backgroundScope,
+        )
+        manager.start()
+        runCurrent()
+
+        manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Deferred during reconnect", currentNowMs))
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+
+        // Transient reconnect suppresses posting when the digest window elapses without dropping the bucket.
+        sessionState.value = ConnectionState.RECONNECTING
+        currentNowMs += 16L * 60_000L
+        advanceTimeBy(16L * 60_000L)
+        runCurrent()
+
+        assertTrue(poster.posted.isEmpty())
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+
+        // CONNECTING also defers without posting or dropping the bucket.
+        sessionState.value = ConnectionState.CONNECTING
+        manager.flushPendingGroupDigests(nowMs = currentNowMs)
+        assertTrue(poster.posted.isEmpty())
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+
+        // Transitioning back to CONNECTED triggers a flush of the deferred bucket.
+        sessionState.value = ConnectionState.CONNECTED
+        runCurrent()
+
+        assertEquals(1, poster.posted.size)
+        assertEquals("Deferred during reconnect", poster.posted.single().messages.single().text)
+        assertFalse(manager.pendingGroupDigests.containsKey(groupId))
+    }
+
+    @Test
+    fun flushPendingGroupDigestClearsBucketUnderDoNotDisturbOrDisabledGroupNotifications() {
+        val groupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        val notifyGroupChat = MutableStateFlow(true)
+        val rules = mapOf(
+            groupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            notifyGroupChat = notifyGroupChat,
+        )
+
+        // 1. Do Not Disturb clears the pending bucket so turning DND off later does not post stale entries.
+        manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Suppressed by DND", currentNowMs))
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+
+        manager.session.setDoNotDisturb(true)
+        currentNowMs += 16L * 60_000L
+        manager.flushPendingGroupDigests(nowMs = currentNowMs)
+
+        assertTrue(poster.posted.isEmpty())
+        assertTrue(manager.pendingGroupDigests.isEmpty())
+
+        manager.session.setDoNotDisturb(false)
+        manager.flushPendingGroupDigests(nowMs = currentNowMs + 60_000L)
+        assertTrue(poster.posted.isEmpty())
+
+        // 2. Disabling group chat notifications clears the pending bucket as well.
+        manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(2L, groupId, "Bob", "Suppressed by toggle", currentNowMs))
+        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+
+        notifyGroupChat.value = false
+        currentNowMs += 16L * 60_000L
+        manager.flushPendingGroupDigests(nowMs = currentNowMs)
+
+        assertTrue(poster.posted.isEmpty())
+        assertTrue(manager.pendingGroupDigests.isEmpty())
+
+        notifyGroupChat.value = true
+        manager.flushPendingGroupDigests(nowMs = currentNowMs + 60_000L)
+        assertTrue(poster.posted.isEmpty())
     }
 }

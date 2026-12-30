@@ -130,6 +130,20 @@ internal fun resolveEepCameraExposureBoundsImpl(
     )
 }
 
+internal fun resolveAdaptiveExposureEnabledImpl(
+    requestedEnabled: Boolean,
+    es3Supported: Boolean,
+    batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
+    capOptionalPostFx: Boolean,
+    allowOptionalPostFx: Boolean,
+): Boolean = requestedEnabled &&
+    es3Supported &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    !capOptionalPostFx &&
+    allowOptionalPostFx
+
 internal fun resolveCameraExposureImpl(
     adaptiveExposureEnabled: Boolean,
     adaptiveExposureEv: Float,

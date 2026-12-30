@@ -272,7 +272,7 @@ internal fun RadarElevationBadge(
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         modifier = modifier.testTag("radar_elevation_badge"),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = containerColor,
         borderColor = borderColor,
     ) {
@@ -373,7 +373,7 @@ internal fun RadarDistanceChip(
         modifier = modifier
             .testTag("radar_distance_chip")
             .semantics { stateDescription = bandLabel },
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = chipColors.containerColor,
         borderColor = chipColors.borderColor,
     ) {
@@ -567,7 +567,7 @@ internal fun RadarModerationBar(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = barBg,
         borderColor = cs.error,
     ) {
