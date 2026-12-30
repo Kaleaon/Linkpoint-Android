@@ -4594,7 +4594,9 @@ fi
         self.assertIn("schedule", triggers)
         self.assertIn("workflow_dispatch", triggers)
 
+        self.assertEqual(list(workflow["jobs"].keys()), ["refresh-pss-soak-baseline", "promote-pss-soak-baseline"])
         job = workflow["jobs"]["refresh-pss-soak-baseline"]
+        self.assertEqual(job.get("permissions"), {"contents": "read"})
         steps = job["steps"]
         gradle_run = next(
             str(s.get("run") or "")
@@ -4688,6 +4690,31 @@ fi
             require_stats=True,
         )
 
+        promote_job = workflow["jobs"]["promote-pss-soak-baseline"]
+        self.assertEqual(promote_job.get("needs"), ["refresh-pss-soak-baseline"])
+        self.assertEqual(promote_job.get("environment"), "pr-automation")
+        self.assertEqual(
+            promote_job.get("permissions"),
+            {"contents": "write", "pull-requests": "write"},
+        )
+        self.assertIn("github.ref == 'refs/heads/main'", str(promote_job.get("if") or ""))
+        promote_steps = promote_job["steps"]
+        promote_runs = "\n".join(str(s.get("run") or "") for s in promote_steps if isinstance(s, dict))
+        self.assertNotIn("./gradlew", promote_runs)
+        self.assertNotIn("gh pr merge", promote_runs)
+        self.assertIn("--require-run-provenance", promote_runs)
+        self.assertIn("tools/ci/promote_device_baselines.py", promote_runs)
+        self.assertIn("chore/promote-device-baselines-pss-soak", promote_runs)
+        download_steps = [
+            s for s in promote_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/download-artifact@")
+        ]
+        self.assertEqual(len(download_steps), 1)
+        self.assertEqual(
+            download_steps[0]["with"]["name"],
+            "pss-soak-baseline-candidate-${{ github.run_attempt }}",
+        )
+
     def test_thermal_stability_baseline_refresh_workflow_is_read_only_and_records_provenance(self) -> None:
         self.assertTrue(THERMAL_STABILITY_BASELINE_REFRESH_YML.is_file())
         workflow = _load_workflow(THERMAL_STABILITY_BASELINE_REFRESH_YML)
@@ -4699,7 +4726,12 @@ fi
         self.assertIn("soft_threshold_pct", dispatch_inputs)
         self.assertIn("hard_threshold_pct", dispatch_inputs)
 
+        self.assertEqual(
+            list(workflow["jobs"].keys()),
+            ["refresh-thermal-stability-baseline", "promote-thermal-stability-baseline"],
+        )
         job = workflow["jobs"]["refresh-thermal-stability-baseline"]
+        self.assertEqual(job.get("permissions"), {"contents": "read"})
         steps = job["steps"]
         gradle_run = next(
             str(s.get("run") or "")
@@ -4804,6 +4836,31 @@ fi
             require_stats=True,
         )
 
+        promote_job = workflow["jobs"]["promote-thermal-stability-baseline"]
+        self.assertEqual(promote_job.get("needs"), ["refresh-thermal-stability-baseline"])
+        self.assertEqual(promote_job.get("environment"), "pr-automation")
+        self.assertEqual(
+            promote_job.get("permissions"),
+            {"contents": "write", "pull-requests": "write"},
+        )
+        self.assertIn("github.ref == 'refs/heads/main'", str(promote_job.get("if") or ""))
+        promote_steps = promote_job["steps"]
+        promote_runs = "\n".join(str(s.get("run") or "") for s in promote_steps if isinstance(s, dict))
+        self.assertNotIn("./gradlew", promote_runs)
+        self.assertNotIn("gh pr merge", promote_runs)
+        self.assertIn("--require-run-provenance", promote_runs)
+        self.assertIn("tools/ci/promote_device_baselines.py", promote_runs)
+        self.assertIn("chore/promote-device-baselines-thermal-stability", promote_runs)
+        download_steps = [
+            s for s in promote_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/download-artifact@")
+        ]
+        self.assertEqual(len(download_steps), 1)
+        self.assertEqual(
+            download_steps[0]["with"]["name"],
+            "thermal-stability-baseline-candidate-${{ github.run_attempt }}",
+        )
+
     def test_benchmark_baseline_refresh_omits_duplicate_gmd_jobs(self) -> None:
         wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
         self.assertEqual(wf.get("permissions"), {"contents": "read"})
@@ -4839,7 +4896,11 @@ fi
         self.assertEqual(inputs["p95_hard_threshold_pct"]["default"], "120")
 
         jobs = wf["jobs"]
-        self.assertEqual(list(jobs.keys()), ["refresh-macrobenchmark-baseline"])
+        self.assertEqual(
+            list(jobs.keys()),
+            ["refresh-macrobenchmark-baseline", "promote-macrobenchmark-baseline"],
+        )
+        self.assertEqual(jobs["refresh-macrobenchmark-baseline"].get("permissions"), {"contents": "read"})
         steps = jobs["refresh-macrobenchmark-baseline"]["steps"]
         runs = "\n".join(str(s.get("run") or "") for s in steps if isinstance(s, dict))
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", runs)
@@ -4908,6 +4969,31 @@ fi
             require_stats=False,
         )
 
+        promote_job = jobs["promote-macrobenchmark-baseline"]
+        self.assertEqual(promote_job.get("needs"), ["refresh-macrobenchmark-baseline"])
+        self.assertEqual(promote_job.get("environment"), "pr-automation")
+        self.assertEqual(
+            promote_job.get("permissions"),
+            {"contents": "write", "pull-requests": "write"},
+        )
+        self.assertIn("github.ref == 'refs/heads/main'", str(promote_job.get("if") or ""))
+        promote_steps = promote_job["steps"]
+        promote_runs = "\n".join(str(s.get("run") or "") for s in promote_steps if isinstance(s, dict))
+        self.assertNotIn("./gradlew", promote_runs)
+        self.assertNotIn("gh pr merge", promote_runs)
+        self.assertIn("--require-run-provenance", promote_runs)
+        self.assertIn("tools/ci/promote_device_baselines.py", promote_runs)
+        self.assertIn("chore/promote-device-baselines-emulator-macrobenchmark", promote_runs)
+        download_steps = [
+            s for s in promote_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/download-artifact@")
+        ]
+        self.assertEqual(len(download_steps), 1)
+        self.assertEqual(
+            download_steps[0]["with"]["name"],
+            "macrobenchmark-baseline-candidate-${{ github.run_attempt }}",
+        )
+
     def test_baseline_profile_refresh_workflow_is_read_only_and_targets_generator(self) -> None:
         wf_path = REPO_ROOT / ".github" / "workflows" / "baseline-profile-refresh.yml"
         self.assertTrue(wf_path.is_file(), f"Missing {wf_path}")
@@ -4918,7 +5004,8 @@ fi
         self.assertIn("workflow_dispatch", triggers)
 
         jobs = wf["jobs"]
-        self.assertEqual(list(jobs.keys()), ["generate-baseline-profile"])
+        self.assertEqual(list(jobs.keys()), ["generate-baseline-profile", "promote-baseline-profile"])
+        self.assertEqual(jobs["generate-baseline-profile"].get("permissions"), {"contents": "read"})
         steps = jobs["generate-baseline-profile"]["steps"]
         runs = "\n".join(str(s.get("run") or "") for s in steps if isinstance(s, dict))
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", runs)
@@ -4996,6 +5083,31 @@ fi
             fallback_scope=None,
             required_test_step_id="baseline-profile-generate",
             require_stats=False,
+        )
+
+        promote_job = jobs["promote-baseline-profile"]
+        self.assertEqual(promote_job.get("needs"), ["generate-baseline-profile"])
+        self.assertEqual(promote_job.get("environment"), "pr-automation")
+        self.assertEqual(
+            promote_job.get("permissions"),
+            {"contents": "write", "pull-requests": "write"},
+        )
+        self.assertIn("github.ref == 'refs/heads/main'", str(promote_job.get("if") or ""))
+        promote_steps = promote_job["steps"]
+        promote_runs = "\n".join(str(s.get("run") or "") for s in promote_steps if isinstance(s, dict))
+        self.assertNotIn("./gradlew", promote_runs)
+        self.assertNotIn("gh pr merge", promote_runs)
+        self.assertIn("->**(**)**", promote_runs)
+        self.assertIn("tools/ci/promote_device_baselines.py", promote_runs)
+        self.assertIn("chore/promote-device-baselines-profile", promote_runs)
+        download_steps = [
+            s for s in promote_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/download-artifact@")
+        ]
+        self.assertEqual(len(download_steps), 1)
+        self.assertEqual(
+            download_steps[0]["with"]["name"],
+            "baseline-profile-candidate-${{ github.run_attempt }}",
         )
 
     def test_benchmarks_job_wires_targeted_p95_confirmation_rerun_and_stays_required(self) -> None:
