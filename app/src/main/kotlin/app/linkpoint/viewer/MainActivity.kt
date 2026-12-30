@@ -893,6 +893,7 @@ class MainActivity :
             val result = FlickrOAuthColdStartCompleter.complete(
                 prefs = host.prefs,
                 callback = callback,
+                http = host.publicHttp,
             )
             val toastMessage = when (result) {
                 is FlickrOAuthColdStartResult.Connected -> {

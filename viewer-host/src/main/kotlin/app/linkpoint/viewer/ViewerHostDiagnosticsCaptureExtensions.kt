@@ -439,6 +439,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     }
     if (aggressive) {
         terrainTilePipeline.clear()
+        clearGridHealthProbeCache()
         cancelAppSearchFriendsSync(resetCache = false)
         scope.launch(Dispatchers.IO) {
             appSearchIndexManager.close()
