@@ -3321,7 +3321,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Kanaleinstellungen öffnen</string>
     <string name="sound_notif_dnd_rotation_guard_title">Bitte-nicht-stören-Ausnahme wird zurückgesetzt</string>
     <string name="sound_notif_os_settings">OS-Einstellungen</string>
-    <string name="sound_notif_panel_subtitle">5 einheitliche Android-Kanäle</string>
+    <string name="sound_notif_panel_subtitle">15 einheitliche Android-Kanäle</string>
     <string name="sound_notif_panel_title">Benachrichtigungshinweise &amp; Töne</string>
     <string name="sound_notif_picker_title">Ton wählen für %1$s</string>
     <string name="sound_notif_preview">Vorschau</string>
