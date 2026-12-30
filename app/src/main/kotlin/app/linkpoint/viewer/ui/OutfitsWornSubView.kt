@@ -604,6 +604,7 @@ internal fun OutfitsWornSubView(
                     containerColor = cs.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -626,24 +627,24 @@ internal fun OutfitsWornSubView(
                         Icon(
                             imageVector = LinkpointIcons.Status.HealthSafety,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.outfits_diagnostics_section_title),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             Text(
                                 text = stringResource(R.string.outfits_diagnostics_section_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                         Icon(
                             imageVector = if (diagnosticsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -662,6 +663,7 @@ internal fun OutfitsWornSubView(
 
                 item(key = "avatar_health_shortcut", span = { GridItemSpan(maxLineSpan) }) {
                     ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                        val frostedCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -670,18 +672,18 @@ internal fun OutfitsWornSubView(
                             Icon(
                                 imageVector = LinkpointIcons.Status.HealthSafety,
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = frostedCs.primary,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.world_avatar_health_title),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = cs.onSurface,
+                                    color = frostedCs.onSurface,
                                 )
                                 Text(
                                     text = stringResource(R.string.outfits_avatar_health_card_subtitle),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                 )
                             }
                             ThemedButton(
@@ -929,6 +931,7 @@ private fun CurrentlyWornWearableRow(
     val rowModifier = Modifier.testTag("worn_wearable_row_${worn.wearableType.name.lowercase()}_${worn.itemId}")
     val rowContainerColor = if (isSelected) cs.secondaryContainer else cs.surfaceContainerLow
     val rowContent: @Composable () -> Unit = {
+        val contentCs = MaterialTheme.colorScheme
         AdaptiveContentActionRow(
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -944,7 +947,7 @@ private fun CurrentlyWornWearableRow(
                     Text(
                         text = slotSubtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -955,7 +958,7 @@ private fun CurrentlyWornWearableRow(
                     icon = LinkpointIcons.Action.Edit,
                     actionLabel = editActionLabel,
                     entityName = label,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     iconSize = 18.dp,
                     onClick = onEdit,
                     modifier = Modifier

@@ -308,6 +308,7 @@ fun ClearHistorySheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag(CLEAR_HISTORY_SHEET_TAG),
         footer = {
+            val contentCs = MaterialTheme.colorScheme
             AdaptiveActionButtonGroup(
                 horizontalSpacing = density.listSpacing,
                 verticalSpacing = density.compactSpacing,
@@ -331,7 +332,7 @@ fun ClearHistorySheet(
                     enabled = selectedCount > 0 && !isClearing,
                     variant = ThemedButtonVariant.PRIMARY,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
+                        containerColor = contentCs.error,
                         contentColor = destructiveContent,
                     ),
                     modifier = itemModifier

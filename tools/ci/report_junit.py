@@ -453,6 +453,30 @@ MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
 MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 100.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
+MAX_PROVENANCE_LOGIN_ELAPSED_MS = 3000.0
+TELEPORT_OPERATION_NAMES = frozenset({
+    "inter_region_teleport",
+    "inter_region_teleport_out",
+    "inter_region_teleport_back",
+    "inter_region_teleport_home",
+    "teleport_to_neighbour",
+    "teleport_offer_arrival",
+    "local_teleport",
+})
+INTER_REGION_TELEPORT_OPERATION_NAMES = frozenset({
+    "inter_region_teleport",
+    "inter_region_teleport_out",
+    "inter_region_teleport_back",
+    "inter_region_teleport_home",
+    "teleport_to_neighbour",
+    "teleport_offer_arrival",
+})
+MAX_PROVENANCE_TELEPORT_ELAPSED_MS = 20000.0
+TELEPORT_PEER_OUTLIER_RATIO = 5.0
+TELEPORT_PEER_OUTLIER_MIN_MS = 15000.0
+MAX_PROVENANCE_CHAT_ECHO_ELAPSED_MS = 5000.0
+CHAT_ECHO_PEER_OUTLIER_RATIO = 10.0
+CHAT_ECHO_PEER_OUTLIER_MIN_MS = 2000.0
 HANDSHAKE_OPERATION_NAMES = frozenset({"region_handshake", "relogin_region_handshake"})
 MIN_HANDSHAKE_BASELINE_ELAPSED_MS = 1.0
 MIN_PROVENANCE_REGION_HANDSHAKE_MS = MIN_HANDSHAKE_BASELINE_ELAPSED_MS
@@ -555,6 +579,7 @@ def resolve_latency_noise_floor(
     min_delta_rel_cap=DEFAULT_LATENCY_MIN_DELTA_REL_CAP,
     min_abs_floor=MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
     allow_uncapped=False,
+    zero_baseline_max_floor=MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS,
 ):
     """Resolve the effective absolute noise floor (ms) for a live-latency metric.
 
@@ -568,7 +593,12 @@ def resolve_latency_noise_floor(
     (defaulting to ``MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS``, while preserving
     tighter explicit ``metric_override`` values). Explicit
     ``allowUncappedNoiseFloor`` opt-out entries remain bounded by
-    ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
+    ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``. For zero ``base_ms`` when
+    ``allow_uncapped`` is ``False`` and ``zero_baseline_max_floor`` is not
+    ``None``, the floor is capped by ``zero_baseline_max_floor`` (defaulting to
+    ``MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS`` for operation timings; callers
+    evaluating ``lastPingRttMs`` pass ``zero_baseline_max_floor=None`` so
+    ``pingRttMinDeltaMs`` is honored on loopback ``0.0 ms`` baselines).
     """
     if metric_override is not None:
         base_floor = max(0.0, float(metric_override))
@@ -581,8 +611,8 @@ def resolve_latency_noise_floor(
             return min(base_floor, max(abs(base_val) * float(min_delta_rel_cap), bounded_min_abs))
         if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
             return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
-    elif not allow_uncapped:
-        return min(base_floor, MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS)
+    elif not allow_uncapped and zero_baseline_max_floor is not None:
+        return min(base_floor, max(0.0, float(zero_baseline_max_floor)))
     return base_floor
 
 
@@ -854,6 +884,10 @@ def validate_latency_baseline_document(
 
     placeholder_login_keys = []
     sub_ms_handshake_entries = []
+    login_retry_outlier_entries = []
+    teleport_entries = []
+    inter_region_teleport_entries = []
+    chat_echo_entries = []
 
     for key, entry in metrics.items():
         if not isinstance(key, str) or not key.strip():
@@ -871,18 +905,29 @@ def validate_latency_baseline_document(
             non_negative=True,
         )
         operation_name = key.rsplit("::", 1)[-1].strip().lower()
-        if "login" in operation_name and math.isclose(
+        is_login_op = "login" in operation_name and operation_name not in HANDSHAKE_OPERATION_NAMES
+        if is_login_op and math.isclose(
             entry_elapsed,
             PLACEHOLDER_LOGIN_ELAPSED_MS,
             rel_tol=0.0,
             abs_tol=1e-9,
         ):
             placeholder_login_keys.append(key)
+        if is_login_op and entry_elapsed >= MAX_PROVENANCE_LOGIN_ELAPSED_MS:
+            login_retry_outlier_entries.append((key, entry_elapsed))
         if (
             operation_name in HANDSHAKE_OPERATION_NAMES
             and entry_elapsed < MIN_HANDSHAKE_BASELINE_ELAPSED_MS
         ):
             sub_ms_handshake_entries.append((key, entry_elapsed))
+        if operation_name in TELEPORT_OPERATION_NAMES or (
+            "teleport" in operation_name and "delivery" not in operation_name
+        ):
+            teleport_entries.append((key, entry_elapsed))
+            if operation_name in INTER_REGION_TELEPORT_OPERATION_NAMES:
+                inter_region_teleport_entries.append((key, entry_elapsed))
+        if operation_name == "chat_echo":
+            chat_echo_entries.append((key, entry_elapsed))
         allow_zero_elapsed = False
         if "allowZeroElapsedMs" in entry:
             raw_allow_zero = entry["allowZeroElapsedMs"]
@@ -1039,6 +1084,44 @@ def validate_latency_baseline_document(
             "refresh the baseline from a live CI run before enabling --require-run-provenance"
         )
 
+    teleport_outlier_entries = []
+    seen_teleport_outliers = set()
+    for key, val in teleport_entries:
+        if val > MAX_PROVENANCE_TELEPORT_ELAPSED_MS:
+            teleport_outlier_entries.append((key, val, f"> {MAX_PROVENANCE_TELEPORT_ELAPSED_MS:.1f}ms"))
+            seen_teleport_outliers.add(key)
+    if len(inter_region_teleport_entries) >= 2:
+        for idx, (key, val) in enumerate(inter_region_teleport_entries):
+            if key in seen_teleport_outliers:
+                continue
+            peer_vals = [v for j, (_, v) in enumerate(inter_region_teleport_entries) if j != idx]
+            peer_median = float(statistics.median(peer_vals))
+            peer_limit = max(peer_median * TELEPORT_PEER_OUTLIER_RATIO, TELEPORT_PEER_OUTLIER_MIN_MS)
+            if val > peer_limit:
+                teleport_outlier_entries.append(
+                    (key, val, f"> {peer_limit:.1f}ms (peer median {peer_median:.1f}ms)")
+                )
+                seen_teleport_outliers.add(key)
+
+    chat_echo_outlier_entries = []
+    seen_chat_echo_outliers = set()
+    for key, val in chat_echo_entries:
+        if val > MAX_PROVENANCE_CHAT_ECHO_ELAPSED_MS:
+            chat_echo_outlier_entries.append((key, val, f"> {MAX_PROVENANCE_CHAT_ECHO_ELAPSED_MS:.1f}ms"))
+            seen_chat_echo_outliers.add(key)
+    if len(chat_echo_entries) >= 2:
+        for idx, (key, val) in enumerate(chat_echo_entries):
+            if key in seen_chat_echo_outliers:
+                continue
+            peer_vals = [v for j, (_, v) in enumerate(chat_echo_entries) if j != idx]
+            peer_median = float(statistics.median(peer_vals))
+            peer_limit = max(peer_median * CHAT_ECHO_PEER_OUTLIER_RATIO, CHAT_ECHO_PEER_OUTLIER_MIN_MS)
+            if val > peer_limit:
+                chat_echo_outlier_entries.append(
+                    (key, val, f"> {peer_limit:.1f}ms (peer median {peer_median:.1f}ms)")
+                )
+                seen_chat_echo_outliers.add(key)
+
     if require_run_provenance and not has_pending_calibration and sub_ms_handshake_entries:
         sample_items = ", ".join(
             f"{k!r} ({val:.3f}ms)" for k, val in sub_ms_handshake_entries[:5]
@@ -1055,6 +1138,52 @@ def validate_latency_baseline_document(
             "pass --require-run-provenance"
         )
 
+    if require_run_provenance and not has_pending_calibration and login_retry_outlier_entries:
+        sample_items = ", ".join(
+            f"{k!r} ({val:.1f}ms)" for k, val in login_retry_outlier_entries[:5]
+        )
+        suffix = (
+            f", ... (+{len(login_retry_outlier_entries) - 5} more)"
+            if len(login_retry_outlier_entries) > 5
+            else ""
+        )
+        raise ValueError(
+            f"Latency baseline file {source!r} contains {len(login_retry_outlier_entries)} "
+            f"login retry outlier(s) (>= {MAX_PROVENANCE_LOGIN_ELAPSED_MS:.1f} ms) "
+            f"({sample_items}{suffix}); retry-inflated login timings cannot pass "
+            "--require-run-provenance"
+        )
+
+    if require_run_provenance and not has_pending_calibration and teleport_outlier_entries:
+        sample_items = ", ".join(
+            f"{k!r} ({val:.1f}ms, {reason})" for k, val, reason in teleport_outlier_entries[:5]
+        )
+        suffix = (
+            f", ... (+{len(teleport_outlier_entries) - 5} more)"
+            if len(teleport_outlier_entries) > 5
+            else ""
+        )
+        raise ValueError(
+            f"Latency baseline file {source!r} contains {len(teleport_outlier_entries)} "
+            f"teleport stall outlier(s) ({sample_items}{suffix}); stall-inflated teleport "
+            "timings cannot pass --require-run-provenance"
+        )
+
+    if require_run_provenance and not has_pending_calibration and chat_echo_outlier_entries:
+        sample_items = ", ".join(
+            f"{k!r} ({val:.1f}ms, {reason})" for k, val, reason in chat_echo_outlier_entries[:5]
+        )
+        suffix = (
+            f", ... (+{len(chat_echo_outlier_entries) - 5} more)"
+            if len(chat_echo_outlier_entries) > 5
+            else ""
+        )
+        raise ValueError(
+            f"Latency baseline file {source!r} contains {len(chat_echo_outlier_entries)} "
+            f"chat_echo stall outlier(s) ({sample_items}{suffix}); stall-inflated chat_echo "
+            "timings cannot pass --require-run-provenance"
+        )
+
     if (
         has_pending_calibration
         and expected_instrumentation_sha256 is not None
@@ -1062,6 +1191,9 @@ def validate_latency_baseline_document(
         and isinstance(commit_info.get("instrumentationSha256"), str)
         and commit_info["instrumentationSha256"].strip() == expected_instrumentation_sha256
         and not sub_ms_handshake_entries
+        and not login_retry_outlier_entries
+        and not teleport_outlier_entries
+        and not chat_echo_outlier_entries
     ):
         raise ValueError(
             f"Latency baseline file {source!r} already matches instrumentationSha256 "
@@ -1364,6 +1496,7 @@ def _compare_ms_metric(
     min_delta_rel_cap,
     min_abs_floor=MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
     allow_uncapped,
+    zero_baseline_max_floor=MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS,
 ):
     effective_min_delta = resolve_latency_noise_floor(
         base_ms,
@@ -1372,10 +1505,13 @@ def _compare_ms_metric(
         min_delta_rel_cap=min_delta_rel_cap,
         min_abs_floor=min_abs_floor,
         allow_uncapped=allow_uncapped,
+        zero_baseline_max_floor=zero_baseline_max_floor,
     )
     delta_ms = float(current_ms) - float(base_ms)
     if base_ms > 0:
         delta_pct = (delta_ms / float(base_ms)) * 100.0
+    elif zero_baseline_max_floor is None and effective_min_delta > 0.0:
+        delta_pct = 0.0 if delta_ms <= 0 else (delta_ms / effective_min_delta) * 100.0
     else:
         delta_pct = 0.0 if delta_ms <= 0 else float("inf")
 
@@ -1947,6 +2083,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                         min_delta_rel_cap=float(t_base.get("minDeltaRelCap", default_rel_cap)),
                         min_abs_floor=float(t_base.get("minAbsNoiseFloorMs", default_min_abs_floor)),
                         allow_uncapped=bool(t_base.get("allowUncappedNoiseFloor", False)),
+                        zero_baseline_max_floor=None,
                     )
                 )
             else:

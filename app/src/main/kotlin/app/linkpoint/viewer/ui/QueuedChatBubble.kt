@@ -135,6 +135,7 @@ internal fun QueuedChatBubble(
                 )
                 .testTag("chat_queued_surface_${queued.clientId}"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .padding(start = rowSurfaceStyle.startAccentBarWidth)
@@ -147,7 +148,7 @@ internal fun QueuedChatBubble(
                         chatFontSize,
                         dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current,
                     ),
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {
                     Row(

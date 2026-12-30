@@ -33,6 +33,7 @@ import app.linkpoint.viewer.theme.brutalistAwareBorderColor
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
 
 /** Logical section roles on [SettingsScreen] so each theme + preset group assigns distinct semantic accents. */
 enum class SettingsSectionRole {
@@ -209,7 +210,10 @@ fun resolveSettingsAccentBadgeColors(
         ColorContrast.ensureMinContrast(fg = rawBg, bg = textAnchor, minRatio = look.textFloor)
     }
     val fg = ColorContrast.ensureMinContrast(accent, bg, look.textFloor)
-    val border = if (layout.navChrome == NavChrome.TOP_PIVOT) {
+    val border = if (
+        layout.navChrome == NavChrome.TOP_PIVOT ||
+        shouldSuppressTonalSurfaceBorder(look = look, useDefaultBorder = true, border = null)
+    ) {
         null
     } else {
         look.borderStroke(color = look.brutalistAwareBorderColor(accent, alpha = 0.55f), containerColor = bg)

@@ -98,7 +98,6 @@ fun ContactSheetStudioSheet(
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = LocalLinkpointDensity.current
     val scope = rememberCoroutineScope()
@@ -242,6 +241,7 @@ fun ContactSheetStudioSheet(
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "contact_sheet_backdrop",
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val sheetSpec = LocalAdaptiveSheetSpec.current
         val useCompactUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         val bodyScrollState = rememberScrollState()
@@ -260,7 +260,7 @@ fun ContactSheetStudioSheet(
                     Text(
                         text = sheetTitle,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
@@ -268,7 +268,7 @@ fun ContactSheetStudioSheet(
                     Text(
                         text = sheetSubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("contact_sheet_subtitle"),
@@ -282,7 +282,7 @@ fun ContactSheetStudioSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.action_close),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }

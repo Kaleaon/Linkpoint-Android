@@ -2,6 +2,8 @@
     <string name="app_functions_error_cancelled">AppFunction execution was cancelled.</string>
     <string name="app_functions_error_disabled">On-device AppFunctions are disabled in Linkpoint\'s Agent Control Center.</string>
     <string name="app_functions_error_disallowed_routine_tool">Blocked: Quick Routine \'%1$s\' contains tool \'%2$s\' which is not permitted via AppFunctions.</string>
+    <string name="app_functions_error_external_routine_timeout">Routine execution exceeded broadcast wait timeout and continues in background.</string>
+    <string name="app_functions_error_external_routine_unexpected">Unexpected error while handling external routine broadcast.</string>
     <string name="app_functions_error_kill_switch_engaged">Blocked: Linkpoint Emergency Kill Switch is engaged.</string>
     <string name="app_functions_error_missing_routine_selector">Provide \'routineId\' or \'routineName\'. Available routines: %1$s</string>
     <string name="app_functions_error_routine_already_running">Another Quick Routine (\'%1$s\') is already running.</string>

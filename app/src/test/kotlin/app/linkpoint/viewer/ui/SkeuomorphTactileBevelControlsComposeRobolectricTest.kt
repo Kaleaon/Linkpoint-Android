@@ -2576,4 +2576,139 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun skeuomorphFloaterCaptionButtonsAndDefaultControlsUseCalibratedRimAndPropagateDisabledState() {
+        var useLight by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack, highContrastOverride = highContrast) {
+                val look = LocalLinkpointLook.current
+                val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                val borderlessChrome = chrome.copy(actionButtonBorderWidth = 0.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FloaterCaptionButton(
+                        chrome = borderlessChrome,
+                        icon = Icons.Filled.MoreVert,
+                        contentDescription = "Enabled floater action",
+                        onClick = {},
+                        enabled = true,
+                        chromeTestTag = "floater_caption_enabled",
+                    )
+                    FloaterCaptionButton(
+                        chrome = borderlessChrome,
+                        icon = Icons.Filled.MoreVert,
+                        contentDescription = "Disabled floater action",
+                        onClick = {},
+                        enabled = false,
+                        chromeTestTag = "floater_caption_disabled",
+                    )
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        enabled = true,
+                        modifier = Modifier.testTag("tonal_rim_enabled"),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Enabled tonal")
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("tonal_rim_disabled"),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Disabled tonal")
+                    }
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            for (hc in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    pack = LayoutPacks.SKEUOMORPH
+                    useLight = light
+                    highContrast = hc
+                }
+                composeRule.waitForIdle()
+
+                val (enabledFloaterRounded, _) = collectBevelElementsBetweenLayouts(
+                    descendantLayout = composeRule
+                        .onNodeWithContentDescription("Enabled floater action", useUnmergedTree = true)
+                        .fetchSemanticsNode()
+                        .layoutInfo,
+                    ancestorLayout = composeRule
+                        .onNodeWithTag("floater_caption_enabled", useUnmergedTree = true)
+                        .fetchSemanticsNode()
+                        .layoutInfo,
+                )
+                val enabledFloaterBevel = enabledFloaterRounded.single()
+                assertNull(
+                    "FloaterCaptionButton must not override rimColor with raw outlineVariant (light=$light, hc=$hc)",
+                    enabledFloaterBevel.rimColor,
+                )
+                assertTrue("Enabled FloaterCaptionButton must draw calibrated rim (light=$light, hc=$hc)", enabledFloaterBevel.drawRim)
+                assertTrue("Enabled FloaterCaptionButton must propagate enabled = true (light=$light, hc=$hc)", enabledFloaterBevel.enabled)
+
+                val (disabledFloaterRounded, _) = collectBevelElementsBetweenLayouts(
+                    descendantLayout = composeRule
+                        .onNodeWithContentDescription("Disabled floater action", useUnmergedTree = true)
+                        .fetchSemanticsNode()
+                        .layoutInfo,
+                    ancestorLayout = composeRule
+                        .onNodeWithTag("floater_caption_disabled", useUnmergedTree = true)
+                        .fetchSemanticsNode()
+                        .layoutInfo,
+                )
+                val disabledFloaterBevel = disabledFloaterRounded.single()
+                assertNull(
+                    "Disabled FloaterCaptionButton must use default calibrated rimColor (light=$light, hc=$hc)",
+                    disabledFloaterBevel.rimColor,
+                )
+                assertTrue("Disabled FloaterCaptionButton must keep drawRim = true (light=$light, hc=$hc)", disabledFloaterBevel.drawRim)
+                assertFalse("Disabled FloaterCaptionButton must propagate enabled = false (light=$light, hc=$hc)", disabledFloaterBevel.enabled)
+
+                val enabledTonalBevel = collectRoundedBevels(
+                    composeRule.onNodeWithTag("tonal_rim_enabled").fetchSemanticsNode(),
+                ).single()
+                assertNull("Enabled ThemedFilledTonalIconButton must use default calibrated rimColor (light=$light, hc=$hc)", enabledTonalBevel.rimColor)
+                assertTrue(enabledTonalBevel.drawRim)
+                assertTrue(enabledTonalBevel.enabled)
+
+                val disabledTonalBevel = collectRoundedBevels(
+                    composeRule.onNodeWithTag("tonal_rim_disabled").fetchSemanticsNode(),
+                ).single()
+                assertNull("Disabled ThemedFilledTonalIconButton must use default calibrated rimColor (light=$light, hc=$hc)", disabledTonalBevel.rimColor)
+                assertTrue(disabledTonalBevel.drawRim)
+                assertFalse(disabledTonalBevel.enabled)
+            }
+        }
+
+        // Sharp retro bevel packs must preserve retroBevelChrome / bevel3DFrame without RoundedTactileBevelElement.
+        composeRule.runOnUiThread {
+            pack = LayoutPacks.WIN95
+            useLight = true
+            highContrast = false
+        }
+        composeRule.waitForIdle()
+        val (win95Rounded, win95Sharp) = collectBevelElementsBetweenLayouts(
+            descendantLayout = composeRule
+                .onNodeWithContentDescription("Enabled floater action", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo,
+            ancestorLayout = composeRule
+                .onNodeWithTag("floater_caption_enabled", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo,
+        )
+        assertTrue(
+            "WIN95 FloaterCaptionButton must not install RoundedTactileBevelElement",
+            win95Rounded.isEmpty(),
+        )
+        assertTrue(
+            "WIN95 FloaterCaptionButton must retain sharp retro bevel chrome",
+            win95Sharp.isNotEmpty(),
+        )
+    }
 }

@@ -230,7 +230,6 @@ private fun OutfitsFolderDetailContent(
     actionCoordinator: DetailInspectorActionCoordinator,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
@@ -260,6 +259,7 @@ private fun OutfitsFolderDetailContent(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
     ) {
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            val cs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -455,7 +455,6 @@ private fun OutfitsWornDetailContent(
     actionCoordinator: DetailInspectorActionCoordinator,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
@@ -791,6 +790,7 @@ private fun OutfitsWornDetailContent(
                         .fillMaxWidth()
                         .testTag("detail_outfit_worn_summary"),
                 ) {
+                    val cs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -1063,7 +1063,6 @@ private fun OutfitsAppearanceDetailContent(
     actionCoordinator: DetailInspectorActionCoordinator,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val editorState by host.appearanceDraft.state.collectAsStateWithLifecycle()
     val slot = selection?.wearableType ?: WearableType.SHAPE
@@ -1088,6 +1087,7 @@ private fun OutfitsAppearanceDetailContent(
                 .fillMaxWidth()
                 .testTag("detail_outfit_appearance_slot"),
         ) {
+            val cs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -1159,7 +1159,6 @@ private fun OutfitsBomDetailContent(
     actionCoordinator: DetailInspectorActionCoordinator,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
@@ -1242,6 +1241,7 @@ private fun OutfitsBomDetailContent(
                     .fillMaxWidth()
                     .testTag("detail_outfit_bom_channel"),
             ) {
+                val cs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -1284,6 +1284,7 @@ private fun OutfitsBomDetailContent(
                     .fillMaxWidth()
                     .testTag("detail_outfit_bom_summary"),
             ) {
+                val cs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),

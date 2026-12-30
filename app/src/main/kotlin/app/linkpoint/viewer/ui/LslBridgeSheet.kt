@@ -125,7 +125,6 @@ fun LslBridgeControlsContent(
     onReconnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val ctx = LocalContext.current
@@ -159,6 +158,7 @@ fun LslBridgeControlsContent(
                 .fillMaxWidth()
                 .testTag("lsl_bridge_status_card"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.microSpacing),
@@ -190,7 +190,7 @@ fun LslBridgeControlsContent(
                         status.bridgeChannel?.toString() ?: "—",
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("lsl_bridge_channel_text"),
                 )
                 if (!status.bridgeObjectName.isNullOrBlank()) {
@@ -201,7 +201,7 @@ fun LslBridgeControlsContent(
                             status.bridgeVersion ?: "—",
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 if (status.isNoScriptParcel) {
@@ -316,6 +316,7 @@ fun LslBridgeControlsContent(
                         .fillMaxWidth()
                         .testTag("lsl_bridge_setup_guide_card"),
                 ) {
+                    val frostedCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -324,14 +325,14 @@ fun LslBridgeControlsContent(
                         Text(
                             text = stringResource(R.string.lsl_bridge_setup_guide_body),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                         )
                         Text(
                             text = LslClientBridgeController.LINKPOINT_BRIDGE_LSL_SCRIPT.lineSequence()
                                 .take(8)
                                 .joinToString("\n"),
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = look.monoFontFamily),
-                            color = cs.onSurface,
+                            color = frostedCs.onSurface,
                         )
                         ThemedButton(
                             onClick = {

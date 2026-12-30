@@ -1416,6 +1416,7 @@ internal fun DesktopTaskbar(
             glassAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
             refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(modifier = Modifier.fillMaxWidth()) {
                 DesktopBarViewportDividers(
                     state = state,
@@ -1507,7 +1508,7 @@ internal fun DesktopTaskbar(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RectangleShape)
-                                    .background(cs.surface)
+                                    .background(contentCs.surface)
                                     .shellTabFocusRing(startInteractionSource, RectangleShape)
                                     .retroBevelChrome(state.look, startBevelPolarity)
                                     .semantics { selected = startSelected }
@@ -1530,12 +1531,12 @@ internal fun DesktopTaskbar(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.hudChipIconGap),
                             ) {
-                                Icon(LinkpointIcons.Nav.TilesGrid, null, Modifier.size(14.dp), tint = cs.primary)
+                                Icon(LinkpointIcons.Nav.TilesGrid, null, Modifier.size(14.dp), tint = contentCs.primary)
                                 Text(
                                     text = stringResource(R.string.shell_classic_start),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1576,7 +1577,7 @@ internal fun DesktopTaskbar(
                         val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
                         val overflowDividerColor = resolveFlatWireframeOverflowDividerColor(look, cs, barContainerColor)
                         val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
-                            colorScheme = cs,
+                            colorScheme = contentCs,
                             look = look,
                             surfaceTreatment = state.look.surfaceTreatment,
                             fadeColor = barContainerColor,

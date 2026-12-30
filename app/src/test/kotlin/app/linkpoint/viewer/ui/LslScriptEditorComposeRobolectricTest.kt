@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -691,6 +694,105 @@ class LslScriptEditorComposeRobolectricTest {
         assertTrue(
             "lsl_replace_all_button right (${replaceAllBtn.right}) must stay inside toolbar (${toolbar.right})",
             replaceAllBtn.right <= toolbar.right + 0.5.dp,
+        )
+    }
+
+    @Test
+    fun tablet840dpViewportUsesCreativeStudioBoundsAndSideBySideDiagnosticsPane() {
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val script = sampleInventoryScript()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = script,
+                    onDismiss = {},
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogBounds = composeRule
+            .onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, script.name),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected CREATIVE_STUDIO dialog width (${dialogBounds.width}) to stay within 720.dp on 840.dp tablet",
+            dialogBounds.width >= 600.dp && dialogBounds.width <= 720.dp + 1.dp,
+        )
+        assertTrue(
+            "Expected CREATIVE_STUDIO dialog height (${dialogBounds.height}) to stay within 680.dp on 840.dp tablet",
+            dialogBounds.height <= 680.dp + 1.dp,
+        )
+
+        val sourceBounds = composeRule.onNodeWithTag("lsl_source_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val bannerBounds = composeRule.onNodeWithTag("lsl_status_banner").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("lsl_status_idle_state").assertIsDisplayed()
+
+        assertTrue(
+            "Expected lsl_status_banner (${bannerBounds.left}) to render to the right of lsl_source_input (${sourceBounds.right})",
+            bannerBounds.left >= sourceBounds.right - 1.dp,
+        )
+        assertTrue(
+            "Expected lsl_source_input (${sourceBounds.top}..${sourceBounds.bottom}) and lsl_status_banner (${bannerBounds.top}..${bannerBounds.bottom}) to overlap vertically",
+            sourceBounds.top < bannerBounds.bottom && bannerBounds.top < sourceBounds.bottom,
+        )
+
+        // Introducing a syntax error populates local lint diagnostics directly in the side pane
+        val _ = composeRule.onNodeWithTag("lsl_symbol_key_{").performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithTag("lsl_local_lint_row_0").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("lsl_local_lint_row_0").assertIsDisplayed()
+    }
+
+    @Test
+    fun phone390dpViewportStacksStatusBannerBelowSourceEditor() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleInventoryScript(),
+                    onDismiss = {},
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Single-column phone layout collapses status banner when idle
+        composeRule.onNodeWithTag("lsl_status_banner").assertDoesNotExist()
+
+        // Introduce a syntax error, wait for debounced offline linter, and expand the local lint banner
+        val _ = composeRule.onNodeWithTag("lsl_symbol_key_{").performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("lsl_lint_badge").assertTextContains("1 issue", substring = true)
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("lsl_lint_badge").performClick()
+        composeRule.waitForIdle()
+
+        val sourceBounds = composeRule.onNodeWithTag("lsl_source_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val bannerBounds = composeRule.onNodeWithTag("lsl_status_banner").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected lsl_status_banner top (${bannerBounds.top}) to sit below lsl_source_input bottom (${sourceBounds.bottom}) on 390.dp phone",
+            bannerBounds.top >= sourceBounds.bottom - 1.dp,
         )
     }
 }

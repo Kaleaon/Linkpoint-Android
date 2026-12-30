@@ -1,22 +1,28 @@
 package app.linkpoint.viewer.ui.components
 
+import android.view.WindowManager
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.theme.BackdropBlurController
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.EventReminderPickerDialog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -138,6 +144,94 @@ class DialogWindowSystemBarsRobolectricTest {
         composeRule.runOnUiThread { activePalette = darkPalette }
         composeRule.waitForIdle()
         assertLatestModalWindowBars(expectedLight = false, label = "AccessibleModalOverlayHost (dark)")
+    }
+
+    @Test
+    fun accessibleModalOverlayHostClearsNativeDimProvidesModalWindowAndTracksBackdropBlur() {
+        var showOverlay by mutableStateOf(true)
+        var scrimColor by mutableStateOf(Color.Black.copy(alpha = 0.55f))
+        var capturedInsideModalWindow: Boolean? = null
+        var capturedBlurController: BackdropBlurController? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = darkPalette) {
+                capturedBlurController = LocalBackdropBlurController.current
+                if (showOverlay) {
+                    AccessibleModalOverlayHost(
+                        paneTitle = "Places Drawer",
+                        onDismiss = { showOverlay = false },
+                        scrimColor = scrimColor,
+                        playTransitionSound = false,
+                    ) { _, _ ->
+                        capturedInsideModalWindow = LocalInsideModalWindow.current
+                        Text("Overlay content")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val scrimmedWindow = ShadowDialog.getLatestDialog()?.window
+        assertNotNull("Scrimmed AccessibleModalOverlayHost must present a Dialog window", scrimmedWindow)
+        assertEquals(
+            "AccessibleModalOverlayHost must clear FLAG_DIM_BEHIND on scrimmed overlays",
+            0,
+            scrimmedWindow!!.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+        )
+        assertEquals(
+            "AccessibleModalOverlayHost must set dimAmount to 0f on scrimmed overlays",
+            0f,
+            scrimmedWindow.attributes.dimAmount,
+            0.001f,
+        )
+        assertEquals(
+            "AccessibleModalOverlayHost must provide LocalInsideModalWindow = true",
+            true,
+            capturedInsideModalWindow,
+        )
+        val controller = capturedBlurController
+        assertNotNull("LinkpointTheme must provide LocalBackdropBlurController", controller)
+        assertTrue(
+            "Scrimmed AccessibleModalOverlayHost must activate backdrop blur",
+            controller!!.hasActiveOverlay,
+        )
+
+        // Switching to Color.Transparent (e.g. SoundRadarQuickMutePopover or predictive-back fade to 0f)
+        // must deactivate backdrop blur while keeping native dialog dim cleared.
+        composeRule.runOnUiThread { scrimColor = Color.Transparent }
+        composeRule.waitForIdle()
+        val transparentWindow = ShadowDialog.getLatestDialog()?.window
+        assertNotNull("Transparent AccessibleModalOverlayHost must keep its Dialog window", transparentWindow)
+        assertEquals(
+            "AccessibleModalOverlayHost must clear FLAG_DIM_BEHIND on transparent overlays",
+            0,
+            transparentWindow!!.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+        )
+        assertEquals(
+            "AccessibleModalOverlayHost must set dimAmount to 0f on transparent overlays",
+            0f,
+            transparentWindow.attributes.dimAmount,
+            0.001f,
+        )
+        assertFalse(
+            "Transparent AccessibleModalOverlayHost must not activate backdrop blur",
+            controller.hasActiveOverlay,
+        )
+
+        // Re-scrimming reactivates backdrop blur and dismissing releases it.
+        composeRule.runOnUiThread { scrimColor = Color.Black.copy(alpha = 0.55f) }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Re-scrimmed AccessibleModalOverlayHost must reactivate backdrop blur",
+            controller.hasActiveOverlay,
+        )
+
+        composeRule.runOnUiThread { showOverlay = false }
+        composeRule.waitForIdle()
+        assertFalse(
+            "Dismissing AccessibleModalOverlayHost must release backdrop blur",
+            controller.hasActiveOverlay,
+        )
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

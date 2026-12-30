@@ -68,6 +68,7 @@ internal fun WornAttachmentRowCard(
             }
             .testTag("cof_attachment_row_${entry.testTagId}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -92,14 +93,14 @@ internal fun WornAttachmentRowCard(
                         if (isHud) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                containerColor = cs.secondaryContainer,
+                                containerColor = contentCs.secondaryContainer,
                                 modifier = Modifier.testTag("cof_attachment_hud_badge_${entry.testTagId}"),
                             ) {
                                 Text(
                                     text = stringResource(R.string.settings_outfits_hud_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = cs.onSecondaryContainer,
+                                    color = contentCs.onSecondaryContainer,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
                             }
@@ -108,7 +109,7 @@ internal fun WornAttachmentRowCard(
                     Text(
                         text = resolvedSlotLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("cof_attachment_slot_${entry.testTagId}"),
@@ -126,7 +127,7 @@ internal fun WornAttachmentRowCard(
                         ),
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = if (isHeavy) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isHeavy) cs.secondary else cs.onSurfaceVariant,
+                        color = if (isHeavy) contentCs.secondary else contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("cof_attachment_arc_${entry.testTagId}"),

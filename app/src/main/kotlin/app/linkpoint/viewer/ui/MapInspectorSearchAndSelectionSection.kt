@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -413,11 +414,12 @@ internal fun MapCoordinateJumpSuggestionRow(
             containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
             modifier = Modifier.size(36.dp),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = LinkpointIcons.World.TargetCrosshair,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(20.dp),
                 )
             }

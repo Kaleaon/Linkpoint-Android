@@ -331,7 +331,8 @@ internal fun GroupRoleAbilityChips(
                     containerColor = cs.surfaceContainerHigh,
                     modifier = Modifier.testTag("group_role_abilities_overflow_chip"),
                 ) {
-                    Text(overflowText, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
+                    val contentCs = MaterialTheme.colorScheme
+                    Text(overflowText, style = MaterialTheme.typography.labelSmall, color = contentCs.onSurfaceVariant, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
                 }
             } else {
                 Text(overflowText, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.testTag("group_role_abilities_overflow_chip"))
@@ -348,13 +349,12 @@ private fun GroupRoleCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTagForRoleId("group_role_card", role.roleId),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -375,19 +375,19 @@ private fun GroupRoleCard(
                     Text(
                         text = role.title.ifBlank { "—" },
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 ThemedSurface(
                     shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = cs.surfaceContainerHigh,
+                    containerColor = contentCs.surfaceContainerHigh,
                 ) {
                     Text(
                         text = pluralStringResource(R.plurals.group_member_count, role.memberCount, role.memberCount),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     )
                 }
@@ -397,7 +397,7 @@ private fun GroupRoleCard(
                 Text(
                     text = role.description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -428,7 +428,7 @@ private fun GroupRoleCard(
                         ThemedButton(
                             onClick = onDelete,
                             variant = ThemedButtonVariant.TEXT,
-                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                            colors = ButtonDefaults.textButtonColors(contentColor = contentCs.error),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTagForRoleId("group_role_delete", role.roleId),

@@ -19,6 +19,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -317,6 +318,7 @@ fun GridSplashPanel(
                         containerColor = cs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -324,12 +326,12 @@ fun GridSplashPanel(
                             Text(
                                 viewerStringResource("shell_grid_splash_tap_any_destination_or_slurl", "Tap any destination or SLurl link below to set your login region."),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             Text(
                                 text = splashTargetUrl,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
+                                color = contentCs.primary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -362,6 +364,7 @@ fun GridSplashPanel(
                         containerColor = cs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        val frostedCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -369,12 +372,12 @@ fun GridSplashPanel(
                             Text(
                                 viewerStringResource("shell_grid_splash_tap_visit_this_location_or", "Tap \"Visit this location\" or any secondlife:// / hop:// link to start there on login."),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = frostedCs.onSurfaceVariant,
                             )
                             Text(
                                 text = destinationsTargetUrl,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
+                                color = frostedCs.primary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -546,11 +549,12 @@ fun GridInfoDetails(
             role = ThemedSurfaceRole.CARD,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Text(
                     text = info?.gridName ?: grid.label,
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.primary,
+                    color = contentCs.primary,
                 )
                 val localizedStatus = localizedGridStatusDescription(info)
                 val statusText = when {
@@ -560,10 +564,10 @@ fun GridInfoDetails(
                     else -> "—"
                 }
                 val statusColor = when {
-                    info?.statusIndicator == "none" -> cs.primary
-                    info?.statusIndicator in setOf("minor", "major", "critical") -> cs.error
-                    error != null && !loading -> cs.error
-                    else -> cs.onSurfaceVariant
+                    info?.statusIndicator == "none" -> contentCs.primary
+                    info?.statusIndicator in setOf("minor", "major", "critical") -> contentCs.error
+                    error != null && !loading -> contentCs.error
+                    else -> contentCs.onSurfaceVariant
                 }
                 Text(viewerStringResource("shell_grid_splash_status", "Status: %1\$s", statusText), style = MaterialTheme.typography.bodySmall, color = statusColor)
                 val splashError = localizedGridError(info)
@@ -571,7 +575,7 @@ fun GridInfoDetails(
                     Text(
                         viewerStringResource("shell_grid_splash_note", "Note: %1\$s", splashError),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }

@@ -345,6 +345,7 @@ internal fun PhototoolsScenePresetsStrip(
                     .fillMaxWidth()
                     .testTag("phototools_scene_selective_apply_card"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -354,7 +355,7 @@ internal fun PhototoolsScenePresetsStrip(
                     Text(
                         text = target.name,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
