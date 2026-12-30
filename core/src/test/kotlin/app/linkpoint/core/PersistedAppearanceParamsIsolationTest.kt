@@ -33,11 +33,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 class PersistedAppearanceParamsIsolationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun decodeAgentSetAppearanceVisualParams(body: ByteArray): ByteArray {
         val r = WireReader(body)

@@ -26,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -37,6 +38,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * regression bounds, and 10,000-member / 667-packet JVM throughput and allocation bounds.
  */
 class GroupRosterCoalescingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val noopHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
 

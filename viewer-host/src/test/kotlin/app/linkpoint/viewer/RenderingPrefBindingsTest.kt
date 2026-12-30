@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.ADAPTIVE_EXPOSURE_DEFAULT
 import app.linkpoint.core.scene.BOUNCE_LIGHT_DEFAULT
 import app.linkpoint.core.scene.GovernorDegradationPriority
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.world.RenderSettingBounds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,6 +32,9 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class RenderingPrefBindingsTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun createHost(
         name: String,

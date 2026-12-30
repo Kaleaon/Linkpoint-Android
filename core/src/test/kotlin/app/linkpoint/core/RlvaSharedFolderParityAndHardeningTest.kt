@@ -33,10 +33,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaSharedFolderParityAndHardeningTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun decodeChatFromViewer(body: ByteArray): Pair<Int, String> {
         val r = WireReader(body)
@@ -253,7 +256,13 @@ class RlvaSharedFolderParityAndHardeningTest {
         val _ = rlva.processCommand(collarId, "Collar", "@unsharedwear=n,unsharedunwear=n")
         assertTrue(rlva.canAttachUnshared())
         assertTrue(rlva.canDetachUnshared())
-        assertTrue(gate.canAttachInventoryItem(unsharedRingId, unsharedRingId, add = true).isAllowed)
+        assertTrue(
+            gate.canAttachInventoryItem(
+                unsharedRingId,
+                unsharedRingId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
         assertTrue(gate.canWearWearable(WearableType.SHIRT, listOf(unsharedShirtId)).isAllowed)
 
         // Enable RLVa and apply @unsharedwear=n, @unsharedunwear=n.
@@ -261,13 +270,25 @@ class RlvaSharedFolderParityAndHardeningTest {
         val _ = rlva.processCommand(collarId, "Collar", "@unsharedwear=n,unsharedunwear=n")
 
         // Unshared items are blocked for manual wear/attach/detach/remove.
-        assertFalse(gate.canAttachInventoryItem(unsharedRingId, unsharedRingId, add = true).isAllowed)
+        assertFalse(
+            gate.canAttachInventoryItem(
+                unsharedRingId,
+                unsharedRingId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
         assertFalse(gate.canDetachInventoryItem(unsharedRingId, unsharedRingId).isAllowed)
         assertFalse(gate.canWearWearable(WearableType.SHIRT, listOf(unsharedShirtId)).isAllowed)
         assertFalse(gate.canRemoveWearable(WearableType.SHIRT, listOf(unsharedShirtId)).isAllowed)
 
         // #RLV items remain allowed under @unsharedwear=n and @unsharedunwear=n.
-        assertTrue(gate.canAttachInventoryItem(rlvCuffId, rlvCuffId, add = true).isAllowed)
+        assertTrue(
+            gate.canAttachInventoryItem(
+                rlvCuffId,
+                rlvCuffId,
+                intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
+            ).isAllowed,
+        )
         assertTrue(gate.canDetachInventoryItem(rlvCuffId, rlvCuffId).isAllowed)
         assertTrue(gate.canWearWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)
         assertTrue(gate.canRemoveWearable(WearableType.SHIRT, listOf(rlvShirtId)).isAllowed)

@@ -448,7 +448,7 @@ class MapScreenRecompositionTest {
         )
         assertTrue("MapScreen must delegate live overlay to WorldMapLiveOverlay", mapScreenRoot.contains("WorldMapLiveOverlay("))
         assertTrue("MapScreen must delegate inspector subtitle to MapInspectorSubtitle", mapScreenRoot.contains("MapInspectorSubtitle("))
-        assertTrue("MapScreen must delegate mini-map to MiniMapView", mapScreenRoot.contains("MiniMapView("))
+        assertTrue("WorldMapCanvasPanel must delegate mini-map status chip to WorldMapMiniStatusChip", mapScreenRoot.contains("WorldMapMiniStatusChip("))
 
         val tileLayerBody = readMapUiDeclarationBlock("WorldMapTileLayer")
         assertTrue("WorldMapTileLayer must key each tile with key(gx, gy)", tileLayerBody.contains("key(gx, gy)"))
