@@ -246,7 +246,15 @@ internal fun WorldMapCanvasPanel(
         } else {
             Modifier
                 .clip(mapLook.tileShape)
-                .themedBorder(color = if (isPipBoyMap) pipBoyMapAccent else cs.outlineVariant, shape = mapLook.tileShape)
+                .themedBorder(
+                    color = resolveWorldMapCanvasBorderColor(
+                        look = mapLook,
+                        colorScheme = cs,
+                        isPipBoy = isPipBoyMap,
+                        pipBoyAccent = pipBoyMapAccent,
+                    ),
+                    shape = mapLook.tileShape,
+                )
                 .pipBoyTacticalPanelFrame(enabled = isPipBoyMap, color = pipBoyMapAccent)
         }
 
@@ -572,7 +580,6 @@ internal fun WorldMapCanvasPanel(
                     modifier = chipModifier.testTag("map_grid_hud"),
                     shape = mapLook.cardShape,
                     containerColor = cs.hudOverlaySurface(mapLook),
-                    borderColor = cs.outlineVariant,
                 ) {
                     val innerCs = MaterialTheme.colorScheme
                     Row(
@@ -1024,7 +1031,6 @@ internal fun WorldMapFloatingSearchBar(
     ThemedViewportOverlay(
         shape = look.panelShape,
         containerColor = cs.hudOverlaySurface(look),
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("map_floating_search_bar"),
@@ -1109,7 +1115,6 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                borderColor = cs.outlineVariant,
                 modifier = modifier
                     .fillMaxWidth()
                     .testTag("map_search_results_list"),
@@ -1154,7 +1159,6 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                borderColor = cs.outlineVariant,
                 modifier = modifier
                     .fillMaxWidth()
                     .testTag("map_search_loading"),
@@ -1201,7 +1205,6 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                borderColor = cs.outlineVariant,
                 modifier = modifier.fillMaxWidth(),
             ) {
                 val innerCs = MaterialTheme.colorScheme
@@ -1282,7 +1285,6 @@ internal fun WorldMapAdaptiveZoomStack(
         modifier = modifier.testTag("map_zoom_stack"),
         shape = look.panelShape,
         containerColor = cs.hudOverlaySurface(look),
-        borderColor = cs.outlineVariant,
     ) {
         when (layout) {
             MapScreenAccessibility.MapZoomStackLayout.VERTICAL -> {
@@ -1440,7 +1442,6 @@ internal fun WorldMapDirectionalPanBar(
         modifier = modifier.testTag("map_pan_bar"),
         shape = look.tileShape,
         containerColor = cs.hudOverlaySurface(look),
-        borderColor = cs.outlineVariant,
     ) {
         FlowRow(
             horizontalArrangement = Arrangement.Center,
@@ -1858,7 +1859,11 @@ internal fun WorldMapTile(
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
             .size(tileDp)
             .themedBorder(
-                color = if (isCurrent) cs.primary else cs.outlineVariant,
+                color = resolveWorldMapTileBorderColor(
+                    look = look,
+                    colorScheme = cs,
+                    isCurrent = isCurrent,
+                ),
                 width = resolveWorldMapTileBorderWidth(look = look, isCurrent = isCurrent),
                 shape = RectangleShape,
             )

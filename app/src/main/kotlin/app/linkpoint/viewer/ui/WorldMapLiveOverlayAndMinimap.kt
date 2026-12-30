@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
@@ -450,7 +451,7 @@ internal fun WorldMapMiniStatusChip(
         modifier = modifier.testTag("map_mini_status_chip"),
         shape = look.chipShape,
         containerColor = cs.hudOverlaySurface(look),
-        borderColor = if (isUnavailable) cs.secondary else cs.outlineVariant,
+        borderColor = if (isUnavailable) cs.secondary else null,
     ) {
         val innerCs = MaterialTheme.colorScheme
         Column(
@@ -513,6 +514,32 @@ internal fun WorldMapMiniStatusChip(
             }
         }
     }
+}
+
+internal fun resolveWorldMapCanvasBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isPipBoy: Boolean,
+    pipBoyAccent: Color,
+): Color = when {
+    isPipBoy -> pipBoyAccent
+    look.isCommandPromptChrome -> (look.panelBorder?.brush as? SolidColor)?.value ?: colorScheme.primary
+    else -> colorScheme.outlineVariant
+}
+
+internal fun resolveWorldMapTileBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isCurrent: Boolean,
+): Color = when {
+    isCurrent -> colorScheme.primary
+
+    look.isCommandPromptChrome -> {
+        val wireframePrimary = (look.panelBorder?.brush as? SolidColor)?.value ?: colorScheme.primary
+        wireframePrimary.copy(alpha = 0.55f)
+    }
+
+    else -> colorScheme.outlineVariant
 }
 
 /**
