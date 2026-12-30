@@ -7136,6 +7136,52 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("FTL dispatch job must gate on needs.ftl-preflight.outputs.ftl_configured == 'true'", result.stderr)
 
+    def test_physical_device_lab_guardrails_reject_missing_preflight_gate_on_build_jobs(self) -> None:
+        gate_line = (
+            "      (needs.ftl-preflight.outputs.ftl_configured == 'true' || "
+            "(github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true)) &&\n"
+        )
+        for job_id, occurrence in (("build-instrumentation-apks", 0), ("build-benchmark-apks", 1)):
+            with self.subTest(job=job_id, case="removes ftl_configured gate"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/physical-device-lab.yml"
+                original = workflow.read_text(encoding="utf-8")
+                parts = original.split(gate_line)
+                self.assertEqual(len(parts), 3, msg="Expected exact ftl_configured build gate on both APK build jobs")
+                mutated = gate_line.join(parts[: occurrence + 1]) + gate_line.join(parts[occurrence + 1 :])
+                workflow.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"physical-device-lab.yml (job {job_id}): build job must gate scheduled runs on needs.ftl-preflight.outputs.ftl_configured == 'true'",
+                    result.stderr,
+                )
+
+            with self.subTest(job=job_id, case="allows unguarded build_only_if_unconfigured bypass"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/physical-device-lab.yml"
+                original = workflow.read_text(encoding="utf-8")
+                parts = original.split(gate_line)
+                self.assertEqual(len(parts), 3)
+                bad_gate = (
+                    "      (needs.ftl-preflight.outputs.ftl_configured == 'true' || "
+                    "inputs.build_only_if_unconfigured == true) &&\n"
+                )
+                mutated = (
+                    gate_line.join(parts[: occurrence + 1])
+                    + bad_gate
+                    + gate_line.join(parts[occurrence + 1 :])
+                )
+                workflow.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"physical-device-lab.yml (job {job_id}): build_only_if_unconfigured bypass must be strictly scoped to github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true",
+                    result.stderr,
+                )
+
     def test_physical_device_lab_guardrails_reject_relaxed_main_gate(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/physical-device-lab.yml"
