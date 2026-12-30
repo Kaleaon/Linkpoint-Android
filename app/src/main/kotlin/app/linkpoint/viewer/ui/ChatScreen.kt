@@ -490,7 +490,7 @@ fun ChatScreen(host: ViewerHost) {
         )
     }
 
-    BoxWithConstraints(
+    Box(
         Modifier
             .fillMaxSize()
             .dragAndDropTarget(

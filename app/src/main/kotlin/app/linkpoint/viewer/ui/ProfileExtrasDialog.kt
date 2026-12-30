@@ -477,6 +477,11 @@ internal fun ProfileExtrasDialog(
                 (if (statusText != null) 64.dp else 0.dp)
             ) * fontScaleFactor
 
+        val profileBodyHeaderReserve = 136.dp +
+            (if (!isConnected) 56.dp else 0.dp) +
+            (if (statusText != null) 64.dp else 0.dp) +
+            (if (!isOwnProfile && showSocialQuickActions) 340.dp else 64.dp)
+
         ThemedDialog(
             title = resolvedTitle,
             subtitle = resolvedSubtitle,

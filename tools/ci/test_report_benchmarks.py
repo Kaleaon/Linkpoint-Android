@@ -4822,6 +4822,63 @@ jobs:
             self.assertEqual(rc_val, 1)
             self.assertIn("benchmarksSha256", stderr_buf.getvalue())
 
+    def test_validate_baseline_rejects_mismatched_digest_without_require_run_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            benchmarks = {
+                "SampleSuite::op_ms": {
+                    "suite": "SampleSuite",
+                    "metric": "op_ms",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 10.0,
+                    "p95": 11.0,
+                },
+            }
+            baseline = {
+                "schemaVersion": 1,
+                "commit": {
+                    "sha": "0123456789abcdef0123456789abcdef01234567",
+                    "ref": "main",
+                    "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(benchmarks),
+                },
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "p95SoftThresholdPct": 50.0,
+                    "p95HardThresholdPct": 75.0,
+                    "minDeltaAbs": 0.05,
+                    "minSamples": 30,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": benchmarks,
+            }
+            # Matching digest passes without --require-run-provenance even when workflow/runId are absent.
+            valid_path = os.path.join(tmp, "valid.json")
+            _write_json(valid_path, baseline)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_valid = report_benchmarks.main(["--validate-baseline", valid_path])
+            self.assertEqual(rc_valid, 0)
+
+            # Hand-edit a benchmark median without updating commit.benchmarksSha256.
+            tampered = json.loads(json.dumps(baseline))
+            tampered["benchmarks"]["SampleSuite::op_ms"]["median"] = 12.5
+            tampered_path = os.path.join(tmp, "tampered.json")
+            _write_json(tampered_path, tampered)
+
+            with self.assertRaisesRegex(ValueError, "benchmarksSha256"):
+                report_benchmarks.validate_baseline_document(
+                    tampered,
+                    source=tampered_path,
+                    require_run_provenance=False,
+                )
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_tampered = report_benchmarks.main(["--validate-baseline", tampered_path])
+            self.assertEqual(rc_tampered, 1)
+            self.assertIn("benchmarksSha256", stderr_buf.getvalue())
+
     def test_extract_spread_rerun_suites_respects_threshold_overrides_and_opt_out(self) -> None:
         baseline = {
             "schemaVersion": 1,
@@ -7476,6 +7533,55 @@ jobs:
             self.assertEqual(rc, 1)
             self.assertIn("targetManifestSha256", val_err.getvalue())
             self.assertIn("is stale", val_err.getvalue())
+
+    def test_region_crossing_opensim_and_macrobenchmark_reporting(self) -> None:
+        self.assertEqual(
+            report_benchmarks._infer_macrobenchmark_tier_id("viewportFilamentRegionCrossingFrameTiming"),
+            "region-crossing",
+        )
+        self.assertIn("region-crossing", report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE)
+        self.assertIn(
+            "borderCrossingAvgDurationMs",
+            report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["region-crossing"],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "region-crossing.json")
+            _write_json(
+                report_path,
+                {
+                    "manifestVersion": 1,
+                    "manifestSha256": report_benchmarks.compute_canonical_manifest_sha256(),
+                    "tierId": "region-crossing",
+                    "executionMode": report_benchmarks.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+                    "profile": "region-crossing",
+                    "seed": 1337,
+                    "regions": ["Test Isle", "Neighbour Isle", "Churn Isle"],
+                    "accountsProvisioned": 2,
+                    "accountsConnected": 1,
+                    "loginDurationMs": 900.0,
+                    "streamSettleDurationMs": 450.0,
+                    "primGeometryBuildMs": 18.0,
+                    "textureDecodeTotalMs": 620.0,
+                    "meshesRequested": 4,
+                    "meshDecodeTotalMs": 11.0,
+                    "borderCrossingCyclesCompleted": 2,
+                    "borderCrossingCount": 8,
+                    "borderCrossingTotalDurationMs": 9600.0,
+                    "borderCrossingAvgDurationMs": 1200.0,
+                    "borderCrossingTextureFetches": 84,
+                    "borderCrossingDistinctTexturesSeen": 84,
+                    "borderCrossingCacheEvictions": 32,
+                    "totalAsset404Count": 0,
+                    "heapDeltaMb": 3.5,
+                },
+            )
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([tmp])
+            self.assertEqual(file_count, 1)
+            self.assertEqual(errors, [])
+            key = "region-crossing::borderCrossingAvgDurationMs"
+            self.assertIn(key, records)
+            self.assertEqual(records[key]["median"], 1200.0)
+            self.assertEqual(records[key]["unit"], "ms")
 
 
 if __name__ == "__main__":

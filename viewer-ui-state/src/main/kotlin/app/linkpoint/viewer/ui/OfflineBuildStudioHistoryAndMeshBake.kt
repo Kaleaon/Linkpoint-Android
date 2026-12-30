@@ -67,7 +67,8 @@ sealed class ConvertEditableMeshResult {
     data object RiggedUnsupported : ConvertEditableMeshResult()
 
     data class UnsupportedGeometry(
-        val reason: String,
+        val reason: String = "",
+        @param:StringRes val reasonRes: Int? = null,
     ) : ConvertEditableMeshResult()
 }
 
@@ -239,7 +240,7 @@ fun bakeEditableMeshesForProject(
     val bakedAssets = LinkedHashMap<UUID, PfsBundledAsset>()
     val bakedPrims = prims.map { prim ->
         val editable = editableMeshes[prim.localId] ?: return@map prim
-        val meshName = prim.name.takeIf { it.isNotBlank() } ?: "prim_${prim.localId}"
+        val meshName = prim.name.ifBlank { "prim_${prim.localId}" }
         val llMeshBytes = editable.encodeToLlMesh(name = meshName)
         val assetId = UUID.nameUUIDFromBytes(llMeshBytes)
         bakedAssets[assetId] = PfsBundledAsset(
