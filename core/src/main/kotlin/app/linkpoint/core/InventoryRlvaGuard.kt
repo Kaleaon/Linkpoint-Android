@@ -38,6 +38,7 @@ class InventoryRlvaGuard(
         TRASH("moved to Trash"),
         DELETE("deleted"),
         SHARE("shared"),
+        REZ("rezzed"),
     }
 
     sealed class Decision {
@@ -344,6 +345,28 @@ class InventoryRlvaGuard(
             itemId = itemId,
             item = item,
             action = ItemMutationAction.SHARE,
+        )
+    }
+
+    /**
+     * Evaluate whether rezzing or restoring [itemId] to world is allowed under `#RLV` folder locks.
+     *
+     * Rezzing a copyable item leaves the original intact in `#RLV` and is allowed when `@rez`
+     * permits; rezzing a no-copy item removes it from inventory and is blocked if its `#RLV`
+     * folder is locked.
+     */
+    fun canRezItem(
+        inv: InventoryState,
+        itemId: UUID,
+        item: InventoryItem? = inv.findItem(itemId),
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        if (item == null || item.canOwnerCopy) return Decision.Allowed
+        return canMutateItem(
+            inv = inv,
+            itemId = itemId,
+            item = item,
+            action = ItemMutationAction.REZ,
         )
     }
 

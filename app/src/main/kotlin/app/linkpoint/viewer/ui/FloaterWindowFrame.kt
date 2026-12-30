@@ -636,14 +636,20 @@ internal fun FloaterWindowFrame(
                                 )
                             }
 
-                            DesktopHeaderStyle.RULE -> Modifier.drawBehind {
-                                val stroke = (if (chrome.isActive) 2.dp else 1.dp).toPx()
-                                drawLine(
-                                    color = chrome.headerAccentRuleColor,
-                                    start = Offset(0f, size.height - stroke / 2f),
-                                    end = Offset(size.width, size.height - stroke / 2f),
-                                    strokeWidth = stroke,
+                            DesktopHeaderStyle.RULE -> {
+                                val ruleStrokeWidth = resolveRuleHeaderStrokeWidth(
+                                    isActive = chrome.isActive,
+                                    highContrast = look.highContrast,
                                 )
+                                Modifier.drawBehind {
+                                    val stroke = ruleStrokeWidth.toPx()
+                                    drawLine(
+                                        color = chrome.headerAccentRuleColor,
+                                        start = Offset(0f, size.height - stroke / 2f),
+                                        end = Offset(size.width, size.height - stroke / 2f),
+                                        strokeWidth = stroke,
+                                    )
+                                }
                             }
 
                             DesktopHeaderStyle.EDITORIAL -> {

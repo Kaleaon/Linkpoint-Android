@@ -202,7 +202,7 @@ internal fun PipBoyConsoleShell(
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
                     val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                     state.navLayout.wideItems.forEach { dest ->
-                        val active = state.isDestinationActive(dest)
+                        val active = state.isWideDestinationActive(dest)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -294,7 +294,6 @@ internal fun WorldQuickTouchBanner(
     val look = LocalLinkpointLook.current
     val bannerSurface = cs.hudOverlaySurface(look)
     ThemedViewportOverlay(
-        shape = MaterialTheme.shapes.small,
         containerColor = bannerSurface,
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(

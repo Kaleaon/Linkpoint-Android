@@ -728,6 +728,7 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_login_xmlrpc_fault" -> R.string.core_login_xmlrpc_fault
     "core_notice_ancestor_contains_protected_folder" -> R.string.core_notice_ancestor_contains_protected_folder
     "core_notice_ancestor_contains_worn_item" -> R.string.core_notice_ancestor_contains_worn_item
+    "core_notice_ancestor_contains_worn_item_add_object" -> R.string.core_notice_ancestor_contains_worn_item_add_object
     "core_notice_ancestor_contains_worn_item_delete" -> R.string.core_notice_ancestor_contains_worn_item_delete
     "core_notice_ancestor_contains_worn_item_empty" -> R.string.core_notice_ancestor_contains_worn_item_empty
     "core_notice_ancestor_contains_worn_item_share" -> R.string.core_notice_ancestor_contains_worn_item_share
@@ -769,6 +770,7 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_notice_cof_folder_cannot_update" -> R.string.core_notice_cof_folder_cannot_update
     "core_notice_cof_folder_cannot_wear" -> R.string.core_notice_cof_folder_cannot_wear
     "core_notice_cof_folders_protected" -> R.string.core_notice_cof_folders_protected
+    "core_notice_cof_item_add_object" -> R.string.core_notice_cof_item_add_object
     "core_notice_cof_item_copy" -> R.string.core_notice_cof_item_copy
     "core_notice_cof_item_create_link" -> R.string.core_notice_cof_item_create_link
     "core_notice_cof_item_delete" -> R.string.core_notice_cof_item_delete
@@ -924,6 +926,8 @@ internal fun resolveStringResChunk4(name: String): Int = when (name) {
     "core_notice_user_folder_cannot_empty" -> R.string.core_notice_user_folder_cannot_empty
     "core_notice_user_folder_protected" -> R.string.core_notice_user_folder_protected
     "core_notice_wearables_syncing" -> R.string.core_notice_wearables_syncing
+    "core_notice_worn_item_cannot_add_object" -> R.string.core_notice_worn_item_cannot_add_object
+    "core_notice_worn_item_cannot_add_object_generic" -> R.string.core_notice_worn_item_cannot_add_object_generic
     "core_notice_worn_item_cannot_delete" -> R.string.core_notice_worn_item_cannot_delete
     "core_notice_worn_item_cannot_delete_generic" -> R.string.core_notice_worn_item_cannot_delete_generic
     "core_notice_worn_item_cannot_share" -> R.string.core_notice_worn_item_cannot_share

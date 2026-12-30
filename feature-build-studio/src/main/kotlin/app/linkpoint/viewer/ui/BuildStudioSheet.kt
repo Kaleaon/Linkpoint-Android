@@ -316,7 +316,34 @@ fun BuildStudioSheet(
     }
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
-    var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
+    var editingScriptId by rememberSaveable(objId) { mutableStateOf<String?>(null) }
+    val editingScriptUuid = remember(editingScriptId) {
+        editingScriptId?.let { raw -> runCatching { UUID.fromString(raw) }.getOrNull() }
+    }
+    val initialEditingScript = remember(session, objId, editingScriptUuid) {
+        if (objId != null && editingScriptUuid != null) {
+            session.taskInventories.value[objId]?.firstOrNull { it.itemId == editingScriptUuid }
+        } else {
+            null
+        }
+    }
+    val editingScriptFlow = remember(session, objId, editingScriptUuid) {
+        if (objId == null || editingScriptUuid == null) {
+            flowOf<Pair<Pair<UUID?, UUID?>, TaskInventoryItem?>>((objId to editingScriptUuid) to null)
+        } else {
+            session.taskInventories
+                .map { map -> (objId to editingScriptUuid) to map[objId]?.firstOrNull { it.itemId == editingScriptUuid } }
+                .distinctUntilChanged()
+        }
+    }
+    val collectedEditingScriptPair = editingScriptFlow
+        .collectAsStateWithLifecycle(initialValue = (objId to editingScriptUuid) to initialEditingScript)
+        .value
+    val editingScript = if (collectedEditingScriptPair.first == (objId to editingScriptUuid)) {
+        collectedEditingScriptPair.second
+    } else {
+        initialEditingScript
+    }
     var readingNotecard by remember(selectedObjectId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
     var notecardBody by remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
     var notecardEmbeddedItems by remember(selectedObjectId, objId) {
@@ -1251,7 +1278,7 @@ fun BuildStudioSheet(
                             onClearCopyWearError = { localCopyWearError = null },
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
-                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewscript_restricted", "Viewing or editing scripts is blocked by RLVa restrictions.")), isError = true) else editingScript = it },
+                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewscript_restricted", "Viewing or editing scripts is blocked by RLVa restrictions.")), isError = true) else editingScriptId = it.itemId.toString() },
                             onViewNotecard = { if (!rlvaAllowsViewNote) setStatus(resources.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_viewnote_restricted", "Viewing or editing notecards is blocked by RLVa restrictions.")), isError = true) else readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onOpenBulkContentPermissions = { showBulkContentPermissions = true },
@@ -1575,7 +1602,7 @@ fun BuildStudioSheet(
                 agentId = session.selfId,
                 activeGroupId = activeGroupId,
             ),
-            onDismiss = { editingScript = null },
+            onDismiss = { editingScriptId = null },
         )
     }
 

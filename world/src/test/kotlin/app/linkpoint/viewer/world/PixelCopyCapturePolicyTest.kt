@@ -301,4 +301,223 @@ class PixelCopyCapturePolicyTest {
         assertEquals(PixelCopyCapturePolicy.NativeUnbounded, PixelCopyCapturePolicy.fromMaxLongEdgePx(0))
         assertEquals(PixelCopyCapturePolicy.NativeUnbounded, PixelCopyCapturePolicy.fromMaxLongEdgePx(-1))
     }
+
+    @Test
+    fun portraitCaptureCoordinatorCompletesOnSurfaceTextureUpdatedAndCancelsTimeout() {
+        val scheduled = mutableListOf<Pair<Runnable, Long>>()
+        val cancelled = mutableListOf<Runnable>()
+        val coordinator = DressingRoomPortraitCaptureCoordinator(
+            scheduleTimeout = { runnable, delayMs -> scheduled += runnable to delayMs },
+            cancelTimeout = { runnable -> cancelled += runnable },
+            timeoutMs = 300L,
+        )
+        val policy = PixelCopyCapturePolicy.FixedMaxLongEdge(320)
+        val delivered = mutableListOf<Bitmap?>()
+        var timeoutCalls = 0
+        val expectedBitmap = Bitmap.createBitmap(160, 320, Bitmap.Config.ARGB_8888)
+
+        coordinator.startCapture(
+            capturePolicy = policy,
+            onResult = { delivered += it },
+            onTimeout = { _, onResult ->
+                timeoutCalls += 1
+                onResult(null)
+            },
+        )
+
+        assertTrue(coordinator.hasPending)
+        assertEquals(1, scheduled.size)
+        assertEquals(300L, scheduled.single().second)
+
+        var observedPolicy: PixelCopyCapturePolicy? = null
+        val handled = coordinator.onSurfaceTextureUpdated { capturePolicy, onResult ->
+            observedPolicy = capturePolicy
+            onResult(expectedBitmap)
+        }
+
+        assertTrue(handled)
+        assertFalse(coordinator.hasPending)
+        assertEquals(policy, observedPolicy)
+        assertEquals(1, cancelled.size)
+        assertSame(scheduled.single().first, cancelled.single())
+        assertEquals(1, delivered.size)
+        assertSame(expectedBitmap, delivered.single())
+
+        // Stale timeout firing after completion and subsequent surface updates are no-ops.
+        scheduled.single().first.run()
+        assertFalse(coordinator.onSurfaceTextureUpdated { _, onResult -> onResult(null) })
+        assertEquals(0, timeoutCalls)
+        assertEquals(1, delivered.size)
+        expectedBitmap.recycle()
+    }
+
+    @Test
+    fun portraitCaptureCoordinatorRunsTimeoutFallbackWhenSurfaceUpdateNeverArrives() {
+        val scheduled = mutableListOf<Runnable>()
+        val cancelled = mutableListOf<Runnable>()
+        val coordinator = DressingRoomPortraitCaptureCoordinator(
+            scheduleTimeout = { runnable, _ -> scheduled += runnable },
+            cancelTimeout = { runnable -> cancelled += runnable },
+        )
+        val policy = PixelCopyCapturePolicy.FixedMaxLongEdge(320)
+        val delivered = mutableListOf<Bitmap?>()
+        val fallbackBitmap = Bitmap.createBitmap(144, 320, Bitmap.Config.ARGB_8888)
+        var timeoutPolicy: PixelCopyCapturePolicy? = null
+
+        coordinator.startCapture(
+            capturePolicy = policy,
+            onResult = { delivered += it },
+            onTimeout = { capturePolicy, onResult ->
+                timeoutPolicy = capturePolicy
+                onResult(fallbackBitmap)
+            },
+        )
+
+        assertTrue(coordinator.hasPending)
+        assertEquals(1, scheduled.size)
+
+        scheduled.single().run()
+
+        assertFalse(coordinator.hasPending)
+        assertEquals(policy, timeoutPolicy)
+        assertEquals(1, delivered.size)
+        assertSame(fallbackBitmap, delivered.single())
+        assertTrue(cancelled.isEmpty())
+
+        // Late surface texture update after timeout fallback is ignored.
+        var lateUpdateCalled = false
+        assertFalse(
+            coordinator.onSurfaceTextureUpdated { _, onResult ->
+                lateUpdateCalled = true
+                onResult(null)
+            },
+        )
+        assertFalse(lateUpdateCalled)
+        assertEquals(1, delivered.size)
+        fallbackBitmap.recycle()
+    }
+
+    @Test
+    fun portraitCaptureCoordinatorSupersedesOverlappingCaptureWithNull() {
+        val scheduled = mutableListOf<Runnable>()
+        val cancelled = mutableListOf<Runnable>()
+        val coordinator = DressingRoomPortraitCaptureCoordinator(
+            scheduleTimeout = { runnable, _ -> scheduled += runnable },
+            cancelTimeout = { runnable -> cancelled += runnable },
+        )
+        val firstDelivered = mutableListOf<Bitmap?>()
+        val secondDelivered = mutableListOf<Bitmap?>()
+        val secondBitmap = Bitmap.createBitmap(144, 320, Bitmap.Config.ARGB_8888)
+        val firstPolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(256)
+        val secondPolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(512)
+
+        coordinator.startCapture(
+            capturePolicy = firstPolicy,
+            onResult = { firstDelivered += it },
+            onTimeout = { _, onResult -> onResult(null) },
+        )
+        coordinator.startCapture(
+            capturePolicy = secondPolicy,
+            onResult = { secondDelivered += it },
+            onTimeout = { _, onResult -> onResult(null) },
+        )
+
+        // First capture is cancelled with null and its timeout is removed.
+        assertEquals(listOf<Bitmap?>(null), firstDelivered)
+        assertEquals(2, scheduled.size)
+        assertEquals(1, cancelled.size)
+        assertSame(scheduled[0], cancelled[0])
+        assertTrue(secondDelivered.isEmpty())
+
+        // First stale timeout does not affect the second pending capture.
+        scheduled[0].run()
+        assertTrue(coordinator.hasPending)
+        assertTrue(secondDelivered.isEmpty())
+
+        // Surface update completes only the second capture.
+        var capturedPolicy: PixelCopyCapturePolicy? = null
+        assertTrue(
+            coordinator.onSurfaceTextureUpdated { capturePolicy, onResult ->
+                capturedPolicy = capturePolicy
+                onResult(secondBitmap)
+            },
+        )
+        assertEquals(secondPolicy, capturedPolicy)
+        assertEquals(1, secondDelivered.size)
+        assertSame(secondBitmap, secondDelivered.single())
+        assertEquals(1, firstDelivered.size)
+        assertEquals(2, cancelled.size)
+        assertSame(scheduled[1], cancelled[1])
+        secondBitmap.recycle()
+    }
+
+    @Test
+    fun portraitCaptureCoordinatorCancelsPendingOnSurfaceDestroyedOrDestroy() {
+        val scheduled = mutableListOf<Runnable>()
+        val cancelled = mutableListOf<Runnable>()
+        val coordinator = DressingRoomPortraitCaptureCoordinator(
+            scheduleTimeout = { runnable, _ -> scheduled += runnable },
+            cancelTimeout = { runnable -> cancelled += runnable },
+        )
+        val delivered = mutableListOf<Bitmap?>()
+        var timeoutCalls = 0
+
+        coordinator.startCapture(
+            capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(320),
+            onResult = { delivered += it },
+            onTimeout = { _, onResult ->
+                timeoutCalls += 1
+                onResult(null)
+            },
+        )
+
+        coordinator.cancelPending()
+        // Repeated cancellation is idempotent.
+        coordinator.cancelPending()
+
+        assertFalse(coordinator.hasPending)
+        assertEquals(listOf<Bitmap?>(null), delivered)
+        assertEquals(1, cancelled.size)
+        assertSame(scheduled.single(), cancelled.single())
+
+        // Neither a stale timeout nor a late surface update fires onResult again.
+        scheduled.single().run()
+        assertFalse(coordinator.onSurfaceTextureUpdated { _, onResult -> onResult(null) })
+        assertEquals(0, timeoutCalls)
+        assertEquals(1, delivered.size)
+    }
+
+    @Test
+    fun dressingRoomFrameSchedulerRenderForCaptureSchedulesRetryWhenSubmissionReturnsFalse() {
+        var postedCallbacks = 0
+        val scheduler = DressingRoomFrameScheduler(
+            postFrameCallback = { postedCallbacks += 1 },
+            removeFrameCallback = {},
+        )
+        val vsync60 = AdaptiveVSyncController().resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 60f,
+            power = DevicePowerState(),
+            deviceTier = DeviceTier.STANDARD,
+        )
+        scheduler.onStarted()
+        scheduler.onSurfaceReady()
+        // Clear the initial dirty frame callback so we isolate renderForCapture retry scheduling.
+        assertTrue(
+            scheduler.onDoFrame(
+                frameTimeNanos = 1_000_000_000L,
+                vsyncDecision = vsync60,
+            ) { _, _, _, _, _ -> true },
+        )
+        assertFalse(scheduler.isAnyDirty)
+        assertFalse(scheduler.isFrameCallbackScheduled)
+        val beforeRetryPosts = postedCallbacks
+
+        val submitted = scheduler.renderForCapture(33_333_334L) { _, _, _, _, _ -> false }
+
+        assertFalse(submitted)
+        assertTrue(scheduler.surfaceDirty)
+        assertTrue(scheduler.isFrameCallbackScheduled)
+        assertEquals(beforeRetryPosts + 1, postedCallbacks)
+    }
 }

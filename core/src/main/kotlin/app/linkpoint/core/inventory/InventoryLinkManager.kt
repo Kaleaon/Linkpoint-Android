@@ -3,6 +3,7 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableLayerOrderCodec
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import app.linkpoint.core.util.mapBoundedParallel
@@ -190,7 +191,7 @@ object InventoryLinkScanner {
                     isInCurrentOutfit = inCof,
                     isInLibrary = inLib,
                     isInMyOutfits = inMyOutfits,
-                    preservesWearableLayerOrder = hasStackableWearableLayerOrder(item),
+                    preservesWearableLayerOrder = hasStackableWearableLayerOrder(item, state.resolveItem(item)),
                     isInUserProtectedFolder = inUserProtected,
                 )
             }
@@ -377,24 +378,56 @@ object InventoryLinkScanner {
         )
     }
 
-    /** True when [link] carries a valid stackable `@<type_code><layer_index>` layer-order token. */
-    fun hasStackableWearableLayerOrder(link: InventoryItem): Boolean {
+    private fun resolveStackableClothingSlot(item: InventoryItem): WearableType? {
+        if (item.assetType != ASSET_CLOTHING) return null
+        return WearableType.fromCode(item.flags and 0xFF)
+            ?.takeIf { !it.isBodyPart && it.allowsMultipleLayers }
+    }
+
+    /**
+     * True when [link] is an `AT_LINK` carrying a valid stackable `@<type_code><layer_index>`
+     * layer-order token that matches [resolvedTarget] (or [link]'s own wearable metadata when
+     * [resolvedTarget] is null or still an unresolved `AT_LINK`).
+     */
+    fun hasStackableWearableLayerOrder(
+        link: InventoryItem,
+        resolvedTarget: InventoryItem? = null,
+    ): Boolean {
+        if (link.assetType != ASSET_LINK) return false
+        val target = resolvedTarget?.takeIf { it.assetType != ASSET_LINK }
+        if (target != null) {
+            val slot = resolveStackableClothingSlot(target) ?: return false
+            return WearableLayerOrderCodec.parseForSlot(link.description, slot) != null
+        }
+        val unresolvedLink = resolvedTarget ?: link
+        if (unresolvedLink.invType != INV_TYPE_WEARABLE) return false
+        val flagCode = unresolvedLink.flags and 0xFF
+        if (flagCode in 1..16) {
+            val slot = WearableType.fromCode(flagCode)
+                ?.takeIf { !it.isBodyPart }
+                ?: return false
+            return WearableLayerOrderCodec.parseForSlot(link.description, slot) != null
+        }
+        if (flagCode != 0) return false
         val parsed = WearableLayerOrderCodec.parse(link.description) ?: return false
         return parsed.wearableType.allowsMultipleLayers
     }
 
     /**
      * Resolve the description to store on the replacement link: preserves a valid stackable
-     * `@<type_code><layer_index>` ordering token from [existingLink], otherwise falls back to
+     * `@<type_code><layer_index>` ordering token from [existingLink] only when [replacementTarget]
+     * is a stackable clothing wearable matching the token's slot, otherwise falls back to
      * [replacementTarget]'s description.
      */
     fun resolveReplacementDescription(
         existingLink: InventoryItem,
         replacementTarget: InventoryItem,
     ): String {
-        val parsed = WearableLayerOrderCodec.parse(existingLink.description)
-        if (parsed != null && parsed.wearableType.allowsMultipleLayers) {
-            return existingLink.description.trim()
+        if (existingLink.assetType == ASSET_LINK) {
+            val targetSlot = resolveStackableClothingSlot(replacementTarget)
+            if (targetSlot != null && WearableLayerOrderCodec.parseForSlot(existingLink.description, targetSlot) != null) {
+                return existingLink.description.trim()
+            }
         }
         return replacementTarget.description
     }
