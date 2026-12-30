@@ -95,6 +95,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
@@ -1242,11 +1243,14 @@ class DesktopCameraHudComposeRobolectricTest {
                 isSharpBevel = false,
                 flatOverlayChrome = look.flatOverlayChrome,
                 isChamfer = look.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+                chamferMode = look.chamferMode,
             )
+            val expectedPanelShape = if (pack == LayoutPacks.CYBERPUNK) cyberpunkChamferShape(6.dp) else CutCornerShape(6.dp)
+            val expectedButtonShape = if (pack == LayoutPacks.CYBERPUNK) cyberpunkChamferShape(4.dp) else CutCornerShape(4.dp)
             assertEquals("${pack.key} Camera HUD panelRadius must be 6.dp", 6.dp, hudChrome.panelRadius)
             assertEquals("${pack.key} Camera HUD buttonRadius must be 4.dp", 4.dp, hudChrome.buttonRadius)
-            assertEquals("${pack.key} Camera HUD panelShape must be CutCornerShape(6.dp)", CutCornerShape(6.dp), hudChrome.panelShape)
-            assertEquals("${pack.key} Camera HUD buttonShape must be CutCornerShape(4.dp)", CutCornerShape(4.dp), hudChrome.buttonShape)
+            assertEquals("${pack.key} Camera HUD panelShape mismatch", expectedPanelShape, hudChrome.panelShape)
+            assertEquals("${pack.key} Camera HUD buttonShape mismatch", expectedButtonShape, hudChrome.buttonShape)
             assertEquals(
                 "${pack.key} resolveDesktopCameraHudButtonShape must match hudChrome.buttonShape",
                 hudChrome.buttonShape,
@@ -1281,6 +1285,7 @@ class DesktopCameraHudComposeRobolectricTest {
             desktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.STARGATE),
             isChamfer = LayoutPacks.STARGATE.look.card == CardStyle.CHAMFER,
+            chamferMode = LayoutPacks.STARGATE.chamferMode,
         )
         assertEquals(CutCornerShape(6.dp), stargateHud.panelShape)
         assertEquals(CutCornerShape(4.dp), stargateHud.buttonShape)
@@ -1289,9 +1294,10 @@ class DesktopCameraHudComposeRobolectricTest {
             desktopAdaptation = CanonicalLayoutPacks.CYBERPUNK.desktopAdaptation,
             isSharpBevel = LookResolver.isSharpBevel(CanonicalLayoutPacks.CYBERPUNK),
             isChamfer = CanonicalLayoutPacks.CYBERPUNK.look.card == CardStyle.CHAMFER,
+            chamferMode = CanonicalLayoutPacks.CYBERPUNK.chamferMode,
         )
-        assertEquals(CutCornerShape(10.dp), cyberpunkHud.panelShape)
-        assertEquals(CutCornerShape(8.dp), cyberpunkHud.buttonShape)
+        assertEquals(cyberpunkChamferShape(10.dp), cyberpunkHud.panelShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkHud.buttonShape)
 
         val win95Hud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = LayoutPacks.WIN95.desktopAdaptation,

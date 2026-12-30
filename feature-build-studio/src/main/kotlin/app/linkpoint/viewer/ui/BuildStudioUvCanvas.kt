@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,10 +74,12 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
@@ -462,13 +463,18 @@ fun BuildStudioUvCanvasCard(
                     shape = LocalLinkpointLook.current.cardShape,
                     allowRuleBorderRouting = false,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f),
+                        .align(Alignment.CenterHorizontally)
+                        .viewportBoundedAspectRatio(
+                            ratio = 1f,
+                            compactHeightFraction = 0.50f,
+                            minHeight = 140.dp,
+                        ),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(LocalLinkpointLook.current.cardShape)
+                            .edgeDragGestureExclusion(enabled = enabled)
                             .onSizeChanged { size ->
                                 canvasWidthPx = size.width.toFloat().coerceAtLeast(1f)
                             }

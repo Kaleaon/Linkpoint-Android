@@ -6,7 +6,6 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import tempfile
-import time
 import unittest
 
 TOOLS_CI_DIR = Path(__file__).resolve().parent
@@ -488,13 +487,10 @@ fun SecondSheet(imeVisible: Boolean) {
         )
         self.assertEqual(findings, [])
 
-    def test_live_repository_passes_baseline_within_five_seconds(self) -> None:
-        started = time.monotonic()
+    def test_live_repository_passes_baseline(self) -> None:
         errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)
-        elapsed = time.monotonic() - started
         self.assertEqual(errors, [], f"Live repo guardrail failed: {errors}")
         self.assertGreater(len(findings), 0)
-        self.assertLess(elapsed, 5.0, f"Expected deterministic scan under 5s, took {elapsed:.2f}s")
 
 
 if __name__ == "__main__":

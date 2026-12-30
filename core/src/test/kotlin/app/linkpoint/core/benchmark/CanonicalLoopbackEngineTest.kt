@@ -189,6 +189,25 @@ class CanonicalLoopbackEngineTest {
         )
         assertEquals(VisualParams.STANDARD_PARAM_COUNT, visualParams.size)
         assertFalse(visualParams.all { it == 128.toByte() })
+
+        // Verify heavy-combined 256/512/1024px J2K textures decode cleanly and expectedSceneAssetsForRegion tracks all assets.
+        val heavyTier = CanonicalWorkloads.tierById(CanonicalWorkloads.HEAVY_COMBINED_ID)
+        val heavyEngine = CanonicalLoopbackEngine(tierSpec = heavyTier)
+        val heavyRegion = heavyEngine.regions.first()
+        val decodedWidths = heavyRegion.primTextureIds.take(3).map { texId ->
+            val payload = heavyEngine.resolveTexturePayload(texId)
+            assertNotNull(payload)
+            J2kDecoder.decode(payload!!).width
+        }
+        assertEquals(listOf(256, 512, 1024), decodedWidths)
+        val expectedAssets = heavyEngine.expectedSceneAssetsForRegion(0)
+        assertTrue(expectedAssets.textureIds.containsAll(heavyRegion.primTextureIds))
+        assertTrue(expectedAssets.meshIds.containsAll(heavyRegion.staticMeshAssetIds))
+        assertTrue(expectedAssets.meshIds.containsAll(heavyRegion.riggedMeshAssetIds))
+        assertEquals(heavyRegion.pbrMaterialIds.toSet(), expectedAssets.pbrMaterialIds)
+        assertEquals(heavyRegion.legacyMaterialIds.toSet(), expectedAssets.legacyMaterialIds)
+        assertEquals(0, heavyEngine.pbrMaterialRegionFor(heavyRegion.pbrMaterialIds.first()))
+        assertEquals(0, heavyEngine.legacyMaterialRegionFor(heavyRegion.legacyMaterialIds.first()))
     }
 
     @Test

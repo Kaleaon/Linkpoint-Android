@@ -331,6 +331,7 @@
     <string name="core_login_xmlrpc_fault">로그인 서버 XML-RPC 오류: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">%1$s 폴더에 보호된 폴더 %2$s이(가) 포함되어 있어 수정할 수 없습니다.</string>
     <string name="core_notice_ancestor_contains_worn_item">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
+    <string name="core_notice_ancestor_contains_worn_item_add_object">폴더 %1$s에 착용 중인 복사 불가 항목 %2$s이(가) 포함되어 있어 오브젝트에 추가할 수 없습니다. 먼저 벗거나 분리하세요.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 삭제할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 비울 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">폴더 %1$s에 착용 중인 복사 불가 항목 %2$s이(가) 포함되어 있어 공유할 수 없습니다. 먼저 벗거나 분리하세요.</string>
@@ -375,6 +376,7 @@
     <string name="core_notice_cof_folder_cannot_update">현재 의상 폴더는 직접 업데이트할 수 없습니다.</string>
     <string name="core_notice_cof_folder_cannot_wear">현재 의상 폴더는 직접 착용할 수 없습니다.</string>
     <string name="core_notice_cof_folders_protected">현재 의상 폴더는 자동으로 관리되므로 수정할 수 없습니다.</string>
+    <string name="core_notice_cof_item_add_object">현재 의상에서 항목을 오브젝트에 직접 추가할 수 없습니다.</string>
     <string name="core_notice_cof_item_copy">현재 의상에서 항목을 복사할 수 없습니다.</string>
     <string name="core_notice_cof_item_create_link">현재 의상의 항목으로 링크를 만들 수 없습니다.</string>
     <string name="core_notice_cof_item_delete">현재 의상에서 항목을 직접 삭제할 수 없습니다.</string>
@@ -556,6 +558,8 @@
     <string name="core_notice_user_folder_cannot_empty">보호된 폴더 %1$s은(는) 비울 수 없습니다. 먼저 보호를 해제하세요.</string>
     <string name="core_notice_user_folder_protected">보호된 폴더 %1$s은(는) 수정할 수 없습니다. 먼저 보호를 해제하세요.</string>
     <string name="core_notice_wearables_syncing">서버에서 착용 아이템을 동기화하는 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="core_notice_worn_item_cannot_add_object">%1$s은(는) 현재 착용 중이며 복사 권한 없이 오브젝트에 추가할 수 없습니다. 먼저 벗거나 분리하세요.</string>
+    <string name="core_notice_worn_item_cannot_add_object_generic">착용 중인 복사 불가 항목은 오브젝트에 추가할 수 없습니다. 먼저 착용 중인 항목을 벗거나 분리하세요.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s은(는) 현재 착용 중이므로 삭제할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">착용 중인 항목은 삭제할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s은(는) 현재 착용 중이며 복사 권한 없이 공유할 수 없습니다. 먼저 벗거나 분리하세요.</string>

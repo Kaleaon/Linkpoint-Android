@@ -386,4 +386,29 @@ class ShoppingWishlistStoreTest {
         assertEquals(0L, store.sharedLegacyBytesOnDisk())
         assertEquals(0L, store.totalBytesOnDisk())
     }
+
+    @Test
+    fun `restoreItem reinserts removed item at prior index and clamps out of bounds`() {
+        val itemA = ShoppingWishlistItem(id = "a", title = "Item A", priceLinden = 100)
+        val itemB = ShoppingWishlistItem(id = "b", title = "Item B", priceLinden = 200)
+        val itemC = ShoppingWishlistItem(id = "c", title = "Item C", priceLinden = 300)
+        val initial = ShoppingWishlistSnapshot(items = listOf(itemA, itemB, itemC))
+
+        val removed = ShoppingWishlistReducer.removeItem(initial, "b")
+        assertEquals(listOf("a", "c"), removed.items.map { it.id })
+
+        val restored = ShoppingWishlistReducer.restoreItem(removed, itemB, index = 1)
+        assertEquals(listOf("a", "b", "c"), restored.items.map { it.id })
+
+        // Restoring an already-present item deduplicates without growing the list.
+        val deduplicated = ShoppingWishlistReducer.restoreItem(restored, itemB, index = 0)
+        assertEquals(listOf("b", "a", "c"), deduplicated.items.map { it.id })
+
+        // Out-of-bounds indices clamp cleanly to [0, size].
+        val clampedEnd = ShoppingWishlistReducer.restoreItem(removed, itemB, index = 99)
+        assertEquals(listOf("a", "c", "b"), clampedEnd.items.map { it.id })
+
+        val clampedStart = ShoppingWishlistReducer.restoreItem(removed, itemB, index = -5)
+        assertEquals(listOf("b", "a", "c"), clampedStart.items.map { it.id })
+    }
 }
