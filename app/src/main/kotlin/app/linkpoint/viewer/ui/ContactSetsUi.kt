@@ -52,8 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
-import app.linkpoint.core.net.truncateUtf8Bytes
-import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
@@ -85,8 +83,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedTintedBadge
@@ -510,7 +506,7 @@ internal fun ContactSetsManagerContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("contact_set_manager_row_${set.id}"),
-                                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem owns its internal row padding
+                                contentPadding = PaddingValues(),
                             ) {
                                 SafeListItem(
                                     horizontalPadding = rowHorizontalPadding,

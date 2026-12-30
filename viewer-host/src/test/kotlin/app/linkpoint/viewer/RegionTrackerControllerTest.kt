@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.RegionTrackerLookupResult
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.RegionRatingKind
@@ -23,6 +24,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegionTrackerControllerTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val tempFolder = TemporaryFolder()

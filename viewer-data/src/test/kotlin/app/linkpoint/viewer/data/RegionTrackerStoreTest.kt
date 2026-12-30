@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.RegionRatingKind
@@ -16,6 +17,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class RegionTrackerStoreTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val tempFolder = TemporaryFolder()
