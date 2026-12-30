@@ -42,6 +42,9 @@ name: PR Conflict & Merge Queue Audit
 on:
   schedule:
     - cron: '*/15 * * * *'
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   pull_request_review:
     types: [submitted]
   workflow_dispatch:
@@ -67,7 +70,7 @@ concurrency:
     ${{
       (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.pr_number == '')) && 'pr-audit-sweep' ||
       (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.pr_number != '') && format('pr-audit-pr-{0}', inputs.pr_number) ||
-      (github.event_name == 'pull_request_review' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-audit-pr-{0}', github.event.pull_request.number) ||
+      ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-audit-pr-{0}', github.event.pull_request.number) ||
       format('pr-audit-noop-{0}', github.run_id)
     }}
   cancel-in-progress: false
@@ -81,7 +84,7 @@ jobs:
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' &&
        github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
-      (github.event_name == 'pull_request_review' &&
+      ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') &&
        !github.event.pull_request.draft &&
        github.event.pull_request.head.repo.full_name == github.repository)
     environment: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'pr-automation' || '' }}
@@ -156,6 +159,9 @@ jobs:
               exit 1
             fi
           fi
+          if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
+            MAX_BRANCH_UPDATES="0"
+          fi
           ARGS=(
             --repo "${GITHUB_REPOSITORY}"
             --base-branch main
@@ -167,6 +173,7 @@ jobs:
             --app-credential-status "${APP_CREDENTIAL_STATUS}"
             --branch-update-token-status "${BRANCH_UPDATE_TOKEN_SLOT_STATUS}"
             --pr-automation-token-status "${PR_AUTOMATION_TOKEN_SLOT_STATUS}"
+            --close-automated-duplicates
           )
           if [ "${GITHUB_EVENT_NAME:-}" = "schedule" ]; then
             ARGS+=(

@@ -288,6 +288,9 @@ class WorldInputController(
         /** Camera zoom distance change in meters per vertical mouse scroll tick (`AXIS_VSCROLL = 1.0`). */
         const val MOUSE_SCROLL_ZOOM_METERS_PER_TICK: Float = 0.8f
 
+        /** Maximum interval between consecutive non-repeat forward presses to engage tap-tap-hold sprint. */
+        const val TAP_TAP_HOLD_RUN_WINDOW_MS: Long = 400L
+
         private fun querySystemConnectedGamepads(): List<String> {
             val names = ArrayList<String>()
             val ids = runCatching { InputDevice.getDeviceIds() }.getOrNull() ?: IntArray(0)
@@ -542,6 +545,8 @@ class WorldInputController(
     private val digitalPadButtonsSeen = HashMap<Int, MutableSet<Int>>()
     private val gamepadStates = HashMap<Int, PerDeviceGamepadState>()
     private val analogTriggerCapabilities = HashMap<Int, AnalogTriggerCapability>()
+    private var lastForwardTapDownMs: Long? = null
+    private var forwardTapSprintLatched: Boolean = false
 
     private val hardwareActiveLock = Any()
     private val expiryJobLock = Any()
@@ -1401,6 +1406,21 @@ class WorldInputController(
                     }
                     val newlyPressed = addHeldSource(matchedAction, heldSource)
                     if (newlyPressed && repeatCount == 0) {
+                        if (matchedAction == WorldAction.MOVE_FORWARD) {
+                            if (cfg.tapTapHoldRun) {
+                                val prevTapMs = lastForwardTapDownMs
+                                if (prevTapMs != null && (nowMs - prevTapMs) in 0L..TAP_TAP_HOLD_RUN_WINDOW_MS) {
+                                    forwardTapSprintLatched = true
+                                    lastForwardTapDownMs = null
+                                } else {
+                                    forwardTapSprintLatched = false
+                                    lastForwardTapDownMs = nowMs
+                                }
+                            } else {
+                                forwardTapSprintLatched = false
+                                lastForwardTapDownMs = null
+                            }
+                        }
                         _movementPulses.tryEmit(matchedAction)
                     }
                     recomputeAxes()
@@ -1438,6 +1458,8 @@ class WorldInputController(
         activeGestureHotkeyCodes.clear()
         digitalPadButtonsSeen.clear()
         gamepadStates.clear()
+        lastForwardTapDownMs = null
+        forwardTapSprintLatched = false
         recomputeAxes()
     }
 
@@ -1648,6 +1670,11 @@ class WorldInputController(
         if (hasDigitalZoomFallback(WorldAction.ZOOM_OUT, l2Action, r2Action, suppressR2 = suppressRightTrigger)) zoomWithoutRightTrigger -= 1f
 
         val primaryFire = isActionHeld(WorldAction.PRIMARY_FIRE)
+        val forwardHeld = isActionHeld(WorldAction.MOVE_FORWARD)
+        if (!cfg.tapTapHoldRun || !forwardHeld) {
+            forwardTapSprintLatched = false
+        }
+        val transientSprint = forwardTapSprintLatched && cfg.tapTapHoldRun && forwardHeld && fwd > 0.01f
         val rightTriggerPressed = cfg.gamepadEnabled &&
             r2Action == WorldAction.ZOOM_IN &&
             (aggregated.anyR2AxisHeld || aggregated.anyDigitalR2Held || aggregated.rightTrigger >= 0.55f)
@@ -1666,6 +1693,7 @@ class WorldInputController(
                 primaryFire = primaryFire,
                 rightTriggerPressed = rightTriggerPressed,
                 hardwareActive = isHardwareActive,
+                transientSprint = transientSprint,
             )
         }
     }
