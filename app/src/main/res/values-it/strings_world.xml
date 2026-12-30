@@ -805,6 +805,8 @@
     <string name="phototools_scene_preset_empty">Salva una scena per richiamare Cielo, Aspetto, Qualità e Fotocamera con un tocco.</string>
     <string name="phototools_scene_preset_menu_cd">Opzioni per %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Nome preimpostazione</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">%1$s applicato · Limitato: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">%1$s applicato · Limitato: %2$s · Ignorati: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">Applicato %1$s · Saltati: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Saltati per %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Sovrascrivi con attuale</string>
@@ -815,11 +817,14 @@
     <string name="phototools_scene_preset_selective_apply">Applicazione selettiva…</string>
     <string name="phototools_scene_preset_skip_battery">Risparmio energetico</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Fotocamera non disponibile</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Dispositivo limitato</string>
+    <string name="phototools_scene_preset_skip_gles">Limite GLES</string>
     <string name="phototools_scene_preset_skip_gles2">Limite GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">Risorsa EEP non disponibile</string>
     <string name="phototools_scene_preset_skip_not_saved">Non salvato</string>
     <string name="phototools_scene_preset_skip_rlva">Bloccato da RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Limitazione termica</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Pre-limitazione termica</string>
     <string name="phototools_split_compare">Dividi</string>
     <string name="phototools_split_compare_cd">Attiva o disattiva il confronto live a schermo diviso</string>
     <string name="phototools_split_fallback_battery">Divisione live in pausa con Risparmio energetico; tieni premuto Confronta per l\'anteprima.</string>

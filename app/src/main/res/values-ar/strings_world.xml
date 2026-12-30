@@ -832,6 +832,8 @@
     <string name="phototools_scene_preset_empty">احفظ مشهداً لاستدعاء السماء والمظهر والجودة والكاميرا بنقرة واحدة.</string>
     <string name="phototools_scene_preset_menu_cd">خيارات لـ %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">اسم الإعداد المسبق</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">تم تطبيق %1$s · مقيّد: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">تم تطبيق %1$s · مقيّد: %2$s · تم التخطي: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">تم تطبيق %1$s · تم تخطي: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">تم التخطي لـ %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">استبدال بالحالي</string>
@@ -842,11 +844,14 @@
     <string name="phototools_scene_preset_selective_apply">تطبيق انتقائي…</string>
     <string name="phototools_scene_preset_skip_battery">موفر البطارية</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">الكاميرا غير متاحة</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">جهاز محدود القدرات</string>
+    <string name="phototools_scene_preset_skip_gles">حد GLES</string>
     <string name="phototools_scene_preset_skip_gles2">حد GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">أصل EEP غير متاح</string>
     <string name="phototools_scene_preset_skip_not_saved">غير محفوظ</string>
     <string name="phototools_scene_preset_skip_rlva">مقفل بواسطة RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">تقييد حراري</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">تحذير حراري مسبق</string>
     <string name="phototools_split_compare">تقسيم</string>
     <string name="phototools_split_compare_cd">تبديل المقارنة المباشرة بتقسيم الشاشة</string>
     <string name="phototools_split_fallback_battery">تم إيقاف التقسيم المباشر في موفر البطارية؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>

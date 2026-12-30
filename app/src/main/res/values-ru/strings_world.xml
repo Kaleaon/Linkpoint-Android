@@ -814,6 +814,8 @@
     <string name="phototools_scene_preset_empty">Сохраните сцену, чтобы вызывать Небо, Стиль, Качество и Камеру одним нажатием.</string>
     <string name="phototools_scene_preset_menu_cd">Параметры для %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Название пресета</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">Применено: %1$s · Ограничено: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">Применено: %1$s · Ограничено: %2$s · Пропущено: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">Применено: %1$s · Пропущено: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Пропущено для %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Перезаписать текущими</string>
@@ -824,11 +826,14 @@
     <string name="phototools_scene_preset_selective_apply">Выборочное применение…</string>
     <string name="phototools_scene_preset_skip_battery">Энергосбережение</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Камера недоступна</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Ограниченное устройство</string>
+    <string name="phototools_scene_preset_skip_gles">Ограничение GLES</string>
     <string name="phototools_scene_preset_skip_gles2">Ограничение GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">Ресурс EEP недоступен</string>
     <string name="phototools_scene_preset_skip_not_saved">Не сохранено</string>
     <string name="phototools_scene_preset_skip_rlva">Заблокировано RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Термотроттлинг</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Предварительное термоограничение</string>
     <string name="phototools_split_compare">Шторка</string>
     <string name="phototools_split_compare_cd">Переключить живое сравнение со шторкой</string>
     <string name="phototools_split_fallback_battery">Живая шторка приостановлена в режиме энергосбережения; удерживайте «Сравнить» для предпросмотра.</string>
