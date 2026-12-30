@@ -345,6 +345,7 @@ internal fun DesktopTaskbar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = taskbarMinHeight)
+                            // ui-audio-quiet: Escape returns keyboard focus to the 3D world viewport
                             .onKeyEvent { keyEvent ->
                                 if (keyEvent.type == KeyEventType.KeyDown &&
                                     keyEvent.key == Key.Escape &&
