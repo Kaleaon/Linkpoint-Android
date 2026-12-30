@@ -1168,7 +1168,7 @@ class PrimToColladaExporterTest {
         assertEquals(2, XmlSupport.childElementsByTag(mixedTopNodes[0], "node").size)
         assertTrue(XmlSupport.childElementsByTag(mixedTopNodes[1], "node").isEmpty())
 
-        // 4. Cyclic parentId chain terminates cleanly via the 8-level depth cap.
+        // 4. Cyclic parentId chain terminates without compounding transforms and groups under one canonical root.
         val cyclicA = SimObject(
             localId = 800L,
             parentId = 801L,
@@ -1193,6 +1193,30 @@ class PrimToColladaExporterTest {
         )
         assertEquals(2, cyclicRes.summary.geometryCount)
         assertTrue(requireNotNull(cyclicRes.summary.validation).diagnostics.isHealthy)
+        val cyclicDoc = ColladaDomParser.parseDocument(cyclicRes.daeBytes)
+        val cyclicScene = cyclicDoc.getElementsByTagName("visual_scene").item(0) as Element
+        val cyclicTopNodes = XmlSupport.childElementsByTag(cyclicScene, "node")
+        assertEquals(1, cyclicTopNodes.size)
+        assertEquals("linkset_root", cyclicTopNodes[0].getAttribute("id"))
+        assertEquals(2, XmlSupport.childElementsByTag(cyclicTopNodes[0], "node").size)
+
+        val cyclicUncenteredRes = PrimToColladaExporter.exportLinkset(
+            objects = listOf(cyclicA, cyclicB),
+            options = PrimToColladaExporter.ColladaExportOptions(
+                transformMode = PrimToColladaExporter.TransformMode.LOCAL_HIERARCHY,
+                centerLinksetAtRoot = false,
+            ),
+        )
+        val cyclicUncenteredDoc = ColladaDomParser.parseDocument(cyclicUncenteredRes.daeBytes)
+        val cyclicUncenteredScene = cyclicUncenteredDoc.getElementsByTagName("visual_scene").item(0) as Element
+        val cyclicUncenteredTopNodes = XmlSupport.childElementsByTag(cyclicUncenteredScene, "node")
+        assertEquals(1, cyclicUncenteredTopNodes.size)
+        val cyclicRootMat = ColladaDomParser.parseFloatList(
+            XmlSupport.firstChildByTag(cyclicUncenteredTopNodes[0], "matrix")!!.textContent,
+        )
+        assertEquals(1f, cyclicRootMat[3], 1e-4f)
+        assertEquals(1f, cyclicRootMat[7], 1e-4f)
+        assertEquals(0f, cyclicRootMat[11], 1e-4f)
     }
 
     @Test
@@ -1930,6 +1954,201 @@ class PrimToColladaExporterTest {
             "Expected degenerate triangles validation error from validateCollada, got: ${domErr.message}",
             domErr.message.orEmpty().contains("degenerate triangles"),
         )
+    }
+
+    @Test
+    fun computeWorldTransformsAndResolveRootIndicesGuardSelfParentedPrim() {
+        val rotZ90 = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (kotlin.math.PI / 2).toFloat())
+        val selfParented = PrimToColladaExporter.PrimExportNode(
+            id = "self",
+            name = "Self",
+            localId = 10L,
+            parentId = 10L,
+            position = Vec3(2f, -3f, 4f),
+            rotation = rotZ90,
+        )
+
+        val transforms = computeWorldTransforms(listOf(selfParented))
+        val roots = resolveRootNodeIndices(listOf(selfParented))
+
+        assertEquals(listOf(0), roots.toList())
+        assertVec3Equals(Vec3(2f, -3f, 4f), transforms[0].first)
+        assertQuatEquivalent(rotZ90.normalized(), transforms[0].second)
+    }
+
+    @Test
+    fun computeWorldTransformsAndResolveRootIndicesGuardTwoNodeCycle() {
+        val rotZ90 = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (kotlin.math.PI / 2).toFloat())
+        val standalone = PrimToColladaExporter.PrimExportNode(
+            id = "solo",
+            name = "Solo",
+            localId = 100L,
+            parentId = 0L,
+            position = Vec3(5f, 0f, 0f),
+        )
+        val nodeA = PrimToColladaExporter.PrimExportNode(
+            id = "a",
+            name = "A",
+            localId = 800L,
+            parentId = 801L,
+            position = Vec3(1f, 0f, 0f),
+            rotation = rotZ90,
+        )
+        val nodeB = PrimToColladaExporter.PrimExportNode(
+            id = "b",
+            name = "B",
+            localId = 801L,
+            parentId = 800L,
+            position = Vec3(0f, 2f, 0f),
+            rotation = rotZ90,
+        )
+        val nodes = listOf(standalone, nodeA, nodeB)
+
+        val transforms = computeWorldTransforms(nodes)
+        val roots = resolveRootNodeIndices(nodes)
+
+        // Both cycle members share the canonical minimum index in the cycle (1), not 0 or distinct indices.
+        assertEquals(listOf(0, 1, 1), roots.toList())
+
+        val rotZ180 = (rotZ90 * rotZ90).normalized()
+        // A applies B once: B.pos + rotZ90(A.pos) = (0, 2, 0) + (0, 1, 0) = (0, 3, 0).
+        assertVec3Equals(Vec3(0f, 3f, 0f), transforms[1].first)
+        assertQuatEquivalent(rotZ180, transforms[1].second)
+        // B applies A once: A.pos + rotZ90(B.pos) = (1, 0, 0) + (-2, 0, 0) = (-1, 0, 0).
+        assertVec3Equals(Vec3(-1f, 0f, 0f), transforms[2].first)
+        assertQuatEquivalent(rotZ180, transforms[2].second)
+    }
+
+    @Test
+    fun computeWorldTransformsAndResolveRootIndicesGuardThreeNodeCycle() {
+        val nodeA = PrimToColladaExporter.PrimExportNode(
+            id = "a",
+            name = "A",
+            localId = 10L,
+            parentId = 20L,
+            position = Vec3(1f, 0f, 0f),
+        )
+        val nodeB = PrimToColladaExporter.PrimExportNode(
+            id = "b",
+            name = "B",
+            localId = 20L,
+            parentId = 30L,
+            position = Vec3(0f, 2f, 0f),
+        )
+        val nodeC = PrimToColladaExporter.PrimExportNode(
+            id = "c",
+            name = "C",
+            localId = 30L,
+            parentId = 10L,
+            position = Vec3(0f, 0f, 3f),
+        )
+        val nodes = listOf(nodeA, nodeB, nodeC)
+
+        val transforms = computeWorldTransforms(nodes)
+        val roots = resolveRootNodeIndices(nodes)
+
+        assertEquals(listOf(0, 0, 0), roots.toList())
+        for (i in nodes.indices) {
+            assertVec3Equals(Vec3(1f, 2f, 3f), transforms[i].first)
+            assertQuatEquivalent(Quat.IDENTITY, transforms[i].second)
+        }
+    }
+
+    @Test
+    fun computeWorldTransformsAndResolveRootIndicesHandleChildAttachedToCycle() {
+        // Place a child with localId == 0L at index 0 (lower than cycle indices 1 and 2)
+        // to verify non-cycle tail exclusion and nodeIdx-based cycle tracking.
+        val childWithZeroId = PrimToColladaExporter.PrimExportNode(
+            id = "child",
+            name = "Child",
+            localId = 0L,
+            parentId = 800L,
+            position = Vec3(0f, 0f, 5f),
+        )
+        val cycleA = PrimToColladaExporter.PrimExportNode(
+            id = "cycleA",
+            name = "CycleA",
+            localId = 800L,
+            parentId = 801L,
+            position = Vec3(1f, 0f, 0f),
+        )
+        val cycleB = PrimToColladaExporter.PrimExportNode(
+            id = "cycleB",
+            name = "CycleB",
+            localId = 801L,
+            parentId = 800L,
+            position = Vec3(0f, 2f, 0f),
+        )
+        val nodes = listOf(childWithZeroId, cycleA, cycleB)
+
+        val transforms = computeWorldTransforms(nodes)
+        val roots = resolveRootNodeIndices(nodes)
+
+        assertEquals(listOf(1, 1, 1), roots.toList())
+        assertVec3Equals(Vec3(1f, 2f, 5f), transforms[0].first)
+        assertVec3Equals(Vec3(1f, 2f, 0f), transforms[1].first)
+        assertVec3Equals(Vec3(1f, 2f, 0f), transforms[2].first)
+    }
+
+    @Test
+    fun computeWorldTransformsAndResolveRootIndicesPreserveNormalAcyclicChains() {
+        val rotZ90 = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (kotlin.math.PI / 2).toFloat())
+        val root = PrimToColladaExporter.PrimExportNode(
+            id = "root",
+            name = "Root",
+            localId = 1L,
+            parentId = 0L,
+            position = Vec3(10f, 0f, 0f),
+            rotation = rotZ90,
+        )
+        val mid = PrimToColladaExporter.PrimExportNode(
+            id = "mid",
+            name = "Mid",
+            localId = 2L,
+            parentId = 1L,
+            position = Vec3(2f, 0f, 0f),
+            rotation = rotZ90,
+        )
+        val leaf = PrimToColladaExporter.PrimExportNode(
+            id = "leaf",
+            name = "Leaf",
+            localId = 3L,
+            parentId = 2L,
+            position = Vec3(3f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+        )
+        val nodes = listOf(leaf, root, mid)
+
+        val transforms = computeWorldTransforms(nodes)
+        val roots = resolveRootNodeIndices(nodes)
+
+        assertEquals(listOf(1, 1, 1), roots.toList())
+        // Root world: (10, 0, 0), rotZ90.
+        assertVec3Equals(Vec3(10f, 0f, 0f), transforms[1].first)
+        assertQuatEquivalent(rotZ90.normalized(), transforms[1].second)
+        // Mid world: (10, 0, 0) + rotZ90((2, 0, 0)) = (10, 2, 0), rotZ180.
+        assertVec3Equals(Vec3(10f, 2f, 0f), transforms[2].first)
+        assertQuatEquivalent((rotZ90 * rotZ90).normalized(), transforms[2].second)
+        // Leaf world: mid-local (2, 0, 0) + rotZ90((3, 0, 0)) = (2, 3, 0);
+        // root-world (10, 0, 0) + rotZ90((2, 3, 0)) = (7, 2, 0), rotZ180.
+        assertVec3Equals(Vec3(7f, 2f, 0f), transforms[0].first)
+        assertQuatEquivalent((rotZ90 * rotZ90).normalized(), transforms[0].second)
+    }
+
+    private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float = 1e-4f) {
+        assertEquals("x mismatch", expected.x, actual.x, eps)
+        assertEquals("y mismatch", expected.y, actual.y, eps)
+        assertEquals("z mismatch", expected.z, actual.z, eps)
+    }
+
+    private fun assertQuatEquivalent(expected: Quat, actual: Quat, eps: Float = 1e-4f) {
+        val dot = abs(
+            expected.x * actual.x +
+                expected.y * actual.y +
+                expected.z * actual.z +
+                expected.w * actual.w,
+        )
+        assertEquals("Quaternion mismatch: expected=$expected actual=$actual", 1f, dot, eps)
     }
 
     private fun multiplyRowMajor4x4(a: FloatArray, b: FloatArray): FloatArray {
