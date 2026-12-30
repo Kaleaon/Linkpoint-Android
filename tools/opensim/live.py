@@ -29,8 +29,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CACHE = os.path.expanduser("~/.cache/linkpoint-opensim")
 WORK = os.environ.get("OPENSIM_WORK", "/tmp/linkpoint-opensim")
 VERSION = "0.9.3.0"
-DEFAULT_DIST = "https://github.com/opensim/opensim/releases/download/r04ca1d9/LastDotNetBuild.zip"
-DEFAULT_DIST_SHA256 = "e224f9bb3009e5b4df1f01002c7e04925cec0777d8142784fbe861a227efe1ac"
+DEFAULT_DIST = "https://github.com/opensim/opensim/releases/download/rc4f120d/LastDotNetBuild.zip"
+DEFAULT_DIST_SHA256 = "321efc23bbfa99b1b1d6ebaa7d75c86af681da09d477bdafa2b85be97a86d079"
 DIST = os.environ.get("OPENSIM_DIST_URL", DEFAULT_DIST)
 DIST_SHA256 = os.environ.get(
     "OPENSIM_DIST_SHA256",

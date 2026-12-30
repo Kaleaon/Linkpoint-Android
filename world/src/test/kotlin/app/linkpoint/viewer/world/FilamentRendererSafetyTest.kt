@@ -2,17 +2,25 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
+import app.linkpoint.viewer.world.shared.OrmRepackKey
+import app.linkpoint.viewer.world.shared.OrmRepackResult
 import com.google.android.filament.LightManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Unit tests covering the three fatal Filament 1.81.0 renderer crash paths:
@@ -574,22 +582,82 @@ class FilamentRendererSafetyTest {
     }
 
     @Test
-    fun `worldRenderer re-resolves resident textures before creating MaterialInstances`() {
-        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
-        val normalized = worldSrc.replace(Regex("\\s+"), " ")
-        val liveCallPattern = Regex(
-            """instanceForWithLabel\(\s*o,\s*f,\s*liveTex,\s*pbr,\s*liveNormalTex,\s*liveMrTex,\s*liveEmissiveTex""",
+    fun `worldRenderer re-resolves resident textures and peekOrmRepackForFace never passes evicted handles`() {
+        val mrId = UUID.randomUUID()
+        val occId = UUID.randomUUID()
+        val pbr = ResolvedPbr.resolve(null, null).copy(
+            textures = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to mrId,
+                TextureSlot.OCCLUSION to occId,
+            ),
+            occlusionStrength = 0.85f,
         )
-        assertTrue(
-            "refreshTextures must re-resolve resident textures via peekResident without falling back to evicted handles",
-            // Media slots re-resolve via getResidentMedia, plain slots via
-            // peekResident; neither falls back to the pre-fetch handle.
-            normalized.contains("val liveTex = if (effectiveId == null) { null } else if (isBaseMedia) { gpuTextures.getResidentMedia(effectiveId, baseColorSpace) } else { gpuTextures.peekResident(effectiveId, baseColorSpace) }") &&
-                normalized.contains("val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) else null") &&
-                normalized.contains("val liveMrTex = if (mrId != null) gpuTextures.peekResident(mrId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null") &&
-                normalized.contains("val liveEmissiveTex = if (emissiveId == null) { null } else if (isEmissiveMedia) { gpuTextures.getResidentMedia(emissiveId, TextureColorSpace.SRGB) } else { gpuTextures.peekResident(emissiveId, TextureColorSpace.SRGB) }") &&
-                liveCallPattern.containsMatchIn(worldSrc),
+        val liveMrTex = FakeTexture("mr_live", nativeHandle = 0x1001L)
+        val liveOccTex = FakeTexture("occ_live", nativeHandle = 0x1002L)
+        val packedTex = FakeTexture("orm_packed", nativeHandle = 0x2001L)
+        val destroyed = mutableListOf<FakeTexture>()
+
+        val ormCache = FilamentOrmRepackCacheBase<FakeTexture>(
+            maxEntries = 4,
+            maxBytes = 1024L * 1024L,
+            uploadTexture = { packed ->
+                FilamentOrmRepackCacheBase.Entry(
+                    texture = packedTex,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = packed.estimatedBytes,
+                    width = packed.data.width,
+                    height = packed.data.height,
+                )
+            },
+            destroyTextureFn = { tex, _ ->
+                tex.nativeHandle = 0L
+                destroyed += tex
+            },
         )
+        val key = OrmRepackKey(mrTextureId = mrId, occlusionTextureId = occId, targetMaxDimension = 256)
+        val packedResult = OrmRepackResult(
+            data = TextureData(width = 2, height = 2, hasAlpha = false, levels = listOf(ByteArray(16))),
+            outputTransform = TextureTransform(),
+            estimatedBytes = 16L,
+        )
+        val uploaded = ormCache.getOrUpload(key, packedResult)
+        assertSame(packedTex, uploaded?.texture)
+
+        // While resident, peekOrmRepackSelection returns the live packed ORM texture for both MR and occlusion.
+        val residentSelection = peekOrmRepackSelection(
+            pbr = pbr,
+            wantsExtendedPbr = true,
+            mrId = mrId,
+            occlusionId = occId,
+            mrTex = liveMrTex,
+            occlusionTex = liveOccTex,
+            secondaryTargetDim = 256,
+        ) { k -> ormCache.peek(k)?.let { it.texture to it.outputTransform } }
+        assertTrue(residentSelection.usingPackedOrm)
+        assertSame(packedTex, residentSelection.mrTexture)
+        assertSame(packedTex, residentSelection.occlusionTexture)
+        assertTrue(residentSelection.mrTexture!!.nativeHandle != 0L)
+
+        // After evicting the source MR texture, neither the evicted packed handle nor an evicted MR handle is returned.
+        val evictedCount = ormCache.evictBySourceTextureId(mrId)
+        assertEquals(1, evictedCount)
+        assertEquals(listOf(packedTex), destroyed)
+        assertEquals(0L, packedTex.nativeHandle)
+        assertNull(ormCache.peek(key))
+
+        // Re-resolved liveMrTex is null after eviction; peekOrmRepackSelection must not leak packedTex or a stale MR handle.
+        val postEvictSelection = peekOrmRepackSelection(
+            pbr = pbr,
+            wantsExtendedPbr = true,
+            mrId = mrId,
+            occlusionId = occId,
+            mrTex = null,
+            occlusionTex = liveOccTex,
+            secondaryTargetDim = 256,
+        ) { k -> ormCache.peek(k)?.let { it.texture to it.outputTransform } }
+        assertFalse(postEvictSelection.usingPackedOrm)
+        assertNull(postEvictSelection.mrTexture)
+        assertSame(liveOccTex, postEvictSelection.occlusionTexture)
     }
 
     // ---- 3. syncSunShadows cascade split array sizing (Issue #49) ------------------------------

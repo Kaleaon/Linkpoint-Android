@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.DocumentAudioPlaybackStatus
@@ -358,11 +360,19 @@ internal fun DocumentAudioMiniPlayerBar(
     onNextParagraph: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    clampToBookLeadingPane: Boolean = true,
+    bookLeadingPaneWidthDpOverride: Dp? = null,
 ) {
     if (!state.isActive) return
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
+    val windowWidthDp = rememberWindowWidthDp()
+    val resolvedBookLeadingPaneWidthDp = when {
+        !clampToBookLeadingPane -> null
+        bookLeadingPaneWidthDpOverride != null -> bookLeadingPaneWidthDpOverride.coerceAtLeast(0.dp)
+        else -> rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+    }
 
     val miniPlayerCd = stringResource(R.string.document_audio_mini_player_cd)
     val playPauseCd = stringResource(
@@ -385,91 +395,106 @@ internal fun DocumentAudioMiniPlayerBar(
         stringResource(R.string.document_audio_listen_ready)
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
-        containerColor = cs.surfaceContainerHigh,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = density.cardPadding, vertical = density.microSpacing)
-            .semantics { contentDescription = miniPlayerCd }
-            .testTag("document_audio_mini_player_bar"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = density.cardPadding,
-                    end = density.microSpacing,
-                    top = density.microSpacing,
-                    bottom = density.microSpacing,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    val miniPlayerSurface: @Composable (Modifier) -> Unit = { surfaceModifier ->
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = look.cardShape,
+            containerColor = cs.surfaceContainerHigh,
+            modifier = surfaceModifier
+                .padding(horizontal = density.cardPadding, vertical = density.microSpacing)
+                .semantics { contentDescription = miniPlayerCd }
+                .testTag("document_audio_mini_player_bar"),
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Media.VolumeOn,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-            ) {
-                Text(
-                    text = state.title.ifBlank { stringResource(R.string.document_audio_listen_ready) },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("document_audio_mini_title"),
-                )
-                Text(
-                    text = progressLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("document_audio_mini_progress"),
-                )
-            }
-            ThemedIconButton(
-                onClick = onPlayPause,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("document_audio_mini_play_pause"),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = density.cardPadding,
+                        end = density.microSpacing,
+                        top = density.microSpacing,
+                        bottom = density.microSpacing,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Icon(
-                    imageVector = if (state.isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
-                    contentDescription = playPauseCd,
+                    imageVector = LinkpointIcons.Media.VolumeOn,
+                    contentDescription = null,
                     tint = cs.primary,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            ThemedIconButton(
-                onClick = onNextParagraph,
-                enabled = state.canSkipNext,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("document_audio_mini_next"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Media.SkipNext,
-                    contentDescription = nextCd,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            ThemedIconButton(
-                onClick = onClose,
-                minSize = 48.dp,
-                modifier = Modifier.testTag("document_audio_mini_close"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = closeCd,
                     modifier = Modifier.size(20.dp),
                 )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    Text(
+                        text = state.title.ifBlank { stringResource(R.string.document_audio_listen_ready) },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("document_audio_mini_title"),
+                    )
+                    Text(
+                        text = progressLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("document_audio_mini_progress"),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onPlayPause,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("document_audio_mini_play_pause"),
+                ) {
+                    Icon(
+                        imageVector = if (state.isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
+                        contentDescription = playPauseCd,
+                        tint = cs.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onNextParagraph,
+                    enabled = state.canSkipNext,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("document_audio_mini_next"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Media.SkipNext,
+                        contentDescription = nextCd,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onClose,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("document_audio_mini_close"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = closeCd,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
+    }
+    if (resolvedBookLeadingPaneWidthDp != null) {
+        Box(
+            modifier = modifier.fillMaxWidth(),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            miniPlayerSurface(
+                Modifier
+                    .widthIn(max = resolvedBookLeadingPaneWidthDp)
+                    .fillMaxWidth(),
+            )
+        }
+    } else {
+        miniPlayerSurface(modifier.fillMaxWidth())
     }
 }
