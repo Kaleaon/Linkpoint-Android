@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -180,6 +181,7 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                             .fillMaxWidth()
                             .testTag("profile_portraits_card"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -240,7 +242,7 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                                     Text(
                                         text = stringResource(R.string.social_profile_portrait_second_life),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                     )
                                 }
                                 Column(
@@ -258,7 +260,7 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                                     Text(
                                         text = stringResource(R.string.social_profile_portrait_first_life),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                        color = contentCs.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -557,6 +559,7 @@ internal fun ProfileExtrasDialogState.GroupsTabContent(
                             .semantics { role = Role.Button }
                             .testTag("profile_group_item_${group.groupId}"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -600,13 +603,13 @@ internal fun ProfileExtrasDialogState.GroupsTabContent(
                                 Text(
                                     text = stringResource(R.string.social_profile_groups_tap_to_inspect),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                             Icon(
                                 imageVector = LinkpointIcons.Nav.ChevronRight,
                                 contentDescription = null,
-                                tint = cs.onSurfaceVariant,
+                                tint = contentCs.onSurfaceVariant,
                             )
                         }
                     }

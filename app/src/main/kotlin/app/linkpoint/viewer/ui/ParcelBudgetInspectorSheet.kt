@@ -738,6 +738,7 @@ internal fun ParcelBudgetInspectorContent(
                 .fillMaxWidth()
                 .testTag("parcel_budget_summary_card"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -753,7 +754,7 @@ internal fun ParcelBudgetInspectorContent(
                         text = parcelName.ifBlank { stringResource(R.string.world_parcel_budget_title) },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -765,7 +766,7 @@ internal fun ParcelBudgetInspectorContent(
                             sortedRows.size,
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 val context = LocalContext.current
@@ -788,22 +789,22 @@ internal fun ParcelBudgetInspectorContent(
                 Text(
                     text = stringResource(R.string.world_parcel_budget_summary_li, totalLiStr, maxPrimsStr),
                     style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Text(
                     text = stringResource(R.string.world_parcel_budget_summary_scripts, totalScriptStr, totalUrlsStr),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Text(
                     text = stringResource(R.string.world_parcel_budget_summary_vram, totalVramStr),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Text(
                     text = stringResource(R.string.world_parcel_budget_subtitle_vram_note),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("parcel_budget_vram_disclaimer"),
                 )
             }
@@ -994,6 +995,7 @@ private fun ParcelBudgetObjectRowCard(
             .fillMaxWidth()
             .testTag("parcel_budget_row_${row.localId}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1009,7 +1011,7 @@ private fun ParcelBudgetObjectRowCard(
                     text = displayName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -1044,17 +1046,17 @@ private fun ParcelBudgetObjectRowCard(
                     row.primCount,
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             Text(
                 text = stringResource(R.string.world_parcel_budget_row_scripts, scriptKbText, scriptUrlsText),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             Text(
                 text = stringResource(R.string.world_parcel_budget_row_vram, vramText),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
 
             FlowRow(

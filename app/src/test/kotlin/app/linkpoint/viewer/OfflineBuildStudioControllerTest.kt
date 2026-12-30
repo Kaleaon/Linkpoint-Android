@@ -2198,4 +2198,255 @@ class OfflineBuildStudioControllerTest {
         assertEquals(listOf(matId), restoredPrim.materialIds)
         assertTrue(assetStore.contains(localTexId))
     }
+
+    @Test
+    fun crashRecoveryPreservesSavedCustomMeshAfterSubsequentPrimEditAndAutosave() = runTest {
+        val controller1 = newController(debounceMs = 60_000L)
+        controller1.ensureLoaded()
+        val backend1 = OfflineSceneBuildBackend(controller1.state)
+
+        val prim = controller1.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(128f, 128f, 25f),
+        )
+        assertTrue(
+            controller1.state.convertToEditableMesh(prim.localId)
+                is app.linkpoint.viewer.ui.ConvertEditableMeshResult.Converted,
+        )
+        controller1.state.selectSubObjectElement(0)
+        assertTrue(controller1.state.applySubObjectTranslation(Vec3(0.35f, 0f, 0f), isFinal = true))
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        val store = controller1.projectStore()
+        val savedBeforeEdit = store.openWithRecovery().project!!
+        val savedSculpt = savedBeforeEdit.prims.single().sculpt
+        assertNotNull("Expected baked mesh sculpt after flush", savedSculpt)
+        val savedMeshBytes = savedBeforeEdit.assets[savedSculpt!!.assetId]?.bytes
+        assertNotNull("Expected baked .llmesh asset in saved .pfs", savedMeshBytes)
+
+        // Move the prim in the same session without flushing .pfs (simulating a crash before autosave).
+        assertTrue(
+            backend1.editObjectTransform(
+                localId = prim.localId,
+                position = Vec3(142f, 130f, 27f),
+                rotation = null,
+                scale = null,
+            ) {},
+        )
+        advanceTimeBy(10L)
+        assertTrue("Expected journal delta for prim transform edit", store.readJournal().entries.isNotEmpty())
+
+        // Restart with a fresh controller: both new transform and custom mesh must survive.
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+        val restoredPrim = controller2.state.primsSnapshot().single()
+        assertEquals(142f, restoredPrim.position.x, 1e-4f)
+        assertEquals(savedSculpt, restoredPrim.sculpt)
+        assertArrayEquals(savedMeshBytes, controller2.retainedNonTextureAsset(savedSculpt.assetId)?.bytes)
+
+        // Subsequent autosave must preserve the custom mesh without pruning it.
+        assertNotNull(controller2.flushPendingAutosaveNow())
+        val afterSecondSave = store.openWithRecovery().project!!
+        assertEquals(142f, afterSecondSave.prims.single().x, 1e-4f)
+        assertEquals(savedSculpt, afterSecondSave.prims.single().sculpt)
+        assertArrayEquals(savedMeshBytes, afterSecondSave.assets[savedSculpt.assetId]?.bytes)
+    }
+
+    @Test
+    fun crashRecoveryRestoresUnflushedEditableMeshVertexEditsViaSidecarStaging() = runTest {
+        val controller1 = newController(debounceMs = 60_000L)
+        controller1.ensureLoaded()
+
+        val prim = controller1.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(128f, 128f, 25f),
+        )
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        // Convert to editable mesh and translate a vertex without flushing .pfs.
+        assertTrue(
+            controller1.state.convertToEditableMesh(prim.localId)
+                is app.linkpoint.viewer.ui.ConvertEditableMeshResult.Converted,
+        )
+        controller1.state.selectSubObjectElement(0)
+        assertTrue(controller1.state.applySubObjectTranslation(Vec3(0.4f, 0f, 0f), isFinal = true))
+        val expectedMaxX = controller1.state.editableMeshFor(prim.localId)!!.toPrimMesh().bounds()!![3]
+        advanceTimeBy(10L)
+
+        val store = controller1.projectStore()
+        val journalEntries = store.readJournal().entries
+        assertTrue(
+            "Expected MESH_BAKE journal entries",
+            journalEntries.any { it.recordKind == app.linkpoint.core.sim.StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE },
+        )
+        assertTrue("Expected staged sidecar file under journal-assets/", store.journalAssetsDir.isDirectory)
+
+        // Restart with a fresh controller and verify decoded .llmesh preserves the vertex translation.
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+        val restoredPrim = controller2.state.primsSnapshot().single()
+        val restoredSculpt = restoredPrim.sculpt
+        assertNotNull("Expected restored prim.sculpt from sidecar MESH_BAKE", restoredSculpt)
+        val restoredMeshBytes = controller2.retainedNonTextureAsset(restoredSculpt!!.assetId)?.bytes
+        assertNotNull("Expected restored .llmesh bytes from sidecar", restoredMeshBytes)
+        val decodedLlMesh = app.linkpoint.core.scene.LlMesh.decode(restoredMeshBytes!!, preferred = "high_lod")
+        var decodedMaxX = Float.NEGATIVE_INFINITY
+        for (face in decodedLlMesh.faces) {
+            var i = 0
+            while (i < face.positions.size) {
+                if (face.positions[i] > decodedMaxX) decodedMaxX = face.positions[i]
+                i += 3
+            }
+        }
+        assertEquals(expectedMaxX, decodedMaxX, 0.01f)
+
+        // Flushing commits the recovered mesh into .pfs and cleans up journal-assets/.
+        assertNotNull(controller2.flushPendingAutosaveNow())
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertFalse(store.journalAssetsDir.exists())
+    }
+
+    @Test
+    fun crashRecoveryRestoresUnflushedScriptNotecardAndWorkspaceSettingsEdits() = runTest {
+        val controller1 = newController(debounceMs = 60_000L)
+        controller1.ensureLoaded()
+        val backend1 = OfflineSceneBuildBackend(controller1.state)
+
+        assertTrue(backend1.rezPrim(PrimPreset.BOX))
+        val prim = controller1.state.primarySelectedPrim()!!
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        // Stage and edit script, notecard, and workspace settings without flushing .pfs.
+        assertTrue(backend1.createTaskScript(prim.localId, "Beacon"))
+        assertTrue(backend1.createTaskNotecard(prim.localId, "Readme"))
+        val scriptItem = controller1.state.taskInventoryFor(prim.localId).single { it.isScript }
+        val noteItem = controller1.state.taskInventoryFor(prim.localId).single { it.isNotecard }
+        val expectedScript = "// Beacon\ndefault { state_entry() { llSay(0, \"Crash-safe!\"); } }\n"
+        val expectedNote = "Notes line 1\nLine 2 — unicode ✓"
+        assertTrue(backend1.updateTaskScriptSource(prim.localId, scriptItem.itemId, expectedScript))
+        assertTrue(backend1.updateTaskNotecardBody(prim.localId, noteItem.itemId, expectedNote))
+
+        controller1.state.updateGridSettings(
+            BuildGridSettings(
+                frame = BuildCoordinateFrame.LOCAL,
+                snapEnabled = true,
+                gridUnitMeters = 0.25f,
+                rotationStepDegrees = 15f,
+            ),
+        )
+        controller1.state.updateTargetParcelBudget(650)
+        controller1.state.toggleCopySelectionKeepTool(true)
+        controller1.state.toggleCopySelectionCenterCopy(false)
+        controller1.state.toggleCopySelectionRotateCopy(false)
+        advanceTimeBy(10L)
+
+        // Simulate crash before autosave: restart with fresh controller.
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+        val backend2 = OfflineSceneBuildBackend(controller2.state)
+        val restoredPrim = controller2.state.primarySelectedPrim()!!
+        val restoredScript = controller2.state.taskInventoryFor(restoredPrim.localId).single { it.isScript }
+        val restoredNote = controller2.state.taskInventoryFor(restoredPrim.localId).single { it.isNotecard }
+        assertEquals(expectedScript, backend2.taskScriptSourceFor(restoredScript))
+        assertEquals(expectedNote, backend2.taskNotecardBodyFor(restoredNote))
+
+        val restoredSettings = controller2.state.snapshotWorkspaceSettings()
+        assertEquals(BuildCoordinateFrame.LOCAL, restoredSettings.gridSettings.frame)
+        assertTrue(restoredSettings.gridSettings.snapEnabled)
+        assertEquals(0.25f, restoredSettings.gridSettings.gridUnitMeters, 1e-4f)
+        assertEquals(650, restoredSettings.targetParcelBudget)
+        assertTrue(restoredSettings.copySelectionKeepTool)
+        assertFalse(restoredSettings.copySelectionCenterCopy)
+        assertFalse(restoredSettings.copySelectionRotateCopy)
+    }
+
+    @Test
+    fun ensureLoadedPreservesSavedCustomMeshWhenReplayingLegacyPrimOnlyJournalEntry() = runTest {
+        val controller1 = newController(debounceMs = 60_000L)
+        controller1.ensureLoaded()
+
+        val prim = controller1.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(128f, 128f, 25f),
+        )
+        assertTrue(
+            controller1.state.convertToEditableMesh(prim.localId)
+                is app.linkpoint.viewer.ui.ConvertEditableMeshResult.Converted,
+        )
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        val store = controller1.projectStore()
+        val savedProject = store.openWithRecovery().project!!
+        val savedPrim = savedProject.prims.single()
+        val savedSculpt = savedPrim.sculpt!!
+        val savedMeshBytes = savedProject.assets[savedSculpt.assetId]!!.bytes
+
+        // Simulate an older app build leaving a legacy prim-only UPDATE line with sculpt = null.
+        val legacyMoved = savedPrim.copy(x = 136f, sculpt = null)
+        store.appendJournalEntry(
+            app.linkpoint.core.sim.StudioJournalEntry(
+                sequence = 1L,
+                localId = savedPrim.localId,
+                editKind = app.linkpoint.core.sim.StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(savedPrim.copy(sculpt = null)),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(legacyMoved),
+                sessionId = null,
+                recordKind = null,
+            ),
+        )
+
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+        val restored = controller2.state.primsSnapshot().single()
+        assertEquals(136f, restored.position.x, 1e-4f)
+        assertEquals(savedSculpt, restored.sculpt)
+        assertArrayEquals(savedMeshBytes, controller2.retainedNonTextureAsset(savedSculpt.assetId)?.bytes)
+    }
+
+    @Test
+    fun confirmedRecoveryDiscardsCurrentSessionSidecarMeshWhilePreservingPreSessionEdits() = runTest {
+        val first = newController(debounceMs = 60_000L)
+        first.ensureLoaded()
+        val basePrim = first.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(120f, 120f, 25f),
+        )
+        assertNotNull(first.flushPendingAutosaveNow())
+
+        // Pre-session crash-recovery edit: convert basePrim to editable mesh without flushing.
+        assertTrue(
+            first.state.convertToEditableMesh(basePrim.localId)
+                is app.linkpoint.viewer.ui.ConvertEditableMeshResult.Converted,
+        )
+        advanceTimeBy(10L)
+        val store = first.projectStore()
+        val preSessionEntries = store.readJournal().entries
+        assertEquals(1, preSessionEntries.size)
+        val preSessionSidecar = preSessionEntries.single().sidecarFileName!!
+        assertTrue(File(store.journalAssetsDir, preSessionSidecar).isFile)
+
+        // Second controller loads the project and makes a new session vertex edit without flushing.
+        val second = newController(debounceMs = 60_000L)
+        second.ensureLoaded()
+        val extraPrim = second.state.createPrim(
+            preset = OfflinePrimShapePreset.SPHERE,
+            position = Vec3(145f, 128f, 28f),
+        )
+        assertTrue(
+            second.state.convertToEditableMesh(extraPrim.localId)
+                is app.linkpoint.viewer.ui.ConvertEditableMeshResult.Converted,
+        )
+        advanceTimeBy(10L)
+        val allEntries = store.readJournal().entries
+        val currentSessionSidecar = allEntries.last().sidecarFileName!!
+        assertTrue(File(store.journalAssetsDir, currentSessionSidecar).isFile)
+
+        // Confirmed recovery discards only current-session entries and sidecars.
+        val recovered = second.recoverFromStore(discardSessionEdits = true)
+        assertEquals(1, recovered.replayedJournalEntries.size)
+        assertEquals(listOf(basePrim.localId), second.state.primsSnapshot().map { it.localId })
+        assertNotNull(second.state.primsSnapshot().single().sculpt)
+        assertTrue(File(store.journalAssetsDir, preSessionSidecar).isFile)
+        assertFalse(File(store.journalAssetsDir, currentSessionSidecar).exists())
+    }
 }

@@ -240,6 +240,7 @@ internal fun WorldMapSimInfoCard(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -253,7 +254,7 @@ internal fun WorldMapSimInfoCard(
                     Text(
                         text = snapshot.regionName,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("sim_info_region_name"),
@@ -262,7 +263,7 @@ internal fun WorldMapSimInfoCard(
                         text = stringResource(R.string.world_map_sim_grid_coords, snapshot.gridX, snapshot.gridY) +
                             " · (${snapshot.localX.toInt()}, ${snapshot.localY.toInt()}, ${snapshot.localZ.toInt()})",
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 ThemedIconButton(
@@ -287,18 +288,18 @@ internal fun WorldMapSimInfoCard(
                 ThemedStatusBadge(
                     label = statusText,
                     tone = statusTone,
-                    surface = cs.surfaceContainer,
+                    surface = contentCs.surfaceContainer,
                 )
-                SimInfoBadge(label = localizedRegionRatingLabel(snapshot.maturityKind), containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer)
+                SimInfoBadge(label = localizedRegionRatingLabel(snapshot.maturityKind), containerColor = contentCs.secondaryContainer, contentColor = contentCs.onSecondaryContainer)
                 SimInfoBadge(
                     label = snapshot.residentCount?.let { MapScreenAccessibility.formatResidentCount(it).asString() } ?: "—",
-                    containerColor = cs.surfaceContainerHigh,
-                    contentColor = cs.onSurfaceVariant,
+                    containerColor = contentCs.surfaceContainerHigh,
+                    contentColor = contentCs.onSurfaceVariant,
                 )
                 SimInfoBadge(
                     label = stringResource(R.string.world_map_sim_water_height, snapshot.waterHeightLabel),
-                    containerColor = cs.surfaceContainerHigh,
-                    contentColor = cs.onSurfaceVariant,
+                    containerColor = contentCs.surfaceContainerHigh,
+                    contentColor = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -307,7 +308,7 @@ internal fun WorldMapSimInfoCard(
                 Text(
                     text = stringResource(R.string.world_map_sim_flags_heading),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -316,8 +317,8 @@ internal fun WorldMapSimInfoCard(
                     for (flag in snapshot.regionFlags) {
                         SimInfoBadge(
                             label = localizedRegionFlagLabel(flag),
-                            containerColor = cs.surfaceContainerHighest,
-                            contentColor = cs.onSurfaceVariant,
+                            containerColor = contentCs.surfaceContainerHighest,
+                            contentColor = contentCs.onSurfaceVariant,
                         )
                     }
                 }
@@ -328,13 +329,13 @@ internal fun WorldMapSimInfoCard(
             Text(
                 text = stringResource(R.string.world_map_sim_items_heading),
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             if (snapshot.mapItems.isEmpty()) {
                 Text(
                     text = stringResource(R.string.world_map_sim_items_empty),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
@@ -355,14 +356,14 @@ internal fun WorldMapSimInfoCard(
                                 Text(
                                     text = title,
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "$typeLabel · (${item.localX.toInt()}, ${item.localY.toInt()})",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                         }

@@ -47,6 +47,7 @@ internal fun BomChannelInspectorCard(
         role = ThemedSurfaceRole.CARD,
         borderColor = cs.primary,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -70,14 +71,14 @@ internal fun BomChannelInspectorCard(
                         },
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (diag.isHiddenClassic) cs.primary else cs.onSurfaceVariant,
+                    color = if (diag.isHiddenClassic) contentCs.primary else contentCs.onSurfaceVariant,
                 )
             }
             if (diag.hasLocalPreview) {
                 Text(
                     text = stringResource(R.string.bom_layer_channel_local_preview_active),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     modifier = Modifier.testTag("bom_channel_local_preview_badge"),
                 )
             }
@@ -86,7 +87,7 @@ internal fun BomChannelInspectorCard(
                     stringResource(R.string.bom_layer_channel_baked_texture, it.toString().take(8))
                 } ?: stringResource(R.string.bom_layer_channel_baked_texture_pending),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             val stackText = if (diag.contributingLayers.isEmpty()) {
                 stringResource(R.string.bom_layer_channel_composite_none)
@@ -101,7 +102,7 @@ internal fun BomChannelInspectorCard(
             Text(
                 text = stackText,
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             if (onSketchChannel != null || (diag.hasLocalPreview && onClearLocalPreview != null)) {
                 ThemedFlowActionRow(
@@ -166,6 +167,7 @@ internal fun WearableSlotStackCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -196,7 +198,7 @@ internal fun WearableSlotStackCard(
                     Text(
                         text = channelCaption,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -213,7 +215,7 @@ internal fun WearableSlotStackCard(
                         Icon(
                             LinkpointIcons.Action.ClearList,
                             contentDescription = stringResource(R.string.bom_layer_clear_slot_cd, stringResource(slot.labelRes())),
-                            tint = cs.error,
+                            tint = contentCs.error,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -233,7 +235,7 @@ internal fun WearableSlotStackCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = LocalLinkpointLook.current.badgeShape,
-                    containerColor = cs.surfaceContainer,
+                    containerColor = contentCs.surfaceContainer,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
@@ -242,7 +244,7 @@ internal fun WearableSlotStackCard(
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
-                            containerColor = cs.surfaceContainerHighest,
+                            containerColor = contentCs.surfaceContainerHighest,
                             useDefaultBorder = false,
                         ) {
                             Text(
@@ -303,7 +305,7 @@ internal fun WearableSlotStackCard(
                                 Icon(
                                     LinkpointIcons.Action.RemoveCircle,
                                     contentDescription = stringResource(R.string.bom_layer_take_off_cd, layer.name),
-                                    tint = cs.error,
+                                    tint = contentCs.error,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -340,6 +342,7 @@ internal fun AttachmentSummaryRow(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
@@ -355,7 +358,7 @@ internal fun AttachmentSummaryRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (summary.bomChannelsBound.isNotEmpty()) cs.primary else cs.onSurfaceVariant,
+                    color = if (summary.bomChannelsBound.isNotEmpty()) contentCs.primary else contentCs.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

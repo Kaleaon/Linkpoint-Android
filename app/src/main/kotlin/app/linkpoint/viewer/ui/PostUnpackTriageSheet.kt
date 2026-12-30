@@ -110,7 +110,6 @@ internal fun PostUnpackTriageSheet(
         return
     }
 
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
@@ -176,6 +175,7 @@ internal fun PostUnpackTriageSheet(
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         ViewportBoundedSheetBody(
             modifier = Modifier
@@ -194,14 +194,14 @@ internal fun PostUnpackTriageSheet(
                         Text(
                             text = stringResource(R.string.unpack_triage_sheet_title),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = plan.folder.name,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -222,7 +222,7 @@ internal fun PostUnpackTriageSheet(
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.action_close),
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                         )
                     }
                 }
@@ -257,7 +257,7 @@ internal fun PostUnpackTriageSheet(
                         Text(
                             text = stringResource(R.string.unpack_triage_destination_section),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -306,7 +306,7 @@ internal fun PostUnpackTriageSheet(
                                 stringResource(R.string.unpack_triage_keep_current_folder)
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("post_unpack_triage_destination_label"),
                         )
                     }
@@ -317,7 +317,7 @@ internal fun PostUnpackTriageSheet(
                             Text(
                                 text = stringResource(R.string.unpack_triage_spent_box_section),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
@@ -357,13 +357,13 @@ internal fun PostUnpackTriageSheet(
                         Text(
                             text = stringResource(R.string.unpack_triage_items_section),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         if (plan.groups.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.unpack_triage_no_items),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         } else {
                             for (group in plan.groups) {
@@ -374,7 +374,7 @@ internal fun PostUnpackTriageSheet(
                                         group.items.size,
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.TILE,

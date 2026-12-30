@@ -892,6 +892,7 @@ internal fun BalanceAndPaymentsDialogContent(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "balance_reconnecting_banner")
         }
@@ -915,14 +916,14 @@ internal fun BalanceAndPaymentsDialogContent(
                             Text(
                                 text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             Text(
                                 text = balance?.let { LocaleFormatters.formatLinden(it) }
                                     ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = cs.primary,
+                                color = contentCs.primary,
                                 modifier = Modifier.testTag("balance_dialog_amount"),
                             )
                         }
@@ -1014,7 +1015,7 @@ internal fun BalanceAndPaymentsDialogContent(
             Text(
                 text = stringResource(R.string.payment_notices_empty),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier
                     .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag("balance_dialog_empty_notices"),
@@ -1124,7 +1125,7 @@ internal fun BalanceAndPaymentsDialogContent(
                     emptyNoticesContent()
                 } else {
                     notices.forEach { notice ->
-                        PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = cs.error, infoColor = lp.info)
+                        PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = contentCs.error, infoColor = lp.info)
                     }
                 }
                 guardrailCardContent()
@@ -1152,7 +1153,7 @@ internal fun BalanceAndPaymentsDialogContent(
                     item(key = "balance_notices_empty") { emptyNoticesContent() }
                 } else {
                     items(notices, key = { it.id }) { notice ->
-                        PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = cs.error, infoColor = lp.info)
+                        PaymentNoticeRow(notice = notice, okColor = lp.ok, errColor = contentCs.error, infoColor = lp.info)
                     }
                 }
                 item(key = "balance_guardrail_card") { guardrailCardContent() }
@@ -1226,6 +1227,7 @@ private fun BalanceGuardrailSummaryCard(
             .fillMaxWidth()
             .testTag("balance_dialog_guardrails_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1246,14 +1248,14 @@ private fun BalanceGuardrailSummaryCard(
                         Icon(
                             imageVector = LinkpointIcons.System.PermissionsShield,
                             contentDescription = null,
-                            tint = if (isOverBudget) cs.error else cs.primary,
+                            tint = if (isOverBudget) contentCs.error else contentCs.primary,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = stringResource(R.string.transactions_guardrails_button),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1261,7 +1263,7 @@ private fun BalanceGuardrailSummaryCard(
                     Text(
                         text = stringResource(R.string.commerce_balance_guardrails_mode_format, modeLabel),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("balance_dialog_guardrails_mode"),
@@ -1289,7 +1291,7 @@ private fun BalanceGuardrailSummaryCard(
                     Text(
                         text = stringResource(R.string.transactions_daily_budget_title),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     Text(
                         text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCap),
@@ -1297,13 +1299,13 @@ private fun BalanceGuardrailSummaryCard(
                             fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = if (isOverBudget) cs.error else cs.onSurface,
+                        color = if (isOverBudget) contentCs.error else contentCs.onSurface,
                         modifier = Modifier.testTag("balance_dialog_guardrails_progress"),
                     )
                 }
                 ThemedLinearTrack(
                     progress = ratio,
-                    fillColor = if (isOverBudget) cs.error else cs.primary,
+                    fillColor = if (isOverBudget) contentCs.error else contentCs.primary,
                     contentDescription = stringResource(R.string.transactions_daily_budget_title),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1319,7 +1321,7 @@ private fun BalanceGuardrailSummaryCard(
                 Text(
                     text = stringResource(R.string.commerce_balance_guardrails_no_daily_cap),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("balance_dialog_guardrails_no_cap"),
                 )
             }
@@ -1334,7 +1336,6 @@ internal fun PaymentNoticeRow(
     errColor: androidx.compose.ui.graphics.Color,
     infoColor: androidx.compose.ui.graphics.Color,
 ) {
-    val cs = MaterialTheme.colorScheme
     val currentLocale = Locale.getDefault()
     val timeText = remember(notice.timestampMs, currentLocale) {
         LocaleFormatters.formatLocalizedTime(notice.timestampMs, locale = currentLocale)
@@ -1371,6 +1372,7 @@ internal fun PaymentNoticeRow(
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1396,7 +1398,7 @@ internal fun PaymentNoticeRow(
                     text = signedAmount,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (notice.status == PaymentStatus.FAILED) errColor else cs.primary,
+                    color = if (notice.status == PaymentStatus.FAILED) errColor else contentCs.primary,
                 )
             }
             Row(
@@ -1431,13 +1433,13 @@ internal fun PaymentNoticeRow(
                     Text(
                         text = listOfNotNull(statusLabel, ownerMeta, balanceMeta).joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 Text(
                     text = timeText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             val detail = notice.description.ifBlank { notice.simulatorMessage }
@@ -1445,7 +1447,7 @@ internal fun PaymentNoticeRow(
                 Text(
                     text = detail,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

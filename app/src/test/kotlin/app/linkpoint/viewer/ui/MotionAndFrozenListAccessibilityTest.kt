@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
+import app.linkpoint.viewer.theme.MotionProfile
+import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LiveListOrderStabilizer
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
@@ -147,5 +149,56 @@ class MotionAndFrozenListAccessibilityTest {
         assertTrue(peopleSrc.contains("key = { it.id }"))
         val socialStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_social.xml").readText()
         assertTrue(socialStrings.contains(">Freeze order<"))
+    }
+
+    @Test
+    fun motionResolverDifferentiatesExpressiveStandardAndCollapsedProfiles() {
+        val expressive = MotionResolver.resolve(
+            motionProfile = MotionProfile.EXPRESSIVE,
+            reducedMotion = false,
+            powerOrThermalSuspended = false,
+        )
+        assertEquals(MotionProfile.EXPRESSIVE, expressive.effectiveProfile)
+        assertTrue(expressive.isExpressiveActive)
+        assertTrue(expressive.isSpringSettle)
+        assertFalse(expressive.isMotionCollapsed)
+        assertTrue(expressive.toggleSlideDurationMs > 0)
+
+        val standard = MotionResolver.resolve(
+            motionProfile = MotionProfile.STANDARD,
+            reducedMotion = false,
+            powerOrThermalSuspended = false,
+        )
+        assertEquals(MotionProfile.STANDARD, standard.effectiveProfile)
+        assertFalse(standard.isExpressiveActive)
+        assertFalse(standard.isSpringSettle)
+        assertFalse(standard.isMotionCollapsed)
+        assertTrue(standard.toggleSlideDurationMs > 0)
+
+        val reduced = MotionResolver.resolve(
+            motionProfile = MotionProfile.EXPRESSIVE,
+            reducedMotion = true,
+            powerOrThermalSuspended = false,
+        )
+        assertTrue(reduced.isMotionCollapsed)
+        assertEquals(0, reduced.toggleSlideDurationMs)
+        assertEquals(0, reduced.settleDurationMs)
+        assertEquals(0, reduced.pressDurationMs)
+
+        val suspended = MotionResolver.resolve(
+            motionProfile = MotionProfile.EXPRESSIVE,
+            reducedMotion = false,
+            powerOrThermalSuspended = true,
+        )
+        assertTrue(suspended.isMotionCollapsed)
+        assertEquals(0, suspended.toggleSlideDurationMs)
+        assertEquals(0, suspended.settleDurationMs)
+    }
+
+    @Test
+    fun effectiveMotionHelperAndSkinSwitchControlAreWiredToLocalLinkpointMotion() {
+        val componentsSrc = KotlinPackageSourceLookup.readPackageSource("viewer-ui-components", "app.linkpoint.viewer.ui.components")
+        assertTrue(componentsSrc.contains("fun rememberEffectiveLinkpointMotion("))
+        assertTrue(componentsSrc.contains("motion.toggleSlideSpec()"))
     }
 }

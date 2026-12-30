@@ -169,6 +169,7 @@ internal fun BulkUploadQueueSection(
                 .fillMaxWidth()
                 .testTag("bulk_queue_list"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             if (items.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -179,7 +180,7 @@ internal fun BulkUploadQueueSection(
                     Text(
                         text = stringResource(R.string.upload_bulk_empty_queue),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             } else {
@@ -399,6 +400,7 @@ private fun BulkQueueItemThumbnail(
         applySurfaceTreatment = false,
         modifier = Modifier.size(44.dp),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
@@ -407,14 +409,14 @@ private fun BulkQueueItemThumbnail(
                 isSkipped -> Icon(
                     imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
-                    tint = cs.tertiary,
+                    tint = contentCs.tertiary,
                     modifier = Modifier.size(22.dp),
                 )
 
                 isFailed -> Icon(
                     imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
-                    tint = cs.error,
+                    tint = contentCs.error,
                     modifier = Modifier.size(22.dp),
                 )
 
@@ -442,7 +444,7 @@ private fun BulkQueueItemThumbnail(
                     Icon(
                         imageVector = if (isUploaded) LinkpointIcons.Status.CheckCircle else bulkIconForKind(item.kind),
                         contentDescription = null,
-                        tint = if (isUploaded) lp.ok else cs.primary,
+                        tint = if (isUploaded) lp.ok else contentCs.primary,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -543,6 +545,7 @@ internal fun BulkUploadSharedSettingsCard(
             .fillMaxWidth()
             .testTag("bulk_shared_settings_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -553,7 +556,7 @@ internal fun BulkUploadSharedSettingsCard(
                 Text(
                     text = stringResource(R.string.upload_bulk_dest_label),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.selectableGroup(),
@@ -586,7 +589,7 @@ internal fun BulkUploadSharedSettingsCard(
                 Text(
                     text = stringResource(R.string.upload_bulk_next_owner_label),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(horizontalSpacing = 8.dp) {
                     ThemedChip(
@@ -652,6 +655,7 @@ internal fun BulkUploadBottomTray(
             else -> null
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -668,7 +672,7 @@ internal fun BulkUploadBottomTray(
                     Text(
                         text = stringResource(R.string.upload_bulk_total_fee_label),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     Text(
                         text = AssetUploadLogic.formatLindenOrPlaceholder(quotedTotalFee),
@@ -677,7 +681,7 @@ internal fun BulkUploadBottomTray(
                             fontFeatureSettings = "tnum",
                             fontWeight = FontWeight.Bold,
                         ),
-                        color = if (shortfall > 0) cs.error else cs.onSurface,
+                        color = if (shortfall > 0) contentCs.error else contentCs.onSurface,
                         modifier = Modifier.testTag("bulk_total_fee_text"),
                     )
                 }
@@ -691,7 +695,7 @@ internal fun BulkUploadBottomTray(
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFeatureSettings = "tnum",
                     ),
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("bulk_fee_subtext"),
                 )
             }
@@ -723,7 +727,7 @@ internal fun BulkUploadBottomTray(
                 Text(
                     text = batchQuoteState.reason.formatLocalized(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier
                         .linkpointPoliteStatus()
                         .testTag("bulk_quote_error_text"),

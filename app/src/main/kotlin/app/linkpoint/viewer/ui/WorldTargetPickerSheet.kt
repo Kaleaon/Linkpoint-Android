@@ -501,6 +501,7 @@ private fun TargetPickerRow(
             }
             .testTag("world_target_picker_row_${entry.localId}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         AdaptiveCompactEntityHeader(
             modifier = Modifier
                 .fillMaxWidth()
@@ -513,7 +514,7 @@ private fun TargetPickerRow(
                         modifier = Modifier
                             .width(3.dp)
                             .height(24.dp)
-                            .background(cs.primary, MaterialTheme.shapes.extraSmall),
+                            .background(contentCs.primary, MaterialTheme.shapes.extraSmall),
                     )
                 }
                 Icon(

@@ -181,7 +181,6 @@ fun CameraColorEyedropperDialog(
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val dialogDisposed = remember { AtomicBoolean(false) }
@@ -327,6 +326,7 @@ fun CameraColorEyedropperDialog(
             null
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -349,7 +349,7 @@ fun CameraColorEyedropperDialog(
                 // Live CameraX viewfinder with center reticle and live averaged swatch ring
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.scrim,
+                    containerColor = contentCs.scrim,
                     shape = LocalLinkpointLook.current.cardShape,
                     allowRuleBorderRouting = false,
                     modifier = Modifier
@@ -370,7 +370,7 @@ fun CameraColorEyedropperDialog(
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val ringRadius = 26.dp.toPx()
                             drawCircle(
-                                color = cs.scrim.copy(alpha = 0.6f),
+                                color = contentCs.scrim.copy(alpha = 0.6f),
                                 radius = ringRadius + 4.dp.toPx(),
                                 center = center,
                                 style = Stroke(width = 3.dp.toPx()),
@@ -382,7 +382,7 @@ fun CameraColorEyedropperDialog(
                                 style = Stroke(width = 6.dp.toPx()),
                             )
                             drawCircle(
-                                color = cs.inverseOnSurface,
+                                color = contentCs.inverseOnSurface,
                                 radius = 3.dp.toPx(),
                                 center = center,
                             )
@@ -393,7 +393,7 @@ fun CameraColorEyedropperDialog(
                 // Live hex/RGB readout bar
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.surfaceContainerHigh,
+                    containerColor = contentCs.surfaceContainerHigh,
                     shape = LocalLinkpointLook.current.cardShape,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -410,7 +410,7 @@ fun CameraColorEyedropperDialog(
                             role = ThemedSurfaceRole.TILE,
                             containerColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
                             shape = LocalLinkpointLook.current.badgeShape,
-                            borderColor = cs.outline,
+                            borderColor = contentCs.outline,
                             allowRuleBorderRouting = false,
                             modifier = Modifier
                                 .size(36.dp)
@@ -420,13 +420,13 @@ fun CameraColorEyedropperDialog(
                             Text(
                                 text = hexLabel,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 modifier = Modifier.testTag("camera_eyedropper_hex_readout"),
                             )
                             Text(
                                 text = rgbLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier.testTag("camera_eyedropper_rgb_readout"),
                             )
                         }
@@ -515,7 +515,7 @@ fun CameraColorEyedropperDialog(
                         Text(
                             text = viewerStringResource("world_build_studio_camera_eyedropper_palette_title", "Dominant Palette"),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -552,7 +552,7 @@ fun CameraColorEyedropperDialog(
                                         role = ThemedSurfaceRole.TILE,
                                         containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
                                         shape = LocalLinkpointLook.current.badgeShape,
-                                        borderColor = cs.outline,
+                                        borderColor = contentCs.outline,
                                         allowRuleBorderRouting = false,
                                         modifier = Modifier.size(36.dp),
                                     ) {}
@@ -595,6 +595,7 @@ private fun CameraEyedropperFallbackContent(
             .fillMaxWidth()
             .testTag("camera_eyedropper_fallback_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -604,7 +605,7 @@ private fun CameraEyedropperFallbackContent(
             Text(
                 text = fallbackMessage,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.testTag("camera_eyedropper_fallback_message"),
             )
             ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {

@@ -546,6 +546,7 @@ private fun VoiceCaptionModelDownloadBanner(
             .linkpointPoliteStatus()
             .testTag("voice_captions_model_download_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -560,7 +561,7 @@ private fun VoiceCaptionModelDownloadBanner(
                     prompt.estimatedSizeMb,
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             if (prompt.isLowStorage) {
                 // Mirror c1201: low-storage download note ->

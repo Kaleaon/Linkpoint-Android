@@ -751,6 +751,109 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_maturity_bleed_contact_sheet_lovense_and_arrow_path_glossary_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            bad_cases = [
+                (
+                    "enum_graphics_settings_tab_general",
+                    "General",
+                    "values-ko",
+                    "전체 이용가 (G)",
+                    "glossary_maturity_badge_bleed",
+                ),
+                (
+                    "enum_parcel_admin_tab_general",
+                    "General",
+                    "values-ja",
+                    "一般 (G)",
+                    "glossary_maturity_badge_bleed",
+                ),
+                (
+                    "enum_parcel_admin_tab_general_zh",
+                    "General",
+                    "values-zh-rCN",
+                    "普通 (G)",
+                    "glossary_maturity_badge_bleed",
+                ),
+                (
+                    "contact_sheet_title",
+                    "Contact Sheet",
+                    "values-ar",
+                    "لوحة الاتصال",
+                    "glossary_contact_sheet_mistranslation",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_ar",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-ar",
+                    'لم يتم اكتشاف أي ألعاب بعد. استخدم \\"ستينينغز\\" ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).',
+                    "glossary_lovense_setup_mistranslation",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_ja",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-ja",
+                    "未発見のおもちゃはありません。設定 → Lovenseハプティックス → おもちゃを発見 (GetToys)。",
+                    "glossary_lovense_setup_mistranslation",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_zh",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-zh-rCN",
+                    "尚未发现任何玩具。请使用设置 ^ Lovense Haptics → 发现玩具 (GetToys)。",
+                    "glossary_arrow_path_corruption",
+                ),
+            ]
+            for name, base_text, target_locale, bad_text, _ in bad_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            for name, _, target_locale, _, expected_category in bad_cases:
+                self.assertIn(f"[{expected_category}]", result.stderr)
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        # Positive cases: maturity-rated keys keep (G) / 전체 이용가, and fixed translations pass cleanly.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            good_cases = [
+                ("enum_maturity_rating_general", "General", "values-ko", "전체 이용가 (G)"),
+                ("enum_maturity_rating_general_ja", "General", "values-ja", "一般 (G)"),
+                ("enum_maturity_rating_general_zh", "General", "values-zh-rCN", "普通 (G)"),
+                ("enum_graphics_settings_tab_general", "General", "values-ko", "일반"),
+                ("enum_parcel_admin_tab_general", "General", "values-ja", "一般"),
+                ("enum_parcel_admin_tab_general_zh", "General", "values-zh-rCN", "通用"),
+                ("contact_sheet_title", "Contact Sheet", "values-ar", "لوحة الصور المصغّرة"),
+                (
+                    "settings_lovense_no_toys_yet_ar",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-ar",
+                    "لم يتم اكتشاف أي ألعاب بعد. استخدم الإعدادات ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_ja",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-ja",
+                    "おもちゃはまだ見つかっていません。設定 → Lovenseハプティックス → おもちゃを発見 (GetToys) を使用してください。",
+                ),
+                (
+                    "settings_lovense_no_toys_yet_zh",
+                    "No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).",
+                    "values-zh-rCN",
+                    "尚未发现任何玩具。请使用设置 → Lovense Haptics → 发现玩具 (GetToys)。",
+                ),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_rejects_unbalanced_or_inverted_parentheses_and_allows_valid_clarifications(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

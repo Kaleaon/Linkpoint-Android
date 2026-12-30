@@ -173,6 +173,7 @@ internal fun SpatialPinDetailSheet(
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("spatial_pin_detail_sheet"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -208,7 +209,7 @@ internal fun SpatialPinDetailSheet(
                     Text(
                         text = pin.title,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -224,7 +225,7 @@ internal fun SpatialPinDetailSheet(
                             pin.z.roundToInt(),
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("spatial_pin_detail_coords"),
@@ -234,7 +235,7 @@ internal fun SpatialPinDetailSheet(
                     ThemedStatusBadge(
                         label = categoryLabelText,
                         stateDescriptionText = categoryStateLabel,
-                        surface = cs.surfaceContainerHigh,
+                        surface = contentCs.surfaceContainerHigh,
                         modifier = Modifier.testTag("spatial_pin_detail_category"),
                     )
                 },
@@ -243,7 +244,7 @@ internal fun SpatialPinDetailSheet(
             Text(
                 text = pin.note.ifBlank { stringResource(R.string.spatial_pin_no_note) },
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (pin.note.isBlank()) cs.onSurfaceVariant else cs.onSurface,
+                color = if (pin.note.isBlank()) contentCs.onSurfaceVariant else contentCs.onSurface,
                 modifier = Modifier.testTag("spatial_pin_detail_note"),
             )
 
@@ -302,7 +303,7 @@ internal fun SpatialPinDetailSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.Trash,
                         contentDescription = stringResource(R.string.spatial_pin_delete_cd),
-                        tint = cs.error,
+                        tint = contentCs.error,
                     )
                 }
             }
@@ -358,7 +359,6 @@ internal fun SpatialPinEditorSheet(
     onDismiss: () -> Unit,
     archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.CONTENT_READER,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val sheetKey = existingPin?.id?.toString() ?: "$regionName:${x.roundToInt()}:${y.roundToInt()}:${z.roundToInt()}"
     var title by rememberSaveable(sheetKey) { mutableStateOf(existingPin?.title.orEmpty()) }
@@ -377,6 +377,7 @@ internal fun SpatialPinEditorSheet(
         archetype = archetype,
         modifier = Modifier.testTag("spatial_pin_editor_sheet"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -389,7 +390,7 @@ internal fun SpatialPinEditorSheet(
             Text(
                 text = editorPaneTitle,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.linkpointHeading(),
             )
             Text(
@@ -401,7 +402,7 @@ internal fun SpatialPinEditorSheet(
                     z.roundToInt(),
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
 
             ThemedTextField(
@@ -430,7 +431,7 @@ internal fun SpatialPinEditorSheet(
             Text(
                 text = stringResource(R.string.spatial_pin_category_label),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.linkpointHeading(),
             )
             ThemedFlowActionRow(
@@ -452,7 +453,7 @@ internal fun SpatialPinEditorSheet(
             Text(
                 text = stringResource(R.string.spatial_pin_color_label),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.linkpointHeading(),
             )
             ThemedFlowActionRow(
@@ -484,7 +485,7 @@ internal fun SpatialPinEditorSheet(
                                 .background(Color(swatch.argb))
                                 .themedBorder(
                                     width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) cs.onSurface else cs.outlineVariant,
+                                    color = if (isSelected) contentCs.onSurface else contentCs.outlineVariant,
                                     shape = look.badgeShape,
                                 ),
                         )
@@ -583,7 +584,6 @@ internal fun UriSpatialPinImportSheet(
     onConfirmImport: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val heading = pending.packTitle?.takeIf { it.isNotBlank() }
         ?: if (pending.pins.size == 1) {
@@ -603,6 +603,7 @@ internal fun UriSpatialPinImportSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("uri_spatial_pin_import_sheet"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -615,7 +616,7 @@ internal fun UriSpatialPinImportSheet(
             Text(
                 text = heading,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier
                     .linkpointHeading()
                     .testTag("uri_spatial_pin_import_title"),
@@ -624,7 +625,7 @@ internal fun UriSpatialPinImportSheet(
                 Text(
                     text = stringResource(R.string.spatial_pin_import_source, src),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -676,6 +677,7 @@ private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
         )
     }
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -700,7 +702,7 @@ private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
                 Text(
                     text = entry.title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -713,7 +715,7 @@ private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
                         entry.z.roundToInt(),
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -721,7 +723,7 @@ private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
                     Text(
                         text = entry.note,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
