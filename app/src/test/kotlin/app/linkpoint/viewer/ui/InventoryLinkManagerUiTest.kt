@@ -1541,4 +1541,85 @@ class InventoryLinkManagerUiTest {
         composeRule.onNodeWithTag("link_manager_unloaded_banner").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("link_manager_broken_row_${brokenOutfitLink.id}").assertIsDisplayed()
     }
+
+    @Test
+    fun replaceTabShowsLayerOrderNoticeOnlyForMatchingStackableReplacementTarget() {
+        val base = sampleState()
+        val pantsReplacement = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000012"),
+            parentId = clothingId,
+            name = "Mismatched Denim Pants",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "Denim pants",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000012"),
+            flags = 5, // Pants (does not match @401 Shirt token)
+        )
+        val state = base.copy(
+            items = base.items + (clothingId to listOf(bodyV53, bodyV60, pantsReplacement, brokenClothingLink)),
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.REPLACE,
+                        source = linkManagerSourceForItem(state, bodyV53),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Before picking a replacement, the Shirt link (@401) reports layer-order preservation.
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}")
+            .assertIsDisplayed()
+            .assertTextContains("Preserves wearable layer order", substring = true)
+
+        // Pick a mismatched replacement (Pants, flags = 5): layer-order notice must hide.
+        val _ = composeRule.onNodeWithTag("link_manager_change_replacement").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Mismatched Denim Pants").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}")
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher("does not contain Preserves wearable layer order") { node ->
+                    val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+                    texts.none { it.contains("Preserves wearable layer order") }
+                },
+            )
+
+        // Pick a matching Shirt replacement (bodyV60, flags = 4): layer-order notice returns.
+        val _ = composeRule.onNodeWithTag("link_manager_change_replacement").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Maitreya LaraX Body v6.0").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}")
+            .assertIsDisplayed()
+            .assertTextContains("Preserves wearable layer order", substring = true)
+
+        // Toggle Delete links only: layer-order notice hides.
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("link_manager_replace_row_${summerLink.id}")
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher("does not contain Preserves wearable layer order in delete-only mode") { node ->
+                    val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+                    texts.none { it.contains("Preserves wearable layer order") }
+                },
+            )
+    }
 }
