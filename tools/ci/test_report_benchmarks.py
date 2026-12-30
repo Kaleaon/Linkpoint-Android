@@ -4580,18 +4580,24 @@ jobs:
                     gh_sum = fh.read()
                 return proc, gh_out, gh_sum
 
-        # 1. Schedule with missing config: succeeds cleanly with warning and ftl_configured=false.
+        # 1. Schedule with missing config: succeeds cleanly with warning, ftl_configured=false,
+        #    and states that both APK build jobs and FTL dispatch jobs are skipped.
         proc, gh_out, gh_sum = _run_preflight("schedule", {})
         self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
         self.assertIn("ftl_configured=false", gh_out)
         self.assertIn("::warning::", proc.stdout)
+        self.assertIn("Both APK build jobs", proc.stdout)
+        self.assertIn("tools/ci/provision_physical_device_lab.sh", proc.stdout)
         self.assertIn("docs/PHYSICAL-DEVICE-LAB.md", proc.stdout)
+        self.assertIn("both APK build jobs and Firebase Test Lab dispatch jobs will be skipped", gh_sum)
+        self.assertIn("./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>", gh_sum)
         self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
         self.assertIn("| `secrets.GCP_SERVICE_ACCOUNT` | MISSING |", gh_sum)
         self.assertIn("| `vars/secrets.GCP_PROJECT_ID` | MISSING |", gh_sum)
         self.assertIn("| `vars/secrets.FTL_RESULTS_BUCKET` | MISSING |", gh_sum)
 
-        # 2. Manual workflow_dispatch with missing config: fails fast with ::error::.
+        # 2. Manual workflow_dispatch with missing config (default build_only_if_unconfigured=false):
+        #    fails fast with ::error::.
         proc, gh_out, gh_sum = _run_preflight("workflow_dispatch", {"GCP_PROJECT_ID": "proj-123"})
         self.assertEqual(proc.returncode, 1)
         self.assertIn("ftl_configured=false", gh_out)
@@ -4599,6 +4605,20 @@ jobs:
         self.assertIn("| `vars/secrets.GCP_PROJECT_ID` | configured |", gh_sum)
         self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
         self.assertNotIn("proj-123", proc.stdout + proc.stderr + gh_out + gh_sum)
+
+        # 2b. Manual workflow_dispatch with build_only_if_unconfigured=true and missing config:
+        #     succeeds with warning, ftl_configured=false, allowing APK builds while skipping FTL.
+        proc, gh_out, gh_sum = _run_preflight(
+            "workflow_dispatch",
+            {"BUILD_ONLY_IF_UNCONFIGURED": "true", "GCP_PROJECT_ID": "proj-456"},
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertIn("ftl_configured=false", gh_out)
+        self.assertIn("::warning::", proc.stdout)
+        self.assertIn("build_only_if_unconfigured=true", proc.stdout)
+        self.assertIn("build_only_if_unconfigured=true", gh_sum)
+        self.assertNotIn("::error::", proc.stdout)
+        self.assertNotIn("proj-456", proc.stdout + proc.stderr + gh_out + gh_sum)
 
         # 3. Fully configured: succeeds with ftl_configured=true and never prints secret values.
         secret_vals = {

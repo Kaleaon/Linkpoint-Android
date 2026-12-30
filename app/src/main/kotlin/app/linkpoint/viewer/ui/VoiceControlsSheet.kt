@@ -803,20 +803,31 @@ fun VoiceControlsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
+                val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
                 participants.values.sortedByDescending { it.speaking }.forEach { p ->
                     key(p.agentId) {
                         val savedVolume = remember(p.agentId, p.gain, peerVolumes) {
                             voice.peerVolumeFor(p)
                         }
-                        val showModeratorAction = canModerateSpatial && isSpatialChannel && p.agentId != host.session.selfId
+                        val isSelf = p.agentId == host.session.selfId
+                        val showModeratorAction = canModerateSpatial && isSpatialChannel && !isSelf
                         ParticipantMixerRow(
                             participant = p,
-                            displayName = host.session.knownName(p.agentId) ?: p.agentId.toString().take(8),
+                            displayName = resolveVoiceParticipantDisplayName(
+                                agentId = p.agentId,
+                                rawName = host.session.knownName(p.agentId),
+                                selfId = host.session.selfId,
+                                hideNames = hideNames,
+                                anonymousResidentLabel = anonymousResidentLabel,
+                            ),
                             volume = savedVolume,
                             onVolumeChange = { vol -> voice.setPeerVolume(p.agentId, vol) },
                             onToggleMute = { muted -> voice.setPeerMuted(p.agentId, muted) },
                             canModerate = showModeratorAction,
                             moderationBusy = moderationActionState.isBusy,
+                            hideNames = hideNames,
+                            isSelf = isSelf,
                             onModeratorToggleMute = if (showModeratorAction) {
                                 { shouldMute ->
                                     val _ = host.voiceActionCoordinator.tryLaunch(

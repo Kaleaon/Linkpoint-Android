@@ -512,7 +512,7 @@ internal fun OrbitalHudShell(
                         .background(accentBorderColor),
                 )
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val itemModifier = Modifier
                         .fillMaxWidth()

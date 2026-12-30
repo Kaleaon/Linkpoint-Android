@@ -207,7 +207,7 @@ internal fun StargateCommandShell(
                     outerSurface = cs.surfaceContainerLow,
                 )
                 state.navLayout.wideItems.forEach { dest ->
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,

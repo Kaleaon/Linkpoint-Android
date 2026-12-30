@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -8,6 +9,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
 import java.util.Random
@@ -20,6 +22,8 @@ import java.util.concurrent.atomic.AtomicReference
  * inventory picker filtering/sorting helpers.
  */
 class InventoryPickerOffloadAndIndexTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun filterAddToTaskInventoryCandidatesBoundedHeapMatchesFullSortExcludesLinksTrashLibraryAndFiltersByNameOrType() = runBlocking {
