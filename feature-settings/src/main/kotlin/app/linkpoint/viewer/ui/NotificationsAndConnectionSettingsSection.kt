@@ -53,7 +53,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffectiveSource
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
@@ -81,6 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,8 +92,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
 const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
@@ -118,6 +120,36 @@ fun resolveKeywordAlertStyle(
 fun resolveKeywordHighlightColor(style: KeywordHighlightStyle): Color = resolveKeywordAlertStyle(style).chipAccent
 
 @Composable
+internal fun uiSoundSuppressionSummary(
+    effectiveState: UiSoundRowEffectiveState,
+): String? = when (effectiveState.source) {
+    UiSoundEffectiveSource.PARENT_MUTED ->
+        viewerStringResource("sound_ui_source_parent_muted", "Muted by category")
+
+    UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE ->
+        viewerStringResource("sound_ui_source_silent_notification_tone", "Silent notification tone")
+
+    else -> null
+}
+
+@Composable
+internal fun friendPresenceSoundSuppressionSummary(
+    onlineState: UiSoundRowEffectiveState,
+    offlineState: UiSoundRowEffectiveState,
+): String? = when {
+    !onlineState.parentEnabled && !offlineState.parentEnabled ->
+        viewerStringResource("sound_ui_source_parent_muted", "Muted by category")
+
+    (onlineState.perEventEnabled || offlineState.perEventEnabled) &&
+        !onlineState.canPlayForeground &&
+        !offlineState.canPlayForeground &&
+        (onlineState.isSuppressedBySilentChannelTone || offlineState.isSuppressedBySilentChannelTone) ->
+        viewerStringResource("sound_ui_source_silent_notification_tone", "Silent notification tone")
+
+    else -> null
+}
+
+@Composable
 fun FriendPresenceAlertsSubsection(
     toastEnabled: Boolean,
     localChatEnabled: Boolean,
@@ -127,6 +159,7 @@ fun FriendPresenceAlertsSubsection(
     onSoundChange: (Boolean) -> Unit,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
+    soundSummary: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
@@ -161,7 +194,7 @@ fun FriendPresenceAlertsSubsection(
         )
         ThemedSwitchRow(
             title = viewerStringResource("friend_presence_sound_title", "Foreground chime"),
-            summary = viewerStringResource("friend_presence_sound_desc", "Play a chime when a friend comes online"),
+            summary = soundSummary ?: viewerStringResource("friend_presence_sound_desc", "Play a chime when a friend comes online"),
             checked = soundEnabled,
             onCheckedChange = onSoundChange,
             modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
@@ -268,7 +301,9 @@ fun ConnectionSettingsPanel(
             BatteryComplianceState.RESTRICTED -> ViewerResourceBridge.stringResByName("settings_connection_subtitle_battery_restricted", "Battery Restricted")
         },
     )
-    val baseSubtitle = viewerStringResource("settings_connection_panel_subtitle", "%1\$s · %2\$s",
+    val baseSubtitle = viewerStringResource(
+        "settings_connection_panel_subtitle",
+        "%1\$s · %2\$s",
         reconnectSubtitle,
         batterySubtitle,
     )
@@ -280,7 +315,9 @@ fun ConnectionSettingsPanel(
                 ViewerResourceBridge.stringResByName("settings_connection_subtitle_exact_alarm_restricted", "Alarms restricted")
             },
         )
-        viewerStringResource("settings_connection_panel_subtitle", "%1\$s · %2\$s",
+        viewerStringResource(
+            "settings_connection_panel_subtitle",
+            "%1\$s · %2\$s",
             baseSubtitle,
             exactAlarmSubtitle,
         )
@@ -763,7 +800,9 @@ fun ConnectionSettingsPanel(
             }
             if (budgetWarningActive && dataBudgetMb > 0) {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("settings_cellular_data_saver_budget_warning", "Session cellular usage (%1\$s MB) has reached your %2\$d MB warning limit.",
+                    message = viewerStringResource(
+                        "settings_cellular_data_saver_budget_warning",
+                        "Session cellular usage (%1\$s MB) has reached your %2\$d MB warning limit.",
                         sessionMbText,
                         dataBudgetMb,
                     ),

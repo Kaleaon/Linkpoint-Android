@@ -39,8 +39,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.friendPresenceLocalChat
-import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
@@ -61,8 +62,8 @@ import app.linkpoint.viewer.data.radarAlertChatRange
 import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
-import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.radarAlertToast
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -77,12 +78,11 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Compact Notification Alerts summary card in Settings showing how many of the five unified
@@ -128,10 +128,25 @@ fun NotificationsSettingsPanel(
     val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
     val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
     val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
-    val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val notificationToneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
     val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
-    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
+    val radarChimeState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.RADAR_ALERT,
+        settings = audioSettings,
+        notificationToneUris = notificationToneUris,
+    )
+    val friendOnlineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_ONLINE,
+        settings = audioSettings,
+        notificationToneUris = notificationToneUris,
+    )
+    val friendOfflineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_OFFLINE,
+        settings = audioSettings,
+        notificationToneUris = notificationToneUris,
+    )
     val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
@@ -259,7 +274,10 @@ fun NotificationsSettingsPanel(
     ThemedToolPanel(
         title = viewerStringResource("settings_notifications_panel_title", "Notification Alerts"),
         subtitle = if (osNotificationsEnabled) {
-            viewerPluralStringResource("settings_notifications_panel_subtitle", "%1\$d of %2\$d channel active", "%1\$d of %2\$d channels active",
+            viewerPluralStringResource(
+                "settings_notifications_panel_subtitle",
+                "%1\$d of %2\$d channel active",
+                "%1\$d of %2\$d channels active",
                 totalNotificationChannels,
                 activeLabels.size,
                 totalNotificationChannels,
@@ -393,7 +411,9 @@ fun NotificationsSettingsPanel(
                 )
                 Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                 Text(
-                    viewerStringResource("settings_notification_channel_shortcut", "Android channel settings (%1\$s)",
+                    viewerStringResource(
+                        "settings_notification_channel_shortcut",
+                        "Android channel settings (%1\$s)",
                         viewerStringResource("voice_incoming_channel", "Incoming Voice Calls"),
                     ),
                 )
@@ -452,7 +472,8 @@ fun NotificationsSettingsPanel(
         )
         ThemedSwitchRow(
             title = viewerStringResource("radar_alert_sound_title", "Foreground chime"),
-            checked = radarAlertSound,
+            summary = uiSoundSuppressionSummary(radarChimeState),
+            checked = radarChimeState.perEventEnabled,
             onCheckedChange = { host.setRadarAlertSound(it) },
             modifier = Modifier.testTag("settings_radar_alert_sound_toggle"),
         )
@@ -467,11 +488,12 @@ fun NotificationsSettingsPanel(
         FriendPresenceAlertsSubsection(
             toastEnabled = friendPresenceToast,
             localChatEnabled = friendPresenceLocalChat,
-            soundEnabled = friendPresenceSound,
+            soundEnabled = friendOnlineState.perEventEnabled || friendOfflineState.perEventEnabled,
             onToastChange = host::setFriendPresenceToast,
             onLocalChatChange = host::setFriendPresenceLocalChat,
             onSoundChange = host::setFriendPresenceSound,
             testTagPrefix = "settings_friend_presence",
+            soundSummary = friendPresenceSoundSuppressionSummary(friendOnlineState, friendOfflineState),
         )
     }
 }

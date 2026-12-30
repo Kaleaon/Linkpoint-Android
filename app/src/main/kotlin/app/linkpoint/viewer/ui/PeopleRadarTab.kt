@@ -37,6 +37,9 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundEffectiveSource
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -266,13 +269,24 @@ internal fun RadarScreenContent(
         val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
         val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
         val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
-        val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+        val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+        val notificationToneUris by host.notificationToneUris.collectAsStateWithLifecycle()
         val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
         val nearbyComplexity by host.nearbyAvatarComplexity.collectAsStateWithLifecycle()
         val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
         val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+        val radarChimeState = UiSoundRowEffectiveState.resolve(
+            effect = UiSoundEffect.RADAR_ALERT,
+            settings = audioSettings,
+            notificationToneUris = notificationToneUris,
+        )
+        val radarChimeSummary = when (radarChimeState.source) {
+            UiSoundEffectiveSource.PARENT_MUTED -> stringResource(R.string.sound_ui_source_parent_muted)
+            UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE -> stringResource(R.string.sound_ui_source_silent_notification_tone)
+            else -> null
+        }
         val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion) &&
-            (radarAlertLocalChat || radarAlertToast || radarAlertSound || notifyRadarAlerts)
+            (radarAlertLocalChat || radarAlertToast || radarChimeState.canPlayForeground || notifyRadarAlerts)
         LaunchedEffect(isObjectMode) {
             if (lastObjectMode != isObjectMode) {
                 lastObjectMode = isObjectMode
@@ -882,11 +896,12 @@ internal fun RadarScreenContent(
                 onLocalChatChange = host::setRadarAlertLocalChat,
                 toastEnabled = radarAlertToast,
                 onToastChange = host::setRadarAlertToast,
-                soundEnabled = radarAlertSound,
+                soundEnabled = radarChimeState.perEventEnabled,
                 onSoundChange = host::setRadarAlertSound,
                 backgroundEnabled = notifyRadarAlerts,
                 onBackgroundChange = host::setNotifyRadarAlerts,
                 onDismiss = { showAlertsSheet = false },
+                soundSummary = radarChimeSummary,
             )
         }
     }

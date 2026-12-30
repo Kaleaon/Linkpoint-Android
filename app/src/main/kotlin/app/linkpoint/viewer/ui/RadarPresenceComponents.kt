@@ -60,6 +60,7 @@ internal fun RadarPresenceAlertsBottomSheet(
     backgroundEnabled: Boolean,
     onBackgroundChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    soundSummary: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedBottomSheet(
@@ -138,6 +139,7 @@ internal fun RadarPresenceAlertsBottomSheet(
                     ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_sound_title),
+                        summary = soundSummary,
                         checked = soundEnabled,
                         onCheckedChange = onSoundChange,
                         modifier = Modifier.testTag("radar_alert_sound_switch"),
