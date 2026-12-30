@@ -552,6 +552,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">Todos (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">Ruta de compra iniciada con %1$d paradas</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">No se puede iniciar la ruta de compra: ningún artículo para comprar tiene una ubicación de tienda válida.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Lista de deseos</string>
     <string name="commerce_wishlist_close_cd">Cerrar lista de compras</string>
@@ -570,6 +571,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Desvincular demo</string>
     <string name="commerce_wishlist_empty_body">Fija vendedores desde el mundo o Búsqueda de área para comparar demos, controlar el gasto planeado e iniciar una ruta de compra.</string>
     <string name="commerce_wishlist_empty_title">Aún no hay vendedores fijados</string>
+    <string name="commerce_wishlist_item_removed_undo">Se eliminó %1$s de la lista de compras</string>
     <string name="commerce_wishlist_launch_buy_tour">Iniciar ruta de compra (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Vincular demo</string>
     <string name="commerce_wishlist_mark_purchased_body">Acabas de comprar \"%1$s\". ¿Marcarlo como Comprado en tu lista de compras?</string>
@@ -583,6 +585,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Quitar %1$s de la lista</string>
     <string name="commerce_wishlist_teleport_cd">Teletransportarse a %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">No se puede teletransportar a %1$s: no hay una ubicación de tienda válida.</string>
     <string name="commerce_wishlist_title">Lista de compras</string>
     <string name="commerce_wishlist_today_spent">Hoy: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -592,8 +595,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">No hay demos omitidas sin vestir para enviar a la Papelera.</string>
     <string name="commerce_wishlist_trash_skipped">Borrar omitidas (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">Enviando a la papelera…</string>
     <string name="commerce_wishlist_wear_demo">Probar demo</string>
     <string name="commerce_wishlist_wear_demo_started">Probando demo: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">Poniendo…</string>
     <string name="enum_classified_category_employment">Empleo</string>
     <string name="enum_classified_category_land_rental">Alquiler de terrenos</string>
     <string name="enum_classified_category_new_products">Nuevos productos</string>

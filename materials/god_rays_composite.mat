@@ -1,0 +1,88 @@
+// Lightweight additive upsample composite for the half-resolution crepuscular god rays pass.
+// Rendered exclusively on WaterRenderLayers.SCREEN_OVERLAY_LAYER in the mono main View so
+// half-resolution shafts composite cleanly with optional depth-aware bilateral edge weights.
+material {
+    name : god_rays_composite,
+    shadingModel : unlit,
+    blending : add,
+    culling : none,
+    depthWrite : false,
+    depthCulling : false,
+    flipUV : false,
+    vertexDomain : world,
+    variantFilter : [ shadowReceiver, skinning, fog, vsm, stereo, motionVectors ],
+    requires : [
+        uv0
+    ],
+    parameters : [
+        { type : sampler2d, name : uGodRaysMap },
+        { type : float,     name : uHasGodRaysMap,     default : 0.0 },
+        { type : float2,    name : uTexelSize,         default : [ 0.002, 0.002 ] },
+        { type : sampler2d, name : uSceneDepthMap },
+        { type : float,     name : uUseBilateralDepth, default : 0.0 },
+        { type : float,     name : uDepthNear,         default : 0.1 },
+        { type : float,     name : uDepthFar,          default : 1100.0 }
+    ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        vec3 p = getPosition().xyz;
+        material.worldPosition = vec4(getWorldCameraPosition() + p * 1030.0, 1.0);
+    }
+}
+
+fragment {
+    highp float linearizeSceneDepth(highp float depth) {
+        const highp float preventDiv0 = 1.0 / 16777216.0;
+        highp mat4 p = getViewFromClipMatrix();
+        highp float viewZ = (depth * p[2].z + p[3].z) / max(depth * p[2].w + p[3].w, preventDiv0);
+        return clamp(-viewZ, materialParams.uDepthNear, materialParams.uDepthFar);
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        if (materialParams.uHasGodRaysMap <= 0.5) {
+            discard;
+        }
+        vec2 uv = clamp(getNormalizedViewportCoord().xy, vec2(0.002), vec2(0.998));
+        vec2 rtUv = uvToRenderTargetUV(uv);
+        vec4 centerShaft = texture(materialParams_uGodRaysMap, rtUv);
+
+        vec4 shaft = centerShaft;
+        if (materialParams.uUseBilateralDepth > 0.5) {
+            highp float centerDepth = linearizeSceneDepth(texture(materialParams_uSceneDepthMap, rtUv).r);
+            highp float invSigma = 1.0 / max(centerDepth * 0.18, 2.5);
+            vec2 stepX = vec2(materialParams.uTexelSize.x, 0.0);
+            vec2 stepY = vec2(0.0, materialParams.uTexelSize.y);
+
+            vec2 uvL = uvToRenderTargetUV(clamp(uv - stepX, vec2(0.002), vec2(0.998)));
+            vec2 uvR = uvToRenderTargetUV(clamp(uv + stepX, vec2(0.002), vec2(0.998)));
+            vec2 uvD = uvToRenderTargetUV(clamp(uv - stepY, vec2(0.002), vec2(0.998)));
+            vec2 uvU = uvToRenderTargetUV(clamp(uv + stepY, vec2(0.002), vec2(0.998)));
+
+            highp float dL = linearizeSceneDepth(texture(materialParams_uSceneDepthMap, uvL).r);
+            highp float dR = linearizeSceneDepth(texture(materialParams_uSceneDepthMap, uvR).r);
+            highp float dD = linearizeSceneDepth(texture(materialParams_uSceneDepthMap, uvD).r);
+            highp float dU = linearizeSceneDepth(texture(materialParams_uSceneDepthMap, uvU).r);
+
+            float wL = 0.5 * exp(-abs(dL - centerDepth) * invSigma);
+            float wR = 0.5 * exp(-abs(dR - centerDepth) * invSigma);
+            float wD = 0.5 * exp(-abs(dD - centerDepth) * invSigma);
+            float wU = 0.5 * exp(-abs(dU - centerDepth) * invSigma);
+
+            vec4 sum = centerShaft +
+                texture(materialParams_uGodRaysMap, uvL) * wL +
+                texture(materialParams_uGodRaysMap, uvR) * wR +
+                texture(materialParams_uGodRaysMap, uvD) * wD +
+                texture(materialParams_uGodRaysMap, uvU) * wU;
+            float wSum = 1.0 + wL + wR + wD + wU;
+            shaft = sum / max(wSum, 0.0001);
+        }
+
+        if (max(shaft.r, max(shaft.g, shaft.b)) <= 0.001) {
+            discard;
+        }
+        material.baseColor = vec4(shaft.rgb, clamp(shaft.a, 0.0, 1.0));
+    }
+}

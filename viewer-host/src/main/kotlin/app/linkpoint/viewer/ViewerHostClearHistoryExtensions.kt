@@ -1,8 +1,12 @@
 package app.linkpoint.viewer
 
+import android.util.Log
 import app.linkpoint.core.cache.GridCacheKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+private const val CLEAR_HISTORY_LOG_TAG = "ClearHistory"
 
 /** Target grid scope for a unified Clear History operation. */
 enum class ClearHistoryScope {
@@ -54,6 +58,7 @@ data class ClearHistoryResult(
     val scope: ClearHistoryScope,
     val clearedCategories: Set<ClearHistoryCategory>,
     val activeGridLabel: String,
+    val failedCategories: Set<ClearHistoryCategory> = emptySet(),
 )
 
 /**
@@ -170,60 +175,105 @@ suspend fun ViewerHost.clearSelectedHistory(
 
     val activeKey = GridCacheKey.sanitize(activeGridCacheKey.value)
     val cleared = LinkedHashSet<ClearHistoryCategory>()
+    val failed = LinkedHashSet<ClearHistoryCategory>()
 
     if (ClearHistoryCategory.TELEPORT_HISTORY in request.categories) {
-        when (request.scope) {
-            ClearHistoryScope.ACTIVE_GRID -> clearRecentTeleportLocations()
+        runClearCategory(ClearHistoryCategory.TELEPORT_HISTORY, cleared, failed) {
+            when (request.scope) {
+                ClearHistoryScope.ACTIVE_GRID -> clearRecentTeleportLocations()
 
-            ClearHistoryScope.ALL_GRIDS -> {
-                prefs.clearAllRecentTeleportLocations()
-                recentTeleportLocations.value = emptyList()
+                ClearHistoryScope.ALL_GRIDS -> {
+                    prefs.clearAllRecentTeleportLocations()
+                    recentTeleportLocations.value = emptyList()
+                }
             }
+            true
         }
-        val _ = cleared.add(ClearHistoryCategory.TELEPORT_HISTORY)
     }
 
     if (ClearHistoryCategory.SYSTEM_SEARCH_INDEX in request.categories) {
-        when (request.scope) {
-            ClearHistoryScope.ACTIVE_GRID -> {
-                cancelPendingAppSearchSyncsForGrid(activeKey)
-                val _ = appSearchIndexManager.clearGrid(activeKey)
-            }
+        runClearCategory(ClearHistoryCategory.SYSTEM_SEARCH_INDEX, cleared, failed) {
+            val ok = when (request.scope) {
+                ClearHistoryScope.ACTIVE_GRID -> {
+                    cancelPendingAppSearchSyncsForGrid(activeKey)
+                    appSearchIndexManager.clearGrid(activeKey)
+                }
 
-            ClearHistoryScope.ALL_GRIDS -> {
-                cancelAllPendingAppSearchSyncsAndJoin()
-                val _ = appSearchIndexManager.clearAll()
+                ClearHistoryScope.ALL_GRIDS -> {
+                    cancelAllPendingAppSearchSyncsAndJoin()
+                    appSearchIndexManager.clearAll()
+                }
             }
+            if (!ok) {
+                val _ = runCatching {
+                    val _ = Log.w(
+                        CLEAR_HISTORY_LOG_TAG,
+                        "AppSearch clear returned false for scope=${request.scope}",
+                    )
+                }
+            }
+            ok
         }
-        val _ = cleared.add(ClearHistoryCategory.SYSTEM_SEARCH_INDEX)
     }
 
     if (ClearHistoryCategory.CHAT_IM_LOGS in request.categories) {
-        clearChatLogs()
-        val _ = cleared.add(ClearHistoryCategory.CHAT_IM_LOGS)
+        runClearCategory(ClearHistoryCategory.CHAT_IM_LOGS, cleared, failed) {
+            clearChatLogs()
+            true
+        }
     }
 
     if (ClearHistoryCategory.LINDEN_TRANSACTIONS in request.categories) {
-        clearLindenLedger()
-        val _ = cleared.add(ClearHistoryCategory.LINDEN_TRANSACTIONS)
+        runClearCategory(ClearHistoryCategory.LINDEN_TRANSACTIONS, cleared, failed) {
+            clearLindenLedger()
+            true
+        }
     }
 
     if (ClearHistoryCategory.WEB_MEDIA_COOKIES in request.categories) {
-        when (request.scope) {
-            ClearHistoryScope.ACTIVE_GRID -> clearActiveGridWebViewStorage()
-            ClearHistoryScope.ALL_GRIDS -> clearAllGridsWebViewStorage()
+        runClearCategory(ClearHistoryCategory.WEB_MEDIA_COOKIES, cleared, failed) {
+            when (request.scope) {
+                ClearHistoryScope.ACTIVE_GRID -> clearActiveGridWebViewStorage()
+                ClearHistoryScope.ALL_GRIDS -> clearAllGridsWebViewStorage()
+            }
+            true
         }
-        val _ = cleared.add(ClearHistoryCategory.WEB_MEDIA_COOKIES)
     }
 
     if (ClearHistoryCategory.SAVED_PASSWORDS in request.categories) {
-        clearAllSavedPasswords()
-        val _ = cleared.add(ClearHistoryCategory.SAVED_PASSWORDS)
+        runClearCategory(ClearHistoryCategory.SAVED_PASSWORDS, cleared, failed) {
+            clearAllSavedPasswords()
+            true
+        }
     }
 
     ClearHistoryResult(
         scope = request.scope,
         clearedCategories = cleared.toSet(),
         activeGridLabel = gridLabel,
+        failedCategories = failed.toSet(),
     )
+}
+
+private suspend inline fun runClearCategory(
+    category: ClearHistoryCategory,
+    cleared: MutableSet<ClearHistoryCategory>,
+    failed: MutableSet<ClearHistoryCategory>,
+    block: () -> Boolean,
+) {
+    val succeeded = try {
+        block()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        val _ = runCatching {
+            val _ = Log.w(CLEAR_HISTORY_LOG_TAG, "Failed to clear $category", t)
+        }
+        false
+    }
+    if (succeeded) {
+        val _ = cleared.add(category)
+    } else {
+        val _ = failed.add(category)
+    }
 }

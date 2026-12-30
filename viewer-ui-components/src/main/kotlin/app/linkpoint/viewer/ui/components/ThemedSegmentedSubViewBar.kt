@@ -1769,6 +1769,7 @@ data class HairlineChipTabTokens(
     val contentColor: Color,
     val underlineColor: Color?,
     val shape: Shape,
+    val underlineWidth: Dp = 2.dp,
 )
 
 fun resolveHairlineChipTabTokens(
@@ -1784,6 +1785,12 @@ fun resolveHairlineChipTabTokens(
     ),
     accent: Color? = null,
 ): HairlineChipTabTokens {
+    val effectiveHighContrast = highContrast || look.highContrast
+    val effectiveLook = if (effectiveHighContrast == look.highContrast) {
+        look
+    } else {
+        look.copy(highContrast = true)
+    }
     val contentColor = when {
         !enabled -> stateTokens.buttonTextDisabledContentColor
         selected == true -> look.segActiveContent
@@ -1800,7 +1807,27 @@ fun resolveHairlineChipTabTokens(
         contentColor = contentColor,
         underlineColor = underlineColor,
         shape = RectangleShape,
+        underlineWidth = resolveSegmentedTextActiveUnderlineWidth(effectiveLook),
     )
+}
+
+/**
+ * Draws the bottom hairline indicator for a hairline chip/tab using [tokens]'s
+ * [HairlineChipTabTokens.underlineColor] and [HairlineChipTabTokens.underlineWidth].
+ */
+fun Modifier.hairlineChipTabUnderline(tokens: HairlineChipTabTokens): Modifier {
+    val ruleColor = tokens.underlineColor ?: return this
+    if (tokens.underlineWidth <= 0.dp) return this
+    return drawBehind {
+        val barPx = tokens.underlineWidth.toPx()
+        if (barPx > 0f) {
+            drawRect(
+                color = ruleColor,
+                topLeft = Offset(0f, size.height - barPx),
+                size = Size(size.width, barPx),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1883,16 +1910,6 @@ fun ThemedHairlineChipTab(
             )
         }
     }
-    val underlineModifier = tokens.underlineColor?.let { ruleColor ->
-        Modifier.drawBehind {
-            val barPx = 2.dp.toPx()
-            drawRect(
-                color = ruleColor,
-                topLeft = Offset(0f, size.height - barPx),
-                size = Size(size.width, barPx),
-            )
-        }
-    } ?: Modifier
     val baseStyle = MaterialTheme.typography.labelLarge
     val labelStyle = baseStyle.copy(
         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
@@ -1908,7 +1925,7 @@ fun ThemedHairlineChipTab(
                 .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)
                 .clip(tokens.shape)
                 .background(tokens.containerColor)
-                .then(underlineModifier)
+                .hairlineChipTabUnderline(tokens)
                 .themedInteractiveState(
                     interactionSource = interactionSource,
                     enabled = enabled,

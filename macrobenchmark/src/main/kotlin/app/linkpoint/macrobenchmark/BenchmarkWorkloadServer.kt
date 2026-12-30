@@ -1,9 +1,11 @@
 package app.linkpoint.macrobenchmark
 
+import android.os.Trace
 import app.linkpoint.core.benchmark.CanonicalDynamicMotionTarget
 import app.linkpoint.core.benchmark.CanonicalLoopbackCodec
 import app.linkpoint.core.benchmark.CanonicalLoopbackEngine
 import app.linkpoint.core.benchmark.CanonicalLoopbackRegion
+import app.linkpoint.core.benchmark.CanonicalRegionExpectedAssets
 import app.linkpoint.core.benchmark.CanonicalWorkloadTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.llsd.Llsd
@@ -33,6 +35,36 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
+
+internal data class RegionRezConvergenceSnapshot(
+    val regionIndex: Int,
+    val expectedTotalAssets: Int,
+    val fetchedUniqueTextures: Int,
+    val expectedTextures: Int,
+    val fetchedUniqueMeshes: Int,
+    val expectedMeshes: Int,
+    val fetchedUniquePbrMaterials: Int,
+    val expectedPbrMaterials: Int,
+    val fetchedUniqueLegacyMaterials: Int,
+    val expectedLegacyMaterials: Int,
+    val windowStartNanos: Long,
+    val rez90TimestampNanos: Long?,
+    val rez100TimestampNanos: Long?,
+) {
+    val fetchedTotalUniqueAssets: Int
+        get() = fetchedUniqueTextures + fetchedUniqueMeshes + fetchedUniquePbrMaterials + fetchedUniqueLegacyMaterials
+
+    val convergenceFraction: Double
+        get() = if (expectedTotalAssets <= 0) 1.0 else fetchedTotalUniqueAssets.toDouble() / expectedTotalAssets.toDouble()
+
+    val rez90DurationMs: Double?
+        get() = rez90TimestampNanos?.let { ((it - windowStartNanos).coerceAtLeast(1L)) / 1_000_000.0 }
+
+    val rez100DurationMs: Double?
+        get() = rez100TimestampNanos?.let { ((it - windowStartNanos).coerceAtLeast(1L)) / 1_000_000.0 }
+}
 
 /**
  * Android-compatible loopback multi-region workload server for `:macrobenchmark`.
@@ -46,6 +78,7 @@ internal class BenchmarkWorkloadServer(
     textureDimension: Int? = null,
     highResTextureDimension: Int? = null,
     private val advertisedHost: String = "127.0.0.1",
+    regionCountOverride: Int? = null,
 ) : AutoCloseable {
 
     val tierSpec: CanonicalWorkloadTier = CanonicalWorkloads.tierById(
@@ -59,6 +92,8 @@ internal class BenchmarkWorkloadServer(
             BenchmarkWorkload.CROWDED_AVATARS -> CanonicalWorkloads.CROWDED_AVATARS_ID
 
             BenchmarkWorkload.TELEPORT_CHURN -> CanonicalWorkloads.TELEPORT_CHURN_ID
+
+            BenchmarkWorkload.HEAVY_COMBINED -> CanonicalWorkloads.HEAVY_COMBINED_ID
         },
     )
 
@@ -83,7 +118,7 @@ internal class BenchmarkWorkloadServer(
 
     internal val engine: CanonicalLoopbackEngine = CanonicalLoopbackEngine(
         tierSpec = tierSpec,
-        regionCount = tierSpec.regionCount,
+        regionCount = regionCountOverride ?: tierSpec.regionCount,
         regionNameProvider = { idx -> "Bench ${workload.argValue} %02d".format(idx) },
         textureDimensionsOverride = textureDimensionsOverride,
         assetNamespace = assetNamespace,
@@ -121,6 +156,16 @@ internal class BenchmarkWorkloadServer(
     private val meshRequestCount = AtomicInteger(0)
     private val textureHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
     private val meshHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
+    private val expectedAssetsByRegion: Map<Int, CanonicalRegionExpectedAssets> =
+        engine.regions.associate { region -> region.index to engine.expectedSceneAssetsForRegion(region.index) }
+    private val fetchedUniqueTexturesByRegion = ConcurrentHashMap<Int, MutableSet<UUID>>()
+    private val fetchedUniqueMeshesByRegion = ConcurrentHashMap<Int, MutableSet<UUID>>()
+    private val fetchedUniquePbrMaterialsByRegion = ConcurrentHashMap<Int, MutableSet<UUID>>()
+    private val fetchedUniqueLegacyMaterialsByRegion = ConcurrentHashMap<Int, MutableSet<UUID>>()
+    private val fetchedTextureDimensionsByRegion = ConcurrentHashMap<Int, MutableSet<Int>>()
+    private val rezWindowStartNanosByRegion = ConcurrentHashMap<Int, AtomicLong>()
+    private val rez90TimestampNanosByRegion = ConcurrentHashMap<Int, AtomicLong>()
+    private val rez100TimestampNanosByRegion = ConcurrentHashMap<Int, AtomicLong>()
     private val viewerAssetRequestCount = AtomicInteger(0)
     private val materialNotFoundCount = AtomicInteger(0)
     private val renderMaterialsRequestCount = AtomicInteger(0)
@@ -184,6 +229,62 @@ internal class BenchmarkWorkloadServer(
     fun textureFetchCountForRegion(regionIndex: Int): Int = textureHitsByRegion[regionIndex]?.get() ?: 0
 
     fun meshFetchCountForRegion(regionIndex: Int): Int = meshHitsByRegion[regionIndex]?.get() ?: 0
+
+    fun fetchedTextureDimensionsForRegion(regionIndex: Int): Set<Int> = fetchedTextureDimensionsByRegion[regionIndex]?.toSet().orEmpty()
+
+    fun hasFetchedTextureDimension(dimension: Int): Boolean = fetchedTextureDimensionsByRegion.values.any { dimension in it }
+
+    fun beginRegionRezWindow(regionIndex: Int, startNanos: Long = System.nanoTime()) {
+        rezWindowStartNanosByRegion.computeIfAbsent(regionIndex) { AtomicLong(startNanos) }.set(startNanos)
+        rez90TimestampNanosByRegion.computeIfAbsent(regionIndex) { AtomicLong(UNSET_TIMESTAMP_NANOS) }.set(UNSET_TIMESTAMP_NANOS)
+        rez100TimestampNanosByRegion.computeIfAbsent(regionIndex) { AtomicLong(UNSET_TIMESTAMP_NANOS) }.set(UNSET_TIMESTAMP_NANOS)
+        fetchedUniqueTexturesByRegion[regionIndex]?.clear()
+        fetchedUniqueMeshesByRegion[regionIndex]?.clear()
+        fetchedUniquePbrMaterialsByRegion[regionIndex]?.clear()
+        fetchedUniqueLegacyMaterialsByRegion[regionIndex]?.clear()
+    }
+
+    fun regionRezSnapshot(regionIndex: Int): RegionRezConvergenceSnapshot {
+        val expected = expectedAssetsByRegion[regionIndex]
+            ?: CanonicalRegionExpectedAssets(emptySet(), emptySet(), emptySet(), emptySet())
+        val startNanos = rezWindowStartNanosByRegion[regionIndex]?.get() ?: System.nanoTime()
+        val rez90 = rez90TimestampNanosByRegion[regionIndex]?.get()?.takeIf { it >= 0L }
+        val rez100 = rez100TimestampNanosByRegion[regionIndex]?.get()?.takeIf { it >= 0L }
+        return RegionRezConvergenceSnapshot(
+            regionIndex = regionIndex,
+            expectedTotalAssets = expected.totalCount,
+            fetchedUniqueTextures = fetchedUniqueTexturesByRegion[regionIndex]?.size ?: 0,
+            expectedTextures = expected.textureIds.size,
+            fetchedUniqueMeshes = fetchedUniqueMeshesByRegion[regionIndex]?.size ?: 0,
+            expectedMeshes = expected.meshIds.size,
+            fetchedUniquePbrMaterials = fetchedUniquePbrMaterialsByRegion[regionIndex]?.size ?: 0,
+            expectedPbrMaterials = expected.pbrMaterialIds.size,
+            fetchedUniqueLegacyMaterials = fetchedUniqueLegacyMaterialsByRegion[regionIndex]?.size ?: 0,
+            expectedLegacyMaterials = expected.legacyMaterialIds.size,
+            windowStartNanos = startNanos,
+            rez90TimestampNanos = rez90,
+            rez100TimestampNanos = rez100,
+        )
+    }
+
+    fun waitForRegionConvergence(
+        regionIndex: Int,
+        minFraction: Double = 1.0,
+        timeoutMs: Long = DEFAULT_TELEPORT_TRANSITION_TIMEOUT_MS,
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(0L)
+        while (true) {
+            val snap = regionRezSnapshot(regionIndex)
+            if (snap.convergenceFraction >= minFraction) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            try {
+                Thread.sleep(50L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+    }
 
     val distinctRegionsWithTextureFetches: Set<Int>
         get() = textureHitsByRegion.entries
@@ -436,7 +537,7 @@ internal class BenchmarkWorkloadServer(
                         materialId != null -> {
                             val payload = engine.resolvePbrMaterialPayload(materialId)
                             if (payload != null) {
-                                val _ = viewerAssetRequestCount.incrementAndGet()
+                                recordPbrMaterialFetch(materialId)
                                 writeHttpResponse(s, 200, "application/llsd+binary", payload)
                             } else {
                                 val _ = materialNotFoundCount.incrementAndGet()
@@ -478,7 +579,7 @@ internal class BenchmarkWorkloadServer(
 
                 "/materials" -> {
                     val responseBody = engine.buildRenderMaterialsResponse(requestBody)
-                    val _ = renderMaterialsRequestCount.incrementAndGet()
+                    recordLegacyMaterialFetch(requestBody)
                     writeHttpResponse(s, 200, "application/llsd+xml", responseBody)
                 }
 
@@ -522,6 +623,14 @@ internal class BenchmarkWorkloadServer(
         val _ = textureRequestCount.incrementAndGet()
         engine.textureRegionFor(id)?.let { regionIdx ->
             val _ = textureHitsByRegion.computeIfAbsent(regionIdx) { AtomicInteger(0) }.incrementAndGet()
+            engine.textureDimensionFor(id)?.let { dim ->
+                val _ = fetchedTextureDimensionsByRegion.computeIfAbsent(regionIdx) { ConcurrentHashMap.newKeySet() }.add(dim)
+            }
+            val expected = expectedAssetsByRegion[regionIdx]
+            if (expected != null && id in expected.textureIds) {
+                val _ = fetchedUniqueTexturesByRegion.computeIfAbsent(regionIdx) { ConcurrentHashMap.newKeySet() }.add(id)
+                evaluateRegionConvergence(regionIdx)
+            }
         }
     }
 
@@ -529,6 +638,84 @@ internal class BenchmarkWorkloadServer(
         val _ = meshRequestCount.incrementAndGet()
         engine.meshRegionFor(id)?.let { regionIdx ->
             val _ = meshHitsByRegion.computeIfAbsent(regionIdx) { AtomicInteger(0) }.incrementAndGet()
+            val expected = expectedAssetsByRegion[regionIdx]
+            if (expected != null && id in expected.meshIds) {
+                val _ = fetchedUniqueMeshesByRegion.computeIfAbsent(regionIdx) { ConcurrentHashMap.newKeySet() }.add(id)
+                evaluateRegionConvergence(regionIdx)
+            }
+        }
+    }
+
+    private fun recordPbrMaterialFetch(id: UUID) {
+        val _ = viewerAssetRequestCount.incrementAndGet()
+        engine.pbrMaterialRegionFor(id)?.let { regionIdx ->
+            val expected = expectedAssetsByRegion[regionIdx]
+            if (expected != null && id in expected.pbrMaterialIds) {
+                val _ = fetchedUniquePbrMaterialsByRegion.computeIfAbsent(regionIdx) { ConcurrentHashMap.newKeySet() }.add(id)
+                evaluateRegionConvergence(regionIdx)
+            }
+        }
+    }
+
+    private fun recordLegacyMaterialFetch(requestBody: ByteArray) {
+        val _ = renderMaterialsRequestCount.incrementAndGet()
+        val requestedIds = CanonicalLoopbackCodec.parseRequestedLegacyMaterialIds(requestBody)
+        val affectedRegions = LinkedHashSet<Int>()
+        if (requestedIds.isNotEmpty()) {
+            for (id in requestedIds) {
+                engine.legacyMaterialRegionFor(id)?.let { regionIdx ->
+                    val expected = expectedAssetsByRegion[regionIdx]
+                    if (expected != null && id in expected.legacyMaterialIds) {
+                        val _ = fetchedUniqueLegacyMaterialsByRegion.computeIfAbsent(regionIdx) { ConcurrentHashMap.newKeySet() }.add(id)
+                        val _ = affectedRegions.add(regionIdx)
+                    }
+                }
+            }
+        } else {
+            val activeIdx = activeRegionIndex
+            val expected = expectedAssetsByRegion[activeIdx]
+            if (expected != null && expected.legacyMaterialIds.isNotEmpty()) {
+                val _ = fetchedUniqueLegacyMaterialsByRegion.computeIfAbsent(activeIdx) { ConcurrentHashMap.newKeySet() }
+                    .addAll(expected.legacyMaterialIds)
+                val _ = affectedRegions.add(activeIdx)
+            }
+        }
+        for (regionIdx in affectedRegions) {
+            evaluateRegionConvergence(regionIdx)
+        }
+    }
+
+    private fun evaluateRegionConvergence(regionIdx: Int) {
+        val expected = expectedAssetsByRegion[regionIdx] ?: return
+        val expectedTotal = expected.totalCount
+        if (expectedTotal <= 0) return
+        val nowNanos = System.nanoTime()
+        val _ = rezWindowStartNanosByRegion.putIfAbsent(regionIdx, AtomicLong(nowNanos))
+        val fetchedTotal =
+            (fetchedUniqueTexturesByRegion[regionIdx]?.size ?: 0) +
+                (fetchedUniqueMeshesByRegion[regionIdx]?.size ?: 0) +
+                (fetchedUniquePbrMaterialsByRegion[regionIdx]?.size ?: 0) +
+                (fetchedUniqueLegacyMaterialsByRegion[regionIdx]?.size ?: 0)
+        val threshold90 = ceil(expectedTotal * 0.90).toInt().coerceAtLeast(1)
+        if (fetchedTotal >= threshold90) {
+            val _ = rez90TimestampNanosByRegion
+                .computeIfAbsent(regionIdx) { AtomicLong(UNSET_TIMESTAMP_NANOS) }
+                .compareAndSet(UNSET_TIMESTAMP_NANOS, nowNanos)
+        }
+        if (fetchedTotal >= expectedTotal) {
+            val transitioned100 = rez100TimestampNanosByRegion
+                .computeIfAbsent(regionIdx) { AtomicLong(UNSET_TIMESTAMP_NANOS) }
+                .compareAndSet(UNSET_TIMESTAMP_NANOS, nowNanos)
+            if (transitioned100) {
+                emitSceneRezConvergedTrace()
+            }
+        }
+    }
+
+    private fun emitSceneRezConvergedTrace() {
+        val _ = runCatching {
+            Trace.beginSection(SECTION_SCENE_REZ_CONVERGED)
+            Trace.endSection()
         }
     }
 
@@ -939,5 +1126,8 @@ internal class BenchmarkWorkloadServer(
             variant: Int = 0,
             jointNames: List<String> = RIGGED_JOINT_SETS.first(),
         ): ByteArray = CanonicalLoopbackCodec.buildMultiLodRiggedLlMesh(variant, jointNames)
+
+        private const val UNSET_TIMESTAMP_NANOS = -1L
+        internal const val SECTION_SCENE_REZ_CONVERGED = "Linkpoint.SceneRezConverged"
     }
 }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
+import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,11 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -47,6 +50,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.min
 
 @RunWith(RobolectricTestRunner::class)
 class BuildStudioUvCanvasComposeRobolectricTest {
@@ -500,5 +505,87 @@ class BuildStudioUvCanvasComposeRobolectricTest {
         showCanvas = false
         composeRule.waitForIdle()
         assertTrue("Expected preview bitmap to be recycled on disposal", createdBitmaps[1].isRecycled)
+    }
+
+    @Test
+    fun uvCanvasRegistersCapSafeSystemGestureExclusionAndClearsWhenDisabledOrDismissed() {
+        var hostView: View? = null
+        var enabled by mutableStateOf(true)
+        var showCanvas by mutableStateOf(true)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                if (showCanvas) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        BuildStudioUvCanvasCard(
+                            tagPrefix = "test_uv_excl",
+                            textureId = null,
+                            uvTransform = BuildStudioTextureLogic.DEFAULT_UV_TRANSFORM,
+                            enabled = enabled,
+                            materialEnv = BuildMaterialEnvironment.Offline(),
+                            onTransformChange = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val density = composeRule.density.density
+        val canvasNode = composeRule.onNodeWithTag("test_uv_excl_uv_canvas")
+        val _ = canvasNode.performScrollTo().assertIsDisplayed()
+        val canvasBounds = canvasNode.getUnclippedBoundsInRoot()
+
+        val activeRects = view.systemGestureExclusionRects
+        assertEquals("Expected one systemGestureExclusion rect for UV canvas", 1, activeRects.size)
+        val activeRect = activeRects.single()
+        val canvasHeightPx = (canvasBounds.bottom.value - canvasBounds.top.value) * density
+        val expectedHeightPx = min(canvasHeightPx, 200f * density)
+        val expectedCenterYPx = ((canvasBounds.top.value + canvasBounds.bottom.value) * 0.5f) * density
+        val actualCenterYPx = (activeRect.top + activeRect.bottom) * 0.5f
+        assertTrue(
+            "UV canvas exclusion height (${activeRect.height() / density}dp) must stay within 200dp cap",
+            activeRect.height() / density <= 200.5f,
+        )
+        assertTrue(
+            "UV canvas exclusion height (${activeRect.height()}) should match capped height ($expectedHeightPx)",
+            abs(activeRect.height() - expectedHeightPx) <= 2f,
+        )
+        assertTrue(
+            "UV canvas exclusion rect must stay vertically centered (actual=$actualCenterYPx, expected=$expectedCenterYPx)",
+            abs(actualCenterYPx - expectedCenterYPx) <= 2f,
+        )
+
+        // Exposing the right-edge Repeat U drag handle keeps a single cap-safe rect without double-counting.
+        val _ = composeRule.onNodeWithTag("test_uv_excl_uv_lock_aspect_chip").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_uv_excl_uv_axis_u_handle").assertIsDisplayed()
+        assertEquals(
+            "Expected single cap-safe exclusion rect covering both UV canvas and Repeat U handle",
+            1,
+            view.systemGestureExclusionRects.size,
+        )
+
+        // Disabling the canvas must clear systemGestureExclusion rects.
+        composeRule.runOnUiThread { enabled = false }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Disabled UV canvas must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
+            view.systemGestureExclusionRects.isEmpty(),
+        )
+
+        // Re-enabling restores the exclusion rect, and dismissing clears it.
+        composeRule.runOnUiThread { enabled = true }
+        composeRule.waitForIdle()
+        assertEquals(1, view.systemGestureExclusionRects.size)
+
+        composeRule.runOnUiThread { showCanvas = false }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Dismissed UV canvas must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
+            view.systemGestureExclusionRects.isEmpty(),
+        )
     }
 }
