@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
@@ -242,6 +243,52 @@ class EffectBufferTierScalingAndTrimTest {
                 timeSeconds = 1f,
             )
             assertFalse(env.isWeatherBuffersAllocated)
+
+            // Active precipitation below waterHeight (including the meniscus band where
+            // WeatherFrame.underwater is still false) skips drawing and lazy buffer allocation.
+            val activeRainFrame = WeatherFrame(
+                precipitationKind = PrecipitationKind.RAIN,
+                isPrecipitationVisible = true,
+                activeDensity = 0.8f,
+                fallSpeedMetersPerSec = 14f,
+                windDriftX = 1f,
+                windDriftY = 0f,
+                dropWidthMeters = 0.02f,
+                streakHeightMeters = 0.8f,
+                swayAmplitudeMeters = 0.03f,
+                tintR = 0.8f,
+                tintG = 0.85f,
+                tintB = 0.95f,
+                lightningFlashIntensity = 0f,
+                sheltered = false,
+                underwater = false,
+            )
+            env.drawWeatherPrecip(
+                program = dummyProgram,
+                viewProj = FloatArray(16),
+                frame = activeRainFrame,
+                cameraPos = floatArrayOf(128f, 128f, 19.95f),
+                timeSeconds = 1f,
+                waterHeight = 20f,
+            )
+            assertFalse(
+                "Underwater camera in meniscus band must skip weather buffer allocation and drawing",
+                env.isWeatherBuffersAllocated,
+            )
+
+            // WeatherFrame.underwater == true skips drawing and lazy buffer allocation even
+            // when waterHeight is omitted (default Float.NEGATIVE_INFINITY).
+            env.drawWeatherPrecip(
+                program = dummyProgram,
+                viewProj = FloatArray(16),
+                frame = activeRainFrame.copy(underwater = true),
+                cameraPos = floatArrayOf(128f, 128f, 30f),
+                timeSeconds = 1f,
+            )
+            assertFalse(
+                "WeatherFrame.underwater == true must skip weather buffer allocation and drawing",
+                env.isWeatherBuffersAllocated,
+            )
         }
     }
 
