@@ -2835,6 +2835,85 @@ else
     end
   end
 
+  lib_unit_tests_job = reusable_jobs["lib-unit-tests"]
+  if !lib_unit_tests_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a lib-unit-tests job"
+  else
+    lib_unit_needs = Array(lib_unit_tests_job["needs"])
+    if lib_unit_needs != ["detect-changes", "app-compile-debug"]
+      errors << "reusable-verify.yml (job lib-unit-tests): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{lib_unit_needs.inspect})"
+    end
+    lib_unit_if = lib_unit_tests_job["if"].to_s
+    unless lib_unit_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job lib-unit-tests): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{lib_unit_if.inspect})"
+    end
+    lib_unit_strategy = lib_unit_tests_job["strategy"]
+    lib_unit_matrix = lib_unit_strategy.is_a?(Hash) ? lib_unit_strategy["matrix"] : nil
+    lib_unit_shards = lib_unit_matrix.is_a?(Hash) ? lib_unit_matrix["shard_index"] : nil
+    unless lib_unit_strategy.is_a?(Hash) && lib_unit_strategy["fail-fast"] == false
+      errors << "reusable-verify.yml (job lib-unit-tests): strategy.fail-fast must be false so all library unit test shards report failures"
+    end
+    if lib_unit_shards != [0, 1, 2]
+      errors << "reusable-verify.yml (job lib-unit-tests): strategy.matrix.shard_index must be [0, 1, 2] (got #{lib_unit_shards.inspect})"
+    end
+    lib_unit_steps = lib_unit_tests_job["steps"].is_a?(Array) ? lib_unit_tests_job["steps"] : []
+    lib_unit_step = lib_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "lib-unit-tests" }
+    if lib_unit_step.nil?
+      errors << "reusable-verify.yml (job lib-unit-tests): must define a lib-unit-tests step"
+    else
+      lib_unit_run = lib_unit_step["run"].to_s
+      %w[
+        :world:testDebugUnitTest
+        :viewer-contracts:testDebugUnitTest
+        :viewer-theme:testDebugUnitTest
+        :viewer-host:testDebugUnitTest
+        :feature-build-studio:testDebugUnitTest
+        :feature-settings:testDebugUnitTest
+        :viewer-data:testDebugUnitTest
+        :media-audio:testDebugUnitTest
+        :viewer-ui-components:testDebugUnitTest
+        :viewer-ui-state:testDebugUnitTest
+      ].each do |task|
+        unless lib_unit_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job lib-unit-tests, step lib-unit-tests): must run #{task}"
+        end
+      end
+      unless lib_unit_run.include?("-Plinkpoint.maxConcurrentTestModules=2")
+        errors << "reusable-verify.yml (job lib-unit-tests, step lib-unit-tests): must pass -Plinkpoint.maxConcurrentTestModules=2"
+      end
+      unless lib_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job lib-unit-tests, step lib-unit-tests): must pass --continue"
+      end
+    end
+  end
+
+  app_benchmark_dex_job = reusable_jobs["app-benchmark-dex-check"]
+  if !app_benchmark_dex_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-benchmark-dex-check job"
+  else
+    dex_needs = Array(app_benchmark_dex_job["needs"])
+    if dex_needs != ["detect-changes", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{dex_needs.inspect})"
+    end
+    dex_if = app_benchmark_dex_job["if"].to_s
+    unless dex_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{dex_if.inspect})"
+    end
+    dex_steps = app_benchmark_dex_job["steps"].is_a?(Array) ? app_benchmark_dex_job["steps"] : []
+    dex_step = dex_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-benchmark-dex-check" }
+    if dex_step.nil?
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): must define an app-benchmark-dex-check step"
+    else
+      dex_run = dex_step["run"].to_s
+      unless dex_run.match?(/(?:^|\s):app:mergeDexBenchmark(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-benchmark-dex-check, step app-benchmark-dex-check): must run :app:mergeDexBenchmark"
+      end
+      unless dex_run.match?(/(?:^|\s)--dependency-verification=strict(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-benchmark-dex-check, step app-benchmark-dex-check): must pass --dependency-verification=strict"
+      end
+    end
+  end
+
   app_unit_tests_job = reusable_jobs["app-unit-tests"]
   if !app_unit_tests_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define an app-unit-tests job"
@@ -3025,6 +3104,8 @@ else
     android-spotless
     app-compile-debug
     app-checks
+    lib-unit-tests
+    app-benchmark-dex-check
     app-unit-tests
     app-roborazzi
     app-lint-debug
@@ -3180,6 +3261,8 @@ end
 active_verification_job_ids = %w[
   core-and-mockgrid
   app-checks
+  lib-unit-tests
+  app-benchmark-dex-check
   app-roborazzi
   app-lint-debug
   lib-lint-debug
@@ -3455,6 +3538,7 @@ required_common_verification_tasks = %w[
   :viewer-theme:compileDebugUnitTestKotlin
   :viewer-theme:compileReleaseKotlin
   :viewer-ui-state:compileDebugUnitTestKotlin
+  :viewer-ui-state:compileDebugTestFixturesKotlin
   :viewer-ui-components:compileDebugUnitTestKotlin
   :feature-build-studio:compileDebugUnitTestKotlin
   :feature-settings:compileDebugUnitTestKotlin
@@ -3874,7 +3958,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -6537,11 +6621,19 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 )
             else:
                 compose_stripped = strip_gradle_comments(compose_plugin_file.read_text(encoding="utf-8"))
-                if "\"linkpoint.android-library-robolectric\"" not in compose_stripped:
+                if "\"linkpoint.android-library\"" not in compose_stripped:
                     errors.append(
-                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library-robolectric plugin."
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library plugin."
                     )
-        if (uses_robolectric_library_convention or uses_compose_library_convention) and not robolectric_convention_plugin_checked:
+                if "\"linkpoint.android-library-robolectric\"" in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: Compose library convention plugin must not apply linkpoint.android-library-robolectric unconditionally."
+                    )
+                if "\"linkpoint.robolectric-test-limiter\"" in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: Compose library convention plugin must not apply linkpoint.robolectric-test-limiter unconditionally."
+                    )
+        if uses_robolectric_library_convention and not robolectric_convention_plugin_checked:
             robolectric_convention_plugin_checked = True
             robo_plugin_file = repo_root / robolectric_convention_plugin_rel
             if not robo_plugin_file.is_file():
@@ -6604,14 +6696,14 @@ for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
     has_base_convention = bool(android_library_base_convention_re.search(stripped_module))
     has_robolectric_convention = bool(android_library_robolectric_convention_re.search(stripped_module))
     has_compose_convention = bool(android_compose_library_convention_re.search(stripped_module))
-    if has_base_convention and not has_robolectric_convention and not has_compose_convention:
+    if (has_base_convention or has_compose_convention) and not has_robolectric_convention:
         if has_direct_limiter:
             errors.append(
                 f"check_repo_guardrails error: {rel_build}: pure-JVM Android library should not apply id(\"linkpoint.robolectric-test-limiter\") directly; opt into id(\"linkpoint.android-library-robolectric\") if Robolectric is required."
             )
         verified_pure_jvm_modules.append(f":{module_dir.name}")
         continue
-    if has_robolectric_convention or has_compose_convention:
+    if has_robolectric_convention:
         robo_plugin_file = repo_root / robolectric_convention_plugin_rel
         if not robo_plugin_file.is_file():
             errors.append(

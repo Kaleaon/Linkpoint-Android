@@ -600,6 +600,8 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "settings_audio_voice_head_tracked_summary_on" -> R.string.settings_audio_voice_head_tracked_summary_on
     "settings_audio_voice_master_note" -> R.string.settings_audio_voice_master_note
     "settings_audio_voice_master_volume_label" -> R.string.settings_audio_voice_master_volume_label
+    "settings_audio_voice_mute_when_minimized_summary" -> R.string.settings_audio_voice_mute_when_minimized_summary
+    "settings_audio_voice_mute_when_minimized_title" -> R.string.settings_audio_voice_mute_when_minimized_title
     "settings_audio_voice_open_mixer_button" -> R.string.settings_audio_voice_open_mixer_button
     "settings_audio_voice_open_ui_sounds_button" -> R.string.settings_audio_voice_open_ui_sounds_button
     "settings_audio_voice_open_voice_button" -> R.string.settings_audio_voice_open_voice_button
@@ -919,6 +921,8 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_play_typing_animation_summary_off" -> R.string.settings_chat_play_typing_animation_summary_off
     "settings_chat_play_typing_animation_summary_on" -> R.string.settings_chat_play_typing_animation_summary_on
     "settings_chat_play_typing_animation_title" -> R.string.settings_chat_play_typing_animation_title
+    "settings_chat_rez_platform_size_summary" -> R.string.settings_chat_rez_platform_size_summary
+    "settings_chat_rez_platform_size_title" -> R.string.settings_chat_rez_platform_size_title
     "settings_chat_send_im_typing_indicators_summary_off" -> R.string.settings_chat_send_im_typing_indicators_summary_off
     "settings_chat_send_im_typing_indicators_summary_on" -> R.string.settings_chat_send_im_typing_indicators_summary_on
     "settings_chat_send_im_typing_indicators_title" -> R.string.settings_chat_send_im_typing_indicators_title
