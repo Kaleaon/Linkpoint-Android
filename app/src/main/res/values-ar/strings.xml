@@ -9743,9 +9743,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">ظل بسيط</string>
     <string name="settings_graphics_avatar_silhouette_title">ظل تحميل الأفاتار</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) محرك Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط الموضعية والمؤثرات اللاحقة ES 3.0+؛ ويتطلب Sky IBL وتنعيم الحواف محرك Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتطلب Sky IBL وتنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط الموضعية وSky IBL والمؤثرات اللاحقة ES 3.0+؛ ويتطلب تنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتطلب تنعيم الحواف محرك Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM اتجاهي + ظلال التلامس + كشافات البقع</string>
     <string name="settings_graphics_backend_projectors_summary_gles">ظلال اتجاهية PCF بخريطة واحدة وظلال أجهزة الإسقاط الموضعية على OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU المكتشفة: %1$s · النشط: %2$s · %3$s</string>
@@ -17316,6 +17316,8 @@
     <string name="world_build_studio_apply_texture_material">تطبيق النسيج والمادة</string>
     <string name="world_build_studio_apply_transform">تطبيق التحولات</string>
     <string name="world_build_studio_base_material_load_failed">فشل تحميل أصل المادة الأساسية.</string>
+    <string name="world_build_studio_beam_off">الشعاع متوقف</string>
+    <string name="world_build_studio_beam_on">الشعاع مفعل</string>
     <string name="world_build_studio_blank">فارغ</string>
     <string name="world_build_studio_blank_texture_name">ملمس فارغ</string>
     <string name="world_build_studio_box_select">تحديد بالإطار</string>
@@ -19926,6 +19928,10 @@
     <string name="world_object_trait_particles">الجسيمات</string>
     <string name="world_object_trait_root">الجذر</string>
     <string name="world_object_trait_shared_media">وسائط مشتركة</string>
+    <string name="world_object_updates_legend_full">كامل</string>
+    <string name="world_object_updates_legend_kill">حذف</string>
+    <string name="world_object_updates_legend_material">مادة</string>
+    <string name="world_object_updates_legend_terse">موجز</string>
     <string name="world_object_weights_download">التنزيل</string>
     <string name="world_object_weights_error">تعذر تحميل أوزان الكائن (%1$s).</string>
     <string name="world_object_weights_land_impact">تأثير الأرض</string>
@@ -20852,6 +20858,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">أقصى تعقيد للأفاتار</string>
     <string name="world_quick_prefs_panel_title">تفضيلات سريعة</string>
     <string name="world_quick_prefs_parcel_section">الأراضي والقطع</string>
+    <string name="world_quick_prefs_pointat_private_summary">إخفاء شعاع التحديد الخاص بك عن السكان القريبين</string>
+    <string name="world_quick_prefs_pointat_private_title">عدم إرسال تلميحات هدف التحديد</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">عرض أشعة التحديد عند تعديل الكائنات</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">إظهار شعاع التحديد</string>
     <string name="world_quick_prefs_presence_auto_response">الرد التلقائي</string>
     <string name="world_quick_prefs_privacy_section">الخصوصية</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">نشط تلقائياً أثناء تسجيل الشاشة</string>
@@ -21083,6 +21093,8 @@
     <string name="world_shared_media_url_placeholder">أدخل رابط الوسائط</string>
     <string name="world_shared_media_video_cd">مشغل فيديو الوسائط المشتركة</string>
     <string name="world_shared_media_webview_cd">صفحة ويب للوسائط المشتركة</string>
+    <string name="world_show_object_updates_summary">إظهار ومضات ثلاثية الأبعاد صاعدة لتحديثات العناصر الموجزة والكاملة والحذف والمواد</string>
+    <string name="world_show_object_updates_title">إظهار تحديثات العناصر</string>
     <string name="world_slider_milestone_cd">نقطة مرجعية %1$s</string>
     <string name="world_snapshot_360_capturing">جارٍ التقاط 6 أوجه للخريطة المكعبة…</string>
     <string name="world_snapshot_360_interrupted">توقف التصوير بزاوية 360°</string>

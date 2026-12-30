@@ -8403,9 +8403,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">简单剪影</string>
     <string name="settings_graphics_avatar_silhouette_title">虚拟形象加载剪影</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">动态分辨率缩放需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 Filament PBR 引擎</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影和后期特效需要 ES 3.0+；天空 IBL 和抗锯齿需要 Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 天空 IBL 和抗锯齿需要 Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影、天空 IBL 和后期特效需要 ES 3.0+；抗锯齿需要 Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 抗锯齿需要 Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">方向 CSM + 接触阴影 + 聚光投影</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 上的单贴图 PCF 方向光和聚光投影阴影</string>
     <string name="settings_graphics_backend_status_line">检测到的 GPU：%1$s · 已启用：%2$s · %3$s</string>
@@ -14686,6 +14686,8 @@
     <string name="world_build_studio_apply_texture_material">应用纹理和材质</string>
     <string name="world_build_studio_apply_transform">应用变形</string>
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
+    <string name="world_build_studio_beam_off">光束关闭</string>
+    <string name="world_build_studio_beam_on">光束开启</string>
     <string name="world_build_studio_blank">空白</string>
     <string name="world_build_studio_blank_texture_name">空白纹理</string>
     <string name="world_build_studio_box_select">框选</string>
@@ -16941,6 +16943,10 @@
     <string name="world_object_trait_particles">粒子</string>
     <string name="world_object_trait_root">根对象</string>
     <string name="world_object_trait_shared_media">共享媒体</string>
+    <string name="world_object_updates_legend_full">完整</string>
+    <string name="world_object_updates_legend_kill">销毁</string>
+    <string name="world_object_updates_legend_material">材质</string>
+    <string name="world_object_updates_legend_terse">简略</string>
     <string name="world_object_weights_download">下载</string>
     <string name="world_object_weights_error">无法加载物体权重（%1$s）。</string>
     <string name="world_object_weights_land_impact">土地影响</string>
@@ -17747,6 +17753,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">最大化身复杂度</string>
     <string name="world_quick_prefs_panel_title">快捷偏好</string>
     <string name="world_quick_prefs_parcel_section">土地与地块</string>
+    <string name="world_quick_prefs_pointat_private_summary">向附近居民隐藏您的选择光束</string>
+    <string name="world_quick_prefs_pointat_private_title">不发送选择目标提示</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">编辑物体时显示选择光束</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">显示选择光束</string>
     <string name="world_quick_prefs_presence_auto_response">自动回复</string>
     <string name="world_quick_prefs_privacy_section">隐私</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">屏幕录制期间自动开启</string>
@@ -17968,6 +17978,8 @@
     <string name="world_shared_media_url_placeholder">输入媒体 URL</string>
     <string name="world_shared_media_video_cd">共享媒体视频播放器</string>
     <string name="world_shared_media_webview_cd">共享媒体网页</string>
+    <string name="world_show_object_updates_summary">为简略、完整、销毁和材质更新闪烁上升的 3D 标记</string>
+    <string name="world_show_object_updates_title">显示对象更新</string>
     <string name="world_slider_milestone_cd">刻度 %1$s</string>
     <string name="world_snapshot_360_capturing">正在捕获 6 个立方体贴图面…</string>
     <string name="world_snapshot_360_interrupted">360° 拍摄已中断</string>

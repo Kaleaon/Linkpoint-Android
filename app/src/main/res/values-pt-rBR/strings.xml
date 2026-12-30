@@ -8939,9 +8939,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">Silhueta simples</string>
     <string name="settings_graphics_avatar_silhouette_title">Silhueta de carregamento do avatar</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">A escala dinâmica de resolução requer OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">A iluminação dinâmica do céu baseada em imagem (IBL) requer o mecanismo PBR Filament</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 ativo · Resolução dinâmica, projetores pontuais e pós-processamento exigem ES 3.0+; Sky IBL e antialiasing exigem Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES ativo · Sky IBL e antialiasing exigem Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">A iluminação dinâmica do céu baseada em imagem (IBL) requer OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 ativo · Resolução dinâmica, projetores pontuais, Sky IBL e pós-processamento exigem ES 3.0+; antialiasing exige Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES ativo · Antialiasing exige Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direcional + sombras de contato + projetores spot</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Sombras direcionais PCF de mapa único e projetores pontuais no OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU detectada: %1$s · Ativo: %2$s · %3$s</string>
@@ -15738,6 +15738,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_apply_texture_material">Aplicar textura e material</string>
     <string name="world_build_studio_apply_transform">Aplicar Transformação</string>
     <string name="world_build_studio_base_material_load_failed">Falha ao carregar o recurso de material base.</string>
+    <string name="world_build_studio_beam_off">Feixe desligado</string>
+    <string name="world_build_studio_beam_on">Feixe ligado</string>
     <string name="world_build_studio_blank">Em branco.</string>
     <string name="world_build_studio_blank_texture_name">Textura em branco</string>
     <string name="world_build_studio_box_select">Seleção em caixa</string>
@@ -18135,6 +18137,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_object_trait_particles">Partículas</string>
     <string name="world_object_trait_root">Raiz</string>
     <string name="world_object_trait_shared_media">Mídia compartilhada</string>
+    <string name="world_object_updates_legend_full">Completa</string>
+    <string name="world_object_updates_legend_kill">Remoção</string>
+    <string name="world_object_updates_legend_material">Materiais</string>
+    <string name="world_object_updates_legend_terse">Resumida</string>
     <string name="world_object_weights_download">Transferência</string>
     <string name="world_object_weights_error">Não foi possível carregar os pesos do objeto (%1$s).</string>
     <string name="world_object_weights_land_impact">Impacto no terreno</string>
@@ -18989,6 +18995,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Complexidade máxima do avatar</string>
     <string name="world_quick_prefs_panel_title">Preferências rápidas</string>
     <string name="world_quick_prefs_parcel_section">Terrenos e parcelas</string>
+    <string name="world_quick_prefs_pointat_private_summary">Ocultar seu feixe de seleção dos residentes próximos</string>
+    <string name="world_quick_prefs_pointat_private_title">Não enviar dicas do alvo selecionado</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Exibir feixes de seleção ao editar objetos</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Mostrar feixe de seleção</string>
     <string name="world_quick_prefs_presence_auto_response">Resposta automática</string>
     <string name="world_quick_prefs_privacy_section">Privacidade</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Ativo automaticamente durante a gravação de tela</string>
@@ -19214,6 +19224,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_url_placeholder">Digite a URL de mídia</string>
     <string name="world_shared_media_video_cd">Reprodutor de vídeo de mídia compartilhada</string>
     <string name="world_shared_media_webview_cd">Página da web de mídia compartilhada</string>
+    <string name="world_show_object_updates_summary">Exibir marcadores 3D ascendentes para atualizações resumidas, completas, remoções e materiais</string>
+    <string name="world_show_object_updates_title">Mostrar atualizações de objetos</string>
     <string name="world_slider_milestone_cd">Marco %1$s</string>
     <string name="world_snapshot_360_capturing">Capturando 6 faces do mapa cúbico…</string>
     <string name="world_snapshot_360_interrupted">Captura 360° interrompida</string>

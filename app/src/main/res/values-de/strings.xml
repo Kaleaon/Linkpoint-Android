@@ -8671,9 +8671,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">Einfache Silhouette</string>
     <string name="settings_graphics_avatar_silhouette_title">Avatar-Ladesilhouette</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamische Auflösungsskalierung erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamische bildbasierte Himmelsbeleuchtung (IBL) erfordert die Filament-PBR-Engine</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 aktiv · Dynamische Auflösung, Spot-Projektoren und Post-FX erfordern ES 3.0+; Sky IBL und Kantenglättung erfordern Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES aktiv · Sky IBL und Kantenglättung erfordern Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamische bildbasierte Himmelsbeleuchtung (IBL) erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 aktiv · Dynamische Auflösung, Spot-Projektoren, Sky IBL und Post-FX erfordern ES 3.0+; Kantenglättung erfordert Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES aktiv · Kantenglättung erfordert Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Gerichtetes CSM + Kontaktschatten + Spot-Projektoren</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Einzelkarten-PCF-Direktional- und Spot-Projektor-Schatten unter OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Erkannte GPU: %1$s · Aktiv: %2$s · %3$s</string>
@@ -15212,6 +15212,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_apply_texture_material">Textur &amp; Material anwenden</string>
     <string name="world_build_studio_apply_transform">Anwenden von Transform</string>
     <string name="world_build_studio_base_material_load_failed">Basismaterial-Asset konnte nicht geladen werden.</string>
+    <string name="world_build_studio_beam_off">Strahl aus</string>
+    <string name="world_build_studio_beam_on">Strahl an</string>
     <string name="world_build_studio_blank">Rohling</string>
     <string name="world_build_studio_blank_texture_name">Leere Textur</string>
     <string name="world_build_studio_box_select">Rahmenauswahl</string>
@@ -17538,6 +17540,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_object_trait_particles">Partikel</string>
     <string name="world_object_trait_root">Wurzel</string>
     <string name="world_object_trait_shared_media">Gemeinsame Medien</string>
+    <string name="world_object_updates_legend_full">Voll</string>
+    <string name="world_object_updates_legend_kill">Entfernt</string>
+    <string name="world_object_updates_legend_material">Werkstoff</string>
+    <string name="world_object_updates_legend_terse">Kurz</string>
     <string name="world_object_weights_download">Herunterladen</string>
     <string name="world_object_weights_error">Objektgewichte konnten nicht geladen werden (%1$s).</string>
     <string name="world_object_weights_land_impact">Land-Impact</string>
@@ -18368,6 +18374,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Max. Avatar-Komplexität</string>
     <string name="world_quick_prefs_panel_title">Schnelleinstellungen</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parzellen</string>
+    <string name="world_quick_prefs_pointat_private_summary">Auswahlstrahl vor nahen Bewohnern verbergen</string>
+    <string name="world_quick_prefs_pointat_private_title">Keine Auswahlziel-Hinweise senden</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Auswahlstrahlen beim Bearbeiten von Objekten anzeigen</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Auswahlstrahl anzeigen</string>
     <string name="world_quick_prefs_presence_auto_response">Automatische Antwort</string>
     <string name="world_quick_prefs_privacy_section">Datenschutz</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Während der Bildschirmaufnahme automatisch aktiv</string>
@@ -18591,6 +18601,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_shared_media_url_placeholder">Medien-URL eingeben</string>
     <string name="world_shared_media_video_cd">Videoplayer für geteilte Medien</string>
     <string name="world_shared_media_webview_cd">Webseite für geteilte Medien</string>
+    <string name="world_show_object_updates_summary">Aufsteigende 3D-Markierungen für Kurz-, Voll-, Lösch- und Materialaktualisierungen anzeigen</string>
+    <string name="world_show_object_updates_title">Objektaktualisierungen anzeigen</string>
     <string name="world_slider_milestone_cd">Markierung %1$s</string>
     <string name="world_snapshot_360_capturing">6 Cubemap-Seiten werden erfasst…</string>
     <string name="world_snapshot_360_interrupted">360°-Aufnahme unterbrochen</string>

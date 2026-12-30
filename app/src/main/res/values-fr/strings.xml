@@ -8939,9 +8939,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">Silhouette simple</string>
     <string name="settings_graphics_avatar_silhouette_title">Silhouette de chargement d’avatar</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La mise à l’échelle dynamique de la résolution requiert OpenGL ES 3.0+ (indisponible sur OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">L’éclairage dynamique du ciel basé sur l’image (IBL) requiert le moteur PBR Filament</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 actif · La résolution dynamique, les projecteurs spot et le post-traitement nécessitent ES 3.0+ ; Sky IBL et l\'anticrénelage nécessitent Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES actif · Sky IBL et l\'anticrénelage nécessitent Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">L’éclairage dynamique du ciel basé sur l’image (IBL) requiert OpenGL ES 3.0+ (indisponible sur OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 actif · La résolution dynamique, les projecteurs spot, Sky IBL et le post-traitement nécessitent ES 3.0+ ; l\'anticrénelage nécessite Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES actif · L\'anticrénelage nécessite Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM directionnel + ombres de contact + projecteurs spot</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Ombres directionnelles PCF à carte unique et projecteurs spot sur OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU détecté : %1$s · Actif : %2$s · %3$s</string>
@@ -15738,6 +15738,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_apply_texture_material">Appliquer texture et matériau</string>
     <string name="world_build_studio_apply_transform">Appliquer Transformer</string>
     <string name="world_build_studio_base_material_load_failed">Échec du chargement de la ressource de matériau de base.</string>
+    <string name="world_build_studio_beam_off">Faisceau désactivé</string>
+    <string name="world_build_studio_beam_on">Faisceau activé</string>
     <string name="world_build_studio_blank">En blanc</string>
     <string name="world_build_studio_blank_texture_name">Texture vierge</string>
     <string name="world_build_studio_box_select">Sélection par cadre</string>
@@ -18135,6 +18137,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_object_trait_particles">Particules</string>
     <string name="world_object_trait_root">Racine</string>
     <string name="world_object_trait_shared_media">Médias partagés</string>
+    <string name="world_object_updates_legend_full">Complet</string>
+    <string name="world_object_updates_legend_kill">Suppression</string>
+    <string name="world_object_updates_legend_material">Matériau</string>
+    <string name="world_object_updates_legend_terse">Bref</string>
     <string name="world_object_weights_download">Téléchargement</string>
     <string name="world_object_weights_error">Impossible de charger les poids de l\'objet (%1$s).</string>
     <string name="world_object_weights_land_impact">Impact au sol</string>
@@ -18989,6 +18995,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_quick_prefs_max_avatar_complexity_label">Complexité max d\'avatar</string>
     <string name="world_quick_prefs_panel_title">Préférences rapides</string>
     <string name="world_quick_prefs_parcel_section">Terrains et parcelles</string>
+    <string name="world_quick_prefs_pointat_private_summary">Masquer votre faisceau de sélection aux résidents proches</string>
+    <string name="world_quick_prefs_pointat_private_title">Ne pas envoyer d\'indices de cible sélectionnée</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Afficher les faisceaux de sélection lors de l\'édition d\'objets</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Afficher le faisceau de sélection</string>
     <string name="world_quick_prefs_presence_auto_response">Réponse automatique</string>
     <string name="world_quick_prefs_privacy_section">Confidentialité</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Actif automatiquement pendant l\'enregistrement d\'écran</string>
@@ -19214,6 +19224,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_shared_media_url_placeholder">Saisir l\'URL du média</string>
     <string name="world_shared_media_video_cd">Lecteur vidéo de média partagé</string>
     <string name="world_shared_media_webview_cd">Page Web de média partagé</string>
+    <string name="world_show_object_updates_summary">Afficher des repères 3D ascendants pour les mises à jour brèves, complètes, suppressions et matériaux</string>
+    <string name="world_show_object_updates_title">Afficher les mises à jour d\'objets</string>
     <string name="world_slider_milestone_cd">Palier %1$s</string>
     <string name="world_snapshot_360_capturing">Capture des 6 faces du cubemap…</string>
     <string name="world_snapshot_360_interrupted">Capture 360° interrompue</string>

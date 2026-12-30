@@ -8403,9 +8403,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">シンプルシルエット</string>
     <string name="settings_graphics_avatar_silhouette_title">アバター読み込みシルエット</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">動的解像度スケーリングには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には Filament PBR エンジンが必要です</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、ポストエフェクトには ES 3.0+ が必要です。Sky IBL とアンチエイリアスには Filament PBR が必要です</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · Sky IBL とアンチエイリアスには Filament PBR が必要です</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、Sky IBL、ポストエフェクトには ES 3.0+ が必要です。アンチエイリアスには Filament PBR が必要です</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · アンチエイリアスには Filament PBR が必要です</string>
     <string name="settings_graphics_backend_projectors_summary_filament">指向性 CSM + コンタクトシャドウ + スポットプロジェクター</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 でのシングルマップ PCF 指向性およびスポットプロジェクターシャドウ</string>
     <string name="settings_graphics_backend_status_line">検出 GPU: %1$s · 有効: %2$s · %3$s</string>
@@ -14686,6 +14686,8 @@
     <string name="world_build_studio_apply_texture_material">テクスチャとマテリアルを適用</string>
     <string name="world_build_studio_apply_transform">トランスフォームを適用</string>
     <string name="world_build_studio_base_material_load_failed">ベースマテリアルアセットを読み込めませんでした。</string>
+    <string name="world_build_studio_beam_off">ビームオフ</string>
+    <string name="world_build_studio_beam_on">ビームオン</string>
     <string name="world_build_studio_blank">パンフレット</string>
     <string name="world_build_studio_blank_texture_name">空白テクスチャ</string>
     <string name="world_build_studio_box_select">矩形選択</string>
@@ -16941,6 +16943,10 @@
     <string name="world_object_trait_particles">パーティクル</string>
     <string name="world_object_trait_root">ルート</string>
     <string name="world_object_trait_shared_media">共有メディア</string>
+    <string name="world_object_updates_legend_full">完全</string>
+    <string name="world_object_updates_legend_kill">削除</string>
+    <string name="world_object_updates_legend_material">マテリアル</string>
+    <string name="world_object_updates_legend_terse">簡易</string>
     <string name="world_object_weights_download">ダウンロード</string>
     <string name="world_object_weights_error">オブジェクトウェイトを読み込めませんでした (%1$s)。</string>
     <string name="world_object_weights_land_impact">ランドインパクト</string>
@@ -17747,6 +17753,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">最大アバター複雑度</string>
     <string name="world_quick_prefs_panel_title">クイック設定</string>
     <string name="world_quick_prefs_parcel_section">土地と区画</string>
+    <string name="world_quick_prefs_pointat_private_summary">近くの住民に選択ビームを表示しない</string>
+    <string name="world_quick_prefs_pointat_private_title">選択ターゲットのヒントを送信しない</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">オブジェクト編集時に選択ビームを表示する</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">選択ビームを表示</string>
     <string name="world_quick_prefs_presence_auto_response">自動応答</string>
     <string name="world_quick_prefs_privacy_section">プライバシー</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">画面録画中は自動的に有効になります</string>
@@ -17968,6 +17978,8 @@
     <string name="world_shared_media_url_placeholder">メディアURLを入力</string>
     <string name="world_shared_media_video_cd">共有メディア動画プレーヤー</string>
     <string name="world_shared_media_webview_cd">共有メディアWebページ</string>
+    <string name="world_show_object_updates_summary">簡易・完全・削除・マテリアル更新時に上昇する3Dブリップを表示します</string>
+    <string name="world_show_object_updates_title">オブジェクト更新を表示</string>
     <string name="world_slider_milestone_cd">目盛り %1$s</string>
     <string name="world_snapshot_360_capturing">キューブマップの6面を撮影中…</string>
     <string name="world_snapshot_360_interrupted">360°撮影が中断されました</string>
