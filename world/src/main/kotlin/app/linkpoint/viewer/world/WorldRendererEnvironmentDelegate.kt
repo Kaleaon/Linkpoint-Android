@@ -1389,7 +1389,7 @@ internal class WorldRendererEnvironmentDelegate(
                 WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
             }
             if (materials.setAnisotropy(effectiveAnisotropy)) {
-                terrain.rebindDetailSamplers()
+                terrainCoordinator.rebindDetailSamplers()
                 environmentRenderer.rebindWaterSamplers()
                 waterPrimRenderer.rebindWaterSamplers()
             }
@@ -1597,7 +1597,7 @@ internal class WorldRendererEnvironmentDelegate(
             syncRefractionGuardBand(profile.guardBandEnabled)
             syncActiveSecondaryViews()
 
-            terrain.setTriplanarEnabled(
+            terrainCoordinator.setTriplanarEnabled(
                 enabled = profile.terrainTriplanarEnabled,
                 fadeStartMeters = profile.terrainTriplanarFadeStartMeters,
                 fadeEndMeters = profile.terrainTriplanarFadeEndMeters,
