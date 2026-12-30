@@ -57,7 +57,6 @@ internal fun HudAdjustModeBanner(
     val bannerContainerColor = cs.surfaceContainer.copy(alpha = look.hudBannerSurfaceAlpha)
     val densityTokens = look.densityTokens
     ThemedViewportOverlay(
-        shape = MaterialTheme.shapes.medium,
         containerColor = bannerContainerColor,
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(
@@ -153,7 +152,7 @@ internal fun DiagnosticPickModeBanner(
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = MaterialTheme.shapes.medium,
+        shape = LocalLinkpointLook.current.cardShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
         border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
@@ -254,7 +253,7 @@ internal fun RenderFallbackModeBanner(
     }
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = MaterialTheme.shapes.medium,
+        shape = LocalLinkpointLook.current.cardShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
         borderColor = cs.hudOverlayBorderColor(

@@ -18,9 +18,13 @@ import java.nio.ByteOrder
  * terrain heightmap version, toggle flags, or quantized avatar cell (for proximity/collision ban
  * lines) changes — never per rendered frame.
  */
-internal class GlesParcelOverlayRenderer {
+internal class GlesParcelOverlayRenderer(
+    private val deleteGlBuffers: (IntArray) -> Unit = { handles ->
+        GLES20.glDeleteBuffers(handles.size, handles, 0)
+    },
+) {
 
-    private data class CacheKey(
+    internal data class CacheKey(
         val overlayVersion: Int,
         val terrainVersion: Int,
         val showPropertyLines: Boolean,
@@ -37,8 +41,12 @@ internal class GlesParcelOverlayRenderer {
         val gpuBytes: Long,
     )
 
-    private var cachedKey: CacheKey? = null
+    internal var cachedKey: CacheKey? = null
+        private set
     private val uploadedLayers = ArrayList<UploadedLayer>()
+
+    internal val uploadedLayerCount: Int
+        get() = uploadedLayers.size
 
     /** Total GPU VBO/IBO bytes resident for active parcel overlay layers. */
     @Volatile
@@ -242,14 +250,30 @@ internal class GlesParcelOverlayRenderer {
             handles[i * 2] = uploadedLayers[i].vbo
             handles[i * 2 + 1] = uploadedLayers[i].ibo
         }
-        GLES20.glDeleteBuffers(handles.size, handles, 0)
+        deleteGlBuffers(handles)
         uploadedLayers.clear()
         estimatedGeometryBytes = 0L
     }
 
-    fun destroy() {
+    internal fun seedUploadedLayerForTest(
+        vbo: Int,
+        ibo: Int,
+        indexCount: Int,
+        gpuBytes: Long,
+        key: CacheKey,
+    ) {
+        uploadedLayers.add(UploadedLayer(vbo = vbo, ibo = ibo, indexCount = indexCount, gpuBytes = gpuBytes))
+        estimatedGeometryBytes += gpuBytes
+        cachedKey = key
+    }
+
+    fun clearGpuResources() {
         clearGpuLayers()
         cachedKey = null
+    }
+
+    fun destroy() {
+        clearGpuResources()
     }
 
     fun resetAfterContextLoss() {

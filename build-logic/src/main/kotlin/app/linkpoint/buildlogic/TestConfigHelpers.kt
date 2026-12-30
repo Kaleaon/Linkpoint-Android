@@ -963,7 +963,8 @@ class UnitTestMethodTimeoutWatchdogListener(
                 val elapsedSeconds = TimeUnit.NANOSECONDS.toSeconds(elapsedNanos)
                 val message =
                     "[unit-test-watchdog] $taskPath: test $testName has been running for " +
-                        "${elapsedSeconds}s (threshold=${thresholdSeconds}s)"
+                        "${elapsedSeconds}s without JUnit interruption (threshold=${thresholdSeconds}s; " +
+                        "possible uninterruptible native/I/O hang or missing TestTimeoutRule)"
                 if (sink != null) {
                     sink(message)
                 } else {
@@ -1033,6 +1034,15 @@ fun configureTestWorkerIsolation(
     maxMetaspaceSize: String = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
 ) {
     test.forkEvery = forkEvery
+    val filteredArgs =
+        test.jvmArgs
+            .orEmpty()
+            .filterNot { arg ->
+                arg.startsWith("-XX:MaxMetaspaceSize=") ||
+                    arg == "-XX:+UseG1GC" ||
+                    arg.startsWith("-XX:SoftRefLRUPolicyMSPerMB=")
+            }
+    test.jvmArgs = filteredArgs
     test.jvmArgs(
         "-XX:MaxMetaspaceSize=$maxMetaspaceSize",
         "-XX:+UseG1GC",

@@ -1010,6 +1010,9 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             res_dir, _ = _write_minimal_valid_repo(root)
+            for locale_xml in res_dir.glob("values-*/strings.xml"):
+                locale_xml.unlink()
+                locale_xml.parent.rmdir()
             base_xml = res_dir / "values/strings.xml"
             base_xml.write_text(
                 '<?xml version="1.0" encoding="utf-8"?>\n'

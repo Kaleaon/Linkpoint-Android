@@ -638,13 +638,15 @@ fun ObjectBuySheet(
                 }
 
                 feedbackError?.let { err ->
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                    ThemedInlineStatusBanner(
+                        message = err,
+                        tone = StatusBadgeTone.ERROR,
+                        icon = LinkpointIcons.Status.Warning,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Polite,
                         modifier = Modifier
                             .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                            .linkpointPoliteStatus(),
+                            .testTag("object_buy_feedback_error"),
                     )
                     if (!unaffordable && offerBuyLinden && buyCurrencyUrl != null) {
                         ThemedButton(

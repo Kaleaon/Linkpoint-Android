@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.UUID
 
 class GroupNoticeComposerStoreTest {
@@ -125,5 +127,156 @@ class GroupNoticeComposerStoreTest {
 
         assertTrue(reloaded.deleteScheduledNotice(accountScope, "sched-due"))
         assertEquals(listOf("sched-future"), GroupNoticeComposerStore(dir).loadScheduledNotices(accountScope, groupA).map { it.id })
+    }
+
+    @Test
+    fun canonicalScopesWriteToGridPartitionedPathsAndAccountBytesSeparatelyFromLegacy() {
+        val dir = tempFolder.newFolder("group_notice_canonical")
+        val store = GroupNoticeComposerStore(dir)
+        val agniHash = "a".repeat(64)
+        val osgridHash = "b".repeat(64)
+        val agniScope = "agni_$agniHash"
+        val osgridScope = "osgrid_$osgridHash"
+        val legacyScope = "legacy-non-canonical"
+
+        val _ = store.saveDraft(agniScope, groupA, "Agni Draft", "Body A", null, null)
+        val _ = store.saveDraft(osgridScope, groupA, "OSGrid Draft", "Body B", null, null)
+        val _ = store.saveDraft(legacyScope, groupA, "Legacy Draft", "Body L", null, null)
+
+        val agniFile = File(File(File(dir, "agni"), agniHash), "composer.json")
+        val osgridFile = File(File(File(dir, "osgrid"), osgridHash), "composer.json")
+        val legacyFile = File(File(dir, AccountGridStorageHelper.fallbackAccountDirName(legacyScope)), "composer.json")
+        assertTrue("Expected canonical Agni file at $agniFile", agniFile.isFile)
+        assertTrue("Expected canonical OSGrid file at $osgridFile", osgridFile.isFile)
+        assertTrue("Expected legacy fallback file at $legacyFile", legacyFile.isFile)
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(setOf("agni", "osgrid"), perGrid.keys)
+        assertEquals(agniFile.length(), perGrid["agni"])
+        assertEquals(osgridFile.length(), perGrid["osgrid"])
+        assertEquals(legacyFile.length(), store.sharedLegacyBytesOnDisk())
+    }
+
+    @Test
+    fun lazyLegacyMigrationMovesCanonicalScopeOnReadAndWriteAndPrunesEmptyLegacyFolder() {
+        val dir = tempFolder.newFolder("group_notice_migration")
+        val accountHash = "c".repeat(64)
+        val canonicalScope = "agni_$accountHash"
+        val legacyDir = File(dir, AccountGridStorageHelper.fallbackAccountDirName(canonicalScope))
+        val legacyFile = File(legacyDir, "composer.json")
+        val canonicalFile = File(File(File(dir, "agni"), accountHash), "composer.json")
+
+        // Seed a legacy flat composer.json for a canonical scope.
+        val seedStore = GroupNoticeComposerStore(tempFolder.newFolder("seed_store"))
+        val _ = seedStore.saveDraft("temp-seed", groupA, "Legacy Subject", "Legacy Body", null, null)
+        val seedFile = File(File(seedStore.let { File(tempFolder.root, "seed_store") }, AccountGridStorageHelper.fallbackAccountDirName("temp-seed")), "composer.json")
+        assertTrue(legacyDir.mkdirs())
+        val _ = seedFile.copyTo(legacyFile, overwrite = true)
+
+        val store = GroupNoticeComposerStore(dir)
+        assertEquals(legacyFile.length(), store.sharedLegacyBytesOnDisk())
+        assertTrue(store.perGridBytesOnDisk().isEmpty())
+
+        // First read lazily migrates to canonical directory and prunes empty legacy directory.
+        val loaded = store.loadDraft(canonicalScope, groupA)
+        assertEquals("Legacy Subject", loaded?.subject)
+        assertTrue("Canonical file should exist after lazy migration", canonicalFile.isFile)
+        assertFalse("Legacy file should be removed after lazy migration", legacyFile.exists())
+        assertFalse("Empty legacy parent dir should be pruned", legacyDir.exists())
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(canonicalFile.length(), store.perGridBytesOnDisk()["agni"])
+
+        // Also verify write removes a resurrected legacy file and prunes its empty directory.
+        assertTrue(legacyDir.mkdirs())
+        val _ = canonicalFile.copyTo(legacyFile, overwrite = true)
+        val _ = store.saveDraft(canonicalScope, groupA, "Updated Subject", "Updated Body", null, null)
+        assertFalse("Legacy file should be deleted on write", legacyFile.exists())
+        assertFalse("Legacy dir should be pruned on write", legacyDir.exists())
+    }
+
+    @Test
+    fun loadAllScheduledNoticesScansCanonicalAndLegacyLayoutsWithoutDuplicates() {
+        val dir = tempFolder.newFolder("group_notice_mixed_scan")
+        val store = GroupNoticeComposerStore(dir)
+        val agniHash = "d".repeat(64)
+        val agniScope = "agni_$agniHash"
+        val legacyScope = "legacy-officer"
+
+        val canonicalNotice = ScheduledGroupNotice(
+            id = "notice-canonical",
+            accountScope = agniScope,
+            groupId = groupA.toString(),
+            groupName = "Agni Group",
+            subject = "Canonical Subject",
+            body = "Canonical Body",
+            scheduledAtMs = 20_000L,
+            status = ScheduledNoticeStatus.PENDING,
+        )
+        val legacyNotice = ScheduledGroupNotice(
+            id = "notice-legacy",
+            accountScope = legacyScope,
+            groupId = groupB.toString(),
+            groupName = "Legacy Group",
+            subject = "Legacy Subject",
+            body = "Legacy Body",
+            scheduledAtMs = 10_000L,
+            status = ScheduledNoticeStatus.PENDING,
+        )
+        val _ = store.scheduleNotice(canonicalNotice)
+        val _ = store.scheduleNotice(legacyNotice)
+
+        // Simulate a stale unpruned legacy duplicate of the canonical file.
+        val canonicalFile = File(File(File(dir, "agni"), agniHash), "composer.json")
+        val duplicateLegacyDir = File(dir, AccountGridStorageHelper.fallbackAccountDirName(agniScope))
+        assertTrue(duplicateLegacyDir.mkdirs())
+        val _ = canonicalFile.copyTo(File(duplicateLegacyDir, "composer.json"), overwrite = true)
+
+        val all = store.loadAllScheduledNotices()
+        assertEquals(listOf("notice-legacy", "notice-canonical"), all.map { it.id })
+        assertEquals(setOf("notice-canonical"), store.scheduledNoticeIdsForAccount(agniScope))
+        assertEquals(setOf("notice-canonical"), store.scheduledNoticeIdsForGrid("agni"))
+        assertTrue(store.scheduledNoticeIdsForGrid("   ").isEmpty())
+    }
+
+    @Test
+    fun clearAccountClearGridAndClearAllGridsBumpRevisionAndRejectBlankGridKeys() {
+        val dir = tempFolder.newFolder("group_notice_clears")
+        val store = GroupNoticeComposerStore(dir)
+        val agniHash = "e".repeat(64)
+        val osgridHash = "f".repeat(64)
+        val defaultHash = "1".repeat(64)
+        val agniScope = "agni_$agniHash"
+        val osgridScope = "osgrid_$osgridHash"
+        val defaultGridScope = "default_$defaultHash"
+
+        val _ = store.saveDraft(agniScope, groupA, "Agni", "Body", null, null)
+        val _ = store.saveDraft(osgridScope, groupA, "OSGrid", "Body", null, null)
+        val _ = store.saveDraft(defaultGridScope, groupA, "Default", "Body", null, null)
+
+        val revBeforeBlank = store.revision.value
+        assertFalse(store.clearGrid(""))
+        assertFalse(store.clearGrid("   "))
+        assertEquals(revBeforeBlank, store.revision.value)
+        assertEquals("Default", store.loadDraft(defaultGridScope, groupA)?.subject)
+
+        val revBeforeAccount = store.revision.value
+        assertTrue(store.clearAccount(agniScope))
+        assertTrue(store.revision.value > revBeforeAccount)
+        assertNull(store.loadDraft(agniScope, groupA))
+        assertFalse("Empty grid parent dir should be pruned on clearAccount", File(dir, "agni").exists())
+        assertEquals("OSGrid", store.loadDraft(osgridScope, groupA)?.subject)
+
+        val revBeforeGrid = store.revision.value
+        assertTrue(store.clearGrid("osgrid"))
+        assertTrue(store.revision.value > revBeforeGrid)
+        assertNull(store.loadDraft(osgridScope, groupA))
+        assertEquals("Default", store.loadDraft(defaultGridScope, groupA)?.subject)
+
+        val revBeforeAll = store.revision.value
+        assertTrue(store.clearAllGrids())
+        assertTrue(store.revision.value > revBeforeAll)
+        assertNull(store.loadDraft(defaultGridScope, groupA))
+        assertTrue(store.perGridBytesOnDisk().isEmpty())
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
     }
 }

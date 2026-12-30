@@ -242,6 +242,7 @@ class WorldRenderer(
     // owns every world skybox transition (initial flat -> cubemap -> uninstalled flat).
 
     internal val drawn = HashMap<Long, Drawn>()
+    internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, Drawn>()
     internal val ownedDrawnGeometryTracker = OwnedDrawnGeometryTracker()
     internal val staticInstancePool = StaticInstancePool(this)
     internal val preparedStaticCandidateCache = PreparedStaticCandidateCache<CachedPreparedStaticCandidate>()
@@ -700,6 +701,7 @@ class WorldRenderer(
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
     internal val terrain = createTerrainRenderer()
+    internal val neighborTerrains = HashMap<Long, TerrainRenderer>()
 
     internal fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
         textureFetcherRef.maxDimension
@@ -754,6 +756,7 @@ class WorldRenderer(
                 dynamicResDirty = true
                 forceSync = true
                 terrain.setVisible(value.showTerrain)
+                setNeighborTerrainsVisible(value.showTerrain && value.isolatedLocalId == null)
                 environmentRenderer.setLayerVisibility(
                     showSky = value.showSky,
                     showWater = value.showWater,
@@ -908,6 +911,13 @@ class WorldRenderer(
     internal val categoryBeaconMaterials = java.util.EnumMap<BeaconCategory, MaterialInstance>(BeaconCategory::class.java)
     internal val categoryBeaconCustomFilamat = java.util.EnumMap<BeaconCategory, Boolean>(BeaconCategory::class.java)
     internal val categoryBeaconCollector = CategoryBeaconCollector()
+    internal var objectUpdateBlipFace: GpuFace? = null
+    internal val objectUpdateBlipEntities = ArrayList<Int>()
+    internal val objectUpdateBlipInScene = ArrayList<Boolean>()
+    internal val objectUpdateBlipAssignedKind = ArrayList<ObjectUpdateBlipKind?>()
+    internal val objectUpdateBlipMaterials =
+        java.util.EnumMap<ObjectUpdateBlipKind, MaterialInstance>(ObjectUpdateBlipKind::class.java)
+    internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
 
     /** Optional listener notified of camera pose each frame for Ears-at-Camera 3D audio. */
     @Volatile override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
@@ -927,7 +937,9 @@ class WorldRenderer(
     internal val directCallbackExecutor: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }
     internal val firstFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
-        val _ = firstFrameGate.onBackendFrameCompleted()
+        if (firstFrameGate.onBackendFrameCompleted()) {
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
+        }
     }
     internal val swapChainFrameScheduledRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
@@ -1177,6 +1189,17 @@ class WorldRenderer(
 
     internal var lastPbrMaterialsEnabled: Boolean = true
 
+    /** Whether glTF 2.0 PBR materials are auto-disabled due to a Vulkan driver below 1.2. */
+    @Volatile override var pbrAutoDisabledForVulkan: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal var lastPbrAutoDisabledForVulkan: Boolean = false
+
     @Volatile override var avatarLodFactor: Float = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
         set(value) {
             val clamped = RenderSettingBounds.clampAvatarLodFactor(value)
@@ -1229,6 +1252,7 @@ class WorldRenderer(
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
         batterySaverEnabled = effectiveBatterySaver,
         thermalProtectionActive = appliedThermalTier == ThermalHeadroomTier.THROTTLED,
+        pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan,
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
@@ -1237,6 +1261,16 @@ class WorldRenderer(
             resolveAvatarQualityPolicy().avatarPbrEnabled
         } else {
             pbrMaterialsEnabled
+        }
+    }
+
+    internal fun resolveExtendedPbrPassesAllowed(o: SimObject, hud: Boolean = false): Boolean {
+        if (hud || o.isAvatar) return true
+        val attachRoot = session.scene.attachmentRoot(o)
+        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+            resolveAvatarQualityPolicy().avatarPbrExtendedPassesAllowed
+        } else {
+            true
         }
     }
 

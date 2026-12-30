@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
@@ -85,6 +86,8 @@ object DesktopRealPanelsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DesktopRealPanelsVisualSnapshotTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -261,7 +264,7 @@ class DesktopRealPanelsVisualSnapshotTest {
                         viewportWidthDp = 1440f,
                         viewportHeightDp = 900f,
                         filePath = snapshotOutputPath(pack.key),
-                        roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+                        roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
                         baselineEntries = baselineEntries,
                     )
                 }.onFailure { error ->

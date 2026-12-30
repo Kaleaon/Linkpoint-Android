@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -25,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -37,6 +43,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -75,6 +82,8 @@ internal fun InventorySearchInputAndUtilityRow(
     wornWearables: Map<WearableType, List<WornWearable>>,
     wornAttachmentIds: Set<UUID>,
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     with(uiState) {
         ThemedTextField(
             value = filterQuery,
@@ -111,6 +120,13 @@ internal fun InventorySearchInputAndUtilityRow(
                 }
             },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                },
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
@@ -358,6 +374,7 @@ internal fun PipBoyFolderRow(
     modifier: Modifier = Modifier,
     isUserProtected: Boolean = false,
     showSuitcaseBadge: Boolean = false,
+    tagEntry: InventoryItemTagEntry? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -391,15 +408,17 @@ internal fun PipBoyFolderRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (showSuitcaseBadge) {
+                    val badgeContentColor = if (isPipBoyInverted) contrastTokens.invertedBadgeContent else accentColor
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = LocalLinkpointLook.current.badgeShape,
                         containerColor = if (isPipBoyInverted) {
-                            cs.onPrimary.copy(alpha = 0.18f)
+                            contrastTokens.invertedBadgeFill
                         } else {
                             cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                         },
-                        borderColor = if (isPipBoyInverted) cs.onPrimary else contrastTokens.badgeBorder,
+                        contentColor = badgeContentColor,
+                        borderColor = if (isPipBoyInverted) contrastTokens.invertedBadgeBorder else contrastTokens.badgeBorder,
                         modifier = Modifier.testTag("inventory_suitcase_badge_${folder.id}"),
                     ) {
                         Row(
@@ -413,13 +432,13 @@ internal fun PipBoyFolderRow(
                             Icon(
                                 imageVector = LinkpointIcons.Inventory.Package,
                                 contentDescription = stringResource(R.string.inventory_suitcase_badge_cd),
-                                tint = accentColor,
+                                tint = badgeContentColor,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
                                 text = stringResource(R.string.inventory_suitcase_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = accentColor,
+                                color = badgeContentColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -428,14 +447,24 @@ internal fun PipBoyFolderRow(
                 }
             }
         },
-        supportingContent = if (parentPath != null) {
+        supportingContent = if (parentPath != null || (tagEntry != null && !tagEntry.isEmpty)) {
             {
-                Text(
-                    text = parentPath,
-                    color = secondaryColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                    if (parentPath != null) {
+                        Text(
+                            text = parentPath,
+                            color = secondaryColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (tagEntry != null && !tagEntry.isEmpty) {
+                        InventoryItemTagBadgesRow(
+                            entry = tagEntry,
+                            invertedOnPrimary = isPipBoyInverted,
+                        )
+                    }
+                }
             }
         } else {
             null
@@ -527,6 +556,7 @@ internal fun PipBoyItemRow(
     busy: Boolean,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
+    tagEntry: InventoryItemTagEntry? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -553,12 +583,27 @@ internal fun PipBoyItemRow(
             )
         },
         supportingContent = {
-            Text(
-                text = subtitle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = secondaryColor,
-            )
+            if (tagEntry != null && !tagEntry.isEmpty) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                    Text(
+                        text = subtitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = secondaryColor,
+                    )
+                    InventoryItemTagBadgesRow(
+                        entry = tagEntry,
+                        invertedOnPrimary = isPipBoyInverted,
+                    )
+                }
+            } else {
+                Text(
+                    text = subtitle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = secondaryColor,
+                )
+            }
         },
         leadingContent = {
             Row(
@@ -594,17 +639,23 @@ internal fun PipBoyItemRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     if (isAttached && !hasWornWearable) {
+                        val badgeContentColor = if (isPipBoyInverted) contrastTokens.invertedBadgeContent else cs.primary
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
-                            borderColor = if (isPipBoyInverted) cs.onPrimary else contrastTokens.badgeBorder,
+                            containerColor = if (isPipBoyInverted) {
+                                contrastTokens.invertedBadgeFill
+                            } else {
+                                cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                            },
+                            contentColor = badgeContentColor,
+                            borderColor = if (isPipBoyInverted) contrastTokens.invertedBadgeBorder else contrastTokens.badgeBorder,
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
                             Text(
                                 text = stringResource(R.string.social_info_attached_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isPipBoyInverted) cs.onPrimary else cs.primary,
+                                color = badgeContentColor,
                                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                             )
                         }

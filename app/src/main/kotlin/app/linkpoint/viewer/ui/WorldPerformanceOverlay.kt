@@ -786,9 +786,8 @@ private fun PerfOverlayAssetSection(
             val openConsoleCd = stringResource(R.string.world_perf_overlay_open_texture_console_cd)
             ThemedClickableSurface(
                 onClick = onOpenTextureConsole,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 color = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

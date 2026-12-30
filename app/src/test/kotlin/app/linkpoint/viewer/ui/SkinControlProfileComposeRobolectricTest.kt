@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CheckboxControlStyle
@@ -128,6 +129,8 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class SkinControlProfileComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1859,6 +1862,85 @@ class SkinControlProfileComposeRobolectricTest {
     }
 
     @Test
+    fun stargateControlsMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 palettes", Palettes.ALL.size >= 64)
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, colorScheme, highContrast = true)
+            val resolved = LookResolver.resolve(LayoutPacks.STARGATE, colorScheme, extra, highContrast = true)
+            val stateTokens = ThemedControlStateTokens.resolve(resolved, colorScheme, extra.trackFill)
+            val surface = colorScheme.surface.copy(alpha = 1f)
+
+            for (checked in listOf(true, false)) {
+                val sw = resolveStargateSwitchColors(
+                    colorScheme = colorScheme,
+                    stateTokens = stateTokens,
+                    checked = checked,
+                    chromeFloor = resolved.chromeFloor,
+                )
+                if (ColorContrast.contrastRatio(sw.border, sw.trackFill) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} switch border (checked=$checked)"
+                }
+                if (ColorContrast.contrastRatio(sw.thumb, sw.trackFill) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} switch thumb (checked=$checked)"
+                }
+
+                val cb = resolveStargateCheckboxColors(
+                    colorScheme = colorScheme,
+                    stateTokens = stateTokens,
+                    checked = checked,
+                    textFloor = resolved.textFloor,
+                    chromeFloor = resolved.chromeFloor,
+                )
+                if (checked) {
+                    if (ColorContrast.contrastRatio(cb.boxFill, surface) < resolved.chromeFloor - epsilon) {
+                        failures += "${palette.key} checkbox boxFill"
+                    }
+                    if (ColorContrast.contrastRatio(cb.checkTint, cb.boxFill) < resolved.textFloor - epsilon) {
+                        failures += "${palette.key} checkbox checkTint"
+                    }
+                } else {
+                    if (ColorContrast.contrastRatio(cb.border, cb.boxFill) < resolved.chromeFloor - epsilon) {
+                        failures += "${palette.key} unchecked checkbox border"
+                    }
+                }
+
+                val radio = resolveStargateRadioColors(
+                    colorScheme = colorScheme,
+                    stateTokens = stateTokens,
+                    selected = checked,
+                    chromeFloor = resolved.chromeFloor,
+                )
+                if (ColorContrast.contrastRatio(radio.ringBorder, surface) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} radio ringBorder (selected=$checked)"
+                }
+                if (ColorContrast.contrastRatio(radio.dotFill, surface) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} radio dotFill"
+                }
+            }
+
+            val thumb = resolveStargateSliderThumbColors(
+                colorScheme = colorScheme,
+                chromeFloor = resolved.chromeFloor,
+            )
+            if (ColorContrast.contrastRatio(thumb.fill, surface) < resolved.chromeFloor - epsilon) {
+                failures += "${palette.key} slider thumb fill"
+            }
+            if (ColorContrast.contrastRatio(thumb.border, thumb.fill) < resolved.chromeFloor - epsilon) {
+                failures += "${palette.key} slider thumb border"
+            }
+        }
+
+        assertTrue(
+            "Stargate High-Contrast control failures (${failures.size}):\n${failures.take(40).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun lcarsSegmentedPillSliderRoundsFilledCountsAndClampsNarrowWidths() {
         val expectedCounts = listOf(
             0.0f to 0,
@@ -2317,7 +2399,7 @@ class SkinControlProfileComposeRobolectricTest {
                 val cardSurfaceOpaque = surfaceEnvelope.first().second
                 val ctx = "${palette.key} highContrast=$highContrast"
 
-                // Enabled LCARS slider colors must stay unchanged.
+                // Enabled LCARS slider fills/thumb stay unchanged; unfilledSegmentOutline is opaque and contrast-clamped.
                 val enabledColors = resolveLcarsSliderColors(
                     look = resolved,
                     colorScheme = colorScheme,
@@ -2331,7 +2413,27 @@ class SkinControlProfileComposeRobolectricTest {
                 assertEquals("Enabled LCARS slider thumbBorder changed for $ctx", colorScheme.background, enabledColors.thumbBorder)
                 assertEquals("Enabled LCARS slider filledSegmentFill changed for $ctx", colorScheme.primary, enabledColors.filledSegmentFill)
                 assertEquals("Enabled LCARS slider unfilledSegmentFill changed for $ctx", extra.trackFill, enabledColors.unfilledSegmentFill)
-                assertEquals("Enabled LCARS slider unfilledSegmentOutline changed for $ctx", extra.trackOutline, enabledColors.unfilledSegmentOutline)
+                assertEquals("Enabled LCARS slider unfilledSegmentOutline must be opaque for $ctx", 1f, enabledColors.unfilledSegmentOutline.alpha, 0.0001f)
+                val enabledUnfilledFillOpaque = if (enabledColors.unfilledSegmentFill.alpha < 1f) {
+                    ColorContrast.blend(cardSurfaceOpaque, enabledColors.unfilledSegmentFill, enabledColors.unfilledSegmentFill.alpha)
+                } else {
+                    enabledColors.unfilledSegmentFill.copy(alpha = 1f)
+                }
+                val enabledOutlineVsFillRatio = ColorContrast.contrastRatio(
+                    enabledColors.unfilledSegmentOutline,
+                    enabledUnfilledFillOpaque,
+                )
+                assertTrue(
+                    "Enabled LCARS slider unfilledSegmentOutline contrast ($enabledOutlineVsFillRatio) over unfilledSegmentFill must be >= $chromeFloor for $ctx",
+                    enabledOutlineVsFillRatio >= chromeFloor,
+                )
+                for ((surfaceName, surfaceColor) in surfaceEnvelope) {
+                    val enabledOutlineRatio = ColorContrast.contrastRatio(enabledColors.unfilledSegmentOutline, surfaceColor)
+                    assertTrue(
+                        "Enabled LCARS slider unfilledSegmentOutline contrast ($enabledOutlineRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        enabledOutlineRatio >= chromeFloor,
+                    )
+                }
 
                 // Disabled LCARS slider colors must be opaque, visually muted, and contrast-clamped.
                 val disabledColors = resolveLcarsSliderColors(

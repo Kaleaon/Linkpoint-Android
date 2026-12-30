@@ -2328,6 +2328,8 @@
     <string name="world_build_studio_apply_texture_material">Applica texture e materiale</string>
     <string name="world_build_studio_apply_transform">Applica trasformazione</string>
     <string name="world_build_studio_base_material_load_failed">Impossibile caricare la risorsa materiale base.</string>
+    <string name="world_build_studio_beam_off">Raggio disattivo</string>
+    <string name="world_build_studio_beam_on">Raggio attivo</string>
     <string name="world_build_studio_blank">Vuoto</string>
     <string name="world_build_studio_blank_texture_name">Texture vuota</string>
     <string name="world_build_studio_box_select">Selezione riquadro</string>
@@ -2444,6 +2446,7 @@
     <string name="world_build_studio_delink">Scollega</string>
     <string name="world_build_studio_description">Descrizione</string>
     <string name="world_build_studio_discard_body">Hai modifiche non salvate all\'oggetto. Scartarle e chiudere lo studio?</string>
+    <string name="world_build_studio_display_overlays_section_title">Sovrapposizioni di visualizzazione</string>
     <string name="world_build_studio_edit">Modifica</string>
     <string name="world_build_studio_edit_linked">Modifica parti collegate</string>
     <string name="world_build_studio_edit_permissions">Modifica permessi</string>
@@ -3031,6 +3034,10 @@
     <string name="world_build_studio_shininess_low">Bassa</string>
     <string name="world_build_studio_shininess_medium">Media</string>
     <string name="world_build_studio_shininess_none">Nessuna</string>
+    <string name="world_build_studio_show_hidden_selection_label">Mostra selezione nascosta</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Disegna i contorni degli oggetti selezionati attraverso pareti e geometria</string>
+    <string name="world_build_studio_show_light_radius_label">Mostra raggio luce per la selezione</string>
+    <string name="world_build_studio_show_light_radius_summary">Anteprima della portata 3D delle luci puntiformi selezionate</string>
     <string name="world_build_studio_size_copied">Dimensione copiata</string>
     <string name="world_build_studio_size_lock_ratio_cd">Blocca proporzioni delle dimensioni</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Sbloccato</string>
@@ -4626,6 +4633,10 @@
     <string name="world_object_trait_particles">Particelle</string>
     <string name="world_object_trait_root">Radice</string>
     <string name="world_object_trait_shared_media">Media condivisi</string>
+    <string name="world_object_updates_legend_full">Completo</string>
+    <string name="world_object_updates_legend_kill">Rimozione</string>
+    <string name="world_object_updates_legend_material">Materiale</string>
+    <string name="world_object_updates_legend_terse">Breve</string>
     <string name="world_object_weights_download">Scaricamento</string>
     <string name="world_object_weights_error">Impossibile caricare i pesi dell\'oggetto (%1$s).</string>
     <string name="world_object_weights_land_impact">Impatto sul terreno</string>
@@ -5413,6 +5424,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">Complessità max avatar</string>
     <string name="world_quick_prefs_panel_title">Preferenze rapide</string>
     <string name="world_quick_prefs_parcel_section">Terreni e parcelle</string>
+    <string name="world_quick_prefs_pointat_private_summary">Nascondi il tuo raggio di selezione ai residenti vicini</string>
+    <string name="world_quick_prefs_pointat_private_title">Non inviare indicazioni sull\'obiettivo selezionato</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Mostra i raggi di selezione durante la modifica degli oggetti</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Mostra raggio di selezione</string>
     <string name="world_quick_prefs_presence_auto_response">Risposta automatica</string>
     <string name="world_quick_prefs_privacy_section">Riservatezza</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Attivo automaticamente durante la registrazione dello schermo</string>
@@ -5623,6 +5638,8 @@
     <string name="world_shared_media_url_placeholder">Inserisci URL media</string>
     <string name="world_shared_media_video_cd">Lettore video media condivisi</string>
     <string name="world_shared_media_webview_cd">Pagina web media condivisi</string>
+    <string name="world_show_object_updates_summary">Mostra segnali 3D ascendenti per aggiornamenti brevi, completi, rimozioni e materiali</string>
+    <string name="world_show_object_updates_title">Mostra aggiornamenti oggetti</string>
     <string name="world_slider_milestone_cd">Soglia %1$s</string>
     <string name="world_snapshot_360_capturing">Acquisizione di 6 facce della cubemap…</string>
     <string name="world_snapshot_360_interrupted">Acquisizione 360° interrotta</string>

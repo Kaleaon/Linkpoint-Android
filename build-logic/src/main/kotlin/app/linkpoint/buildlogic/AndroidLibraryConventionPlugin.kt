@@ -15,19 +15,22 @@ import java.time.Duration
  * Shared Android library convention plugin for Linkpoint lightweight non-Compose Android library
  * modules.
  *
- * Applies `linkpoint.build-logic`, `linkpoint.lint-limiter`, `linkpoint.robolectric-test-limiter`,
- * and `com.android.library` (relying on AGP 9 built-in Kotlin; intentionally omitting
- * `linkpoint.kotlin-compile-limiter`, `org.jetbrains.kotlin.android`, and
- * `org.jetbrains.kotlin.plugin.compose` so lightweight library modules compile concurrently with
- * `:world` and `:app` without Compose IR overhead), and configures common SDK, Java/Kotlin
- * compiler, strict Android Lint, `import-build` gating, shared Robolectric offline staging, and
- * unit-test defaults.
+ * Applies `linkpoint.build-logic`, `linkpoint.lint-limiter`, `linkpoint.verification-dependencies`,
+ * `linkpoint.git-hooks`, `linkpoint.spotless`, and `com.android.library` (relying on AGP 9
+ * built-in Kotlin; intentionally omitting `linkpoint.kotlin-compile-limiter`,
+ * `linkpoint.robolectric-test-limiter`, `org.jetbrains.kotlin.android`, and
+ * `org.jetbrains.kotlin.plugin.compose` so lightweight library modules compile and execute pure-JVM
+ * unit tests concurrently without Compose IR or Robolectric overhead), and configures common SDK,
+ * Java/Kotlin compiler, strict Android Lint, `import-build` gating, and pure-JVM unit-test
+ * defaults.
+ *
+ * Modules whose unit tests require Robolectric should opt in by also applying
+ * `linkpoint.android-library-robolectric` ([AndroidLibraryRobolectricConventionPlugin]).
  */
 class AndroidLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         target.pluginManager.apply("linkpoint.build-logic")
         target.pluginManager.apply("linkpoint.lint-limiter")
-        target.pluginManager.apply("linkpoint.robolectric-test-limiter")
         target.pluginManager.apply("linkpoint.verification-dependencies")
         target.pluginManager.apply("linkpoint.git-hooks")
         target.pluginManager.apply("linkpoint.spotless")
@@ -71,13 +74,6 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
 
         val camelModuleName = toCamelCase(target.name)
 
-        val sharedRobolectricDependencies =
-            if (hasModuleTestSources) {
-                createSharedRobolectricDependenciesConfiguration(target)
-            } else {
-                null
-            }
-
         val defaultMaxForksCap = 2
         val configuredMaxParallelForks =
             resolveConfiguredMaxTestForks(
@@ -89,7 +85,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             resolveConfiguredTestForkEvery(
                 providers = target.providers,
                 moduleProp = "linkpoint.${camelModuleName}TestForkEvery",
-                defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
+                defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
             )
         val unitTestTimeoutMinutes =
             resolveConfiguredUnitTestTimeoutMinutes(
@@ -107,12 +103,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 .orNull
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
-                ?: target.providers
-                    .gradleProperty("linkpoint.appTestMaxHeapSize")
-                    .orNull
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() }
-                ?: "1536m"
+                ?: "512m"
 
         target.extensions.configure(LibraryExtension::class.java) { android ->
             android.compileSdk = 37
@@ -133,7 +124,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
 
             android.testOptions {
                 unitTests.isReturnDefaultValues = true
-                unitTests.isIncludeAndroidResources = true
+                unitTests.isIncludeAndroidResources = false
                 unitTests.all { test ->
                     test.enabled = hasModuleTestSources
                     test.maxHeapSize = testMaxHeapSize
@@ -150,14 +141,8 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                     configureTestWorkerIsolation(
                         test = test,
                         forkEvery = configuredTestForkEvery,
-                        maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
+                        maxMetaspaceSize = DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE,
                     )
-                    sharedRobolectricDependencies?.let { robolectricDeps ->
-                        val _ =
-                            test.jvmArgumentProviders.add(
-                                RobolectricOfflineArgProvider(robolectricDeps),
-                            )
-                    }
                     test.testLogging { logging ->
                         logging.events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
                         logging.exceptionFormat = TestExceptionFormat.FULL
@@ -192,8 +177,8 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         }
     }
 
-    private companion object {
-        fun toCamelCase(moduleName: String): String = moduleName
+    internal companion object {
+        internal fun toCamelCase(moduleName: String): String = moduleName
             .split('-', '_')
             .filter { it.isNotEmpty() }
             .mapIndexed { index, part ->

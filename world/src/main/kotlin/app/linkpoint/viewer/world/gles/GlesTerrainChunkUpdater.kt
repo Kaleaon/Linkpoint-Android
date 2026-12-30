@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
+import app.linkpoint.viewer.world.AdjacentTerrainHeights
 import app.linkpoint.viewer.world.TerrainChunkGrid
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.resolveTerrainEmissiveFactor
@@ -88,6 +89,12 @@ internal class GlesTerrainChunkUpdater<T : Any>(
     private var lastCompGridY = Int.MIN_VALUE
     private val lastCompStartHeights = FloatArray(4)
     private val lastCompHeightRanges = FloatArray(4)
+    private var lastOffsetX = 0f
+    private var lastOffsetY = 0f
+    private var lastScaleX = 1f
+    private var lastScaleY = 1f
+    private var lastNeighborsVersion = 0L
+    private var lastNeighborsMask = 0
 
     val isReady: Boolean get() = builtChunkCount > 0
     val activeChunkCount: Int get() = builtChunkCount
@@ -117,12 +124,37 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         effectiveLodFactor: Float = Float.NaN,
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         minStep: Int = defaultStep,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+        scaleX: Float = 1f,
+        scaleY: Float = 1f,
+        neighbors: AdjacentTerrainHeights? = null,
     ): Int {
         if (h.patchCount == 0) {
             if (hasBuiltAnyChunk || builtChunkCount > 0 || pendingDirtyCount > 0) {
                 clearChunks()
             }
             return 0
+        }
+        val transformChanged = offsetX != lastOffsetX || offsetY != lastOffsetY ||
+            scaleX != lastScaleX || scaleY != lastScaleY
+        if (transformChanged) {
+            lastOffsetX = offsetX
+            lastOffsetY = offsetY
+            lastScaleX = scaleX
+            lastScaleY = scaleY
+            if (hasBuiltAnyChunk) {
+                markAllBuiltChunksDirty()
+            }
+        }
+        val neighborsVer = neighbors?.version ?: 0L
+        val neighborsMask = computeNeighborsMask(neighbors)
+        if (neighborsVer != lastNeighborsVersion || neighborsMask != lastNeighborsMask) {
+            lastNeighborsVersion = neighborsVer
+            lastNeighborsMask = neighborsMask
+            if (hasBuiltAnyChunk) {
+                markBorderBuiltChunksDirty()
+            }
         }
         val budget = maxChunksPerFrame.coerceAtLeast(1)
         val hasCamera = camX.isFinite() && camY.isFinite()
@@ -226,9 +258,9 @@ internal class GlesTerrainChunkUpdater<T : Any>(
 
             val cx = idx % TerrainChunkGrid.CHUNKS_PER_EDGE
             val cy = idx / TerrainChunkGrid.CHUNKS_PER_EDGE
-            TerrainChunkGrid.computeChunkHeightRange(heights, cx, cy, chunkMinZ, chunkMaxZ, idx)
+            TerrainChunkGrid.computeChunkHeightRange(heights, cx, cy, chunkMinZ, chunkMaxZ, idx, neighbors = neighbors)
             val targetStep = targetStepForChunk(idx, useDistanceLod, camX, camY, camZ)
-            if (rebuildChunk(idx, cx, cy, heights, targetStep)) {
+            if (rebuildChunk(idx, cx, cy, heights, targetStep, neighbors)) {
                 appliedSteps[idx] = targetStep
                 pendingDirtyChunks[idx] = false
                 pendingDirtyCount--
@@ -299,6 +331,41 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         lastCompGridY = Int.MIN_VALUE
         lastCompStartHeights.fill(0f)
         lastCompHeightRanges.fill(0f)
+        lastOffsetX = 0f
+        lastOffsetY = 0f
+        lastScaleX = 1f
+        lastScaleY = 1f
+        lastNeighborsVersion = 0L
+        lastNeighborsMask = 0
+    }
+
+    private fun markBorderBuiltChunksDirty() {
+        val lastEdge = TerrainChunkGrid.CHUNKS_PER_EDGE - 1
+        for (cy in 0..lastEdge) {
+            for (cx in 0..lastEdge) {
+                if (cx == 0 || cx == lastEdge || cy == 0 || cy == lastEdge) {
+                    val idx = cy * TerrainChunkGrid.CHUNKS_PER_EDGE + cx
+                    if (chunkSlots[idx] != null && !pendingDirtyChunks[idx]) {
+                        pendingDirtyChunks[idx] = true
+                        pendingDirtyCount++
+                    }
+                }
+            }
+        }
+    }
+
+    private fun computeNeighborsMask(neighbors: AdjacentTerrainHeights?): Int {
+        if (neighbors == null) return 0
+        var mask = 0
+        if (neighbors.east != null) mask = mask or 1
+        if (neighbors.west != null) mask = mask or 2
+        if (neighbors.north != null) mask = mask or 4
+        if (neighbors.south != null) mask = mask or 8
+        if (neighbors.northEast != null) mask = mask or 16
+        if (neighbors.northWest != null) mask = mask or 32
+        if (neighbors.southEast != null) mask = mask or 64
+        if (neighbors.southWest != null) mask = mask or 128
+        return mask
     }
 
     private fun chunkDistance(idx: Int, camX: Float, camY: Float, camZ: Float): Float {
@@ -312,6 +379,10 @@ internal class GlesTerrainChunkUpdater<T : Any>(
             camZ = camZ,
             minZ = chunkMinZ[idx],
             maxZ = chunkMaxZ[idx],
+            offsetX = lastOffsetX,
+            offsetY = lastOffsetY,
+            scaleX = lastScaleX,
+            scaleY = lastScaleY,
         )
     }
 
@@ -380,8 +451,14 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         cy: Int,
         heights: FloatArray,
         step: Int,
+        neighbors: AdjacentTerrainHeights?,
     ): Boolean {
-        val bounds = TerrainChunkGrid.chunkBounds(cx, cy)
+        val bounds = TerrainChunkGrid.chunkBounds(
+            cx = cx,
+            cy = cy,
+            stitchEast = neighbors?.hasEast == true,
+            stitchNorth = neighbors?.hasNorth == true,
+        )
         val w = TerrainChunkGrid.chunkSampleWidth(bounds, step)
         val hSamples = TerrainChunkGrid.chunkSampleHeight(bounds, step)
         val vertCount = TerrainChunkGrid.chunkVertexCount(w, hSamples, includeSkirts = true)
@@ -406,6 +483,11 @@ internal class GlesTerrainChunkUpdater<T : Any>(
             uv = scratch.uvs,
             step = step,
             includeSkirts = true,
+            offsetX = lastOffsetX,
+            offsetY = lastOffsetY,
+            scaleX = lastScaleX,
+            scaleY = lastScaleY,
+            neighbors = neighbors,
         )
 
         val existing = chunkSlots[idx]

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.SOUND_RADAR_SIDE_TICK_ALPHA
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
@@ -229,12 +230,21 @@ class HighContrastFourModeAuditGuardrailTest {
                 )
                 checkOpaqueContrast(failures, "$tag chamferedSlider inactiveStroke", inactiveStroke, extra.trackFill, chromeFloor)
 
-                // 4b. resolveLcarsSliderColors (disabled LCARS slider contrast across 6-surface envelope)
+                // 4b. resolveLcarsSliderColors (enabled + disabled LCARS slider contrast across 6-surface envelope)
                 if (mode.layout == LayoutPacks.LCARS) {
                     val stateTokens = ThemedControlStateTokens.resolve(
                         look = look,
                         colorScheme = cs,
                         trackFill = extra.trackFill,
+                        highContrast = mode.highContrast,
+                    )
+                    val enabledLcarsSlider = resolveLcarsSliderColors(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = extra.trackFill,
+                        trackOutline = extra.trackOutline,
+                        stateTokens = stateTokens,
+                        enabled = true,
                         highContrast = mode.highContrast,
                     )
                     val disabledLcarsSlider = resolveLcarsSliderColors(
@@ -265,6 +275,13 @@ class HighContrastFourModeAuditGuardrailTest {
                     for ((surfaceName, surfaceColor) in lcarsSliderSurfaces) {
                         checkOpaqueContrast(
                             failures,
+                            "$tag lcarsSlider.enabled.unfilledSegmentOutline over $surfaceName",
+                            enabledLcarsSlider.unfilledSegmentOutline,
+                            surfaceColor,
+                            chromeFloor,
+                        )
+                        checkOpaqueContrast(
+                            failures,
                             "$tag lcarsSlider.disabled.filledSegmentFill over $surfaceName",
                             disabledLcarsSlider.filledSegmentFill,
                             surfaceColor,
@@ -285,6 +302,13 @@ class HighContrastFourModeAuditGuardrailTest {
                             chromeFloor,
                         )
                     }
+                    checkOpaqueContrast(
+                        failures,
+                        "$tag lcarsSlider.enabled.unfilledSegmentOutline over unfilledSegmentFill",
+                        enabledLcarsSlider.unfilledSegmentOutline,
+                        enabledLcarsSlider.unfilledSegmentFill,
+                        chromeFloor,
+                    )
                     checkOpaqueContrast(
                         failures,
                         "$tag lcarsSlider.disabled.unfilledSegmentOutline over unfilledSegmentFill",
@@ -338,6 +362,20 @@ class HighContrastFourModeAuditGuardrailTest {
                     "$tag soundRadar.cyberpunkDiagonalTick",
                     radar.cyberpunkDiagonalTick,
                     radar.cyberpunkTickHalo,
+                    chromeFloor,
+                )
+                checkTranslucentHaloContrast(
+                    failures,
+                    "$tag soundRadar.pipBoyCardinalTick",
+                    radar.pipBoyCardinalTick,
+                    radar.pipBoyTickHalo,
+                    chromeFloor,
+                )
+                checkTranslucentHaloContrast(
+                    failures,
+                    "$tag soundRadar.pipBoyMinorTick",
+                    radar.pipBoyMinorTick,
+                    radar.pipBoyTickHalo,
                     chromeFloor,
                 )
                 checkTranslucentHaloContrast(
@@ -611,6 +649,71 @@ class HighContrastFourModeAuditGuardrailTest {
                 failures.take(30).joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun pipBoyMinorTickClampsAfterAlphaAndEnforcesOpaqueInHighContrast() {
+        // 1. pipboy_manual must achieve >= 4.5:1 composited contrast in High Contrast (alpha 1.0f)
+        //    and preserve 0.88f alpha with >= 3.0:1 composited contrast in standard mode.
+        val pipBoyManual = Palettes.ALL.first { it.key == "pipboy_manual" }
+        for (hc in listOf(false, true)) {
+            val cs = buildLinkpointColorScheme(pipBoyManual, LayoutPacks.PIP_BOY, highContrast = hc)
+            val extra = buildLinkpointExtraColors(pipBoyManual, LayoutPacks.PIP_BOY, scheme = cs, highContrast = hc)
+            val radar = resolveSoundRadarContrastColors(cs, extra, highContrast = hc)
+            val expectedAlpha = if (hc) 1f else SOUND_RADAR_SIDE_TICK_ALPHA
+            assertEquals(
+                "pipboy_manual pipBoyMinorTick alpha mismatch for hc=$hc",
+                expectedAlpha,
+                radar.pipBoyMinorTick.alpha,
+                0.005f,
+            )
+            val failures = mutableListOf<String>()
+            checkTranslucentHaloContrast(
+                failures,
+                "pipboy_manual[hc=$hc] pipBoyMinorTick",
+                radar.pipBoyMinorTick,
+                radar.pipBoyTickHalo,
+                ColorContrast.chromeFloor(hc),
+            )
+            assertTrue(failures.joinToString("\n"), failures.isEmpty())
+        }
+
+        // 2. Synthetic floor-clamped foregrounds at 3.0:1 and 4.5:1 must still meet floors after
+        //    Porter-Duff compositing, preserving 0.88f alpha in standard mode when RGB clamping suffices.
+        val sampleDark = Palettes.ALL.first { !it.light }
+        val sampleLight = Palettes.ALL.first { it.light }
+        for (samplePalette in listOf(sampleDark, sampleLight)) {
+            for (hc in listOf(false, true)) {
+                val floor = ColorContrast.chromeFloor(hc)
+                val baseCs = buildLinkpointColorScheme(samplePalette, LayoutPacks.PIP_BOY, highContrast = hc)
+                val baseExtra = buildLinkpointExtraColors(samplePalette, LayoutPacks.PIP_BOY, scheme = baseCs, highContrast = hc)
+                val baselineRadar = resolveSoundRadarContrastColors(baseCs, baseExtra, highContrast = hc)
+                // Construct a secondary color clamped right at the opaque floor (3.0:1 or 4.5:1).
+                val floorClampedSecondary = ColorContrast.ensureMinContrastOnTranslucentHalo(
+                    fg = Color(0xFF808080),
+                    halo = baselineRadar.pipBoyTickHalo,
+                    minRatio = floor,
+                )
+                val syntheticCs = baseCs.copy(secondary = floorClampedSecondary)
+                val radar = resolveSoundRadarContrastColors(syntheticCs, baseExtra, highContrast = hc)
+                val expectedAlpha = if (hc) 1f else SOUND_RADAR_SIDE_TICK_ALPHA
+                assertEquals(
+                    "Synthetic floor-clamped pipBoyMinorTick alpha mismatch for palette=${samplePalette.key} hc=$hc",
+                    expectedAlpha,
+                    radar.pipBoyMinorTick.alpha,
+                    0.005f,
+                )
+                val failures = mutableListOf<String>()
+                checkTranslucentHaloContrast(
+                    failures,
+                    "synthetic[${samplePalette.key},hc=$hc] pipBoyMinorTick",
+                    radar.pipBoyMinorTick,
+                    radar.pipBoyTickHalo,
+                    floor,
+                )
+                assertTrue(failures.joinToString("\n"), failures.isEmpty())
+            }
+        }
     }
 
     private fun checkOpaqueContrast(

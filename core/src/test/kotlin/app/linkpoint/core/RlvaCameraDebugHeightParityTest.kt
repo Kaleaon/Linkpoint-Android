@@ -23,10 +23,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaCameraDebugHeightParityTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun `registry classifies new camera behaviours under CAMERA_AND_VISION and adjustheight under WORLD_AND_ENVIRONMENT`() {
         val newCameraBehaviours = listOf(
@@ -210,6 +214,112 @@ class RlvaCameraDebugHeightParityTest {
 
         rlva.clearAll()
         assertEquals(1, restoreAllCalls)
+    }
+
+    @Test
+    fun `releaseObject removes debug setting tracking so released object does not remain tracked`() {
+        val restores = mutableListOf<Pair<UUID, String>>()
+        val rlva = RlvaEngine(enabled = true).apply {
+            debugSettingBridge = object : RlvaDebugSettingBridge {
+                override fun setDebugSetting(sourceObjectId: UUID, settingName: String, rawValue: String): Boolean = true
+
+                override fun getDebugSetting(settingName: String): String? = null
+
+                override fun restoreForObject(sourceObjectId: UUID, filter: String) {
+                    restores += sourceObjectId to filter
+                }
+
+                override fun restoreAll() = Unit
+            }
+        }
+        val objId = UUID.randomUUID()
+
+        val setEffects = rlva.processCommand(objId, "HUD", "@setdebug_RenderFarClip:96=force")
+        assertEquals(1, setEffects.size)
+        assertTrue(objId in rlva.trackedObjectIds())
+
+        rlva.releaseObject(objId)
+        assertEquals(listOf(objId to ""), restores)
+        assertFalse(objId in rlva.trackedObjectIds())
+        assertFalse(rlva.releaseObjects(listOf(objId)))
+
+        // Subsequent clear should not emit ClearDebugSettings for the already-released object.
+        assertTrue(rlva.processCommand(objId, "", "@clear").isEmpty())
+    }
+
+    @Test
+    fun `broad filtered clear setdebug prunes all debug keys and drops object tracking`() {
+        val rlva = RlvaEngine(enabled = true)
+        val objId = UUID.randomUUID()
+
+        val setEffects = rlva.processCommand(
+            objId,
+            "",
+            "@setdebug_RenderFarClip:96=force,setdebug_RenderGlow:0=force",
+        )
+        assertEquals(2, setEffects.size)
+        assertTrue(objId in rlva.trackedObjectIds())
+
+        val clearEffects = rlva.processCommand(objId, "", "@clear=setdebug")
+        assertEquals(listOf(RlvaEffect.ClearDebugSettings(objId, "setdebug")), clearEffects)
+        assertFalse(objId in rlva.trackedObjectIds())
+
+        // Repeating the filtered clear after pruning emits nothing.
+        assertTrue(rlva.processCommand(objId, "", "@clear=setdebug").isEmpty())
+    }
+
+    @Test
+    fun `single-key filtered clear prunes matching key, ignores non-matching keys, and drops tracking when empty`() {
+        val rlva = RlvaEngine(enabled = true)
+        val objId = UUID.randomUUID()
+
+        val _ = rlva.processCommand(objId, "", "@setdebug_RenderFarClip:96=force")
+        assertTrue(objId in rlva.trackedObjectIds())
+
+        // Non-matching allowlisted key filter does not emit ClearDebugSettings or drop tracking.
+        assertTrue(rlva.processCommand(objId, "", "@clear=RenderGlow").isEmpty())
+        assertTrue(objId in rlva.trackedObjectIds())
+
+        // Matching single-key filter emits ClearDebugSettings and drops tracking when no keys remain.
+        val clearEffects = rlva.processCommand(objId, "", "@clear=setdebug_RenderFarClip")
+        assertEquals(
+            listOf(RlvaEffect.ClearDebugSettings(objId, "setdebug_RenderFarClip")),
+            clearEffects,
+        )
+        assertFalse(objId in rlva.trackedObjectIds())
+
+        // Re-running the same single-key clear emits nothing.
+        assertTrue(rlva.processCommand(objId, "", "@clear=RenderFarClip").isEmpty())
+    }
+
+    @Test
+    fun `partial filtered clear keeps object tracked until last debug setting key is cleared`() {
+        val rlva = RlvaEngine(enabled = true)
+        val objId = UUID.randomUUID()
+
+        val _ = rlva.processCommand(
+            objId,
+            "",
+            "@setdebug_RenderFarClip:96=force,setdebug_RenderGlow:0=force",
+        )
+        assertTrue(objId in rlva.trackedObjectIds())
+
+        // Clearing only RenderFarClip emits ClearDebugSettings but keeps objId tracked for RenderGlow.
+        val firstClear = rlva.processCommand(objId, "", "@clear=RenderFarClip")
+        assertEquals(listOf(RlvaEffect.ClearDebugSettings(objId, "RenderFarClip")), firstClear)
+        assertTrue(objId in rlva.trackedObjectIds())
+
+        // Clearing RenderFarClip a second time finds no matching tracked key and emits nothing.
+        assertTrue(rlva.processCommand(objId, "", "@clear=RenderFarClip").isEmpty())
+        assertTrue(objId in rlva.trackedObjectIds())
+
+        // Clearing the final remaining key emits ClearDebugSettings and drops objId from tracking.
+        val secondClear = rlva.processCommand(objId, "", "@clear=RenderGlow")
+        assertEquals(listOf(RlvaEffect.ClearDebugSettings(objId, "RenderGlow")), secondClear)
+        assertFalse(objId in rlva.trackedObjectIds())
+
+        // Any subsequent clear emits nothing.
+        assertTrue(rlva.processCommand(objId, "", "@clear=setdebug").isEmpty())
     }
 
     @Test

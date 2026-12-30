@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
@@ -80,6 +81,8 @@ import kotlin.math.sqrt
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class CyberpunkShellTelemetryAndChromeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -109,6 +112,9 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         onLogout = {},
         selectedDestination = NavDestination.WORLD,
         onSelectDestination = {},
+        // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+        // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+        navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         telemetry = telemetry,

@@ -37,8 +37,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -467,6 +469,7 @@ fun DesktopMenuBarTrigger(
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = effectiveMinWidth, minHeight = effectiveMinHeight)
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .then(frameModifier)
             .then(
                 if (focusRequester != null) {
@@ -501,7 +504,6 @@ fun DesktopMenuBarTrigger(
                     hasCustomFrameModifier = hasCustomFrameModifier,
                 ),
             )
-            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -751,6 +753,7 @@ fun DesktopInlineChatInput(
     maxWidth: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onFocusChanged: (Boolean) -> Unit = {},
     onReturnFocusToViewport: () -> Unit = {},
     shape: Shape = LookResolver.resolveDesktopCornerShape(
@@ -766,6 +769,7 @@ fun DesktopInlineChatInput(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val stateTokens = rememberThemedControlStateTokens()
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
@@ -773,9 +777,11 @@ fun DesktopInlineChatInput(
     val sayInteractionSource = remember { MutableInteractionSource() }
     val focusManager = LocalFocusManager.current
     val performUiAudio = LocalUiAudioFeedback.current
-    val isSayPressed by sayInteractionSource.collectIsPressedAsState()
+    var wasInputFocused by remember { mutableStateOf(false) }
+    val isSayPressed = enabled && sayInteractionSource.collectIsPressedAsState().value
     val chatInputLabel = viewerStringResource("shell_desktop_nearby_chat_label", "Nearby chat message")
     val sayButtonDescription = viewerStringResource("shell_desktop_send_nearby_chat_cd", "Send nearby chat")
+    val offlinePlaceholder = viewerStringResource("quick_reply_error_offline", "Offline — reconnect to send.")
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
@@ -862,6 +868,21 @@ fun DesktopInlineChatInput(
         paletteOverlayOpacity = overlayOpacity,
         paletteOverlayBlendMode = overlayBlendMode,
     )
+    val disabledAlpha = if (look.highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+    } else {
+        ThemedControlStateTokens.DISABLED_ALPHA
+    }
+    val effectiveTextColor = if (enabled) {
+        resolvedTextColor
+    } else {
+        resolvedTextColor.copy(alpha = resolvedTextColor.alpha * disabledAlpha)
+    }
+    val effectivePlaceholderColor = if (enabled) {
+        resolvedPlaceholderColor
+    } else {
+        resolvedPlaceholderColor.copy(alpha = resolvedPlaceholderColor.alpha * disabledAlpha)
+    }
 
     val effectiveHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
     val density = LocalLinkpointDensity.current
@@ -877,25 +898,20 @@ fun DesktopInlineChatInput(
             .widthIn(min = minWidth, max = maxWidth)
             .heightIn(min = effectiveHeight)
             .height(IntrinsicSize.Min)
-            .then(frameModifier ?: Modifier)
             // Only the actual text field observes the input hover/press state; the form keeps focus feedback.
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
+            .then(frameModifier ?: Modifier)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
         shape = shape,
         containerColor = if (useFrostedGlass) look.inputContainer.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA) else look.inputContainer,
-        contentColor = resolvedTextColor,
-        border = resolveDesktopInlineChatInputBorder(
-            look = look,
-            outlineColor = cs.outlineVariant,
-            hasCustomFrameModifier = hasCustomFrameModifier,
-            isSharpBevel = isSharpBevel,
-        ),
-        useDefaultBorder = false,
+        contentColor = effectiveTextColor,
+        useDefaultBorder = !hasCustomFrameModifier && !isSharpBevel,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
         bevelRaised = false,
+        enabled = enabled,
     ) {
         Row(
             modifier = Modifier.height(IntrinsicSize.Min),
@@ -904,12 +920,13 @@ fun DesktopInlineChatInput(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                enabled = enabled,
                 singleLine = true,
                 interactionSource = inputInteractionSource,
-                textStyle = MaterialTheme.typography.labelSmall.copy(color = resolvedTextColor),
+                textStyle = MaterialTheme.typography.labelSmall.copy(color = effectiveTextColor),
                 cursorBrush = SolidColor(cs.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+                keyboardActions = KeyboardActions(onSend = { if (enabled) onSubmit() }),
                 decorationBox = { innerTextField ->
                     Box(
                         modifier = Modifier
@@ -925,9 +942,13 @@ fun DesktopInlineChatInput(
                     ) {
                         if (value.isEmpty()) {
                             Text(
-                                text = viewerStringResource("shell_desktop_nearby_chat_placeholder", "Nearby Chat…"),
+                                text = if (enabled) {
+                                    viewerStringResource("shell_desktop_nearby_chat_placeholder", "Nearby Chat…")
+                                } else {
+                                    offlinePlaceholder
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = resolvedPlaceholderColor,
+                                color = effectivePlaceholderColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -941,7 +962,7 @@ fun DesktopInlineChatInput(
                     .fillMaxHeight()
                     .themedInteractiveState(
                         interactionSource = inputInteractionSource,
-                        enabled = true,
+                        enabled = enabled,
                         shape = shape,
                         pointerIcon = PointerIcon.Text,
                         drawBorder = false,
@@ -951,11 +972,16 @@ fun DesktopInlineChatInput(
                     }
                     .autoWorldTextInputFocus()
                     .onFocusChanged { focusState ->
+                        val lostFocusWhileDisabled = wasInputFocused && !focusState.isFocused && !enabled
+                        wasInputFocused = focusState.isFocused
                         onFocusChanged(focusState.isFocused)
+                        if (lostFocusWhileDisabled) {
+                            onReturnFocusToViewport()
+                        }
                     }
                     .onPreviewKeyEvent { keyEvent ->
                         when {
-                            handleInlineTextFieldEnterKeyEvent(
+                            enabled && handleInlineTextFieldEnterKeyEvent(
                                 keyEvent = keyEvent,
                                 singleLine = true,
                                 onSubmit = {
@@ -980,25 +1006,32 @@ fun DesktopInlineChatInput(
                     .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
                     .fillMaxHeight()
                     .then(
-                        if (sayAquaGelStyle != null) {
-                            Modifier
-                                .clip(sayPillShape)
-                                .macAquaGel(
-                                    base = sayAquaGelStyle.base,
-                                    highlight = sayAquaGelStyle.highlight,
-                                    cornerRadius = sayAquaGelStyle.cornerRadius,
-                                )
-                        } else {
-                            Modifier.background(cs.primary)
+                        when {
+                            !enabled ->
+                                Modifier
+                                    .clip(sayPillShape)
+                                    .background(stateTokens.buttonPrimaryDisabledContainerColor)
+
+                            sayAquaGelStyle != null ->
+                                Modifier
+                                    .clip(sayPillShape)
+                                    .macAquaGel(
+                                        base = sayAquaGelStyle.base,
+                                        highlight = sayAquaGelStyle.highlight,
+                                        cornerRadius = sayAquaGelStyle.cornerRadius,
+                                    )
+
+                            else -> Modifier.background(cs.primary)
                         },
                     )
+                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .then(resolvedSubmitFrameModifier)
                     .semantics {
                         contentDescription = sayButtonDescription
                     }
                     .themedInteractiveState(
                         interactionSource = sayInteractionSource,
-                        enabled = true,
+                        enabled = enabled,
                         shape = sayPillShape,
                         pointerIcon = PointerIcon.Hand,
                         drawBorder = sayAquaGelStyle == null &&
@@ -1007,10 +1040,10 @@ fun DesktopInlineChatInput(
                             !isSharpBevel &&
                             !isRoundedBevel,
                     )
-                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
                         indication = ripple(),
+                        enabled = enabled,
                         role = Role.Button,
                         sound = submitSound,
                         onClick = onSubmit,
@@ -1026,7 +1059,11 @@ fun DesktopInlineChatInput(
                     text = viewerStringResource("shell_desktop_say_button", "SAY"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = sayAquaGelStyle?.contentColor ?: cs.onPrimary,
+                    color = if (enabled) {
+                        sayAquaGelStyle?.contentColor ?: cs.onPrimary
+                    } else {
+                        stateTokens.buttonPrimaryDisabledContentColor
+                    },
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -1446,6 +1483,7 @@ fun DesktopTaskbarWindowPill(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveTargetHeight)
             .heightIn(min = effectiveTargetHeight)
             .clip(shape)
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .then(
                 when {
                     frameModifier != null -> frameModifier
@@ -1474,7 +1512,6 @@ fun DesktopTaskbarWindowPill(
                     hasCustomFrameModifier = hasCustomFrameModifier,
                 ),
             )
-            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -1700,6 +1737,7 @@ fun DesktopTaskbarToggleButton(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveTargetHeight)
             .heightIn(min = effectiveTargetHeight)
             .clip(shape)
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .then(
                 when {
                     frameModifier != null -> frameModifier
@@ -1727,7 +1765,6 @@ fun DesktopTaskbarToggleButton(
                     hasCustomFrameModifier = hasCustomFrameModifier,
                 ),
             )
-            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioToggleable(
                 value = active,
                 interactionSource = interactionSource,

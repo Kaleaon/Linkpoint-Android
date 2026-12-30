@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ChatDraftStore
 import app.linkpoint.viewer.QuickReplySendFailure
@@ -40,6 +41,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class QuickReplyToastHostTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

@@ -38,9 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -86,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.hairlineChipTabUnderline
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
@@ -220,16 +218,6 @@ fun AltMonitorSheetContent(
                             stateTokens = stateTokens,
                         )
                         val interactionSource = remember { MutableInteractionSource() }
-                        val underlineModifier = hairlineTokens.underlineColor?.let { ruleColor ->
-                            Modifier.drawBehind {
-                                val barPx = 2.dp.toPx()
-                                drawRect(
-                                    color = ruleColor,
-                                    topLeft = Offset(0f, size.height - barPx),
-                                    size = Size(size.width, barPx),
-                                )
-                            }
-                        } ?: Modifier
                         CompositionLocalProvider(LocalFocusRingShape provides hairlineTokens.shape) {
                             Box(
                                 modifier = Modifier
@@ -239,7 +227,7 @@ fun AltMonitorSheetContent(
                                     .linkpointFocusRingIndicator(interactionSource, shape = hairlineTokens.shape)
                                     .clip(hairlineTokens.shape)
                                     .background(hairlineTokens.containerColor)
-                                    .then(underlineModifier)
+                                    .hairlineChipTabUnderline(hairlineTokens)
                                     .themedInteractiveState(
                                         interactionSource = interactionSource,
                                         enabled = true,
@@ -302,19 +290,16 @@ fun AltMonitorSheetContent(
                     } else {
                         ThemedSurface(
                             onClick = { onSelectAlt(alt.accountScope) },
-                            shape = MaterialTheme.shapes.medium,
                             containerColor = if (isSelected) {
                                 cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                             } else {
                                 cs.surfaceContainer
                             },
-                            border = look.borderStroke(
-                                color = if (isSelected) cs.primary else cs.outlineVariant,
-                            ),
+                            borderColor = if (isSelected) cs.primary else null,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clip(MaterialTheme.shapes.medium)
+                                .clip(LocalLinkpointLook.current.cardShape)
                                 .semantics {
                                     role = Role.Tab
                                     selected = isSelected
@@ -459,9 +444,7 @@ fun AltMonitorSheetContent(
                         item(key = "alt_monitor_action_bar") {
                             // Compact Action Bar for Selected Alt
                             ThemedSurface(
-                                shape = MaterialTheme.shapes.medium,
                                 containerColor = cs.surfaceContainer,
-                                border = look.borderStroke(color = cs.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("alt_monitor_action_bar"),
@@ -817,7 +800,6 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.large,
         containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
         border = look.borderStroke(color = cs.secondary),
         modifier = Modifier
@@ -889,9 +871,7 @@ private fun InventoryOfferInboxCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.large,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(color = cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alt_monitor_offer_${offer.id}"),
@@ -973,9 +953,7 @@ private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.large,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(color = cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alt_monitor_notice_${notice.id}"),
@@ -1059,18 +1037,15 @@ private fun InstantMessageInboxCard(
         onClick = onSelectReply,
         enabled = !item.isOutgoing,
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.large,
         containerColor = when {
             item.isOutgoing -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
             isSelectedReplyTarget -> cs.surfaceContainerHigh
             else -> cs.surfaceContainer
         },
-        border = look.borderStroke(
-            color = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else cs.outlineVariant,
-        ),
+        borderColor = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else null,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .clip(LocalLinkpointLook.current.cardShape)
             .semantics { role = Role.Button }
             .testTag("alt_monitor_im_${item.id}"),
     ) {

@@ -390,6 +390,7 @@ enum class DialogFooterDividerKind {
     EDITORIAL,
     BRUTALIST,
     SWISS_HAIRLINE,
+    ART_DECO_RULE,
 }
 
 /**
@@ -1254,6 +1255,22 @@ data class ResolvedLook(
             )
         }
         return resolved
+    }
+
+    /**
+     * Resolves the corner-tick stroke width for a chamfered surface by clamping [baseWidth]
+     * to at least [controlBorderWidth] (and at least `2.dp` when [highContrast] is `true`).
+     */
+    fun cornerTickStrokeWidth(
+        baseWidth: Dp = controlBorderWidth,
+        highContrast: Boolean = this.highContrast,
+    ): Dp {
+        val minWidth = if (highContrast) {
+            controlBorderWidth.coerceAtLeast(2.dp)
+        } else {
+            controlBorderWidth
+        }
+        return baseWidth.coerceAtLeast(minWidth)
     }
 
     /**

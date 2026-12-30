@@ -68,6 +68,7 @@ internal enum class BenchmarkWorkload(val argValue: String) {
     DENSE_PBR("dense-pbr"),
     CROWDED_AVATARS("crowded-avatars"),
     TELEPORT_CHURN("teleport-churn"),
+    HEAVY_COMBINED("heavy-combined"),
     ;
 
     companion object {

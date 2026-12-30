@@ -856,6 +856,7 @@
     <string name="settings_cache_shared_exports_label">공유 내보내기</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_gesture_soundboard_label">제스처 사운드보드</string>
+    <string name="settings_cache_shared_group_notice_composer_label">그룹 공지 초안 및 예약</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
     <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid 여권</string>
     <string name="settings_cache_shared_inbound_shares_label">수신된 공유 이미지</string>
@@ -964,6 +965,9 @@
     <string name="settings_chat_behavior_subtitle_default">입력 표시 및 말풍선 꺼짐</string>
     <string name="settings_chat_behavior_subtitle_dictation">받아쓰기 자동 전송</string>
     <string name="settings_chat_behavior_subtitle_font_size">글자 크기: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">그룹 미러링</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IM 미러링</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IM 및 그룹 미러링</string>
     <string name="settings_chat_behavior_subtitle_timestamps">타임스탬프</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">타임스탬프(초 포함)</string>
     <string name="settings_chat_behavior_subtitle_typing">입력 표시기</string>
@@ -1053,6 +1057,10 @@
     <plurals name="settings_clear_history_count_messages">
         <item quantity="other">%1$,d개 메시지</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">기록을 삭제할 수 없습니다: %1$s</string>
+    <string name="settings_clear_history_error_load">기록 개수를 불러올 수 없습니다: %1$s</string>
+    <string name="settings_clear_history_error_partial">%1$s 항목을 삭제할 수 없으므로 다시 시도해 주세요.</string>
+    <string name="settings_clear_history_retry">다시 시도</string>
     <string name="settings_clear_history_scope_active">활성 그리드 (%1$s)</string>
     <string name="settings_clear_history_scope_all">모든 그리드</string>
     <string name="settings_clear_history_sheet_subtitle">3D 텍스처와 메시 캐시는 그대로 유지됩니다.</string>
@@ -1676,6 +1684,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">아바타 PBR 머티리얼</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">월드 프림 및 지형과 별개로 아바타 부착물의 glTF 2.0 PBR 머티리얼을 제어합니다. 기본 색상은 노멀, ORM, 발광 맵을 건너뜁니다.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">현재 기기 등급, 발열 보호 또는 배터리 절약 모드가 아바타의 보조 PBR 맵을 비활성화하고 있습니다.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Vulkan 1.2 미만 드라이버에서 자동으로 비활성화됨 — 아바타 부착물은 기존 Blinn-Phong 재질을 사용합니다.</string>
     <string name="settings_graphics_avatar_physics_label">아바타 물리</string>
     <string name="settings_graphics_avatar_physics_summary">아바타 물리 웨어러블(가슴, 복부, 엉덩이)의 실시간 탄성 및 흔들림 시뮬레이션.</string>
     <string name="settings_graphics_avatar_physics_summary_off">비활성화됨 (0%) — 정적 충돌 볼륨.</string>
@@ -1688,9 +1697,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">단순 실루엣</string>
     <string name="settings_graphics_avatar_silhouette_title">아바타 로딩 실루엣</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">동적 해상도 스케일링에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">동적 하늘 이미지 기반 조명(IBL)에는 Filament PBR 엔진이 필요합니다</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 활성 · 동적 해상도, 스팟 프로젝터 및 후처리 효과는 ES 3.0+가 필요하며, Sky IBL과 안티앨리어싱은 Filament PBR이 필요합니다</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 활성 · Sky IBL과 안티앨리어싱은 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">동적 하늘 이미지 기반 조명(IBL)에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 활성 · 동적 해상도, 스팟 프로젝터, Sky IBL 및 후처리 효과는 ES 3.0+가 필요하며, 안티앨리어싱은 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 활성 · 안티앨리어싱은 Filament PBR이 필요합니다</string>
     <string name="settings_graphics_backend_projectors_summary_filament">방향성 CSM + 접촉 그림자 + 스폿 프로젝터</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0의 단일 맵 PCF 방향성 및 스팟 프로젝터 그림자</string>
     <string name="settings_graphics_backend_status_line">감지된 GPU: %1$s · 활성: %2$s · %3$s</string>
@@ -1704,11 +1713,14 @@
     <string name="settings_graphics_badge_filament_only">Filament 전용</string>
     <string name="settings_graphics_badge_governor_balanced">거버너: 균형</string>
     <string name="settings_graphics_badge_governor_conserve">거버너: 절전</string>
+    <string name="settings_graphics_badge_hardware_limit">하드웨어 제한</string>
     <string name="settings_graphics_badge_thermal_limit">발열 제한</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 배터리 절약 (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">켜짐 — 3D 해상도를 낮추고 (50%–72%) 30 FPS로 제한하여 모바일 배터리를 절약합니다</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Android 게임 모드(배터리)에서 관리됨</string>
     <string name="settings_graphics_battery_saver_summary_off">꺼짐 — 3D 렌더링 해상도를 줄이고 30 FPS로 제한해 전력 효율을 높입니다</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">시스템 절전 모드에서 관리됨</string>
     <string name="settings_graphics_bloom_strength_label">블룸 발광 강도</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">배터리 절약 모드가 켜져 있는 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">제한 기기에서 블룸이 차단되어 비활성화됨</string>
@@ -1731,6 +1743,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">발열 보호에서 관리됨 — 기기 온도를 안전하게 유지하기 위해 3D 렌더 스케일이 축소되었습니다</string>
     <string name="settings_graphics_fog_density_label">대기 안개 밀도</string>
     <string name="settings_graphics_fog_density_summary">고도별 대기 연무와 방향성 태양 산란을 조절합니다</string>
+    <string name="settings_graphics_fps_value">%1$d 프레임</string>
     <string name="settings_graphics_game_mode_badge">게임 모드: %1$s</string>
     <string name="settings_graphics_game_mode_battery">배터리</string>
     <string name="settings_graphics_game_mode_custom">사용자 지정</string>
@@ -1791,6 +1804,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">무제한</string>
     <string name="settings_graphics_max_objects_label">최대 렌더링 오브젝트 수</string>
     <string name="settings_graphics_max_objects_summary">카메라에 가까운 동시 표시 오브젝트 수를 제한해 CPU/GPU 끊김을 방지합니다</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">제약 기기에서는 텍스처 메모리 보호를 위해 %1$dpx로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">GPU 하드웨어 제한으로 인해 %1$dpx로 제한됩니다. 저장된 설정은 유지됩니다.</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / 스테레오 양안 모드</string>
     <string name="settings_graphics_openxr_stereo_summary_active">런타임: %1$s · 활성 (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">양안 렌더링의 GPU 부하를 줄이기 위해 배터리 절약 모드 중 일시 중지됨</string>
@@ -1922,6 +1937,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">발열</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">발열</string>
+    <string name="settings_graphics_vsync_live_target_compact">실시간 목표: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR 런타임</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / 스테레오 IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR 런타임</string>
@@ -2943,8 +2959,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">타임스탬프에 초 표시</string>
     <string name="settings_show_chat_timestamps_summary">주변, IM, 그룹 및 회의 채팅에 메시지 시간을 표시합니다</string>
     <string name="settings_show_chat_timestamps_title">채팅 타임스탬프 표시</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">활성 그룹 채팅을 로컬 채팅에 함께 표시합니다</string>
+    <string name="settings_show_group_chat_in_local_chat_title">로컬 채팅에 그룹 채팅 표시</string>
     <string name="settings_show_huds_in_mouselook_summary">RLVa가 차단하지 않는 한 1인칭 마우스룩에서도 착용 중인 HUD를 표시하고 조작할 수 있습니다.</string>
     <string name="settings_show_huds_in_mouselook_title">마우스룩에서 HUD 표시</string>
+    <string name="settings_show_ims_in_local_chat_summary">수신된 1:1 및 회의 IM을 로컬 채팅에 함께 표시합니다</string>
+    <string name="settings_show_ims_in_local_chat_title">로컬 채팅에 IM 표시</string>
     <string name="settings_sound_3d_ambient">3D 오브젝트 및 환경음</string>
     <string name="settings_sound_music_stream_summary">Media3 엔진 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS 및 .pls/.m3u 지원</string>
     <string name="settings_sound_music_stream_title">음악 스트림</string>
@@ -3265,6 +3285,7 @@
     <string name="sound_ui_event_money_increase">입금</string>
     <string name="sound_ui_event_offer_received">인벤토리 제안</string>
     <string name="sound_ui_event_preview_cd">%1$s 미리 듣기</string>
+    <string name="sound_ui_event_radar_alert">레이더 알림</string>
     <string name="sound_ui_event_snapshot_shutter">스냅샷 셔터</string>
     <string name="sound_ui_event_teleport">텔레포트</string>
     <string name="sound_ui_event_vip_friend_im">VIP 친구 IM</string>

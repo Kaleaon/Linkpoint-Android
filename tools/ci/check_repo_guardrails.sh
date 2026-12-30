@@ -76,6 +76,10 @@
 #  20. Rejects direct ${{ ... }} expression interpolation inside run: shell blocks
 #      across .github/workflows/*.yml and .github/actions/*/action.yml so dynamic
 #      values are passed through step env: bindings or runner environment variables.
+#  21. Rejects `{ ... } ... | tee` piped subshells in .github/workflows/*.yml and
+#      .github/actions/*/action.yml run: blocks that assign a shell variable inside
+#      the subshell and reference it in the parent shell after the pipe (which
+#      silently drops non-zero exit codes updated inside the subshell).
 
 set -euo pipefail
 
@@ -113,6 +117,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/provision_physical_device_lab.sh"
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/merge_strings_xml.py"
     "tools/ci/merge_verification_metadata_xml.py"
@@ -2023,6 +2028,7 @@ sensitive_policy_path = File.join(repo_root, ".github", "sensitive-paths.json")
 codeowners_path = File.join(repo_root, ".github", "CODEOWNERS")
 owner_re = /\A@[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?\z/
 expected_codeowners = {}
+expected_unowned_codeowners = {}
 
 if !File.exist?(sensitive_policy_path)
   errors << "sensitive-paths.json: required file .github/sensitive-paths.json is missing"
@@ -2091,6 +2097,27 @@ else
             end
           end
         end
+        if cfg.key?("exclude_paths")
+          exclude_paths = cfg["exclude_paths"]
+          if !exclude_paths.is_a?(Array)
+            errors << "sensitive-paths.json: category #{cat_name.inspect} exclude_paths must be an array of path strings"
+          else
+            seen_excludes_in_cat = {}
+            exclude_paths.each do |ep|
+              if !ep.is_a?(String) || ep.strip.empty? || ep != ep.strip || ep.start_with?("/") || ep.match?(/\s/)
+                errors << "sensitive-paths.json: category #{cat_name.inspect} has invalid exclude_paths pattern #{ep.inspect}"
+                next
+              end
+              if seen_excludes_in_cat[ep]
+                errors << "sensitive-paths.json: category #{cat_name.inspect} has duplicate exclude_paths pattern #{ep.inspect}"
+                next
+              end
+              seen_excludes_in_cat[ep] = true
+              co_pattern = ep.start_with?("**/") ? ep : "/#{ep}"
+              expected_unowned_codeowners[co_pattern] = true
+            end
+          end
+        end
       end
 
       sec_paths = categories.dig("security", "paths")
@@ -2138,23 +2165,33 @@ if !File.exist?(codeowners_path)
   errors << "CODEOWNERS: required file .github/CODEOWNERS is missing"
 else
   actual_codeowners = {}
+  actual_unowned_codeowners = {}
+  seen_unowned_codeowner = false
   File.readlines(codeowners_path, chomp: true, encoding: "UTF-8").each_with_index do |raw_line, idx|
     line_no = idx + 1
     stripped = raw_line.strip
     next if stripped.empty? || stripped.start_with?("#")
 
     tokens = stripped.split(/\s+/)
-    if tokens.length < 2
-      errors << "CODEOWNERS:#{line_no}: entry must specify a path pattern and at least one @owner (got #{stripped.inspect})"
+    pattern = tokens[0]
+    if tokens.length == 1
+      seen_unowned_codeowner = true
+      if actual_codeowners.key?(pattern) || actual_unowned_codeowners.key?(pattern)
+        errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
+      else
+        actual_unowned_codeowners[pattern] = true
+      end
       next
     end
-    pattern = tokens[0]
+    if seen_unowned_codeowner
+      errors << "CODEOWNERS:#{line_no}: owned pattern #{pattern.inspect} must not appear after ownerless exclusion override(s)"
+    end
     owners = tokens[1..]
     invalid_owners = owners.reject { |o| o.match?(owner_re) }
     unless invalid_owners.empty?
       errors << "CODEOWNERS:#{line_no}: invalid owner handle(s) #{invalid_owners.inspect} for pattern #{pattern.inspect}"
     end
-    if actual_codeowners.key?(pattern)
+    if actual_codeowners.key?(pattern) || actual_unowned_codeowners.key?(pattern)
       errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
     else
       actual_codeowners[pattern] = owners
@@ -2172,6 +2209,16 @@ else
     actual_codeowners.each_key do |pattern|
       unless expected_codeowners.key?(pattern)
         errors << "CODEOWNERS: unexpected pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
+      end
+    end
+    expected_unowned_codeowners.each_key do |pattern|
+      unless actual_unowned_codeowners.key?(pattern)
+        errors << "CODEOWNERS: missing ownerless exclusion pattern #{pattern.inspect} required by .github/sensitive-paths.json"
+      end
+    end
+    actual_unowned_codeowners.each_key do |pattern|
+      unless expected_unowned_codeowners.key?(pattern)
+        errors << "CODEOWNERS: unexpected ownerless pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
       end
     end
   end
@@ -2478,7 +2525,7 @@ else
         match.start_with?('"') ? match : (match.include?("\n") ? "\n" * match.count("\n") : " ")
       end
     end
-    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-library|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
+    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
     discovered_android_library_modules = []
     settings_path = File.join(repo_root, "settings.gradle.kts")
     if File.file?(settings_path)
@@ -4017,7 +4064,122 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
-# 8a. Reject direct ${{ ... }} expression interpolation inside run: blocks across workflows and composite actions.
+# 8a. Reject direct ${{ ... }} expression interpolation and piped-subshell variable leaks inside run: blocks across workflows and composite actions.
+strip_shell_comment = lambda do |line|
+  in_single = false
+  in_double = false
+  escaped = false
+  out = +""
+  line.each_char.with_index do |ch, idx|
+    if escaped
+      out << ch
+      escaped = false
+      next
+    end
+    if ch == "\\" && !in_single
+      out << ch
+      escaped = true
+      next
+    end
+    if ch == "'" && !in_double
+      in_single = !in_single
+      out << ch
+      next
+    end
+    if ch == '"' && !in_single
+      in_double = !in_double
+      out << ch
+      next
+    end
+    if ch == "#" && !in_single && !in_double && (idx == 0 || line[idx - 1] =~ /\s/)
+      break
+    end
+    out << ch
+  end
+  out
+end
+
+var_referenced_in_line = lambda do |code, var|
+  return true if code.match?(/(?<!\\)\$#{Regexp.escape(var)}(?![A-Za-z0-9_])/)
+  return true if code.match?(/(?<!\\)\$\{#{Regexp.escape(var)}(?:[^A-Za-z0-9_}]|\})/)
+
+  code.scan(/\(\((.*?)\)\)/).any? { |expr| expr[0].match?(/\b#{Regexp.escape(var)}\b/) }
+end
+
+extract_subshell_assigned_vars = lambda do |body_lines|
+  assigned = []
+  body_lines.each do |raw_line|
+    code = strip_shell_comment.call(raw_line)
+    next if code.strip.empty?
+    next if code.match?(/^\s*local\b/)
+    next if code.match?(/^\s*for\s+[A-Za-z_][A-Za-z0-9_]*\s+in\b/)
+
+    code.scan(/(?:^|[;&|]\s*|(?:then|else|do)\s+)(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(?!=)([^\s;&|}]*(?:"[^"]*"|'[^']*'|[^\s;&|}])*)\s*(?:$|[;&|}])/) do |var_name, _rhs|
+      assigned << var_name unless assigned.include?(var_name)
+    end
+  end
+  assigned
+end
+
+find_piped_tee_subshell_leaks = lambda do |run_script|
+  lines = run_script.lines.map(&:chomp)
+  piped_blocks = []
+  brace_stack = []
+
+  lines.each_with_index do |raw_line, idx|
+    code = strip_shell_comment.call(raw_line)
+    next if code.strip.empty?
+
+    if code =~ /^\s*\{(.*)\}\s*(?:[0-9]*>&[0-9]+|[0-9]*>[^|]+|\s)*(?:\|\&|\|)\s*(?:[^|#]*\s)?tee(?:\s|$)/
+      piped_blocks << { body: [Regexp.last_match(1)], end_idx: idx }
+      next
+    end
+
+    if code.match?(/(?:^|[;&|]\s*|\)\s*|(?:then|else|do)\s+)\{\s*$/)
+      brace_stack << idx
+      next
+    end
+
+    if code =~ /^\s*\}(.*)$/
+      rest = Regexp.last_match(1)
+      start_idx = brace_stack.pop
+      next if start_idx.nil?
+
+      if rest.match?(/^\s*(?:[0-9]*>&[0-9]+|[0-9]*>[^|]+|\s)*(?:\|\&|\|)\s*(?:[^|#]*\s)?tee(?:\s|$)/)
+        piped_blocks << { body: lines[(start_idx + 1)...idx], end_idx: idx }
+      end
+    end
+  end
+
+  leaked = []
+  piped_blocks.each do |block|
+    active_vars = extract_subshell_assigned_vars.call(block[:body])
+    next if active_vars.empty?
+
+    lines[(block[:end_idx] + 1)..-1].each do |after_raw|
+      after_code = strip_shell_comment.call(after_raw)
+      next if after_code.strip.empty?
+
+      active_vars.dup.each do |var|
+        if after_code =~ /^\s*(?:export\s+)?#{Regexp.escape(var)}=(?!=)(.*)$/
+          rhs = Regexp.last_match(1)
+          if var_referenced_in_line.call(rhs, var)
+            leaked << var unless leaked.include?(var)
+          else
+            active_vars.delete(var)
+          end
+          next
+        end
+        if var_referenced_in_line.call(after_code, var)
+          leaked << var unless leaked.include?(var)
+        end
+      end
+    end
+  end
+
+  leaked
+end
+
 (workflow_paths + action_paths).each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
   doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
@@ -4040,10 +4202,17 @@ end
       next unless step.is_a?(Hash)
 
       run_script = step["run"]
-      next unless run_script.is_a?(String) && run_script.include?("${{")
+      next unless run_script.is_a?(String)
 
       step_label = step["name"] || "step ##{idx + 1}"
-      errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+      if run_script.include?("${{")
+        errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+      end
+
+      leaked_vars = find_piped_tee_subshell_leaks.call(run_script)
+      unless leaked_vars.empty?
+        errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): `{ ... } | tee` piped subshell assigns #{leaked_vars.join(", ")} inside the subshell and references it in the parent shell after the pipe; move initialization and exit inside the piped `{ ... }` block so `set -o pipefail` propagates failures"
+      end
     end
   end
 end
@@ -4862,6 +5031,29 @@ unless ruleset_only
             check_pdl_no_secrets.call(job, "job #{job_id_s}", expected_build_jobs.key?(job_id_s))
 
             if expected_build_jobs.key?(job_id_s)
+              raw_build_needs = job["needs"]
+              build_needs_list = case raw_build_needs
+                                 when Array then raw_build_needs.map(&:to_s)
+                                 when String then [raw_build_needs]
+                                 else []
+                                 end
+              unless build_needs_list.include?(expected_preflight_job)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must declare needs including #{expected_preflight_job} (got #{raw_build_needs.inspect})"
+              end
+
+              build_if = job["if"].to_s.strip
+              unless build_if.include?("needs.ftl-preflight.outputs.ftl_configured == 'true'")
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must gate scheduled runs on needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+              end
+              if build_if.match?(/needs\.ftl-preflight\.outputs\.ftl_configured\s*==\s*'true'[^&]*\|\|[^&]*(?:github\.event_name\s*==\s*'schedule'|github\.event_name\s*!=\s*'workflow_dispatch')/) ||
+                 build_if.match?(/(?:github\.event_name\s*==\s*'schedule'|github\.event_name\s*!=\s*'workflow_dispatch')[^&]*\|\|[^&]*needs\.ftl-preflight\.outputs\.ftl_configured\s*==\s*'true'/)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must not allow schedule runs to bypass needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+              end
+              if build_if.include?("inputs.build_only_if_unconfigured") &&
+                 !build_if.match?(/github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*inputs\.build_only_if_unconfigured\s*==\s*true/)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build_only_if_unconfigured bypass must be strictly scoped to github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true (got #{job["if"].inspect})"
+              end
+
               expected_abi_flag = expected_build_jobs[job_id_s]
               build_scripts = job_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
               unless build_scripts.include?(expected_abi_flag) && build_scripts.include?("--dependency-verification=strict")
@@ -5483,6 +5675,30 @@ for category, patterns in policy.items():
                 f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark {sample!r} sensitive for pattern {pattern!r} ({category})."
             )
 
+exclude_pattern_count = 0
+for category, exclude_patterns in policy.exclude_paths.items():
+    for pattern in exclude_patterns:
+        exclude_pattern_count += 1
+        sample = sample_path_for_pattern(pattern)
+        if not sensitive_paths.path_matches_pattern(sample, pattern):
+            errors.append(
+                f"check_repo_guardrails error: sensitive_paths.path_matches_pattern failed for exclude sample {sample!r} (pattern {pattern!r} in {category!r})."
+            )
+            continue
+        if audit_open_prs.is_protected_path(sample, repo_root=repo_root, policy_path=policy_file):
+            errors.append(
+                f"check_repo_guardrails error: audit_open_prs.is_protected_path unexpectedly protected excluded sample {sample!r} (pattern {pattern!r} in {category!r})."
+            )
+        classification = detect_ci_changes.classify_sensitive_paths(
+            [sample],
+            repo_root=str(repo_root),
+            policy_path=policy_file,
+        )
+        if classification["sensitive"]:
+            errors.append(
+                f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths unexpectedly marked excluded sample {sample!r} sensitive (pattern {pattern!r} in {category!r})."
+            )
+
 security_patterns = policy.get("security", [])
 skip_dirs = {".git", ".gradle", "build", ".idea"}
 gradle_scripts: list[str] = []
@@ -5525,6 +5741,20 @@ for script_path in gradle_scripts:
         errors.append(
             f"check_repo_guardrails error: .github/sensitive-paths.json: security category must protect Gradle script {script_path!r} (add it to categories.security.paths and .github/CODEOWNERS)."
         )
+        continue
+    if not audit_open_prs.is_protected_path(script_path, repo_root=repo_root, policy_path=policy_file):
+        errors.append(
+            f"check_repo_guardrails error: audit_open_prs.is_protected_path did not protect Gradle script {script_path!r}."
+        )
+    classification = detect_ci_changes.classify_sensitive_paths(
+        [script_path],
+        repo_root=str(repo_root),
+        policy_path=policy_file,
+    )
+    if not classification["sensitive"] or "security" not in classification["sensitive_categories"]:
+        errors.append(
+            f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark Gradle script {script_path!r} sensitive under security."
+        )
 
 if errors:
     for err in errors:
@@ -5532,7 +5762,7 @@ if errors:
     sys.exit(1)
 
 print(
-    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
+    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) and {exclude_pattern_count} exclusion pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
 )
 ' "$REPO_ROOT"
 
@@ -5835,7 +6065,7 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
 
 
 android_library_plugin_re = re.compile(
-    r"\b(?:id\s*\(\s*\"(?:linkpoint\.android-library|com\.android\.library)\"\s*\)"
+    r"\b(?:id\s*\(\s*\"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)\"\s*\)"
     r"|alias\s*\(\s*libs\.plugins\.android\.library\s*\))"
 )
 non_android_library_modules = {
@@ -5866,12 +6096,21 @@ if settings_file.is_file():
                 module_specs.append(build_module_spec(dir_name))
 
 convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+robolectric_convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
+compose_convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt"
 convention_plugin_checked = False
+robolectric_convention_plugin_checked = False
+compose_convention_plugin_checked = False
 convention_plugin_required_tokens = (
     ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-    ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
+    ("DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE / 512m)"),
     ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
     ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
+    ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
+)
+robolectric_convention_plugin_required_tokens = (
+    ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+    ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
     ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
     ("linkpoint.robolectric-test-limiter", "shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)"),
 )
@@ -5908,8 +6147,19 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
             )
 
-    uses_android_library_convention = bool(
-        re.search(r"\bid\s*\(\s*\"linkpoint\.android-(?:compose-)?library\"\s*\)", stripped)
+    uses_base_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped)
+    )
+    uses_robolectric_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-library-robolectric\"\s*\)", stripped)
+    )
+    uses_compose_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-compose-library\"\s*\)", stripped)
+    )
+    uses_android_library_convention = (
+        uses_base_library_convention
+        or uses_robolectric_library_convention
+        or uses_compose_library_convention
     )
     if uses_android_library_convention:
         if not convention_plugin_checked:
@@ -5924,7 +6174,7 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", plugin_stripped):
                     line_no = plugin_stripped.count("\n", 0, hardcoded_2g.start()) + 1
                     errors.append(
-                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 1536m default."
+                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 512m default."
                     )
                 plugin_do_first_spans = find_do_first_spans(plugin_stripped)
                 for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", plugin_stripped):
@@ -5940,6 +6190,51 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                         errors.append(
                             f"check_repo_guardrails error: {convention_plugin_rel}: missing required {label}."
                         )
+                if "\"linkpoint.robolectric-test-limiter\"" in plugin_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {convention_plugin_rel}: pure-JVM Android library base plugin must not apply linkpoint.robolectric-test-limiter."
+                    )
+        if uses_compose_library_convention and not compose_convention_plugin_checked:
+            compose_convention_plugin_checked = True
+            compose_plugin_file = repo_root / compose_convention_plugin_rel
+            if not compose_plugin_file.is_file():
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-compose-library but {compose_convention_plugin_rel} is missing."
+                )
+            else:
+                compose_stripped = strip_gradle_comments(compose_plugin_file.read_text(encoding="utf-8"))
+                if "\"linkpoint.android-library-robolectric\"" not in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library-robolectric plugin."
+                    )
+        if (uses_robolectric_library_convention or uses_compose_library_convention) and not robolectric_convention_plugin_checked:
+            robolectric_convention_plugin_checked = True
+            robo_plugin_file = repo_root / robolectric_convention_plugin_rel
+            if not robo_plugin_file.is_file():
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-library-robolectric but {robolectric_convention_plugin_rel} is missing."
+                )
+            else:
+                robo_stripped = strip_gradle_comments(robo_plugin_file.read_text(encoding="utf-8"))
+                for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", robo_stripped):
+                    line_no = robo_stripped.count("\n", 0, hardcoded_2g.start()) + 1
+                    errors.append(
+                        f"check_repo_guardrails error: {robolectric_convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 1536m default."
+                    )
+                robo_do_first_spans = find_do_first_spans(robo_stripped)
+                for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", robo_stripped):
+                    pos = match.start()
+                    if not any(start <= pos < end for start, end in robo_do_first_spans):
+                        line_no = robo_stripped.count("\n", 0, pos) + 1
+                        errors.append(
+                            f"check_repo_guardrails error: {robolectric_convention_plugin_rel}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+                        )
+                for token, label in robolectric_convention_plugin_required_tokens:
+                    needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
+                    if needle not in robo_stripped:
+                        errors.append(
+                            f"check_repo_guardrails error: {robolectric_convention_plugin_rel}: missing required {label}."
+                        )
     else:
         for token, label in required_tokens:
             needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
@@ -5951,12 +6246,15 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
     verified_modules.append((module_name, rel_path))
 
 android_plugin_re = re.compile(
-    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library|test)|linkpoint\.android-(?:compose-)?library)\"\s*\)"
+    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library|test)|linkpoint\.android-(?:compose-)?library(?:-robolectric)?)\"\s*\)"
     r"|alias\s*\(\s*libs\.plugins\.android\.(?:application|library|test)\s*\))"
 )
 robolectric_limiter_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.robolectric-test-limiter\"\s*\)")
-android_library_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-(?:compose-)?library\"\s*\)")
+android_library_base_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)")
+android_library_robolectric_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-library-robolectric\"\s*\)")
+android_compose_library_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-compose-library\"\s*\)")
 verified_test_limiter_modules: list[str] = []
+verified_pure_jvm_modules: list[str] = []
 
 for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
     module_dir = build_file.parent
@@ -5969,22 +6267,31 @@ for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
         continue
     rel_build = build_file.relative_to(repo_root).as_posix()
     has_direct_limiter = bool(robolectric_limiter_re.search(stripped_module))
-    has_convention_plugin = bool(android_library_convention_re.search(stripped_module))
-    if has_convention_plugin:
-        plugin_file = repo_root / convention_plugin_rel
-        if not plugin_file.is_file():
+    has_base_convention = bool(android_library_base_convention_re.search(stripped_module))
+    has_robolectric_convention = bool(android_library_robolectric_convention_re.search(stripped_module))
+    has_compose_convention = bool(android_compose_library_convention_re.search(stripped_module))
+    if has_base_convention and not has_robolectric_convention and not has_compose_convention:
+        if has_direct_limiter:
             errors.append(
-                f"check_repo_guardrails error: {rel_build}: applies linkpoint.android-library but {convention_plugin_rel} is missing."
+                f"check_repo_guardrails error: {rel_build}: pure-JVM Android library should not apply id(\"linkpoint.robolectric-test-limiter\") directly; opt into id(\"linkpoint.android-library-robolectric\") if Robolectric is required."
+            )
+        verified_pure_jvm_modules.append(f":{module_dir.name}")
+        continue
+    if has_robolectric_convention or has_compose_convention:
+        robo_plugin_file = repo_root / robolectric_convention_plugin_rel
+        if not robo_plugin_file.is_file():
+            errors.append(
+                f"check_repo_guardrails error: {rel_build}: applies linkpoint.android-library-robolectric but {robolectric_convention_plugin_rel} is missing."
             )
         else:
-            plugin_stripped = strip_gradle_comments(plugin_file.read_text(encoding="utf-8"))
-            if "\"linkpoint.robolectric-test-limiter\"" not in plugin_stripped:
+            robo_plugin_stripped = strip_gradle_comments(robo_plugin_file.read_text(encoding="utf-8"))
+            if "\"linkpoint.robolectric-test-limiter\"" not in robo_plugin_stripped:
                 errors.append(
-                    f"check_repo_guardrails error: {convention_plugin_rel}: missing required shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)."
+                    f"check_repo_guardrails error: {robolectric_convention_plugin_rel}: missing required shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)."
                 )
     elif not has_direct_limiter:
         errors.append(
-            f"check_repo_guardrails error: {rel_build}: Android module with src/test must apply id(\"linkpoint.robolectric-test-limiter\") (directly or via id(\"linkpoint.android-library\"))."
+            f"check_repo_guardrails error: {rel_build}: Android module with src/test must apply id(\"linkpoint.robolectric-test-limiter\") (directly or via id(\"linkpoint.android-library-robolectric\"))."
         )
     verified_test_limiter_modules.append(f":{module_dir.name}")
 
@@ -6002,6 +6309,11 @@ for module_name, rel_path in verified_modules:
 if verified_test_limiter_modules:
     joined_limiter_modules = ", ".join(verified_test_limiter_modules)
     print(
-        f"[check_repo_guardrails] OK: Android modules with src/test apply linkpoint.robolectric-test-limiter ({joined_limiter_modules})."
+        f"[check_repo_guardrails] OK: Robolectric Android modules with src/test apply linkpoint.robolectric-test-limiter ({joined_limiter_modules})."
+    )
+if verified_pure_jvm_modules:
+    joined_pure_jvm_modules = ", ".join(verified_pure_jvm_modules)
+    print(
+        f"[check_repo_guardrails] OK: Pure-JVM Android library modules omit linkpoint.robolectric-test-limiter ({joined_pure_jvm_modules})."
     )
 ' "$REPO_ROOT"

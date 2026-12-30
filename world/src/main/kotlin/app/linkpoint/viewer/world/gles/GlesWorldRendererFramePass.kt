@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ThermalHeadroomTier
+import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
 internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
@@ -297,6 +298,19 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             categoryBeaconCollector.clear()
             emptyList()
         }
+    session.scene.captureObjectUpdateBlips = effectiveFilter.showObjectUpdates
+    val frameObjectUpdateBlips: List<app.linkpoint.core.scene.ObjectUpdateBlip> =
+        if (!effectiveFilter.showObjectUpdates) {
+            session.scene.clearObjectUpdateBlips()
+            objectUpdateBlipScratch.clear()
+            emptyList()
+        } else if (cubemap != null) {
+            objectUpdateBlipScratch.clear()
+            emptyList()
+        } else {
+            val _ = session.scene.collectActiveObjectUpdateBlips(lastFrameNanos, objectUpdateBlipScratch)
+            objectUpdateBlipScratch
+        }
     if (cubemap != null) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glClearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1f)
@@ -436,7 +450,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 nowNanos = frameTimeNanos,
                 forceImmediate = forceScaleUpdate,
             )
-        val thermalThrottling = isThermalThrottling
+        val thermalThrottling = effectiveThermalThrottling
         val postProcessingSupported =
             isEs3 && !fboBroken && softwareRendererCaps.allowOffscreenPostProcessing && !pictureInPictureMode
         val allowOptionalPost = softwareRendererCaps.allowOffscreenPostProcessing &&
@@ -469,7 +483,15 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         )
         val activeSsaoQuality = resolvedQualityPost.ssaoQuality
         val activeSsrEnabled = resolvedQualityPost.ssrEnabled
-        val activeAdaptiveExposure = adaptiveExposureEnabled
+        val activeAdaptiveExposure = resolveGlesAdaptiveExposureEnabled(
+            requestedEnabled = adaptiveExposureEnabled,
+            isEs3 = isEs3,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = thermalThrottling,
+            deviceTier = deviceTier,
+            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+        )
         val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
         val depthTexUnsupported = post?.isDepthTexUnsupported == true
         val wantVisionSphere = isVisionSphereRenderActive()
@@ -635,6 +657,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             directToneMap = sceneColorSpace.directToneMap,
             categoryBeacons = frameCategoryBeacons,
             allowScreenSpaceOverlays = true,
+            objectUpdateBlips = frameObjectUpdateBlips,
         )
         if (usePostComposite) {
             val liveDofTargetDistance = if (wantDofDepth) {
@@ -769,6 +792,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     directToneMap: Boolean,
     categoryBeacons: List<CategoryBeacon>,
     allowScreenSpaceOverlays: Boolean = true,
+    objectUpdateBlips: List<app.linkpoint.core.scene.ObjectUpdateBlip> = emptyList(),
 ) {
     GLES20.glViewport(vx, vy, vw, vh)
     viewCamPos[0] = pose.eye.x
@@ -1540,6 +1564,12 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
     }
+    if (effectiveFilter.showWireframe &&
+        cubemapPoseOverride == null &&
+        GlesGeometryBuilder.wireframeGpuBytesRevision != lastReconciledWireframeBytesRevision
+    ) {
+        reconcileWireframeGpuMemoryAccounting(evictOverflow = true)
+    }
 
     // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
     val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
@@ -1601,13 +1631,18 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
                     ?.let { meshes.peek(it.assetId)?.faces }
             },
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            budgetTier = currentBudget.tier,
         )
     }
 
     // 6. Particles & 3D sky beacons
     val effectsBudget = resolveEffectsBudget()
     val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
-    if (particleBatches.isNotEmpty || activeBeacon != null || categoryBeacons.isNotEmpty()) {
+    val activeObjectUpdateBlips = if (cubemapPoseOverride != null) emptyList() else objectUpdateBlips
+    if (particleBatches.isNotEmpty || activeBeacon != null || categoryBeacons.isNotEmpty() || activeObjectUpdateBlips.isNotEmpty()) {
         val allowParticleSoftDepth =
             shouldUseGlesParticleSoftDepthFade(
                 isEs3 = es3Pipeline,
@@ -1680,6 +1715,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             cameraFar = CAMERA_FAR,
             sceneDepthTexId = particleDepthTexId,
             softFadeDistance = app.linkpoint.viewer.world.ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS,
+            objectUpdateBlips = activeObjectUpdateBlips,
+            nowNanos = lastFrameNanos,
         )
     }
 
@@ -1690,6 +1727,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         !studioOverride &&
         effectsBudget.allowWeather &&
         weatherFrame.isPrecipitationVisible &&
+        !weatherFrame.underwater &&
+        !WeatherRenderer.isCameraUnderwater(viewCamPos[2], lighting.waterHeight) &&
         softwareRendererCaps.allowOffscreenPostProcessing &&
         isGlesOptionalPostAllowed(
             batterySaverEnabled = effectiveBatterySaver,
@@ -1708,6 +1747,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             maxDropCount = effectsBudget.maxWeatherDrops,
             linearOutput = linearSceneOutput,
             counters = frameCounters,
+            waterHeight = lighting.waterHeight,
         )
     }
 

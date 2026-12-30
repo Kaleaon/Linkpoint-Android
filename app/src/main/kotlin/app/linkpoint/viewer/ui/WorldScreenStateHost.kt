@@ -752,6 +752,7 @@ internal class WorldScreenState(
     var nearbyAvatarComplexity by mutableStateOf(host.nearbyAvatarComplexity.value)
     var showLookAtCrosshairs by mutableStateOf(false)
     var showLookAtLines by mutableStateOf(false)
+    var showSelectionBeam by mutableStateOf(true)
     var effectiveShowChatBubbles by mutableStateOf(true)
     var effectiveShowVoiceCaptionBubbles by mutableStateOf(false)
     var effectiveShowEdgeVoiceCaptionPills by mutableStateOf(false)
@@ -1138,6 +1139,7 @@ internal class WorldScreenState(
     }
 
     fun enterHud2dEditLayoutMode() {
+        clearHudLoupeSession()
         applyOverlayState(currentOverlayState().enterHud2dEditLayoutMode(), nextPick = null)
     }
 
