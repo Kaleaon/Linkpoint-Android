@@ -172,6 +172,10 @@ class GlesWorldRenderer(
     internal var softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT
     internal val useEs3Pipeline: Boolean
         get() = glContext.isEs3 && softwareRendererCaps.allowEs3ShaderPipeline
+
+    internal fun effectiveTerrainMaxTextureDimension(
+        caps: GlesSoftwareRendererCapabilities = softwareRendererCaps,
+    ): Int = minOf(caps.maxTerrainArrayDimension, textureFetcher.maxDimension).coerceAtLeast(1)
     internal var shaders: GlesShaderLibrary? = null
     internal val uniformBuffers = GlesUniformBuffers()
     internal val drawShadowState = GlesDrawShadowState()
@@ -1622,7 +1626,10 @@ class GlesWorldRenderer(
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()
-                envPasses?.updateDeviceTier(tier)
+                envPasses?.updateDeviceTier(
+                    tier = tier,
+                    maxTextureDimension = effectiveTerrainMaxTextureDimension(),
+                )
                 shaders?.updateWarmupPolicy(deviceTier = tier, shadowDetail = shadowDetail)
                 textures?.updateDeviceTier(tier)
                 skyIblManager?.updateDeviceTier(tier)

@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.viewer.world.gles.GlesAnisotropyPolicy
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesTextureGlOps
+import app.linkpoint.viewer.world.gles.ensureDefaultTerrainArrays
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -80,6 +82,8 @@ class GlesTerrainPbrArraysAndPruningTest {
         private val nextId = AtomicInteger(500)
         val created = ArrayList<Triple<Int, Int, Boolean>>() // (handle, dimension, isSrgb)
         val createdLevels = ArrayList<Int>()
+        val createdAnisotropies = ArrayList<Pair<Int, Float>>() // (handle, anisotropy)
+        val anisotropyUpdates = ArrayList<Pair<Int, Float>>() // (handle, anisotropy)
         val deleted = ArrayList<Int>()
         val uploads = ArrayList<UploadedSlice>()
         val mipmapped = ArrayList<Int>()
@@ -88,11 +92,17 @@ class GlesTerrainPbrArraysAndPruningTest {
             dim: Int,
             levels: Int,
             srgb: Boolean,
+            anisotropy: Float,
         ): Int {
             val handle = nextId.getAndIncrement()
             created += Triple(handle, dim, srgb)
             createdLevels += levels
+            createdAnisotropies += handle to anisotropy
             return handle
+        }
+
+        override fun setArrayAnisotropy(textureId: Int, anisotropy: Float) {
+            anisotropyUpdates += textureId to anisotropy
         }
 
         override fun uploadSlice(
@@ -132,6 +142,7 @@ class GlesTerrainPbrArraysAndPruningTest {
         isEs3: Boolean,
         http: Http = stubHttp,
         capability: () -> String? = { null },
+        maxTextureAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
     ): CacheHarness {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val pool = SharedRenderResourcePool()
@@ -141,6 +152,7 @@ class GlesTerrainPbrArraysAndPruningTest {
             fetcher = fetcher,
             isEs3 = isEs3,
             sharedPool = pool,
+            maxTextureAnisotropy = maxTextureAnisotropy,
             uploadOverride = { _, data ->
                 GlesTexture(
                     glId = nextGlId.getAndIncrement(),
@@ -1536,6 +1548,282 @@ class GlesTerrainPbrArraysAndPruningTest {
             assertTrue("Software renderer must never allocate terrain PBR 2D arrays", glOps.created.isEmpty())
         } finally {
             harness.close()
+        }
+    }
+
+    @Test
+    fun initRespectsTextureFetcherMaxDimensionOnStandardAndHighEndTiers() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val harness = createCacheHarness(isEs3 = true)
+            val glOps = FakeTerrainArrayGlOps()
+            try {
+                harness.fetcher.updateMaxDimension(256)
+                val env = GlesEnvironmentPasses(
+                    textures = harness.cache,
+                    isEs3 = true,
+                    deviceTier = tier,
+                    terrainArrayGlOps = glOps,
+                )
+                assertEquals(
+                    "tier=$tier should clamp terrainPbrArrayDimension to 256 when textureFetcher.maxDimension=256",
+                    TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
+                    env.terrainPbrArrayDimension,
+                )
+                assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainSliceCache.currentDim)
+                assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainPbrUploader.dim)
+            } finally {
+                harness.close()
+            }
+        }
+    }
+
+    @Test
+    fun loweringMaxTextureDimensionAndFlushingReallocatesTerrainArraysAt256AndCanRestore512() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            harness.fetcher.updateMaxDimension(512)
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.HIGH_END,
+                terrainArrayGlOps = glOps,
+            )
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION, env.terrainPbrArrayDimension)
+
+            val texId = UUID.randomUUID()
+            harness.pool.putTexture(texId, solidRgba(8, 120, 160, 80))
+            val region = terrainInfo(detailTextureIds = listOf(texId, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+            assertEquals(1, glOps.created.size)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION, glOps.created.single().second)
+            val initialHandle = glOps.created.single().first
+
+            // Simulate user lowering maxTextureDimension to 256 and flushing textures.
+            harness.fetcher.updateMaxDimension(256)
+            env.resetTerrainPbrCaches()
+            env.updateDeviceTier(
+                tier = DeviceTier.HIGH_END,
+                maxTextureDimension = harness.fetcher.maxDimension,
+            )
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainPbrArrayDimension)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainSliceCache.currentDim)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainPbrUploader.dim)
+            assertTrue("Flushing must delete prior 512px array handle", initialHandle in glOps.deleted)
+
+            // Next terrain pass reallocates at 256px.
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L)
+            assertEquals(2, glOps.created.size)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, glOps.created.last().second)
+
+            // Raising maxTextureDimension back to 512 and flushing restores 512px arrays.
+            harness.fetcher.updateMaxDimension(512)
+            env.resetTerrainPbrCaches()
+            env.updateDeviceTier(
+                tier = DeviceTier.HIGH_END,
+                maxTextureDimension = harness.fetcher.maxDimension,
+            )
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION, env.terrainPbrArrayDimension)
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 3_000_000L)
+            assertEquals(3, glOps.created.size)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION, glOps.created.last().second)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun deviceTierUpgradeRespectsActiveTextureFetcherMaxDimensionCap() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            harness.fetcher.updateMaxDimension(256)
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = glOps,
+            )
+            assertFalse(env.useTerrainPbrArrays)
+
+            env.updateDeviceTier(
+                tier = DeviceTier.HIGH_END,
+                maxTextureDimension = harness.fetcher.maxDimension,
+            )
+            assertTrue(env.useTerrainPbrArrays)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainPbrArrayDimension)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainSliceCache.currentDim)
+            assertEquals(TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED, env.terrainPbrUploader.dim)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun setAnisotropyUpdatesResidentPbrArraysAppliesToFutureArraysAndThrottlesWithoutTouchingFallbacks() {
+        val harness = createCacheHarness(isEs3 = true, maxTextureAnisotropy = 8.0f)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.HIGH_END,
+                terrainArrayGlOps = glOps,
+            )
+            env.ensureDefaultTerrainArrays()
+            val fallbackHandles = setOf(
+                env.defaultDetailArrayTex,
+                env.defaultNormalArrayTex,
+                env.defaultMrArrayTex,
+                env.defaultEmissiveArrayTex,
+            )
+            assertEquals(4, fallbackHandles.size)
+            assertTrue(
+                "1x1 fallback arrays must be created with levels=1 and default 1.0f anisotropy",
+                glOps.createdAnisotropies.all { it.second == GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY },
+            )
+
+            // Setting initial anisotropy to 4x before PBR arrays exist stores state with zero GL updates.
+            assertTrue(env.setAnisotropy(4.0f))
+            assertEquals(4.0f, env.currentAnisotropy, 1e-6f)
+            assertTrue("No resident PBR arrays yet; fallbacks must not be touched", glOps.anisotropyUpdates.isEmpty())
+
+            // Redundant call with same clamped level returns false with zero GL calls.
+            assertFalse(env.setAnisotropy(4.0f))
+            assertTrue(glOps.anisotropyUpdates.isEmpty())
+
+            // Populate all four PBR channels (detail, normal, mr, emissive) so all 4 arrays are allocated.
+            val detailTex = UUID.randomUUID()
+            val normalTex = UUID.randomUUID()
+            val mrTex = UUID.randomUUID()
+            val emissiveTex = UUID.randomUUID()
+            val matId = UUID.randomUUID()
+            harness.pool.putTexture(detailTex, solidRgba(8, 180, 140, 100))
+            harness.pool.putTexture(normalTex, solidRgba(8, 128, 128, 255))
+            harness.pool.putTexture(mrTex, solidRgba(8, 255, 160, 0))
+            harness.pool.putTexture(emissiveTex, solidRgba(8, 220, 120, 40))
+            val material = GltfMaterial(
+                emissive = floatArrayOf(1f, 1f, 1f),
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to detailTex,
+                    TextureSlot.NORMAL to normalTex,
+                    TextureSlot.METALLIC_ROUGHNESS to mrTex,
+                    TextureSlot.EMISSIVE to emissiveTex,
+                ),
+            )
+            val region = terrainInfo(materialIds = listOf(matId, null, null, null))
+            env.updateTerrain(
+                h = Heightmap(),
+                info = region,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 1_000_000L,
+                requestMaterial = {},
+                peekMaterial = { id -> if (id == matId) material else null },
+                pbrEnabled = true,
+            )
+            val residentHandles = listOfNotNull(
+                env.terrainPbrUploader.detailArrayTex,
+                env.terrainPbrUploader.normalArrayTex,
+                env.terrainPbrUploader.mrArrayTex,
+                env.terrainPbrUploader.emissiveArrayTex,
+            )
+            assertEquals("All 4 PBR terrain arrays should be allocated", 4, residentHandles.size)
+            val createdByHandle = glOps.createdAnisotropies.toMap()
+            for (handle in residentHandles) {
+                assertEquals(
+                    "Newly created mipmapped PBR array handle=$handle should receive currentAnisotropy=4.0f",
+                    4.0f,
+                    createdByHandle.getValue(handle),
+                    1e-6f,
+                )
+            }
+
+            // Raise anisotropy above hardware max (16x -> clamped to 8x) and verify all 4 handles update.
+            assertTrue(env.setAnisotropy(16.0f))
+            assertEquals(8.0f, env.currentAnisotropy, 1e-6f)
+            assertEquals(residentHandles.map { it to 8.0f }, glOps.anisotropyUpdates)
+            assertTrue(
+                "1x1 fallback arrays must never receive setArrayAnisotropy calls",
+                glOps.anisotropyUpdates.none { it.first in fallbackHandles },
+            )
+
+            // Redundant call with 12x (still clamps to 8x) is a no-op.
+            glOps.anisotropyUpdates.clear()
+            assertFalse(env.setAnisotropy(12.0f))
+            assertTrue(glOps.anisotropyUpdates.isEmpty())
+
+            // Throttle down to 1x (e.g. thermal/battery saver) updates all 4 handles back to 1.0f.
+            assertTrue(env.setAnisotropy(1.0f))
+            assertEquals(1.0f, env.currentAnisotropy, 1e-6f)
+            assertEquals(residentHandles.map { it to 1.0f }, glOps.anisotropyUpdates)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun setAnisotropyIsSafeNoOpWhenUnsupportedOrPbrArraysDisabledOrMipmapsDisabled() {
+        // 1. Hardware does not support GL_EXT_texture_filter_anisotropic (maxTextureAnisotropy = 1.0f).
+        val noAnisoHarness = createCacheHarness(isEs3 = true, maxTextureAnisotropy = 1.0f)
+        val noAnisoOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = noAnisoHarness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.HIGH_END,
+                terrainArrayGlOps = noAnisoOps,
+            )
+            assertFalse(env.setAnisotropy(8.0f))
+            assertEquals(1.0f, env.currentAnisotropy, 1e-6f)
+            assertTrue(noAnisoOps.anisotropyUpdates.isEmpty())
+        } finally {
+            noAnisoHarness.close()
+        }
+
+        // 2. OpenGL ES 2.0 (useTerrainPbrArrays = false) and CONSTRAINED tier (useTerrainPbrArrays = false).
+        for ((isEs3, tier) in listOf(false to DeviceTier.HIGH_END, true to DeviceTier.CONSTRAINED)) {
+            val harness = createCacheHarness(isEs3 = isEs3, maxTextureAnisotropy = 8.0f)
+            val glOps = FakeTerrainArrayGlOps()
+            try {
+                val env = GlesEnvironmentPasses(
+                    textures = harness.cache,
+                    isEs3 = isEs3,
+                    deviceTier = tier,
+                    terrainArrayGlOps = glOps,
+                )
+                assertFalse(env.useTerrainPbrArrays)
+                assertTrue(env.setAnisotropy(4.0f))
+                assertEquals(4.0f, env.currentAnisotropy, 1e-6f)
+                assertTrue("No GL anisotropy updates when useTerrainPbrArrays is false", glOps.anisotropyUpdates.isEmpty())
+            } finally {
+                harness.close()
+            }
+        }
+
+        // 3. ES 3.0 with allowGpuMipmapGeneration = false (levels == 1): arrays never receive anisotropy > 1.0f.
+        val noMipHarness = createCacheHarness(isEs3 = true, maxTextureAnisotropy = 8.0f)
+        val noMipOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = noMipHarness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.HIGH_END,
+                terrainArrayGlOps = noMipOps,
+                allowGpuMipmapGeneration = false,
+            )
+            assertTrue(env.setAnisotropy(8.0f))
+            assertTrue(noMipOps.anisotropyUpdates.isEmpty())
+            val texId = UUID.randomUUID()
+            noMipHarness.pool.putTexture(texId, solidRgba(8, 120, 140, 160))
+            val region = terrainInfo(detailTextureIds = listOf(texId, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+            assertEquals(listOf(1), noMipOps.createdLevels)
+            assertEquals(listOf(1.0f), noMipOps.createdAnisotropies.map { it.second })
+            assertTrue(env.setAnisotropy(4.0f))
+            assertTrue(noMipOps.anisotropyUpdates.isEmpty())
+        } finally {
+            noMipHarness.close()
         }
     }
 }

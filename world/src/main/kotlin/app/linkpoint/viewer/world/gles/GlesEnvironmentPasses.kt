@@ -57,6 +57,7 @@ class GlesEnvironmentPasses(
     internal val allowGpuMipmapGeneration: Boolean = true,
     maxTerrainArrayDimension: Int = textures.maxTextureSize,
     internal val allowTerrainPbrArrays: Boolean = true,
+    maxTextureDimension: Int = textures.textureFetcher.maxDimension,
 ) {
     internal var currentDeviceTier: DeviceTier = deviceTier
 
@@ -151,8 +152,16 @@ class GlesEnvironmentPasses(
     internal val terrainArrayMaxDimensionCap: Int =
         minOf(textures.maxTextureSize, maxTerrainArrayDimension.coerceAtLeast(1))
     internal var terrainPbrArrayDimension: Int =
-        resolveTerrainPbrArrayDimension(deviceTier, terrainArrayMaxDimensionCap)
+        resolveTerrainPbrArrayDimension(
+            deviceTier,
+            minOf(terrainArrayMaxDimensionCap, maxTextureDimension.coerceAtLeast(1)),
+        )
         private set
+
+    /** Active hardware anisotropic filtering level applied to mipmapped terrain PBR arrays (`>= 1.0f`). */
+    var currentAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+        private set
+
     internal val terrainPbrState: TerrainPbrLayerState = TerrainPbrLayerState()
     internal val secondaryTrimCooldown: TerrainSecondaryTrimCooldown = TerrainSecondaryTrimCooldown()
     internal var lastTerrainUpdateNanos: Long = 0L
@@ -169,10 +178,28 @@ class GlesEnvironmentPasses(
             supportsSrgb8A8Mipmaps = isEs3 && allowGpuMipmapGeneration,
             stagingPool = createTerrainPbrStagingPool(deviceTier),
             createTexture = { dim, mipPlan ->
-                terrainArrayGlOps.createArrayTexture(dim, mipPlan.levels, srgb = false)
+                terrainArrayGlOps.createArrayTexture(
+                    dim = dim,
+                    levels = mipPlan.levels,
+                    srgb = false,
+                    anisotropy = if (textures.supportsAnisotropy && mipPlan.levels > 1) {
+                        currentAnisotropy
+                    } else {
+                        GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+                    },
+                )
             },
             createSrgbTexture = { dim, mipPlan ->
-                terrainArrayGlOps.createArrayTexture(dim, mipPlan.levels, srgb = supportsSrgb8A8)
+                terrainArrayGlOps.createArrayTexture(
+                    dim = dim,
+                    levels = mipPlan.levels,
+                    srgb = supportsSrgb8A8,
+                    anisotropy = if (textures.supportsAnisotropy && mipPlan.levels > 1) {
+                        currentAnisotropy
+                    } else {
+                        GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+                    },
+                )
             },
             bindTexture = { _, _ -> },
             uploadSlice = { texId, layer, dim, buf, _, callback ->
@@ -381,13 +408,34 @@ class GlesEnvironmentPasses(
     }
 
     /**
+     * Update hardware anisotropic filtering on all resident ES 3.0 terrain PBR texture arrays when
+     * the effective clamped level changes (matching [GlesTextureCache.setAnisotropy]), without
+     * reloading textures or recreating the GL context.
+     *
+     * Returns `true` when the active anisotropy level changed.
+     */
+    fun setAnisotropy(requestedLevel: Float): Boolean {
+        val clamped = GlesAnisotropyPolicy.clampAnisotropy(requestedLevel, textures.maxTextureAnisotropy)
+        if (clamped == currentAnisotropy) return false
+        currentAnisotropy = clamped
+        if (!textures.supportsAnisotropy || !useTerrainPbrArrays || !allowGpuMipmapGeneration) return true
+        val uploader: TerrainPbrArrayUploader<Int> = terrainPbrUploader
+        uploader.detailArrayTex?.takeIf { it != 0 }?.let { terrainArrayGlOps.setArrayAnisotropy(it, clamped) }
+        uploader.normalArrayTex?.takeIf { it != 0 }?.let { terrainArrayGlOps.setArrayAnisotropy(it, clamped) }
+        uploader.mrArrayTex?.takeIf { it != 0 }?.let { terrainArrayGlOps.setArrayAnisotropy(it, clamped) }
+        uploader.emissiveArrayTex?.takeIf { it != 0 }?.let { terrainArrayGlOps.setArrayAnisotropy(it, clamped) }
+        return true
+    }
+
+    /**
      * Recomputes tier-scaled particle, beacon, weather, and terrain texture dimension capacities
-     * for [tier] and releases any resident effect/staging buffers or oversized terrain textures so
-     * the next active frame reallocates at the new tier's limits.
+     * for [tier] and [maxTextureDimension] and releases any resident effect/staging buffers or
+     * oversized terrain textures so the next active frame reallocates at the new limits.
      */
     fun updateDeviceTier(
         tier: DeviceTier,
         hasCurrentGlContext: Boolean = true,
+        maxTextureDimension: Int = textures.textureFetcher.maxDimension,
     ) {
         val wasUsingTerrainPbrArrays = useTerrainPbrArrays
         val upgraded = tier.ordinal > currentDeviceTier.ordinal
@@ -407,7 +455,8 @@ class GlesEnvironmentPasses(
             releaseWeatherBuffers()
         }
         val prevDim = terrainPbrArrayDimension
-        val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
+        val effectiveMaxDim = minOf(terrainArrayMaxDimensionCap, maxTextureDimension.coerceAtLeast(1))
+        val nextDim = resolveTerrainPbrArrayDimension(tier, effectiveMaxDim)
         terrainPbrArrayDimension = nextDim
         releaseTerrainStagingBuffers()
         if (wasUsingTerrainPbrArrays && !nowUsingTerrainPbrArrays) {
