@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -692,7 +693,7 @@ fun Modifier.chromeSurfaceFrame(
     cornerRadius: Dp? = null,
     bottomCornerRadius: Dp? = null,
     cornerRadii: SurfaceCornerRadii? = null,
-    cyberpunkCutSize: Dp = 8.dp,
+    cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
     includePipBoyBrackets: Boolean = false,
     includeCyberpunkCornerTicks: Boolean = false,
     artDecoDrawOuterPerimeter: Boolean = true,
@@ -778,7 +779,7 @@ fun Modifier.rememberChromeSurfaceFrame(
     cornerRadius: Dp? = null,
     bottomCornerRadius: Dp? = null,
     cornerRadii: SurfaceCornerRadii? = null,
-    cyberpunkCutSize: Dp = 8.dp,
+    cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
     includePipBoyBrackets: Boolean = false,
     includeCyberpunkCornerTicks: Boolean = false,
     artDecoDrawOuterPerimeter: Boolean = true,
