@@ -1263,13 +1263,15 @@ fun ThemedToolPanel(
                         constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
                     )
                     val footerPlaceable = if (hasFooter) {
-                        val remainingAfterHeader = if (constraints.hasBoundedHeight) {
+                        val footerMaxHeight = if (compactHeightScrollAdaptive) {
+                            Constraints.Infinity
+                        } else if (constraints.hasBoundedHeight) {
                             (constraints.maxHeight - headerPlaceable.height).coerceAtLeast(0)
                         } else {
                             Constraints.Infinity
                         }
                         measurables.getOrNull(2)?.measure(
-                            constraints.copy(minHeight = 0, maxHeight = remainingAfterHeader),
+                            constraints.copy(minHeight = 0, maxHeight = footerMaxHeight),
                         )
                     } else {
                         null

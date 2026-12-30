@@ -1182,13 +1182,12 @@ fun AreaSearchPanel(
 
                 bulkActionStatus?.let { status ->
                     item(key = "area_search_bulk_status_banner") {
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("area_search_bulk_status"),
+                        ThemedInlineStatusBanner(
+                            message = status,
+                            tone = StatusBadgeTone.PRIMARY,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("area_search_bulk_status"),
                         )
                     }
                 }

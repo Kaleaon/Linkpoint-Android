@@ -173,8 +173,8 @@ class PlacesRegionTrackerComposeTest {
                 val uiState = remember {
                     MapUiState(
                         initialViewport = WorldMapViewport(
-                            centerGridX = 1000f,
-                            centerGridY = 1000f,
+                            centerGridX = 999f,
+                            centerGridY = 999f,
                         ),
                         initialOverlayLayers = WorldMapOverlayLayers(),
                     )

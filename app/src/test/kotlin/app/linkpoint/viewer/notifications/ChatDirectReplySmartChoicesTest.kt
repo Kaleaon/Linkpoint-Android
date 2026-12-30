@@ -48,7 +48,10 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.chatAiDigestEnabled
 import app.linkpoint.viewer.data.chatAiOptOutThreadIds
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.ChatCatchUpDigestCard
 import app.linkpoint.viewer.ui.ChatIntelligenceSettingsPanel
 import app.linkpoint.viewer.ui.ChatThreadDigestHeader
@@ -213,6 +216,36 @@ class ChatDirectReplySmartChoicesTest {
 
         assertTrue(toggled)
         assertTrue(dismissed)
+        assertEquals("On my way!", selectedReply)
+    }
+
+    @Test
+    fun `SmartReplyChipStrip renders clickable hairline fallback under Metro chip-disabled pack`() {
+        var selectedReply: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.METRO,
+            ) {
+                SmartReplyChipStrip(
+                    suggestions = listOf(
+                        SmartReplySuggestion.Contextual(SmartReplyKey.ON_MY_WAY_EXCL),
+                        SmartReplySuggestion.Contextual(SmartReplyKey.SEND_TP_PLEASE),
+                        SmartReplySuggestion.Contextual(SmartReplyKey.SOUNDS_GOOD_EXCL),
+                    ),
+                    onSelectSuggestion = { selectedReply = it },
+                )
+            }
+        }
+
+        // Metro disables pill chip fills (look.chipsEnabled == false); hairline fallback must remain visible and clickable.
+        composeRule.onNodeWithTag("chat_smart_reply_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_smart_reply_chip_0")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .performClick()
+
         assertEquals("On my way!", selectedReply)
     }
 

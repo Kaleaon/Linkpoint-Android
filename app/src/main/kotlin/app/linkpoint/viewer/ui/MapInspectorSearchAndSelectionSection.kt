@@ -321,7 +321,7 @@ internal fun MapInspectorSearchAndSelectionSection(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(
                     text = if (trackedEntry != null) {
                         stringResource(R.string.region_tracker_tracked_action)
