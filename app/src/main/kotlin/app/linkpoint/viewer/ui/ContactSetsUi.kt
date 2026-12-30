@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
-import app.linkpoint.core.net.truncateUtf8Bytes
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
