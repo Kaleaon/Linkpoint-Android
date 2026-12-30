@@ -162,10 +162,13 @@ class AlphaBodyMapSheetComposeRobolectricTest {
         val wornStoreField = ViewerSession::class.java.getDeclaredField("wornWearablesStore")
         wornStoreField.isAccessible = true
         val store = wornStoreField.get(session)!!
-        val replaceMethod = store.javaClass.getDeclaredMethod("replaceFromServer", Map::class.java)
-            .apply { isAccessible = true }
-        val _ = replaceMethod.invoke(
-            store,
+        val updateMethod = store.javaClass.getDeclaredMethod(
+            "applyServerUpdate",
+            Long::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Function1::class.java,
+        ).apply { isAccessible = true }
+        val buildWearables: (Map<WearableType, List<WornWearable>>) -> Map<WearableType, List<WornWearable>> = {
             mapOf(
                 WearableType.ALPHA to listOf(
                     WornWearable(
@@ -175,8 +178,9 @@ class AlphaBodyMapSheetComposeRobolectricTest {
                         name = wornAlphaName,
                     ),
                 ),
-            ),
-        )
+            )
+        }
+        val _ = updateMethod.invoke(store, 1L, true, buildWearables)
     }
 
     @Test
@@ -233,10 +237,10 @@ class AlphaBodyMapSheetComposeRobolectricTest {
         assertEquals(setOf(AvatarTextureSlots.LOWER_ALPHA), lastPushedMasks.keys)
         composeRule.onNodeWithTag("alpha_body_map_undo").assertIsEnabled()
         composeRule.onNodeWithTag("alpha_body_map_reset").assertIsEnabled()
-        composeRule.onNodeWithText("Lower Alpha", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Lower Alpha", substring = true).performScrollTo().assertIsDisplayed()
 
         // Toggle Eyes Alpha full-channel chip -> LOWER_ALPHA + EYES_ALPHA
-        composeRule.onNodeWithTag("alpha_body_map_channel_eyes").performClick()
+        composeRule.onNodeWithTag("alpha_body_map_channel_eyes").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(
             setOf(AvatarTextureSlots.LOWER_ALPHA, AvatarTextureSlots.EYES_ALPHA),
@@ -244,7 +248,7 @@ class AlphaBodyMapSheetComposeRobolectricTest {
         )
 
         // Switch to Back view
-        composeRule.onNodeWithTag("alpha_body_map_view_back").performClick()
+        composeRule.onNodeWithTag("alpha_body_map_view_back").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("alpha_body_map_view_back").assertIsSelected()
 
@@ -583,7 +587,7 @@ class AlphaBodyMapSheetComposeRobolectricTest {
 
         // Hide Feet (LOWER) + Eyes (EYES), then fail wearable save so both LOWER and EYES are cached.
         composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
-        composeRule.onNodeWithTag("alpha_body_map_channel_eyes").performClick()
+        composeRule.onNodeWithTag("alpha_body_map_channel_eyes").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
         composeRule.waitForIdle()

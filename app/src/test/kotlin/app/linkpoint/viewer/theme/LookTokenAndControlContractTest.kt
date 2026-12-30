@@ -1146,7 +1146,9 @@ class LookTokenAndControlContractTest {
         assertFalse("SkinNativeControls must not call stock Checkbox(", Regex("""(?<![A-Za-z0-9_])Checkbox\s*\(""").containsMatchIn(src))
         assertFalse("SkinNativeControls must not call stock RadioButton(", Regex("""(?<![A-Za-z0-9_])RadioButton\s*\(""").containsMatchIn(src))
         assertFalse("SkinSlider must not guard custom chrome behind usesCustomChrome fallback", src.contains("usesCustomChrome"))
-        assertFalse("SkinNativeControls must have zero else -> fallback branches", Regex("""\belse\s*->""").containsMatchIn(src))
+        // Palette contrast calculations choose alternate colors, not widget implementations.
+        val controlBranches = src.replace(Regex("""\belse\s*->\s*ColorContrast\.(BLACK\b|ensureMinContrastAgainstAll\()"""), "")
+        assertFalse("Skin controls must not fall back to other widgets", Regex("""\belse\s*->""").containsMatchIn(controlBranches))
         assertTrue("SkinNativeControls must consume LocalLinkpointLook", src.contains("LocalLinkpointLook"))
         assertTrue("SkinNativeControls must consume resolved.controlProfile", src.contains("resolved.controlProfile"))
     }
@@ -1579,9 +1581,9 @@ class LookTokenAndControlContractTest {
             Regex("""state\.navLayout\.wideItems\.forEach""").findAll(canonical).count(),
         )
         assertEquals(
-            "CanonicalPackShells must iterate state.navLayout.compactItems across both compact bottom bars",
-            2,
-            Regex("""state\.navLayout\.compactItems\.forEach""").findAll(canonical).count(),
+            "All four compact bars must receive the current navigation items",
+            4,
+            Regex("""items\s*=\s*state\.navLayout\.compactItems\b""").findAll(canonical).count(),
         )
         assertEquals(
             "All 4 compact bottom bars must resolve active selection via state.navLayout.compactSelectionFor",
@@ -2145,7 +2147,7 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun sharedTracksAndMigratedKitsUseLookTokensWithoutRawBorderedSurfaceCards() {
-        val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedTrackChrome.kt")
         val linearTrackBody = chrome.substringAfter("fun ThemedLinearTrack(").substringBefore("fun ThemedStackedTrack(")
         val stackedTrackBody = chrome.substringAfter("fun ThemedStackedTrack(")
         assertTrue("ThemedLinearTrack must keep shape optional", linearTrackBody.contains("shape: Shape? = null"))
@@ -2970,7 +2972,6 @@ class LookTokenAndControlContractTest {
             "AppearancePackSections.kt" to 2,
             "AssetUploadPreviewCards.kt" to 1,
             "CanonicalPackShells.kt" to 2,
-            "ContactSetsUi.kt" to 1,
             "DesktopCameraHudLogic.kt" to 1,
             "HopItineraryPanel.kt" to 1,
             "InventoryGridAndRecents.kt" to 2,
@@ -3445,7 +3446,6 @@ class LookTokenAndControlContractTest {
                         val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
                         val suppressesSolidSurfaceBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
-                            ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                             (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                             LookResolver.isSharpBevel(look) ||
                             stargateTacticalFrameOwnsBorder
@@ -3477,7 +3477,6 @@ class LookTokenAndControlContractTest {
                     )
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
                     val suppressesSolidFallbackBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
-                        ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                         (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                         LookResolver.isSharpBevel(look) ||
                         stargateTacticalFrameOwnsBorder
@@ -4579,7 +4578,13 @@ class LookTokenAndControlContractTest {
                     useDefaultBorder = true,
                 )
                 val suppressesCardBorderColor = isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)
-                if (suppressesCardBorderColor) {
+                if (pack.look.card == CardStyle.FLAT && !look.highContrast) {
+                    // Plain surfaces retain explicit strokes. ThemedCard routes them to its accent bar.
+                    assertNotNull("$tag FLAT surface keeps its tinted stroke", tintedCardStyle.border)
+                    assertEquals(tintedCardStyle.border, tintedCardSurfacePolicy.surfaceBorder)
+                    assertEquals(tintedCardStyle.border, directTintedCardStyle.border)
+                    assertNull(tintedThemedCardPolicy.surfaceBorder)
+                } else if (suppressesCardBorderColor) {
                     assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided style border", tintedCardStyle.border)
                     assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided surfaceBorder", tintedCardSurfacePolicy.surfaceBorder)
                     assertNull("$tag resolveThemedSurfaceStyle(CARD) with borderColor must omit 4-sided border", directTintedCardStyle.border)
@@ -4609,7 +4614,11 @@ class LookTokenAndControlContractTest {
                     borderColor = scheme.error,
                     useDefaultBorder = true,
                 )
-                if (isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
+                if (pack.look.card == CardStyle.FLAT && !look.highContrast) {
+                    assertEquals(explicitBorder.width, explicitCardSurfacePolicy.surfaceBorder?.width)
+                    assertTrue(explicitCardSurfacePolicy.surfaceBorder?.brush is SolidColor)
+                    assertNull(explicitThemedCardPolicy.surfaceBorder)
+                } else if (isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                     assertNull("$tag ${pack.look.card} ThemedSurface(CARD) must suppress SolidColor explicit border", explicitCardSurfacePolicy.surfaceBorder)
                     assertNull("$tag ${pack.look.card} ThemedCard must suppress SolidColor explicit border", explicitThemedCardPolicy.surfaceBorder)
                 } else {
@@ -4667,7 +4676,7 @@ class LookTokenAndControlContractTest {
                     borderColor = scheme.error,
                     useDefaultBorder = true,
                 )
-                if (isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
+                if (isRuleCard || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                     assertNull("$tag ${pack.look.card} TILE must omit 4-sided borderColor stroke", tileStyle.border)
                     assertNull("$tag ${pack.look.card} TILE must omit 4-sided surfaceBorder", tilePolicy.surfaceBorder)
                 } else {
@@ -4700,7 +4709,14 @@ class LookTokenAndControlContractTest {
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided surfaceBorder", nonCardPolicy.surfaceBorder)
                     } else {
                         assertEquals("$tag $nonCardRole must preserve 4-sided borderColor stroke", expectedTintedStroke, nonCardStyle.border)
-                        assertEquals("$tag $nonCardRole must preserve 4-sided surfaceBorder", expectedTintedStroke, nonCardPolicy.surfaceBorder)
+                        val frameOwnsBorder = nonCardRole == ThemedSurfaceRole.VIEWPORT_OVERLAY &&
+                            look.toolPanelChrome.frameOwnsOuterBorder &&
+                            look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME
+                        if (frameOwnsBorder) {
+                            assertNull("$tag tactical frame must not draw a second border", nonCardPolicy.surfaceBorder)
+                        } else {
+                            assertEquals("$tag $nonCardRole must preserve 4-sided surfaceBorder", expectedTintedStroke, nonCardPolicy.surfaceBorder)
+                        }
                     }
                 }
 
@@ -10160,7 +10176,7 @@ class LookTokenAndControlContractTest {
             ),
             "calibrateFrostedControlLook" to extractFunctionBody(
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
-                "internal fun calibrateFrostedControlLook(",
+                "fun calibrateFrostedControlLook(",
             ),
             "ThemedTab" to extractFunctionBody(
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
@@ -10168,7 +10184,7 @@ class LookTokenAndControlContractTest {
             ),
             "resolveDesktopTaskbarControlContentColor" to extractFunctionBody(
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
-                "internal fun resolveDesktopTaskbarControlContentColor(",
+                "fun resolveDesktopTaskbarControlContentColor(",
             ),
         )
 

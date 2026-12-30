@@ -79,8 +79,8 @@ internal fun CombatHealthHudChip(
     health: Float,
     active: Boolean,
     onClick: () -> Unit,
-    minHeight: Dp = 48.dp,
     modifier: Modifier = Modifier,
+    minHeight: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val clamped = if (health.isFinite()) health.coerceIn(0f, 100f) else 100f

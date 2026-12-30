@@ -1020,7 +1020,7 @@ private fun StackedWellTextFieldDecoration(
     shape: Shape,
     colors: TextFieldColors,
     wellTestTag: String,
-    wellChromeModifier: Modifier,
+    modifier: Modifier,
 ) {
     Layout(
         content = {
@@ -1048,7 +1048,7 @@ private fun StackedWellTextFieldDecoration(
                         minWidth = OutlinedTextFieldDefaults.MinWidth,
                         minHeight = OutlinedTextFieldDefaults.MinHeight,
                     )
-                    .then(wellChromeModifier),
+                    .then(modifier),
                 propagateMinConstraints = true,
             ) {
                 OutlinedTextFieldDefaults.DecorationBox(
@@ -1209,7 +1209,7 @@ private fun RetroBevelTextFieldDecoration(
         shape = shape,
         colors = colors,
         wellTestTag = RETRO_TEXT_FIELD_WELL_TAG,
-        wellChromeModifier = wellChromeModifier,
+        modifier = wellChromeModifier,
     )
 }
 
@@ -1292,7 +1292,7 @@ private fun FrostedTextFieldDecoration(
         shape = shape,
         colors = colors,
         wellTestTag = FROSTED_TEXT_FIELD_WELL_TAG,
-        wellChromeModifier = wellSurfaceModifier,
+        modifier = wellSurfaceModifier,
     )
 }
 
@@ -1415,7 +1415,7 @@ private fun MacAquaTextFieldDecoration(
         shape = shape,
         colors = colors,
         wellTestTag = MAC_AQUA_TEXT_FIELD_WELL_TAG,
-        wellChromeModifier = wellChromeModifier,
+        modifier = wellChromeModifier,
     )
 }
 
