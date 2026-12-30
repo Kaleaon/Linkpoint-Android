@@ -634,9 +634,13 @@
     <string name="hud_visibility_voice_captions_summary">Sous-titres vocaux en direct à l\'écran pendant les sessions vocales</string>
     <string name="hud_visibility_voice_captions_title">Sous-titres vocaux en direct</string>
     <string name="land_watchdog_action_calendar">Calendrier</string>
+    <string name="land_watchdog_action_calendar_cd">Exporter %1$s vers le calendrier</string>
     <string name="land_watchdog_action_delete">Supprimer</string>
+    <string name="land_watchdog_action_delete_cd">Supprimer %1$s</string>
     <string name="land_watchdog_action_edit">Modifier</string>
+    <string name="land_watchdog_action_edit_cd">Modifier %1$s</string>
     <string name="land_watchdog_action_teleport">Téléporter</string>
+    <string name="land_watchdog_action_teleport_cd">Téléporter vers %1$s</string>
     <string name="land_watchdog_add_lease">Ajouter un bail</string>
     <string name="land_watchdog_add_lease_title">Ajouter un contrat de location</string>
     <string name="land_watchdog_confirm_subtitle">Suivez cette boîte de location avec des rappels hors ligne 48 h, 24 h et 2 h avant l\'échéance.</string>
@@ -674,6 +678,7 @@
     <string name="land_watchdog_stage_48h">48 h avant</string>
     <string name="land_watchdog_stages_summary">Programme automatiquement des rappels 48 h, 24 h et 2 h avant l\'expiration.</string>
     <string name="land_watchdog_track_lease">Suivre le bail</string>
+    <string name="land_watchdog_urgent_badge">Échéance proche</string>
     <string name="my_land_action_map">Carte</string>
     <string name="my_land_action_refresh">Actualiser</string>
     <string name="my_land_action_retry">Réessayer</string>
