@@ -3,8 +3,10 @@ package app.linkpoint.viewer
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.AutomationScheduleWindow
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.audio.SpokenAlertEvent
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.GroupNotificationDeliveryMode
 import app.linkpoint.viewer.data.GroupNotificationRule
@@ -36,7 +38,14 @@ class GroupNotificationRulesPipelineTest {
     }
 
     private class RecordingPoster : BackgroundNotificationPoster {
+        data class PostedCall(
+            val snapshot: UnreadConversationSnapshot,
+            val onlyAlertOnce: Boolean,
+            val silent: Boolean,
+        )
+
         val posted = ArrayList<UnreadConversationSnapshot>()
+        val postedCalls = ArrayList<PostedCall>()
         val cancelled = ArrayList<Int>()
 
         override fun ensureChannelsRegistered() = Unit
@@ -47,6 +56,7 @@ class GroupNotificationRulesPipelineTest {
             silent: Boolean,
         ) {
             val _ = posted.add(snapshot)
+            val _ = postedCalls.add(PostedCall(snapshot, onlyAlertOnce, silent))
         }
 
         override fun postSummary(snapshot: UnreadSummarySnapshot) = Unit
@@ -248,5 +258,194 @@ class GroupNotificationRulesPipelineTest {
         assertEquals(listOf(UiSoundEffect.KEYWORD_ALERT), playedEffects)
         assertEquals(1, spokenEvents.size)
         assertTrue(spokenEvents.single() is SpokenAlertEvent.GroupChat)
+    }
+
+    @Test
+    fun foregroundRouterEscalatesCriticalGroupNoticesAndSuppressesRoutineAndNegativeKeywordNotices() = runTest {
+        val groupId = UUID.randomUUID()
+        val groupNotices = MutableStateFlow<List<GroupNotice>>(emptyList())
+        data class DispatchedAudio(
+            val effect: UiSoundEffect,
+            val channel: AlertBackgroundChannel?,
+            val bucket: UiSoundCooldownBucket,
+        )
+        val dispatched = ArrayList<DispatchedAudio>()
+
+        val rule = GroupNotificationRule(
+            deliveryMode = GroupNotificationDeliveryMode.MENTIONS_AND_KEYWORDS,
+            positiveKeywords = "deploy",
+            negativeKeywords = "raffle",
+        )
+
+        val router = ForegroundAlertRouter(
+            scope = backgroundScope,
+            chat = MutableStateFlow(emptyList()),
+            groupChat = MutableStateFlow(emptyMap()),
+            conferenceChat = MutableStateFlow(emptyMap()),
+            offers = MutableStateFlow(emptyList()),
+            dialogs = MutableStateFlow(emptyList()),
+            scriptPermissions = MutableStateFlow(emptyList()),
+            paymentNotices = MutableStateFlow(emptyList()),
+            groupNotices = groupNotices,
+            radarPresenceEvents = MutableSharedFlow(extraBufferCapacity = 4),
+            shouldPlayRadarPresenceSound = { false },
+            scriptTeleportRequests = MutableSharedFlow(extraBufferCapacity = 4),
+            playSound = { effect, _, _, _, channel, bucket ->
+                val _ = dispatched.add(DispatchedAudio(effect, channel, bucket))
+            },
+            groupNotificationRuleProvider = { gid: UUID -> if (gid == groupId) rule else GroupNotificationRule() },
+            localTimeProvider = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+            selfNameProvider = { "Alex Resident" },
+        )
+        router.start()
+        runCurrent()
+
+        val routine = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Guild",
+            senderName = "Officer",
+            subject = "Weekly Update",
+            body = "Nothing urgent today",
+            timestampMs = 1_700_000_000_000L,
+        )
+        val negative = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Guild",
+            senderName = "Officer",
+            subject = "Deploy Raffle",
+            body = "Enter our giveaway raffle",
+            timestampMs = 1_700_000_001_000L,
+        )
+        val keywordMatch = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Guild",
+            senderName = "Officer",
+            subject = "Urgent Deploy",
+            body = "Region restart in 5m",
+            timestampMs = 1_700_000_002_000L,
+        )
+        val mentionMatch = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Guild",
+            senderName = "Officer",
+            subject = "Maintenance",
+            body = "Hey Alex, please review build",
+            timestampMs = 1_700_000_003_000L,
+        )
+
+        // 1. Routine notice is suppressed in MENTIONS_AND_KEYWORDS mode.
+        groupNotices.value = listOf(routine)
+        runCurrent()
+        assertTrue(dispatched.isEmpty())
+
+        // 2. Negative keyword suppresses even when a positive keyword is present.
+        groupNotices.value = listOf(routine, negative)
+        runCurrent()
+        assertTrue(dispatched.isEmpty())
+
+        // 3. Watched keyword notice escalates to KEYWORD_ALERT on KEYWORD_ALERTS with KEYWORD_ALERT cooldown.
+        groupNotices.value = listOf(routine, negative, keywordMatch)
+        runCurrent()
+        assertEquals(
+            listOf(
+                DispatchedAudio(
+                    effect = UiSoundEffect.KEYWORD_ALERT,
+                    channel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                    bucket = UiSoundCooldownBucket.KEYWORD_ALERT,
+                ),
+            ),
+            dispatched,
+        )
+
+        // 4. Avatar mention notice also escalates to KEYWORD_ALERT.
+        groupNotices.value = listOf(routine, negative, keywordMatch, mentionMatch)
+        runCurrent()
+        assertEquals(2, dispatched.size)
+        assertEquals(
+            DispatchedAudio(
+                effect = UiSoundEffect.KEYWORD_ALERT,
+                channel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                bucket = UiSoundCooldownBucket.KEYWORD_ALERT,
+            ),
+            dispatched.last(),
+        )
+    }
+
+    @Test
+    fun backgroundManagerRoutesCriticalGroupNoticeToKeywordAlertsBypassingCooldownAndPreservesDigestQueueing() {
+        val groupId = UUID.randomUUID()
+        val poster = RecordingPoster()
+        var currentNowMs = 1_700_000_000_000L
+        val rules = mapOf(
+            groupId to GroupNotificationRule(
+                deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST,
+                digestIntervalMinutes = 15,
+                positiveKeywords = "deploy",
+            ),
+        )
+        val manager = newManager(
+            poster = poster,
+            rules = rules,
+            nowMs = { currentNowMs },
+            localTime = { LocalWallClockTime(minuteOfDay = 14 * 60, dayOfWeek = 3) },
+        )
+
+        // 1. Routine group notice in BATCHED_DIGEST mode queues without immediate post.
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Alice",
+                subject = "Weekly Notes",
+                body = "Routine summary",
+                timestampMs = currentNowMs,
+            ),
+        )
+        assertTrue(poster.posted.isEmpty())
+
+        // 2. Critical group notice posts immediately on KEYWORD_ALERTS and bypasses cooldown.
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Officer",
+                subject = "Deploy Now",
+                body = "Server update starting",
+                timestampMs = currentNowMs + 500L,
+            ),
+        )
+        assertEquals(1, poster.postedCalls.size)
+        val firstCritical = poster.postedCalls.single()
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, firstCritical.snapshot.deliveryChannel)
+        assertEquals(false, firstCritical.silent)
+
+        // 3. A second critical group notice immediately after still bypasses notification cooldown.
+        currentNowMs += 500L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Officer",
+                subject = "Deploy Complete",
+                body = "Verify services",
+                timestampMs = currentNowMs,
+            ),
+        )
+        assertEquals(2, poster.postedCalls.size)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postedCalls.last().snapshot.deliveryChannel)
+        assertEquals(false, poster.postedCalls.last().silent)
+
+        // 4. Advancing past the digest interval still flushes the queued routine notice.
+        currentNowMs += 16L * 60_000L
+        manager.flushPendingGroupDigests(nowMs = currentNowMs)
+        assertEquals(3, poster.posted.size)
+        assertTrue(poster.posted.last().messages.any { it.text.contains("Weekly Notes") })
     }
 }
