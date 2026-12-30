@@ -39,6 +39,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ViewportDualToneStrokeColors
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -212,6 +214,13 @@ fun ProjectedLookAtCrosshairOverlay(
             minRatio = look.textFloor,
         )
     }
+    val strokeColorCache = remember(extraColors.reticleHalo, cs.onSurface, look.highContrast) {
+        ProjectedLookAtStrokeColorCache(
+            preferredHalo = extraColors.reticleHalo,
+            alternateHalo = cs.onSurface,
+            highContrast = look.highContrast,
+        )
+    }
 
     Canvas(
         modifier = modifier
@@ -223,11 +232,15 @@ fun ProjectedLookAtCrosshairOverlay(
 
         val ringRadius = 14.dp.toPx()
         val ringStroke = 1.25.dp.toPx()
+        val haloPadPx = 2.dp.toPx()
+        val dotHaloPadPx = 1.25.dp.toPx()
         val ringStrokeStyle = Stroke(width = ringStroke)
+        val ringHaloStrokeStyle = Stroke(width = ringStroke + haloPadPx)
         val tickInner = ringRadius - 4.dp.toPx()
         val tickOuter = ringRadius + 4.dp.toPx()
         val centerDotRadius = 2.dp.toPx()
         val sightlineStroke = 1.5.dp.toPx()
+        val sightlineHaloStroke = sightlineStroke + haloPadPx
         val originDotRadius = 2.5.dp.toPx()
         val dashEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx()), 0f)
         val pillGap = 6.dp.toPx()
@@ -247,7 +260,7 @@ fun ProjectedLookAtCrosshairOverlay(
         // Draw far-to-near so closer crosshairs remain cleanly readable on top.
         for (i in crosshairs.lastIndex downTo 0) {
             val item = crosshairs[i]
-            val accent = Color(item.colorArgb)
+            val strokeColors = strokeColorCache.resolve(item.colorArgb)
             val center = Offset(item.screenX, item.screenY)
 
             val srcX = item.sourceScreenX
@@ -255,33 +268,65 @@ fun ProjectedLookAtCrosshairOverlay(
             if (showLines && srcX != null && srcY != null) {
                 val origin = Offset(srcX, srcY)
                 drawLine(
-                    color = accent.copy(alpha = LOOKAT_LINE_ALPHA),
+                    color = strokeColors.sightline.halo,
+                    start = origin,
+                    end = center,
+                    strokeWidth = sightlineHaloStroke,
+                    pathEffect = dashEffect,
+                )
+                drawLine(
+                    color = strokeColors.sightline.stroke,
                     start = origin,
                     end = center,
                     strokeWidth = sightlineStroke,
                     pathEffect = dashEffect,
                 )
                 drawCircle(
-                    color = accent.copy(alpha = LOOKAT_ORIGIN_DOT_ALPHA),
+                    color = strokeColors.originDot.halo,
+                    radius = originDotRadius + dotHaloPadPx,
+                    center = origin,
+                )
+                drawCircle(
+                    color = strokeColors.originDot.stroke,
                     radius = originDotRadius,
                     center = origin,
                 )
             }
 
-            // Outer reticle ring
+            // Outer reticle ring with luminance-opposing halo
             drawCircle(
-                color = accent.copy(alpha = LOOKAT_RING_ALPHA),
+                color = strokeColors.ring.halo,
+                radius = ringRadius,
+                center = center,
+                style = ringHaloStrokeStyle,
+            )
+            drawCircle(
+                color = strokeColors.ring.stroke,
                 radius = ringRadius,
                 center = center,
                 style = ringStrokeStyle,
             )
-            // Cardinal crosshair ticks (top, bottom, left, right)
-            drawLine(accent, Offset(center.x, center.y - tickOuter), Offset(center.x, center.y - tickInner), strokeWidth = ringStroke)
-            drawLine(accent, Offset(center.x, center.y + tickInner), Offset(center.x, center.y + tickOuter), strokeWidth = ringStroke)
-            drawLine(accent, Offset(center.x - tickOuter, center.y), Offset(center.x - tickInner, center.y), strokeWidth = ringStroke)
-            drawLine(accent, Offset(center.x + tickInner, center.y), Offset(center.x + tickOuter, center.y), strokeWidth = ringStroke)
-            // Center dot
-            drawCircle(color = accent, radius = centerDotRadius, center = center)
+            // Cardinal crosshair ticks (top, bottom, left, right) with contrasting halo
+            val tickHaloWidth = ringStroke + haloPadPx
+            val tickTopStart = Offset(center.x, center.y - tickOuter)
+            val tickTopEnd = Offset(center.x, center.y - tickInner)
+            val tickBottomStart = Offset(center.x, center.y + tickInner)
+            val tickBottomEnd = Offset(center.x, center.y + tickOuter)
+            val tickLeftStart = Offset(center.x - tickOuter, center.y)
+            val tickLeftEnd = Offset(center.x - tickInner, center.y)
+            val tickRightStart = Offset(center.x + tickInner, center.y)
+            val tickRightEnd = Offset(center.x + tickOuter, center.y)
+            drawLine(strokeColors.opaque.halo, tickTopStart, tickTopEnd, strokeWidth = tickHaloWidth)
+            drawLine(strokeColors.opaque.halo, tickBottomStart, tickBottomEnd, strokeWidth = tickHaloWidth)
+            drawLine(strokeColors.opaque.halo, tickLeftStart, tickLeftEnd, strokeWidth = tickHaloWidth)
+            drawLine(strokeColors.opaque.halo, tickRightStart, tickRightEnd, strokeWidth = tickHaloWidth)
+            drawLine(strokeColors.opaque.stroke, tickTopStart, tickTopEnd, strokeWidth = ringStroke)
+            drawLine(strokeColors.opaque.stroke, tickBottomStart, tickBottomEnd, strokeWidth = ringStroke)
+            drawLine(strokeColors.opaque.stroke, tickLeftStart, tickLeftEnd, strokeWidth = ringStroke)
+            drawLine(strokeColors.opaque.stroke, tickRightStart, tickRightEnd, strokeWidth = ringStroke)
+            // Center dot with contrasting halo
+            drawCircle(color = strokeColors.opaque.halo, radius = centerDotRadius + dotHaloPadPx, center = center)
+            drawCircle(color = strokeColors.opaque.stroke, radius = centerDotRadius, center = center)
 
             val name = if (allowAvatarNames) item.displayName else null
             if (!name.isNullOrEmpty()) {
@@ -362,7 +407,68 @@ fun ProjectedLookAtCrosshairOverlay(
     }
 }
 
+private data class ProjectedLookAtStrokeColorSet(
+    val opaque: ViewportDualToneStrokeColors,
+    val ring: ViewportDualToneStrokeColors,
+    val sightline: ViewportDualToneStrokeColors,
+    val originDot: ViewportDualToneStrokeColors,
+)
+
+private class ProjectedLookAtStrokeColorCache(
+    private val preferredHalo: Color,
+    private val alternateHalo: Color,
+    private val highContrast: Boolean,
+    private val maxEntries: Int = LOOKAT_STROKE_CACHE_SIZE,
+) {
+    private val entries = object : LinkedHashMap<Int, ProjectedLookAtStrokeColorSet>(
+        minOf(maxEntries, 32),
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Int, ProjectedLookAtStrokeColorSet>?,
+        ): Boolean = size > maxEntries
+    }
+
+    fun resolve(colorArgb: Int): ProjectedLookAtStrokeColorSet {
+        entries[colorArgb]?.let { return it }
+        val accent = Color(colorArgb)
+        val resolved = ProjectedLookAtStrokeColorSet(
+            opaque = resolveViewportDualToneStrokeColors(
+                strokeColor = accent,
+                preferredHalo = preferredHalo,
+                alternateHalo = alternateHalo,
+                highContrast = highContrast,
+            ),
+            ring = resolveViewportDualToneStrokeColors(
+                strokeColor = accent,
+                preferredHalo = preferredHalo,
+                alternateHalo = alternateHalo,
+                highContrast = highContrast,
+                preferredStrokeAlpha = LOOKAT_RING_ALPHA,
+            ),
+            sightline = resolveViewportDualToneStrokeColors(
+                strokeColor = accent,
+                preferredHalo = preferredHalo,
+                alternateHalo = alternateHalo,
+                highContrast = highContrast,
+                preferredStrokeAlpha = LOOKAT_LINE_ALPHA,
+            ),
+            originDot = resolveViewportDualToneStrokeColors(
+                strokeColor = accent,
+                preferredHalo = preferredHalo,
+                alternateHalo = alternateHalo,
+                highContrast = highContrast,
+                preferredStrokeAlpha = LOOKAT_ORIGIN_DOT_ALPHA,
+            ),
+        )
+        entries[colorArgb] = resolved
+        return resolved
+    }
+}
+
 private const val LOOKAT_TEXT_CACHE_SIZE = 48
+private const val LOOKAT_STROKE_CACHE_SIZE = 64
 internal const val LOOKAT_PILL_ALPHA = 0.80f
 private const val LOOKAT_RING_ALPHA = 0.85f
 private const val LOOKAT_LINE_ALPHA = 0.45f

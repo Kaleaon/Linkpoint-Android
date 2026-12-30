@@ -47,6 +47,8 @@ class SharedProjectedWorldLabelCoordinator {
 
     @Volatile private var lastMaxAvatarDistanceMeters: Float? = null
 
+    @Volatile private var lastIsolatedLocalId: Long? = null
+
     @Volatile var showWorldHoverTextLabels: Boolean = true
         set(value) {
             if (field != value) {
@@ -403,6 +405,7 @@ class SharedProjectedWorldLabelCoordinator {
         isRiggedProvider: (SimObject) -> Boolean = { false },
         riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
         maxAvatarDistanceMeters: Float? = null,
+        isolatedLocalId: Long? = null,
     ) {
         val includeBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val activeUtterances = if (includeBubbles) {
@@ -453,6 +456,7 @@ class SharedProjectedWorldLabelCoordinator {
             isRiggedProvider = isRiggedProvider,
             riggedHalfExtentsProvider = riggedHalfExtentsProvider,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
         )
     }
 
@@ -499,6 +503,7 @@ class SharedProjectedWorldLabelCoordinator {
         isRiggedProvider: (SimObject) -> Boolean = { false },
         riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
         maxAvatarDistanceMeters: Float? = null,
+        isolatedLocalId: Long? = null,
     ) {
         val allowWorldHover = showWorldHoverTextLabels
         val allowHudHover = showHudHoverTextLabels
@@ -568,8 +573,11 @@ class SharedProjectedWorldLabelCoordinator {
         val normalizedMaxAvatarDistanceMeters = maxAvatarDistanceMeters
             ?.takeIf { it.isFinite() && it >= 0f }
             ?.let { if (it == 0f) 0f else it }
-        if (normalizedMaxAvatarDistanceMeters != lastMaxAvatarDistanceMeters) {
+        if (normalizedMaxAvatarDistanceMeters != lastMaxAvatarDistanceMeters ||
+            isolatedLocalId != lastIsolatedLocalId
+        ) {
             lastMaxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters
+            lastIsolatedLocalId = isolatedLocalId
             lastProjectedLabelsNanos = 0L
         }
         val effectiveUpdateIntervalNanos = minUpdateIntervalNanos.coerceAtLeast(0L)
@@ -650,6 +658,7 @@ class SharedProjectedWorldLabelCoordinator {
                 renderMetadataMask = activeRenderMetadataMask,
                 renderMetadataRangeMeters = activeRenderMetadataRange,
                 maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
+                isolatedLocalId = isolatedLocalId,
             )
             val hudLabels = if (allowHudHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -700,6 +709,7 @@ class SharedProjectedWorldLabelCoordinator {
                 isRiggedProvider = isRiggedProvider,
                 riggedHalfExtentsProvider = riggedHalfExtentsProvider,
                 maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
+                isolatedLocalId = isolatedLocalId,
             )
         } else {
             emptyList()

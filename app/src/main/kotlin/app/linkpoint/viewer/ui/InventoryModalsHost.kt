@@ -293,7 +293,6 @@ internal fun InventoryScreenModalsHost(
             ctx = ctx,
             uiState = uiState,
             filterState = filterState,
-            uiScope = uiScope,
         )
         linkManagerRequest?.let { req ->
             InventoryLinkManagerSheet(
@@ -947,8 +946,6 @@ private fun InventoryOrganizeDialogsHost(
                                 }
                                 pruneOrphanedInventoryTagsAsync(
                                     host = host,
-                                    uiState = uiState,
-                                    uiScope = uiScope,
                                     removedIds = removedTagIds,
                                 )
                             }
@@ -1026,8 +1023,6 @@ private fun InventoryOrganizeDialogsHost(
                                 )
                                 pruneOrphanedInventoryTagsAsync(
                                     host = host,
-                                    uiState = uiState,
-                                    uiScope = uiScope,
                                     removedIds = removedTagIds,
                                 )
                             }
@@ -1119,8 +1114,6 @@ private fun InventoryOrganizeDialogsHost(
                                 )
                                 pruneOrphanedInventoryTagsAsync(
                                     host = host,
-                                    uiState = uiState,
-                                    uiScope = uiScope,
                                     removedIds = removedTagIds,
                                 )
                             }

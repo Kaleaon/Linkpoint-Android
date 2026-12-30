@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -56,11 +60,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.flow.distinctUntilChanged
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 private val OUTLINER_MAX_LIST_HEIGHT = 220.dp
 
@@ -134,13 +138,19 @@ fun BuildStudioLinksetOutliner(
         ThemedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            accessibilityLabel = viewerPluralStringResource("world_build_studio_outliner_search_placeholder", "Filter %1\$d part by name or #", "Filter %1\$d parts by name or #",
+            accessibilityLabel = viewerPluralStringResource(
+                "world_build_studio_outliner_search_placeholder",
+                "Filter %1\$d part by name or #",
+                "Filter %1\$d parts by name or #",
                 parts.size,
                 parts.size,
             ),
             placeholder = {
                 Text(
-                    text = viewerPluralStringResource("world_build_studio_outliner_search_placeholder", "Filter %1\$d part by name or #", "Filter %1\$d parts by name or #",
+                    text = viewerPluralStringResource(
+                        "world_build_studio_outliner_search_placeholder",
+                        "Filter %1\$d part by name or #",
+                        "Filter %1\$d parts by name or #",
                         parts.size,
                         parts.size,
                     ),
@@ -355,12 +365,22 @@ private fun BuildStudioLinksetOutlinerRow(
         }
     }
 
+    val rowInteractionSource = remember { MutableInteractionSource() }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .background(rowBg)
-            .audioClickable(role = Role.Button, onClick = onSelect)
+            .themedInteractiveState(
+                interactionSource = rowInteractionSource,
+                shape = RectangleShape,
+            )
+            .audioClickable(
+                interactionSource = rowInteractionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onSelect,
+            )
             .semantics { selected = isSelected }
             .padding(
                 start = startPadding,
@@ -534,7 +554,10 @@ fun OfflineBuildStudioLinksetOutlinerSection(
             "${activePart.name} · $roleText"
         }
 
-        else -> viewerPluralStringResource("world_build_studio_outliner_scene_summary", "%1\$s · %2\$d prim", "%1\$s · %2\$d prims",
+        else -> viewerPluralStringResource(
+            "world_build_studio_outliner_scene_summary",
+            "%1\$s · %2\$d prim",
+            "%1\$s · %2\$d prims",
             parts.size,
             activePart.name,
             parts.size,

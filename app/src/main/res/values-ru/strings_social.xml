@@ -2031,6 +2031,7 @@
     <string name="social_radar_summary_nearest_here_roles">Радар региона: %1$s, ближайший %2$s в текущей позиции, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Радар региона: %1$s, ближайший %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Радар региона: %1$s, %2$s</string>
+    <string name="social_rally_action_close_details">Закрыть сведения о сборе</string>
     <string name="social_rally_action_conference">Конференция</string>
     <string name="social_rally_action_details">Подробнее</string>
     <string name="social_rally_action_dismiss">Скрыть</string>

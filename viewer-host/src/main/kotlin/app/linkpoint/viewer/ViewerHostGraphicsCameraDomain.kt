@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
@@ -675,6 +676,10 @@ internal class ViewerHostGraphicsCameraDomainImpl(
 
     override fun requestCameraPreset(presetKey: String) {
         with(host) {
+            val mouselookForced = session.rlva.maxCameraDistanceMeters()?.let {
+                it <= CameraRig.MOUSELOOK_LOCK_MAX_DISTANCE
+            } == true
+            if (mouselookForced) return
             pendingCameraPreset.value = System.nanoTime() to presetKey
         }
     }

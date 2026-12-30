@@ -331,7 +331,7 @@ class MirrorCacheAndTierShaderUnloadTest {
     }
 
     @Test
-    fun `CONSTRAINED downgrade resolves all nine disabled instanced tint materials including six extended PBR variants and reclaims them once unreferenced`() {
+    fun `CONSTRAINED downgrade resolves all eleven disabled instanced tint materials including eight extended PBR variants and reclaims them once unreferenced`() {
         val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
         val disabledNames = Materials.TIER_DISABLEABLE_MATERIAL_NAMES
             .filterNot(constrainedPolicy::isMaterialEnabled)
@@ -348,8 +348,10 @@ class MirrorCacheAndTierShaderUnloadTest {
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
         )
-        assertEquals(9, disabledInstancedNames.size)
+        assertEquals(11, disabledInstancedNames.size)
         assertEquals(expectedInstancedNames, disabledInstancedNames)
 
         // Non-downgraded tiers disable nothing, and individual extended PBR base names include their projector instanced variants.
@@ -412,14 +414,14 @@ class MirrorCacheAndTierShaderUnloadTest {
             )
         }
 
-        // While instanced MaterialInstances remain bound on the downgrade frame, none of the 9 Materials are destroyed.
+        // While instanced MaterialInstances remain bound on the downgrade frame, none of the 11 Materials are destroyed.
         assertEquals(0, runReclaimPass())
-        assertEquals(9, retiredMaterials.size)
+        assertEquals(11, retiredMaterials.size)
         assertTrue(destroyedMaterials.isEmpty())
 
-        // Once zero live or retired MaterialInstances reference them, all 9 Materials are destroyed.
+        // Once zero live or retired MaterialInstances reference them, all 11 Materials are destroyed.
         activeHandles.clear()
-        assertEquals(9, runReclaimPass())
+        assertEquals(11, runReclaimPass())
         assertEquals(0, retiredMaterials.size)
         assertEquals(0, retiredInstances.size)
         assertEquals(expectedInstancedNames, destroyedMaterials.toSet())

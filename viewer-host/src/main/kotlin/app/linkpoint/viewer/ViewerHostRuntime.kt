@@ -454,6 +454,20 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var shoppingWishlistStoreRef: ShoppingWishlistStore? = null
 
+    @Volatile
+    internal var hypergridPassportStoreRef: HypergridPassportStore? = null
+
+    internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
+
+    internal val inventoryItemTagStore: InventoryItemTagStore = InventoryItemTagStore(app)
+
+    internal val inventoryOrganizationController: InventoryOrganizationController = InventoryOrganizationController(
+        smartCollectionStore = inventorySmartCollectionStore,
+        itemTagStore = inventoryItemTagStore,
+        scope = scope,
+        ioDispatcher = persistenceIoDispatcher,
+    )
+
     internal fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
