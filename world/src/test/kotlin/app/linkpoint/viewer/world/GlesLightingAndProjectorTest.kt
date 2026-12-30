@@ -394,7 +394,7 @@ class GlesLightingAndProjectorTest {
             assertFalse("${id.name} ES3 matte prim must not compute hardcoded Fresnel rim", es3Fs.contains("pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11"))
             assertTrue(
                 "${id.name} ES3 matte prim must shade diffuse plus ES3 projectors",
-                es3Fs.contains("vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);"),
+                es3Fs.contains("vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb, viewDir);"),
             )
         }
     }

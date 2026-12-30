@@ -9,11 +9,11 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.lifecycle.LifecycleOwner
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 interface CameraXProvider {
     fun hasCamera(cameraSelector: CameraSelector): Boolean

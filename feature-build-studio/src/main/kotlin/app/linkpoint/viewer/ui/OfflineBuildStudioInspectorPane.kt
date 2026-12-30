@@ -44,6 +44,9 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.host.ViewerHostPluralKey
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -61,13 +64,10 @@ import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 @Composable
 fun OfflineBuildStudioInspectorPane(
