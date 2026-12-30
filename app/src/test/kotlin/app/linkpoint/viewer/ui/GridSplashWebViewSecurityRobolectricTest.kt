@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.net.toUri
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.SlurlDestination
 import org.junit.Assert.assertEquals
@@ -25,6 +26,8 @@ import java.net.UnknownHostException
 
 @RunWith(RobolectricTestRunner::class)
 class GridSplashWebViewSecurityRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

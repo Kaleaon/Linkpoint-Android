@@ -26,10 +26,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class GroupLandAccountingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val agentId = UUID.fromString("11111111-2222-3333-4444-555555555555")
     private val sessionId = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
     private val groupId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")

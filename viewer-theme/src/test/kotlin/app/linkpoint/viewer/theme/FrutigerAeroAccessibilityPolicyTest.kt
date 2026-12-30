@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.theme
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossWeights
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -11,6 +13,8 @@ import org.junit.Test
  * [resolveFrutigerAeroGlossWeights].
  */
 class FrutigerAeroAccessibilityPolicyTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun policyFlagsMatchStandardReducedEffectsAndHighContrastModes() {

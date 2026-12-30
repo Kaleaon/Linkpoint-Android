@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -12,6 +13,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -19,6 +21,8 @@ import org.junit.Test
  * Frutiger Aero wet-glass mode, glass-disabled opaque fallback, and High Contrast mode.
  */
 class HudOverlayBadgeColorsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun all64PalettesMeetWcagAaUnderAeroGlossAndHighContrastFloors() {

@@ -2,12 +2,14 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,6 +17,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class PrefsProtectedFoldersTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val folderA = UUID.fromString("11111111-1111-4111-8111-111111111111")
     private val folderB = UUID.fromString("22222222-2222-4222-8222-222222222222")

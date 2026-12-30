@@ -116,7 +116,6 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
-import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.DesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
@@ -127,7 +126,6 @@ import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LcarsPillCap
-import app.linkpoint.viewer.ui.components.LcarsSweepBar
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -372,6 +370,21 @@ internal fun resolveDesktopBarBorder(
     look.panelBorder ?: look.borderStroke(fallbackColor)
 }
 
+/** Resolves the bar container fill color for [DesktopMenuBar] and [DesktopTaskbar]. */
+internal fun resolveDesktopBarContainerColor(
+    colorScheme: ColorScheme,
+    showLcarsSweep: Boolean = false,
+    isSharpBevel: Boolean = false,
+    isGlossTreatment: Boolean = false,
+    isAquaPorcelain: Boolean = false,
+    useFrostedGlass: Boolean = false,
+): Color = when {
+    showLcarsSweep -> colorScheme.background
+    isSharpBevel -> colorScheme.surface
+    isGlossTreatment || isAquaPorcelain || useFrostedGlass -> colorScheme.surfaceContainerHigh
+    else -> colorScheme.surfaceContainer
+}
+
 internal data class MacAquaMenuBarColors(
     val contentColor: Color,
     val secondaryContentColor: Color,
@@ -455,11 +468,13 @@ internal fun DesktopMenuBar(
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
-    val barContainerColor = when {
-        showLcarsSweep -> cs.background
-        isGlossTreatment || useFrostedGlass -> cs.surfaceContainerHigh
-        else -> cs.surfaceContainer
-    }
+    val barContainerColor = resolveDesktopBarContainerColor(
+        colorScheme = cs,
+        showLcarsSweep = showLcarsSweep,
+        isSharpBevel = isSharpBevel,
+        isGlossTreatment = isGlossTreatment,
+        useFrostedGlass = useFrostedGlass,
+    )
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
             colorScheme = cs,
@@ -470,11 +485,7 @@ internal fun DesktopMenuBar(
     } else {
         null
     }
-    val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
-    } else {
-        null
-    }
+    val stargateColors = if (isStargateCommand) stargateTacticalColors(cs, surfaceBackground = barContainerColor) else null
     val aquaMenuColors = if (isAquaPorcelain) {
         resolveMacAquaMenuBarColors(
             colorScheme = cs,
@@ -509,7 +520,7 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -614,37 +625,17 @@ internal fun DesktopMenuBar(
                         )
                     }
                 }
-                if (lcarsSweepColors != null) {
-                    LcarsSweepBar(
-                        height = 6.dp,
-                        primaryColor = lcarsSweepColors.primarySweepColor,
-                        secondaryColor = lcarsSweepColors.secondarySweepColor,
-                        tertiaryColor = lcarsSweepColors.tertiarySweepColor,
-                        endCapShape = menuBarChrome.titleCapShape,
-                        modifier = Modifier.clearAndSetSemantics {
-                            testTag = "desktop_menu_bar_lcars_sweep_bar"
-                        },
-                    )
-                }
-                if (stargateColors != null) {
-                    ThemedHorizontalDivider(
-                        thickness = chromeRuleWidth,
-                        color = stargateColors.divider,
-                        modifier = Modifier.testTag("desktop_menu_bar_stargate_divider"),
-                    )
-                }
-                if (isArtDeco) {
-                    ArtDecoRuleHeaderDivider(
-                        modifier = Modifier.testTag("desktop_menu_bar_art_deco_divider"),
-                        metallic = lp.metallic,
-                        fallbackAccent = cs.primary,
-                        showSteppedTicks = true,
-                        surfaceBackground = barContainerColor,
-                    )
-                }
-                if (isCyberpunk) {
-                    DesktopCyberpunkBarRule(state, barContainerColor, "desktop_menu_bar_cyberpunk_divider")
-                }
+                DesktopBarPackEdgeDividers(
+                    state = state,
+                    barContainerColor = barContainerColor,
+                    chromeRuleWidth = chromeRuleWidth,
+                    lcarsSweepColors = lcarsSweepColors,
+                    lcarsEndCapShape = menuBarChrome.titleCapShape,
+                    stargateColors = stargateColors,
+                    isArtDeco = isArtDeco,
+                    isCyberpunk = isCyberpunk,
+                    tagPrefix = "desktop_menu_bar",
+                )
             }
         }
     }
@@ -1446,12 +1437,14 @@ internal fun DesktopTaskbar(
         0.dp
     }
     val taskbarMinHeight = maxOf(DESKTOP_MIN_TARGET_SIZE, taskbarChrome.height)
-    val barContainerColor = when {
-        showLcarsSweep -> cs.background
-        isSharpBevel -> cs.surface
-        isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
-        else -> cs.surfaceContainer
-    }
+    val barContainerColor = resolveDesktopBarContainerColor(
+        colorScheme = cs,
+        showLcarsSweep = showLcarsSweep,
+        isSharpBevel = isSharpBevel,
+        isGlossTreatment = isGlossTreatment,
+        isAquaPorcelain = isAquaPorcelain,
+        useFrostedGlass = useFrostedGlass,
+    )
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
             colorScheme = cs,
@@ -1462,11 +1455,7 @@ internal fun DesktopTaskbar(
     } else {
         null
     }
-    val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
-    } else {
-        null
-    }
+    val stargateColors = if (isStargateCommand) stargateTacticalColors(cs, surfaceBackground = barContainerColor) else null
     val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
     val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
     val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
@@ -1484,7 +1473,7 @@ internal fun DesktopTaskbar(
         paletteOverlayBlendMode = overlayBlendMode,
         minTextContrast = state.look.textFloor,
     )
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -1584,37 +1573,17 @@ internal fun DesktopTaskbar(
             refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (lcarsSweepColors != null) {
-                    LcarsSweepBar(
-                        height = 6.dp,
-                        primaryColor = lcarsSweepColors.primarySweepColor,
-                        secondaryColor = lcarsSweepColors.secondarySweepColor,
-                        tertiaryColor = lcarsSweepColors.tertiarySweepColor,
-                        endCapShape = taskbarChrome.titleCapShape,
-                        modifier = Modifier.clearAndSetSemantics {
-                            testTag = "desktop_taskbar_lcars_sweep_bar"
-                        },
-                    )
-                }
-                if (stargateColors != null) {
-                    ThemedHorizontalDivider(
-                        thickness = chromeRuleWidth,
-                        color = stargateColors.divider,
-                        modifier = Modifier.testTag("desktop_taskbar_stargate_divider"),
-                    )
-                }
-                if (isArtDeco) {
-                    ArtDecoRuleHeaderDivider(
-                        modifier = Modifier.testTag("desktop_taskbar_art_deco_divider"),
-                        metallic = lp.metallic,
-                        fallbackAccent = cs.primary,
-                        showSteppedTicks = true,
-                        surfaceBackground = barContainerColor,
-                    )
-                }
-                if (isCyberpunk) {
-                    DesktopCyberpunkBarRule(state, barContainerColor, "desktop_taskbar_cyberpunk_divider")
-                }
+                DesktopBarPackEdgeDividers(
+                    state = state,
+                    barContainerColor = barContainerColor,
+                    chromeRuleWidth = chromeRuleWidth,
+                    lcarsSweepColors = lcarsSweepColors,
+                    lcarsEndCapShape = taskbarChrome.titleCapShape,
+                    stargateColors = stargateColors,
+                    isArtDeco = isArtDeco,
+                    isCyberpunk = isCyberpunk,
+                    tagPrefix = "desktop_taskbar",
+                )
                 BoxWithConstraints(
                     modifier = innerContentModifier,
                 ) {
