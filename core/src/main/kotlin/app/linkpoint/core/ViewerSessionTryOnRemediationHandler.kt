@@ -339,6 +339,7 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
                     slotLabel = slotLabel,
                     reason = gate.reason,
                     pointId = resolvedPoint,
+                    itemId = itemId,
                 )
                 continue
             }
@@ -356,6 +357,7 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
                         slotLabel = slotLabel,
                         reason = detachResult.reason ?: "Detaching is restricted by RLVa",
                         pointId = resolvedPoint,
+                        itemId = itemId,
                     )
                 }
 
@@ -535,6 +537,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                         slotLabel = curRec.pointLabel,
                         reason = gate.reason,
                         pointId = sanitizedCurPt,
+                        itemId = itemId,
                     )
                     continue
                 }
@@ -561,6 +564,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                             slotLabel = baseRec.pointLabel,
                             reason = attachGate.reason,
                             pointId = sanitizedBasePt,
+                            itemId = itemId,
                         )
                         continue
                     }
@@ -593,6 +597,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                             slotLabel = curRec.pointLabel,
                             reason = detachResult.reason ?: "Detaching is restricted by RLVa",
                             pointId = sanitizedCurPt,
+                            itemId = itemId,
                         )
                     }
 
@@ -645,6 +650,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                     slotLabel = baseRec.pointLabel,
                     reason = gate.reason,
                     pointId = sanitizedPt,
+                    itemId = itemId,
                 )
                 continue
             }
