@@ -4,6 +4,7 @@ import android.os.Trace
 import app.linkpoint.core.benchmark.CanonicalDynamicMotionTarget
 import app.linkpoint.core.benchmark.CanonicalLoopbackCodec
 import app.linkpoint.core.benchmark.CanonicalLoopbackEngine
+import app.linkpoint.core.benchmark.CanonicalLoopbackEventQueue
 import app.linkpoint.core.benchmark.CanonicalLoopbackRegion
 import app.linkpoint.core.benchmark.CanonicalRegionExpectedAssets
 import app.linkpoint.core.benchmark.CanonicalWorkloadTier
@@ -94,6 +95,8 @@ internal class BenchmarkWorkloadServer(
             BenchmarkWorkload.TELEPORT_CHURN -> CanonicalWorkloads.TELEPORT_CHURN_ID
 
             BenchmarkWorkload.HEAVY_COMBINED -> CanonicalWorkloads.HEAVY_COMBINED_ID
+
+            BenchmarkWorkload.REGION_CROSSING -> CanonicalWorkloads.REGION_CROSSING_ID
         },
     )
 
@@ -129,7 +132,7 @@ internal class BenchmarkWorkloadServer(
         get() = engine.regions
 
     private lateinit var httpServer: ServerSocket
-    private lateinit var udpSocket: DatagramSocket
+    private var udpSocketsByRegion: List<DatagramSocket> = emptyList()
     private val httpExecutor = Executors.newCachedThreadPool()
 
     @Volatile private var running: Boolean = false
@@ -139,10 +142,14 @@ internal class BenchmarkWorkloadServer(
     @Volatile private var activeRegionIndex: Int = 0
     private val sequenceNumber = AtomicInteger(0)
     private val scenarioGeneration = AtomicInteger(0)
-    private val eqPollsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
+    private val eventQueue = CanonicalLoopbackEventQueue()
     private val loginRequestCount = AtomicInteger(0)
     private val seedRequestCounter = AtomicInteger(0)
     private val completedTeleportCounter = AtomicInteger(0)
+    private val completedRegionCrossingCounter = AtomicInteger(0)
+    private val childCircuitPrewarmCounter = AtomicInteger(0)
+    private val prewarmedChildRegionSet = ConcurrentHashMap.newKeySet<Int>()
+    private val pendingPrewarmRegions = ConcurrentHashMap.newKeySet<Int>()
     private val mapNameRequests = AtomicInteger(0)
     private val mapNameExactMatches = AtomicInteger(0)
     private val mapNamePartialMatches = AtomicInteger(0)
@@ -151,6 +158,7 @@ internal class BenchmarkWorkloadServer(
     private val teleportKnownTargets = AtomicInteger(0)
     private val teleportUnknownTargets = AtomicInteger(0)
     private val pendingTeleportTargetRegion = AtomicInteger(-1)
+    private val pendingCrossingTargetRegion = AtomicInteger(-1)
     private val textureRequestCount = AtomicInteger(0)
     private val environmentTextureRequestCount = AtomicInteger(0)
     private val meshRequestCount = AtomicInteger(0)
@@ -216,6 +224,102 @@ internal class BenchmarkWorkloadServer(
 
     val completedTeleportCount: Int
         get() = completedTeleportCounter.get()
+
+    val completedRegionCrossingCount: Int
+        get() = completedRegionCrossingCounter.get()
+
+    val childCircuitPrewarmCount: Int
+        get() = childCircuitPrewarmCounter.get()
+
+    val prewarmedChildRegions: Set<Int>
+        get() = prewarmedChildRegionSet.toSet()
+
+    fun udpPortForRegion(regionIndex: Int): Int {
+        require(regionIndex in udpSocketsByRegion.indices) {
+            "Region index $regionIndex out of bounds (bound=${udpSocketsByRegion.size})"
+        }
+        return udpSocketsByRegion[regionIndex].localPort
+    }
+
+    fun seedCapabilityUrlForRegion(regionIndex: Int): String = "http://$advertisedHost:${httpServer.localPort}/seed?region=$regionIndex"
+
+    fun enqueueEvent(regionIndex: Int, event: Map<String, Any>) {
+        eventQueue.enqueue(regionIndex, event)
+    }
+
+    fun prewarmNeighborRegion(fromRegionIndex: Int, targetRegionIndex: Int) {
+        val target = regions[targetRegionIndex]
+        val _ = pendingPrewarmRegions.add(targetRegionIndex)
+        eventQueue.enqueue(
+            regionIndex = fromRegionIndex,
+            event = CanonicalLoopbackEventQueue.enableSimulatorEvent(
+                ip = advertisedHost,
+                port = udpPortForRegion(targetRegionIndex),
+                regionHandle = target.regionHandle,
+                circuitCode = circuitCode,
+            ),
+        )
+    }
+
+    fun waitForChildCircuitPrewarm(
+        regionIndex: Int,
+        timeoutMs: Long = DEFAULT_TELEPORT_TRANSITION_TIMEOUT_MS,
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(0L)
+        while (true) {
+            if (regionIndex in prewarmedChildRegionSet) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            try {
+                Thread.sleep(25L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+    }
+
+    fun triggerRegionCrossing(
+        fromRegionIndex: Int,
+        targetRegionIndex: Int,
+        position: Vec3 = Vec3(4f, 128f, 26f),
+        lookAt: Vec3 = Vec3(1f, 0f, 0f),
+    ) {
+        pendingCrossingTargetRegion.set(targetRegionIndex)
+        eventQueue.enqueue(
+            regionIndex = fromRegionIndex,
+            event = CanonicalLoopbackEventQueue.crossedRegionEvent(
+                ip = advertisedHost,
+                port = udpPortForRegion(targetRegionIndex),
+                seedCapability = seedCapabilityUrlForRegion(targetRegionIndex),
+                position = position,
+                lookAt = lookAt,
+            ),
+        )
+    }
+
+    fun waitForRegionCrossing(
+        expectedRegionIndex: Int,
+        minSeedCount: Int,
+        minCompletedCrossings: Int,
+        timeoutMs: Long = DEFAULT_TELEPORT_TRANSITION_TIMEOUT_MS,
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(0L)
+        while (true) {
+            val crossed = activeRegionIndex == expectedRegionIndex &&
+                seedRequestCounter.get() >= minSeedCount &&
+                completedRegionCrossingCounter.get() >= minCompletedCrossings &&
+                textureFetchCountForRegion(expectedRegionIndex) > 0 &&
+                meshFetchCountForRegion(expectedRegionIndex) > 0
+            if (crossed) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            try {
+                Thread.sleep(50L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+    }
 
     val textureHits: Int
         get() = textureRequestCount.get()
@@ -349,7 +453,8 @@ internal class BenchmarkWorkloadServer(
     fun diagnosticSummary(): String = "server(running=$running, loginUrl=$loginUrl, " +
         "manifestVersion=$manifestVersion, tier=${tierSpec.id}, executionMode=$executionMode, " +
         "httpLogin=${loginRequestCount.get()}, httpSeed=${seedRequestCounter.get()}, " +
-        "teleports=${completedTeleportCounter.get()}, activeRegion=$activeRegionIndex, " +
+        "teleports=${completedTeleportCounter.get()}, crossings=${completedRegionCrossingCounter.get()}, " +
+        "childPrewarms=${childCircuitPrewarmCounter.get()}, activeRegion=$activeRegionIndex, " +
         "tex=${textureRequestCount.get()}, envTex=${environmentTextureRequestCount.get()}, mesh=${meshRequestCount.get()}, " +
         "distinctTexRegions=$distinctTextureRegionsCount, distinctMeshRegions=$distinctMeshRegionsCount, " +
         "viewerAsset=${viewerAssetRequestCount.get()}, material404=${materialNotFoundCount.get()}, " +
@@ -366,17 +471,22 @@ internal class BenchmarkWorkloadServer(
         httpServer = ServerSocket()
         httpServer.reuseAddress = true
         httpServer.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
-        udpSocket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply {
-            soTimeout = 200
+        val loopback = InetAddress.getByName("127.0.0.1")
+        udpSocketsByRegion = List(regions.size) {
+            DatagramSocket(0, loopback).apply {
+                soTimeout = 200
+            }
         }
         running = true
         Thread(::httpAcceptLoop, "bench-grid-http").apply {
             isDaemon = true
             start()
         }
-        Thread(::udpLoop, "bench-grid-udp").apply {
-            isDaemon = true
-            start()
+        udpSocketsByRegion.forEachIndexed { regionIdx, socket ->
+            Thread({ udpLoop(regionIdx, socket) }, "bench-grid-udp-$regionIdx").apply {
+                isDaemon = true
+                start()
+            }
         }
         return this
     }
@@ -467,16 +577,8 @@ internal class BenchmarkWorkloadServer(
                 "/eq" -> {
                     val eqRegion = query.substringAfter("region=", "").substringBefore('&').toIntOrNull()
                         ?: activeRegionIndex
-                    val pollCount = eqPollsByRegion.computeIfAbsent(eqRegion) { AtomicInteger(0) }.getAndIncrement()
-                    if (pollCount > 0) {
-                        try {
-                            Thread.sleep(2500)
-                        } catch (_: InterruptedException) {
-                            Thread.currentThread().interrupt()
-                        }
-                    }
-                    val body = Llsd.toXml(mapOf("id" to (pollCount + 1), "events" to emptyList<Any>()))
-                        .toByteArray(Charsets.UTF_8)
+                    val responseMap = eventQueue.pollResponse(eqRegion, isRunning = { running })
+                    val body = Llsd.toXml(responseMap).toByteArray(Charsets.UTF_8)
                     writeHttpResponse(s, 200, "application/llsd+xml", body)
                 }
 
@@ -759,8 +861,8 @@ internal class BenchmarkWorkloadServer(
             <member><name>secure_session_id</name><value><string>${UUID.randomUUID()}</string></value></member>
             <member><name>circuit_code</name><value><i4>$circuitCode</i4></value></member>
             <member><name>sim_ip</name><value><string>$advertisedHost</string></value></member>
-            <member><name>sim_port</name><value><i4>${udpSocket.localPort}</i4></value></member>
-            <member><name>seed_capability</name><value><string>http://$advertisedHost:${httpServer.localPort}/seed?region=0</string></value></member>
+            <member><name>sim_port</name><value><i4>${udpPortForRegion(0)}</i4></value></member>
+            <member><name>seed_capability</name><value><string>${seedCapabilityUrlForRegion(0)}</string></value></member>
             <member><name>first_name</name><value><string>Benchmark</string></value></member>
             <member><name>last_name</name><value><string>Resident</string></value></member>
             <member><name>region_x</name><value><i4>$regionX</i4></value></member>
@@ -771,7 +873,7 @@ internal class BenchmarkWorkloadServer(
             </struct></value></param></params></methodResponse>"""
     }
 
-    private fun send(message: Outgoing, target: SocketAddress? = clientAddress) {
+    private fun send(socket: DatagramSocket, message: Outgoing, target: SocketAddress? = clientAddress) {
         val dest = target ?: return
         val encoded = PacketCodec.encode(
             sequenceNumber.incrementAndGet(),
@@ -780,32 +882,61 @@ internal class BenchmarkWorkloadServer(
             message.body,
         )
         try {
-            udpSocket.send(DatagramPacket(encoded, encoded.size, dest))
+            socket.send(DatagramPacket(encoded, encoded.size, dest))
         } catch (_: IOException) {
         }
     }
 
-    private fun udpLoop() {
+    private fun buildRegionHandshake(region: CanonicalLoopbackRegion): Outgoing {
+        val hs = WireWriter()
+            .u32(0L)
+            .u8(13)
+            .str1(region.name)
+            .uuid(UUID(2, region.index.toLong() + 1L))
+            .bool(false)
+            .f32(20f)
+            .f32(1f)
+            .uuid(UUID(3, region.index.toLong() + 1L))
+        repeat(4) { val _ = hs.uuid(UUID(0, 0)) }
+        region.terrainTextureIds.forEach { val _ = hs.uuid(it) }
+        listOf(16f, 16f, 18f, 18f).forEach { val _ = hs.f32(it) }
+        listOf(24f, 24f, 24f, 24f).forEach { val _ = hs.f32(it) }
+        return Outgoing(Msg.RegionHandshake, hs.toByteArray(), true)
+    }
+
+    private fun udpLoop(regionIndex: Int, socket: DatagramSocket) {
         val buf = ByteArray(2048)
         while (running) {
             val dp = DatagramPacket(buf, buf.size)
             try {
-                udpSocket.receive(dp)
+                socket.receive(dp)
                 val _ = udpPacketsReceived.incrementAndGet()
                 val sender = dp.socketAddress
                 val packet = PacketCodec.decode(buf, dp.length)
                 if (packet.reliable) {
-                    send(Messages.packetAck(listOf(packet.sequence)), sender)
+                    send(socket, Messages.packetAck(listOf(packet.sequence)), sender)
                 }
                 when (packet.messageId) {
+                    Msg.UseCircuitCode -> {
+                        if (pendingPrewarmRegions.remove(regionIndex) || regionIndex != activeRegionIndex) {
+                            val _ = prewarmedChildRegionSet.add(regionIndex)
+                            val _ = childCircuitPrewarmCounter.incrementAndGet()
+                            send(socket, buildRegionHandshake(regions[regionIndex]), sender)
+                        }
+                    }
+
                     Msg.CompleteAgentMovement -> {
                         clientAddress = sender
-                        val region = activeRegion
+                        activeRegionIndex = regionIndex
+                        val region = regions[regionIndex]
                         if (pendingTeleportTargetRegion.compareAndSet(region.index, -1)) {
                             val _ = completedTeleportCounter.incrementAndGet()
                         }
+                        if (pendingCrossingTargetRegion.compareAndSet(region.index, -1)) {
+                            val _ = completedRegionCrossingCounter.incrementAndGet()
+                        }
                         val gen = scenarioGeneration.incrementAndGet()
-                        Thread({ streamRegionScene(region, gen, sender) }, "bench-scene-${region.index}").apply {
+                        Thread({ streamRegionScene(socket, region, gen, sender) }, "bench-scene-${region.index}").apply {
                             isDaemon = true
                             start()
                         }
@@ -813,6 +944,7 @@ internal class BenchmarkWorkloadServer(
 
                     Msg.AgentWearablesRequest -> {
                         send(
+                            socket,
                             Outgoing(
                                 Msg.AgentWearablesUpdate,
                                 WireWriter().uuid(agentId).uuid(sessionId).u32(1).u8(0).toByteArray(),
@@ -849,7 +981,7 @@ internal class BenchmarkWorkloadServer(
                                 .u8(1)
                                 .uuid(UUID(0, 0))
                         }
-                        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true), sender)
+                        send(socket, Outgoing(Msg.MapBlockReply, w.toByteArray(), true), sender)
                     }
 
                     Msg.TeleportLocationRequest -> {
@@ -863,8 +995,9 @@ internal class BenchmarkWorkloadServer(
                         val target = knownTarget ?: activeRegion
                         activeRegionIndex = target.index
                         pendingTeleportTargetRegion.set(target.index)
-                        send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
+                        send(socket, Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
                         send(
+                            socket,
                             Outgoing(
                                 Msg.TeleportProgress,
                                 WireWriter().uuid(agentId).u32(0L).str1("Teleporting to ${target.name}").toByteArray(),
@@ -873,8 +1006,10 @@ internal class BenchmarkWorkloadServer(
                             sender,
                         )
                         val ip = InetAddress.getByName(advertisedHost).address
-                        val seedUrl = "http://$advertisedHost:${httpServer.localPort}/seed?region=${target.index}"
+                        val targetPort = udpPortForRegion(target.index)
+                        val seedUrl = seedCapabilityUrlForRegion(target.index)
                         send(
+                            socket,
                             Outgoing(
                                 Msg.TeleportFinish,
                                 WireWriter()
@@ -884,8 +1019,8 @@ internal class BenchmarkWorkloadServer(
                                     .u8(ip[1].toInt() and 0xFF)
                                     .u8(ip[2].toInt() and 0xFF)
                                     .u8(ip[3].toInt() and 0xFF)
-                                    .u8((udpSocket.localPort ushr 8) and 0xFF)
-                                    .u8(udpSocket.localPort and 0xFF)
+                                    .u8((targetPort ushr 8) and 0xFF)
+                                    .u8(targetPort and 0xFF)
                                     .u64(target.regionHandle)
                                     .str2(seedUrl)
                                     .u8(13)
@@ -899,11 +1034,12 @@ internal class BenchmarkWorkloadServer(
 
                     Msg.StartPingCheck -> {
                         val pingId = WireReader(packet.body).u8()
-                        send(Messages.completePingCheck(pingId), sender)
+                        send(socket, Messages.completePingCheck(pingId), sender)
                     }
 
                     Msg.LogoutRequest -> {
                         send(
+                            socket,
                             Outgoing(
                                 Msg.LogoutReply,
                                 WireWriter().uuid(agentId).uuid(sessionId).u8(1).uuid(UUID(0, 0)).toByteArray(),
@@ -922,8 +1058,14 @@ internal class BenchmarkWorkloadServer(
         }
     }
 
-    private fun streamRegionScene(region: CanonicalLoopbackRegion, generation: Int, target: SocketAddress) {
+    private fun streamRegionScene(
+        socket: DatagramSocket,
+        region: CanonicalLoopbackRegion,
+        generation: Int,
+        target: SocketAddress,
+    ) {
         send(
+            socket,
             Outgoing(
                 Msg.AgentMovementComplete,
                 WireWriter()
@@ -939,27 +1081,14 @@ internal class BenchmarkWorkloadServer(
             ),
             target,
         )
-        val hs = WireWriter()
-            .u32(0L)
-            .u8(13)
-            .str1(region.name)
-            .uuid(UUID(2, region.index.toLong() + 1L))
-            .bool(false)
-            .f32(20f)
-            .f32(1f)
-            .uuid(UUID(3, region.index.toLong() + 1L))
-        repeat(4) { val _ = hs.uuid(UUID(0, 0)) }
-        region.terrainTextureIds.forEach { val _ = hs.uuid(it) }
-        listOf(16f, 16f, 18f, 18f).forEach { val _ = hs.f32(it) }
-        listOf(24f, 24f, 24f, 24f).forEach { val _ = hs.f32(it) }
-        send(Outgoing(Msg.RegionHandshake, hs.toByteArray(), true), target)
+        send(socket, buildRegionHandshake(region), target)
 
         if (generation != scenarioGeneration.get()) return
 
         val plan = engine.buildRegionScene(region, agentId)
         for (pkt in plan.packets) {
             if (generation != scenarioGeneration.get()) return
-            send(pkt, target)
+            send(socket, pkt, target)
         }
         val _ = animeshObjectCount.addAndGet(plan.animeshObjectCount)
         val _ = particleObjectCount.addAndGet(plan.particleObjectCount)
@@ -967,11 +1096,12 @@ internal class BenchmarkWorkloadServer(
         val _ = avatarAnimationPacketCount.addAndGet(plan.avatarAnimationPacketCount)
 
         if (plan.dynamicTargets.isNotEmpty()) {
-            streamPeriodicTerseUpdates(region, generation, target, plan.dynamicTargets)
+            streamPeriodicTerseUpdates(socket, region, generation, target, plan.dynamicTargets)
         }
     }
 
     private fun streamPeriodicTerseUpdates(
+        socket: DatagramSocket,
         region: CanonicalLoopbackRegion,
         generation: Int,
         target: SocketAddress,
@@ -982,7 +1112,7 @@ internal class BenchmarkWorkloadServer(
             val packets = engine.encodeTerseUpdateStep(region, dynamicTargets, step)
             for (pkt in packets) {
                 if (!running || generation != scenarioGeneration.get()) return
-                send(pkt, target)
+                send(socket, pkt, target)
                 val _ = terseUpdatePacketCount.incrementAndGet()
             }
             step += 1
@@ -997,7 +1127,10 @@ internal class BenchmarkWorkloadServer(
 
     override fun close() {
         running = false
-        val _ = runCatching { udpSocket.close() }
+        eventQueue.wakeAll()
+        for (socket in udpSocketsByRegion) {
+            val _ = runCatching { socket.close() }
+        }
         val _ = runCatching { httpServer.close() }
         val _ = runCatching { httpExecutor.shutdownNow() }
     }

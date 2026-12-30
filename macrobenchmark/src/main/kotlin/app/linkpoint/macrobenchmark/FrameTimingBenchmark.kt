@@ -229,6 +229,35 @@ class FrameTimingBenchmark {
         )
     }
 
+    @Test
+    fun viewportFilamentRegionCrossingFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.REGION_CROSSING,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanRegionCrossingFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.REGION_CROSSING,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun viewportGlesRegionCrossingFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.REGION_CROSSING,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
     private fun measureLoginScreen(compilationMode: CompilationMode) {
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
         var iterationIndex = 0
@@ -382,6 +411,7 @@ class FrameTimingBenchmark {
         try {
             val frameTimingMetric = ResilientFrameTimingMetric()
             var teleportStep = 0
+            var crossingStep = 0
             var processResetForTest = false
             benchmarkRule.measureRepeated(
                 packageName = BenchmarkConfig.TARGET_PACKAGE,
@@ -461,6 +491,40 @@ class FrameTimingBenchmark {
                             )
                         },
                     )
+                } else if (workload == BenchmarkWorkload.REGION_CROSSING && server != null) {
+                    val fromRegion = server.regions[crossingStep % server.regions.size]
+                    crossingStep += 1
+                    val nextRegion = server.regions[crossingStep % server.regions.size]
+                    val prevSeedCount = server.seedRequestCount
+                    val prevCompletedCrossings = server.completedRegionCrossingCount
+                    server.prewarmNeighborRegion(
+                        fromRegionIndex = fromRegion.index,
+                        targetRegionIndex = nextRegion.index,
+                    )
+                    val prewarmed = server.waitForChildCircuitPrewarm(
+                        regionIndex = nextRegion.index,
+                        timeoutMs = 15_000L,
+                    )
+                    assertTrue(
+                        "Expected child circuit prewarm for ${nextRegion.name} before CrossedRegion " +
+                            "($backendLabel/${workload.argValue}, ${server.diagnosticSummary()})",
+                        prewarmed,
+                    )
+                    server.triggerRegionCrossing(
+                        fromRegionIndex = fromRegion.index,
+                        targetRegionIndex = nextRegion.index,
+                    )
+                    val crossed = server.waitForRegionCrossing(
+                        expectedRegionIndex = nextRegion.index,
+                        minSeedCount = prevSeedCount + 1,
+                        minCompletedCrossings = prevCompletedCrossings + 1,
+                        timeoutMs = 20_000L,
+                    )
+                    assertTrue(
+                        "Expected seamless region crossing into ${nextRegion.name} " +
+                            "($backendLabel/${workload.argValue}, ${server.diagnosticSummary()})",
+                        crossed,
+                    )
                 }
                 BenchmarkConfig.performViewportCameraPan(device)
             }
@@ -518,6 +582,13 @@ class FrameTimingBenchmark {
                         server = server,
                         minExpectedRegions = minOf(server.regions.size, 2),
                         context = "${backend.argValue}/${workload.argValue}",
+                    )
+                }
+                if (workload == BenchmarkWorkload.REGION_CROSSING) {
+                    verifyRegionCrossingTelemetry(
+                        server = server,
+                        minExpectedRegions = minOf(server.regions.size, 2),
+                        context = "$backendLabel/${workload.argValue}",
                     )
                 }
                 if (workload == BenchmarkWorkload.HEAVY_COMBINED) {
@@ -591,6 +662,45 @@ class FrameTimingBenchmark {
                 "Expected at least one completed teleport transition during $context " +
                     "(completedTeleports=${server.completedTeleportCount}, $summary)",
                 server.completedTeleportCount >= 1,
+            )
+            assertTrue(
+                "Expected texture fetches from >= $requiredRegions distinct regions during $context " +
+                    "(distinctTextureRegions=${server.distinctRegionsWithTextureFetches}, $summary)",
+                server.distinctTextureRegionsCount >= requiredRegions,
+            )
+            assertTrue(
+                "Expected mesh fetches from >= $requiredRegions distinct regions during $context " +
+                    "(distinctMeshRegions=${server.distinctRegionsWithMeshFetches}, $summary)",
+                server.distinctMeshRegionsCount >= requiredRegions,
+            )
+        }
+
+        internal fun verifyRegionCrossingTelemetry(
+            server: BenchmarkWorkloadServer,
+            minExpectedRegions: Int = 2,
+            context: String = "region-crossing",
+        ) {
+            val requiredRegions = minExpectedRegions.coerceAtLeast(2)
+            val summary = server.diagnosticSummary()
+            assertTrue(
+                "Expected childCircuitPrewarmCount >= 1 during $context to prove EnableSimulator child pre-warm " +
+                    "(childPrewarms=${server.childCircuitPrewarmCount}, $summary)",
+                server.childCircuitPrewarmCount >= 1,
+            )
+            assertTrue(
+                "Expected at least one completed region crossing during $context " +
+                    "(completedCrossings=${server.completedRegionCrossingCount}, $summary)",
+                server.completedRegionCrossingCount >= 1,
+            )
+            assertTrue(
+                "Expected zero TeleportFinish transitions during $context " +
+                    "(completedTeleports=${server.completedTeleportCount}, $summary)",
+                server.completedTeleportCount == 0,
+            )
+            assertTrue(
+                "Expected seedRequestCount > 1 during $context to prove multi-region capability turnover " +
+                    "(seedRequestCount=${server.seedRequestCount}, $summary)",
+                server.seedRequestCount > 1,
             )
             assertTrue(
                 "Expected texture fetches from >= $requiredRegions distinct regions during $context " +

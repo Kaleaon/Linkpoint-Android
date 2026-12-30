@@ -65,6 +65,7 @@ LIVE_SOAK_REPORT_GLOB = "thermal-live-soak-report-*.json"
 LIVE_SOAK_DIAGNOSTICS_GLOB = "thermal-live-soak-diagnostics-*.json"
 REQUIRED_LIVE_SOAK_MODE = "live_sensor_soak"
 EXPECTED_STABILITY_WORKLOAD_TIER_ID = "teleport-churn"
+EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID = "region-crossing"
 EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID = "dense-pbr"
 REQUIRED_BASELINE_WORKLOAD_TIERS = (
     EXPECTED_STABILITY_WORKLOAD_TIER_ID,
@@ -337,11 +338,21 @@ def validate_report_payload(
 
     if payload.get("schemaVersion") != SCHEMA_VERSION:
         errors.append(f"{path} ({backend}): unsupported schemaVersion {payload.get('schemaVersion')!r}")
+    report_contract = payload.get("workloadContract")
+    expected_stability_tier_id = (
+        EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID
+        if backend.endswith("-region-crossing")
+        or (
+            isinstance(report_contract, dict)
+            and report_contract.get("tierId") == EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID
+        )
+        else EXPECTED_STABILITY_WORKLOAD_TIER_ID
+    )
     errors.extend(
         validate_report_workload_contract(
             payload,
             f"{path} ({backend})",
-            expected_tier_id=EXPECTED_STABILITY_WORKLOAD_TIER_ID,
+            expected_tier_id=expected_stability_tier_id,
         )
     )
 

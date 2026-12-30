@@ -67,6 +67,10 @@ internal enum class OarWorkloadProfile(
         CanonicalWorkloads.HEAVY_COMBINED_ID,
         CanonicalWorkloads.tierById(CanonicalWorkloads.HEAVY_COMBINED_ID).description,
     ),
+    REGION_CROSSING(
+        CanonicalWorkloads.REGION_CROSSING_ID,
+        CanonicalWorkloads.tierById(CanonicalWorkloads.REGION_CROSSING_ID).description,
+    ),
     ;
 
     companion object {
@@ -1434,6 +1438,137 @@ private fun buildTeleportChurnSpec(
     )
 }
 
+private fun buildRegionCrossingSpec(
+    seed: Long,
+    regionIndex: Int,
+): WorkloadSpec {
+    val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.REGION_CROSSING_ID)
+    val ns = "${tier.id}-$seed-r$regionIndex"
+    val assets = LinkedHashMap<String, ByteArray>()
+
+    // Region-disjoint procedural J2K textures per region (256x256 and 512x512)
+    val texIds =
+        List(tier.textureBudgetPerRegion) { i ->
+            val u = deterministicUuid("$ns-tex-$i")
+            val size = if (i % 4 == 0) tier.highResTextureDimension else tier.baseTextureDimension
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed + regionIndex * 9973L + 31L, "$ns-tex-$i", size = size)
+            u
+        }
+
+    // Region-specific multi-LOD meshes
+    val meshIds =
+        List(tier.staticMeshVariantCount) { m ->
+            val u = deterministicUuid("$ns-mesh-$m")
+            assets["assets/${u}_mesh.llmesh"] = multiLodMesh(regionIndex * tier.staticMeshVariantCount + m)
+            u
+        }
+
+    val prims = ArrayList<Prim>(tier.rootPrimCount)
+    val cx = 128f
+    val cy = 128f
+    val z = 28f
+    val linksetRootCount = tier.linksetCount
+    val galleryCount = (tier.rootPrimCount - 1 - linksetRootCount).coerceAtLeast(0)
+    val meshStride = if (tier.rootMeshCount > 0) (galleryCount / tier.rootMeshCount).coerceAtLeast(1) else Int.MAX_VALUE
+    var emittedMeshes = 0
+
+    for (i in 0 until galleryCount) {
+        val ring = i / 14
+        val slot = i % 14
+        val angle = (2.0 * PI * slot / 14.0).toFloat()
+        val radius = 10f + ring * 7f
+        val px = cx + cos(angle) * radius
+        val py = cy + sin(angle) * radius
+        val pz = z + ring * 1.5f
+        val texA = texIds[i % texIds.size]
+        val nextTex = texIds[(i + 1) % texIds.size]
+        val faceEntry =
+            Wire.textureEntry(
+                FaceSpec(texA),
+                mapOf(1 to FaceSpec(nextTex)),
+            )
+        val shouldBeMesh = emittedMeshes < tier.rootMeshCount && meshIds.isNotEmpty() && (i % meshStride == 0)
+        prims +=
+            if (shouldBeMesh) {
+                val meshAsset = meshIds[emittedMeshes % meshIds.size]
+                emittedMeshes++
+                Prim(
+                    name = "CrossingMesh_R${regionIndex}_$i",
+                    x = px,
+                    y = py,
+                    z = pz,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 3f,
+                    profileCurve = 0,
+                    sculpt = meshAsset to 5,
+                    faces = faceEntry,
+                )
+            } else {
+                Prim(
+                    name = "CrossingPanel_R${regionIndex}_$i",
+                    x = px,
+                    y = py,
+                    z = pz,
+                    sx = 2.5f,
+                    sy = 0.5f,
+                    sz = 2.5f,
+                    faces = faceEntry,
+                )
+            }
+    }
+
+    for (lsIdx in 0 until linksetRootCount) {
+        val childCount = (tier.primsPerLinkset - 1).coerceAtLeast(0)
+        val children = List(childCount) { childIdx ->
+            Prim(
+                name = "CrossingLinksetChild_R${regionIndex}_${lsIdx}_$childIdx",
+                x = 1.2f * (childIdx + 1),
+                y = 0f,
+                z = 0.6f * (childIdx + 1),
+                sx = 1.0f,
+                sy = 1.0f,
+                sz = 1.0f,
+                faces = Wire.textureEntry(FaceSpec(texIds[(lsIdx + childIdx + 1) % texIds.size])),
+            )
+        }
+        prims +=
+            Prim(
+                name = "CrossingLinkset_R${regionIndex}_$lsIdx",
+                x = cx + 6f + lsIdx * 4f,
+                y = cy - 6f,
+                z = z + 1f,
+                sx = 2.0f,
+                sy = 2.0f,
+                sz = 1.5f,
+                faces = Wire.textureEntry(FaceSpec(texIds[lsIdx % texIds.size])),
+                children = children,
+            )
+    }
+
+    prims +=
+        Prim(
+            name = "CrossingBorderBeacon_R$regionIndex",
+            x = cx,
+            y = cy,
+            z = z + 4f,
+            sx = 1.5f,
+            sy = 1.5f,
+            sz = 1.5f,
+            text = "Region Crossing #$regionIndex",
+            faces = Wire.textureEntry(FaceSpec(texIds[0], fullbright = true, glow = 0.3f)),
+        )
+
+    return WorkloadSpec(
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
+        assets = assets,
+        parcelId = deterministicUuid("$ns-parcel"),
+        parcelName = "Region Crossing Parcel R$regionIndex",
+        parcelMediaTextureId = texIds[0],
+        uuidNamespace = ns,
+    )
+}
+
 private fun buildHeavyCombinedSpec(
     seed: Long,
     regionIndex: Int,
@@ -1792,6 +1927,7 @@ internal fun buildWorkloadOar(config: OarBuildConfig): OarBuildResult {
             OarWorkloadProfile.CROWDED_AVATARS -> buildCrowdedAvatarsSpec(config.seed, config.regionIndex)
             OarWorkloadProfile.TELEPORT_CHURN -> buildTeleportChurnSpec(config.seed, config.regionIndex)
             OarWorkloadProfile.HEAVY_COMBINED -> buildHeavyCombinedSpec(config.seed, config.regionIndex)
+            OarWorkloadProfile.REGION_CROSSING -> buildRegionCrossingSpec(config.seed, config.regionIndex)
         }
     val archiveId = deterministicUuid("archive-${config.profile.cliName}-${config.seed}-${config.regionIndex}")
     val tar = Tar()

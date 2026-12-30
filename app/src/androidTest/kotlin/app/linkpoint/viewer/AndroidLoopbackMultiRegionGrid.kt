@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.benchmark.CanonicalDynamicMotionTarget
 import app.linkpoint.core.benchmark.CanonicalLoopbackCodec
 import app.linkpoint.core.benchmark.CanonicalLoopbackEngine
+import app.linkpoint.core.benchmark.CanonicalLoopbackEventQueue
 import app.linkpoint.core.benchmark.CanonicalLoopbackRegion
 import app.linkpoint.core.benchmark.CanonicalWorkloadTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
@@ -88,7 +89,7 @@ internal class AndroidLoopbackMultiRegionGrid(
     private val soakRegionByIndex: Map<Int, SoakRegion> = regions.associateBy { it.index }
 
     private lateinit var httpServer: ServerSocket
-    private lateinit var udpSocket: DatagramSocket
+    private var udpSocketsByRegion: List<DatagramSocket> = emptyList()
     private val httpExecutor = Executors.newCachedThreadPool()
     private val prewarmExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "soak-grid-j2k-prewarm").apply { isDaemon = true }
@@ -101,13 +102,19 @@ internal class AndroidLoopbackMultiRegionGrid(
     @Volatile private var activeRegionIndex: Int = 0
     private val sequenceNumber = AtomicInteger(0)
     private val scenarioGeneration = AtomicInteger(0)
-    private val eqPollsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
+    private val eventQueue = CanonicalLoopbackEventQueue()
+    private val pendingPrewarmRegions = ConcurrentHashMap.newKeySet<Int>()
+    private val prewarmedChildRegionSet = ConcurrentHashMap.newKeySet<Int>()
+    private val pendingCrossingTargetRegion = AtomicInteger(-1)
 
     val textureRequests = CopyOnWriteArrayList<String>()
     val meshRequests = CopyOnWriteArrayList<String>()
     val pbrMaterialRequests = CopyOnWriteArrayList<String>()
     val renderMaterialsRequests = AtomicInteger(0)
     val teleportHistory = CopyOnWriteArrayList<String>()
+    val crossingHistory = CopyOnWriteArrayList<String>()
+    val childCircuitPrewarmCount = AtomicInteger(0)
+    val completedRegionCrossingCount = AtomicInteger(0)
     val particleObjectCount = AtomicInteger(0)
     val animeshObjectCount = AtomicInteger(0)
     val terseUpdatePacketCount = AtomicInteger(0)
@@ -118,6 +125,65 @@ internal class AndroidLoopbackMultiRegionGrid(
     val activeRegion: SoakRegion
         get() = regions[activeRegionIndex.coerceIn(0, regions.lastIndex)]
 
+    val prewarmedChildRegions: Set<Int>
+        get() = prewarmedChildRegionSet.toSet()
+
+    fun udpPortForRegion(regionIndex: Int): Int {
+        require(regionIndex in udpSocketsByRegion.indices) {
+            "Region index $regionIndex out of bounds (bound=${udpSocketsByRegion.size})"
+        }
+        return udpSocketsByRegion[regionIndex].localPort
+    }
+
+    fun seedCapabilityUrlForRegion(regionIndex: Int): String = "http://$advertisedHost:${httpServer.localPort}/seed?region=$regionIndex"
+
+    fun prewarmNeighborRegion(fromRegionIndex: Int, targetRegionIndex: Int) {
+        val target = regions[targetRegionIndex]
+        val _ = pendingPrewarmRegions.add(targetRegionIndex)
+        eventQueue.enqueue(
+            regionIndex = fromRegionIndex,
+            event = CanonicalLoopbackEventQueue.enableSimulatorEvent(
+                ip = advertisedHost,
+                port = udpPortForRegion(targetRegionIndex),
+                regionHandle = target.regionHandle,
+                circuitCode = circuitCode,
+            ),
+        )
+    }
+
+    fun waitForChildCircuitPrewarm(regionIndex: Int, timeoutMs: Long = 10_000L): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(0L)
+        while (true) {
+            if (regionIndex in prewarmedChildRegionSet) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            try {
+                Thread.sleep(25L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+    }
+
+    fun triggerRegionCrossing(
+        fromRegionIndex: Int,
+        targetRegionIndex: Int,
+        position: Vec3 = Vec3(4f, 128f, 26f),
+        lookAt: Vec3 = Vec3(1f, 0f, 0f),
+    ) {
+        pendingCrossingTargetRegion.set(targetRegionIndex)
+        eventQueue.enqueue(
+            regionIndex = fromRegionIndex,
+            event = CanonicalLoopbackEventQueue.crossedRegionEvent(
+                ip = advertisedHost,
+                port = udpPortForRegion(targetRegionIndex),
+                seedCapability = seedCapabilityUrlForRegion(targetRegionIndex),
+                position = position,
+                lookAt = lookAt,
+            ),
+        )
+    }
+
     fun textureDimensionFor(id: UUID): Int? = engine.textureDimensionFor(id)
 
     fun fixtureObjectPositions(): List<Vec3> = fixtureObjectPositions(workloadTier)
@@ -126,17 +192,22 @@ internal class AndroidLoopbackMultiRegionGrid(
         httpServer = ServerSocket()
         httpServer.reuseAddress = true
         httpServer.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
-        udpSocket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply {
-            soTimeout = 200
+        val loopback = InetAddress.getByName("127.0.0.1")
+        udpSocketsByRegion = List(regions.size) {
+            DatagramSocket(0, loopback).apply {
+                soTimeout = 200
+            }
         }
         running = true
         Thread(::httpAcceptLoop, "soak-grid-http").apply {
             isDaemon = true
             start()
         }
-        Thread(::udpLoop, "soak-grid-udp").apply {
-            isDaemon = true
-            start()
+        udpSocketsByRegion.forEachIndexed { regionIdx, socket ->
+            Thread({ udpLoop(regionIdx, socket) }, "soak-grid-udp-$regionIdx").apply {
+                isDaemon = true
+                start()
+            }
         }
         prewarmTexturePayloads()
         return this
@@ -239,16 +310,8 @@ internal class AndroidLoopbackMultiRegionGrid(
                 "/eq" -> {
                     val eqRegion = query.substringAfter("region=", "").substringBefore('&').toIntOrNull()
                         ?: activeRegionIndex
-                    val pollCount = eqPollsByRegion.computeIfAbsent(eqRegion) { AtomicInteger(0) }.getAndIncrement()
-                    if (pollCount > 0) {
-                        try {
-                            Thread.sleep(2500)
-                        } catch (_: InterruptedException) {
-                            Thread.currentThread().interrupt()
-                        }
-                    }
-                    val body = Llsd.toXml(mapOf("id" to (pollCount + 1), "events" to emptyList<Any>()))
-                        .toByteArray(Charsets.UTF_8)
+                    val responseMap = eventQueue.pollResponse(eqRegion, isRunning = { running })
+                    val body = Llsd.toXml(responseMap).toByteArray(Charsets.UTF_8)
                     writeHttpResponse(s, 200, "application/llsd+xml", body)
                 }
 
@@ -393,8 +456,8 @@ internal class AndroidLoopbackMultiRegionGrid(
             <member><name>secure_session_id</name><value><string>${UUID.randomUUID()}</string></value></member>
             <member><name>circuit_code</name><value><i4>$circuitCode</i4></value></member>
             <member><name>sim_ip</name><value><string>$advertisedHost</string></value></member>
-            <member><name>sim_port</name><value><i4>${udpSocket.localPort}</i4></value></member>
-            <member><name>seed_capability</name><value><string>http://$advertisedHost:${httpServer.localPort}/seed?region=0</string></value></member>
+            <member><name>sim_port</name><value><i4>${udpPortForRegion(0)}</i4></value></member>
+            <member><name>seed_capability</name><value><string>${seedCapabilityUrlForRegion(0)}</string></value></member>
             <member><name>first_name</name><value><string>Soak</string></value></member>
             <member><name>last_name</name><value><string>Resident</string></value></member>
             <member><name>region_x</name><value><i4>$regionX</i4></value></member>
@@ -405,7 +468,7 @@ internal class AndroidLoopbackMultiRegionGrid(
             </struct></value></param></params></methodResponse>"""
     }
 
-    private fun send(message: Outgoing, target: SocketAddress? = clientAddress) {
+    private fun send(socket: DatagramSocket, message: Outgoing, target: SocketAddress? = clientAddress) {
         // Replies/scene streams are pinned to the socket that asked (CompleteAgentMovement /
         // request sender) so delayed PacketAck flushes on an origin circuit never redirect
         // RegionHandshake/scene traffic away from the destination circuit.
@@ -417,28 +480,58 @@ internal class AndroidLoopbackMultiRegionGrid(
             message.body,
         )
         try {
-            udpSocket.send(DatagramPacket(encoded, encoded.size, dest))
+            socket.send(DatagramPacket(encoded, encoded.size, dest))
         } catch (_: IOException) {
         }
     }
 
-    private fun udpLoop() {
+    private fun buildRegionHandshake(region: SoakRegion): Outgoing {
+        val hs = WireWriter()
+            .u32(0L)
+            .u8(13)
+            .str1(region.name)
+            .uuid(UUID(2, region.index.toLong() + 1L))
+            .bool(false)
+            .f32(20f)
+            .f32(1f)
+            .uuid(UUID(3, region.index.toLong() + 1L))
+        repeat(4) { val _ = hs.uuid(UUID(0, 0)) }
+        region.terrainTextureIds.forEach { val _ = hs.uuid(it) }
+        listOf(16f, 16f, 18f, 18f).forEach { val _ = hs.f32(it) }
+        listOf(24f, 24f, 24f, 24f).forEach { val _ = hs.f32(it) }
+        return Outgoing(Msg.RegionHandshake, hs.toByteArray(), false)
+    }
+
+    private fun udpLoop(regionIndex: Int, socket: DatagramSocket) {
         val buf = ByteArray(2048)
         while (running) {
             val dp = DatagramPacket(buf, buf.size)
             try {
-                udpSocket.receive(dp)
+                socket.receive(dp)
                 val sender = dp.socketAddress
                 val packet = PacketCodec.decode(buf, dp.length)
                 if (packet.reliable) {
-                    send(Messages.packetAck(listOf(packet.sequence)), sender)
+                    send(socket, Messages.packetAck(listOf(packet.sequence)), sender)
                 }
                 when (packet.messageId) {
+                    Msg.UseCircuitCode -> {
+                        if (pendingPrewarmRegions.remove(regionIndex) || regionIndex != activeRegionIndex) {
+                            val _ = prewarmedChildRegionSet.add(regionIndex)
+                            val _ = childCircuitPrewarmCount.incrementAndGet()
+                            send(socket, buildRegionHandshake(regions[regionIndex]), sender)
+                        }
+                    }
+
                     Msg.CompleteAgentMovement -> {
                         clientAddress = sender
-                        val region = activeRegion
+                        activeRegionIndex = regionIndex
+                        val region = regions[regionIndex]
+                        if (pendingCrossingTargetRegion.compareAndSet(region.index, -1)) {
+                            val _ = completedRegionCrossingCount.incrementAndGet()
+                            val _ = crossingHistory.add(region.name)
+                        }
                         val gen = scenarioGeneration.incrementAndGet()
-                        Thread({ streamRegionScene(region, gen, sender) }, "soak-scene-${region.index}").apply {
+                        Thread({ streamRegionScene(socket, region, gen, sender) }, "soak-scene-${region.index}").apply {
                             isDaemon = true
                             start()
                         }
@@ -446,6 +539,7 @@ internal class AndroidLoopbackMultiRegionGrid(
 
                     Msg.AgentWearablesRequest -> {
                         send(
+                            socket,
                             Outgoing(
                                 Msg.AgentWearablesUpdate,
                                 WireWriter().uuid(agentId).uuid(sessionId).u32(1).u8(0).toByteArray(),
@@ -476,7 +570,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                                 .u8(1)
                                 .uuid(UUID(0, 0))
                         }
-                        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true), sender)
+                        send(socket, Outgoing(Msg.MapBlockReply, w.toByteArray(), true), sender)
                     }
 
                     Msg.TeleportLocationRequest -> {
@@ -488,8 +582,9 @@ internal class AndroidLoopbackMultiRegionGrid(
                         val target = targetCanonical?.let { soakRegionByIndex[it.index] } ?: activeRegion
                         activeRegionIndex = target.index
                         val _ = teleportHistory.add(target.name)
-                        send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
+                        send(socket, Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
                         send(
+                            socket,
                             Outgoing(
                                 Msg.TeleportProgress,
                                 WireWriter().uuid(agentId).u32(0L).str1("Teleporting to ${target.name}").toByteArray(),
@@ -498,8 +593,10 @@ internal class AndroidLoopbackMultiRegionGrid(
                             sender,
                         )
                         val ip = InetAddress.getByName(advertisedHost).address
-                        val seedUrl = "http://$advertisedHost:${httpServer.localPort}/seed?region=${target.index}"
+                        val targetPort = udpPortForRegion(target.index)
+                        val seedUrl = seedCapabilityUrlForRegion(target.index)
                         send(
+                            socket,
                             Outgoing(
                                 Msg.TeleportFinish,
                                 WireWriter()
@@ -509,8 +606,8 @@ internal class AndroidLoopbackMultiRegionGrid(
                                     .u8(ip[1].toInt() and 0xFF)
                                     .u8(ip[2].toInt() and 0xFF)
                                     .u8(ip[3].toInt() and 0xFF)
-                                    .u8((udpSocket.localPort ushr 8) and 0xFF)
-                                    .u8(udpSocket.localPort and 0xFF)
+                                    .u8((targetPort ushr 8) and 0xFF)
+                                    .u8(targetPort and 0xFF)
                                     .u64(target.regionHandle)
                                     .str2(seedUrl)
                                     .u8(13)
@@ -524,11 +621,12 @@ internal class AndroidLoopbackMultiRegionGrid(
 
                     Msg.StartPingCheck -> {
                         val pingId = WireReader(packet.body).u8()
-                        send(Messages.completePingCheck(pingId), sender)
+                        send(socket, Messages.completePingCheck(pingId), sender)
                     }
 
                     Msg.LogoutRequest -> {
                         send(
+                            socket,
                             Outgoing(
                                 Msg.LogoutReply,
                                 WireWriter().uuid(agentId).uuid(sessionId).u8(1).uuid(UUID(0, 0)).toByteArray(),
@@ -545,8 +643,14 @@ internal class AndroidLoopbackMultiRegionGrid(
         }
     }
 
-    private fun streamRegionScene(region: SoakRegion, generation: Int, target: SocketAddress) {
+    private fun streamRegionScene(
+        socket: DatagramSocket,
+        region: SoakRegion,
+        generation: Int,
+        target: SocketAddress,
+    ) {
         send(
+            socket,
             Outgoing(
                 Msg.AgentMovementComplete,
                 WireWriter()
@@ -562,37 +666,25 @@ internal class AndroidLoopbackMultiRegionGrid(
             ),
             target,
         )
-        val hs = WireWriter()
-            .u32(0L)
-            .u8(13)
-            .str1(region.name)
-            .uuid(UUID(2, region.index.toLong() + 1L))
-            .bool(false)
-            .f32(20f)
-            .f32(1f)
-            .uuid(UUID(3, region.index.toLong() + 1L))
-        repeat(4) { val _ = hs.uuid(UUID(0, 0)) }
-        region.terrainTextureIds.forEach { val _ = hs.uuid(it) }
-        listOf(16f, 16f, 18f, 18f).forEach { val _ = hs.f32(it) }
-        listOf(24f, 24f, 24f, 24f).forEach { val _ = hs.f32(it) }
-        send(Outgoing(Msg.RegionHandshake, hs.toByteArray(), false), target)
+        send(socket, buildRegionHandshake(region), target)
 
         if (generation != scenarioGeneration.get()) return
 
         val plan = engine.buildRegionScene(region.canonical, agentId)
         for (pkt in plan.packets) {
             if (generation != scenarioGeneration.get()) return
-            send(pkt, target)
+            send(socket, pkt, target)
         }
         val _ = particleObjectCount.addAndGet(plan.particleObjectCount)
         val _ = animeshObjectCount.addAndGet(plan.animeshObjectCount)
 
         if (plan.dynamicTargets.isNotEmpty()) {
-            streamPeriodicTerseUpdates(region.canonical, generation, target, plan.dynamicTargets)
+            streamPeriodicTerseUpdates(socket, region.canonical, generation, target, plan.dynamicTargets)
         }
     }
 
     private fun streamPeriodicTerseUpdates(
+        socket: DatagramSocket,
         region: CanonicalLoopbackRegion,
         generation: Int,
         target: SocketAddress,
@@ -603,7 +695,7 @@ internal class AndroidLoopbackMultiRegionGrid(
             val packets = engine.encodeTerseUpdateStep(region, dynamicTargets, step)
             for (pkt in packets) {
                 if (!running || generation != scenarioGeneration.get()) return
-                send(pkt, target)
+                send(socket, pkt, target)
                 val _ = terseUpdatePacketCount.incrementAndGet()
             }
             step += 1
@@ -618,7 +710,10 @@ internal class AndroidLoopbackMultiRegionGrid(
 
     override fun close() {
         running = false
-        val _ = runCatching { udpSocket.close() }
+        eventQueue.wakeAll()
+        for (socket in udpSocketsByRegion) {
+            val _ = runCatching { socket.close() }
+        }
         val _ = runCatching { httpServer.close() }
         val _ = runCatching { httpExecutor.shutdownNow() }
         val _ = runCatching { prewarmExecutor.shutdownNow() }

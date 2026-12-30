@@ -376,10 +376,23 @@ class ThermalStabilityInstrumentationTest {
         runLiveBackendThermalStability(backendName = "gles", useGles = true)
     }
 
+    @Test
+    fun filamentRegionCrossingThermalStabilityAndDiagnosticsExport() {
+        runLiveBackendThermalStability(
+            backendName = "filament-region-crossing",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
+            tierId = CanonicalWorkloads.REGION_CROSSING_ID,
+            exerciseBorderCrossing = true,
+        )
+    }
+
     private fun runLiveBackendThermalStability(
         backendName: String,
         useGles: Boolean,
         requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+        tierId: String = CanonicalWorkloads.TELEPORT_CHURN_ID,
+        exerciseBorderCrossing: Boolean = false,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue("Expected LinkpointApp application instance", context is LinkpointApp)
@@ -443,8 +456,8 @@ class ThermalStabilityInstrumentationTest {
             deviceTier = execConfig.deviceTier,
         )
         val localGrid = AndroidLoopbackMultiRegionGrid(
-            workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
-            regionCount = MOCK_GRID_REGION_COUNT,
+            workloadTier = CanonicalWorkloads.tierById(tierId),
+            regionCount = maxOf(MOCK_GRID_REGION_COUNT, CanonicalWorkloads.tierById(tierId).regionCount),
         ).start()
         var filamentRenderer: WorldRenderer? = null
         var glesRenderer: GlesWorldRenderer? = null
@@ -677,6 +690,13 @@ class ThermalStabilityInstrumentationTest {
                         },
                     )
                     markStage("connected")
+                    if (exerciseBorderCrossing) {
+                        host.session.setMovement(forward = 0, strafe = 0, up = 0, fly = true)
+                        assertTrue(
+                            "[$backendName] Expected flight mode enabled before border-crossing thermal stability",
+                            awaitCondition(timeoutMs = 5_000L) { host.session.isFlying.value },
+                        )
+                    }
 
                     fun applyThermalOverride(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
                         runOnMainBounded("setThermalOverride") {
@@ -816,8 +836,37 @@ class ThermalStabilityInstrumentationTest {
                     var sawPreferPowerEfficiencyTrue = false
                     var sawPreferPowerEfficiencyFalseAfterRecovery = false
 
+                    var crossingStep = 0
                     for (phase in phases) {
                         markStage("phase-${phase.name}")
+                        if (exerciseBorderCrossing && phase.name != "nominal") {
+                            val fromRegion = localGrid.regions[crossingStep % localGrid.regions.size]
+                            crossingStep += 1
+                            val nextRegion = localGrid.regions[crossingStep % localGrid.regions.size]
+                            localGrid.prewarmNeighborRegion(
+                                fromRegionIndex = fromRegion.index,
+                                targetRegionIndex = nextRegion.index,
+                            )
+                            assertTrue(
+                                "[$backendName] Expected child circuit prewarm for ${nextRegion.name} before phase ${phase.name}",
+                                localGrid.waitForChildCircuitPrewarm(nextRegion.index, timeoutMs = 15_000L),
+                            )
+                            localGrid.triggerRegionCrossing(
+                                fromRegionIndex = fromRegion.index,
+                                targetRegionIndex = nextRegion.index,
+                            )
+                            assertTrue(
+                                "[$backendName] Expected seamless region crossing into ${nextRegion.name} before phase ${phase.name}",
+                                awaitCondition(timeoutMs = 15_000L) {
+                                    host.session.region.value?.name == nextRegion.name &&
+                                        host.session.capabilitiesSettled.value
+                                },
+                            )
+                            assertTrue(
+                                "[$backendName] Expected flight preserved across CrossedRegion into ${nextRegion.name} (clearFlight = false)",
+                                host.session.isFlying.value,
+                            )
+                        }
                         applyThermalOverride(phase.override)
 
                         // Wait until the live render loop syncs the injected thermal phase (bounded for SwiftShader).
@@ -974,6 +1023,21 @@ class ThermalStabilityInstrumentationTest {
                         )
                     }
 
+                    if (exerciseBorderCrossing) {
+                        assertTrue(
+                            "[$backendName] Expected >= 2 child circuit prewarms, got ${localGrid.childCircuitPrewarmCount.get()}",
+                            localGrid.childCircuitPrewarmCount.get() >= 2,
+                        )
+                        assertTrue(
+                            "[$backendName] Expected >= 2 seamless region crossings, got ${localGrid.completedRegionCrossingCount.get()}",
+                            localGrid.completedRegionCrossingCount.get() >= 2,
+                        )
+                        assertTrue(
+                            "[$backendName] Expected zero TeleportFinish transitions during region-crossing thermal test",
+                            localGrid.teleportHistory.isEmpty(),
+                        )
+                    }
+
                     // Restore live hardware sensor reads and confirm snapshot capture remains healthy.
                     markStage("restore-live-sensors")
                     applyThermalOverride(null)
@@ -1066,7 +1130,7 @@ class ThermalStabilityInstrumentationTest {
                         deviceTier = execConfig.deviceTier.name,
                         executionProfile = executionProfile,
                         soakClassification = execConfig.soakClassification,
-                        workloadContract = CanonicalWorkloads.contractFor(CanonicalWorkloads.TELEPORT_CHURN_ID),
+                        workloadContract = CanonicalWorkloads.contractFor(tierId),
                         thermalOverrideActive = true,
                         viewportWidthPx = viewportWidthPx,
                         viewportHeightPx = viewportHeightPx,

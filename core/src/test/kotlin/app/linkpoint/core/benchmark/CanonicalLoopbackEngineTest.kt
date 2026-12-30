@@ -257,4 +257,55 @@ class CanonicalLoopbackEngineTest {
             )
         }
     }
+
+    @Test
+    fun loopbackEventQueueDeliversEnableSimulatorAndCrossedRegionPerRegion() {
+        val queue = CanonicalLoopbackEventQueue(idlePollTimeoutMs = 50L)
+        val regionHandle = (1001L shl 32) or 1000L
+        queue.enqueue(
+            regionIndex = 0,
+            event = CanonicalLoopbackEventQueue.enableSimulatorEvent(
+                ip = "127.0.0.1",
+                port = 19001,
+                regionHandle = regionHandle,
+                circuitCode = 42,
+            ),
+        )
+        queue.enqueue(
+            regionIndex = 0,
+            event = CanonicalLoopbackEventQueue.crossedRegionEvent(
+                ip = "127.0.0.1",
+                port = 19001,
+                seedCapability = "http://127.0.0.1:8080/seed?region=1",
+                position = Vec3(4f, 128f, 25f),
+                lookAt = Vec3(1f, 0f, 0f),
+            ),
+        )
+        val parsed = queue.pollResponse(regionIndex = 0)
+        val events = parsed["events"] as? List<*>
+        assertNotNull("Expected events list in EventQueue poll", events)
+        assertEquals(2, events!!.size)
+
+        val enableEvent = events[0] as Map<*, *>
+        assertEquals("EnableSimulator", enableEvent["message"])
+        val enableBody = enableEvent["body"] as Map<*, *>
+        val simInfo = (enableBody["SimulatorInfo"] as List<*>).first() as Map<*, *>
+        assertEquals(19001, simInfo["Port"])
+        val handleBytes = simInfo["Handle"] as ByteArray
+        assertEquals(8, handleBytes.size)
+        val decodedHandle = java.nio.ByteBuffer.wrap(handleBytes).order(java.nio.ByteOrder.BIG_ENDIAN).long
+        assertEquals(regionHandle, decodedHandle)
+
+        val crossedEvent = events[1] as Map<*, *>
+        assertEquals("CrossedRegion", crossedEvent["message"])
+        val crossedBody = crossedEvent["body"] as Map<*, *>
+        val regionData = (crossedBody["RegionData"] as List<*>).first() as Map<*, *>
+        assertEquals("http://127.0.0.1:8080/seed?region=1", regionData["SeedCapability"])
+        assertEquals(19001, regionData["SimPort"])
+
+        // Region 1 queue is independent and returns empty events immediately when closed.
+        queue.wakeAll()
+        val emptyParsed = queue.pollResponse(regionIndex = 1)
+        assertTrue((emptyParsed["events"] as List<*>).isEmpty())
+    }
 }

@@ -39,6 +39,34 @@ data class CanonicalWorkloadManifest(
 }
 
 /**
+ * Explicit border-crossing budget metadata for canonical tiers that exercise seamless
+ * `EnableSimulator` + `CrossedRegion` handoffs instead of explicit teleports.
+ */
+@Serializable
+data class CanonicalRegionCrossingBudget(
+    val transitionMode: String,
+    val minCrossingsPerCycle: Int,
+    val childCircuitPrewarm: Boolean,
+    val maxCrossingHandoffMs: Long,
+) {
+    init {
+        require(transitionMode == TRANSITION_MODE_BORDER_CROSSING) {
+            "Unsupported crossingBudget.transitionMode '$transitionMode' (expected '$TRANSITION_MODE_BORDER_CROSSING')"
+        }
+        require(minCrossingsPerCycle >= 1) {
+            "crossingBudget.minCrossingsPerCycle must be >= 1 (was $minCrossingsPerCycle)"
+        }
+        require(maxCrossingHandoffMs > 0L) {
+            "crossingBudget.maxCrossingHandoffMs must be > 0 (was $maxCrossingHandoffMs)"
+        }
+    }
+
+    companion object {
+        const val TRANSITION_MODE_BORDER_CROSSING: String = "border-crossing"
+    }
+}
+
+/**
  * Per-tier scene budget shared across OpenSim OAR generation, OpenSim live provisioning,
  * and Macrobenchmark loopback server emission.
  */
@@ -66,6 +94,7 @@ data class CanonicalWorkloadTier(
     val bomWearableCount: Int,
     val bomAppearanceMode: String,
     val terseUpdateIntervalMs: Long,
+    val crossingBudget: CanonicalRegionCrossingBudget? = null,
     val harnessDeltaNotes: String = "",
 ) {
     val linksetChildPrimCount: Int
@@ -88,6 +117,9 @@ data class CanonicalWorkloadTier(
 
     val highResTextureDimension: Int
         get() = textureDimensions.last()
+
+    val usesBorderCrossing: Boolean
+        get() = crossingBudget != null
 
     init {
         require(id.isNotBlank()) { "Canonical workload tier id must not be blank" }
@@ -152,6 +184,11 @@ data class CanonicalWorkloadTier(
         require(terseUpdateIntervalMs >= 0L) {
             "Tier '$id' terseUpdateIntervalMs must be >= 0 (was $terseUpdateIntervalMs)"
         }
+        if (crossingBudget != null) {
+            require(regionCount >= 2) {
+                "Tier '$id' with crossingBudget must provision at least 2 adjacent regions (was $regionCount)"
+            }
+        }
     }
 
     companion object {
@@ -179,6 +216,7 @@ object CanonicalWorkloads {
     const val CROWDED_AVATARS_ID: String = "crowded-avatars"
     const val TELEPORT_CHURN_ID: String = "teleport-churn"
     const val HEAVY_COMBINED_ID: String = "heavy-combined"
+    const val REGION_CROSSING_ID: String = "region-crossing"
     const val EXECUTION_MODE_HEADLESS_JVM_PROTOCOL: String = "headless-jvm-protocol"
     const val EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING: String = "android-device-frame-timing"
 

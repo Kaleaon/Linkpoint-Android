@@ -59,8 +59,10 @@ from strict_json import (
 DEFAULT_SOFT_THRESHOLD_PCT = 20.0
 DEFAULT_HARD_THRESHOLD_PCT = 50.0
 EXPECTED_WORKLOAD_TIER_ID = "teleport-churn"
+EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID = "region-crossing"
 REPORT_GLOB_PATTERNS: tuple[str, ...] = (
     "multi-teleport-pss-soak-report-*.json",
+    "region-crossing-pss-soak-report-*.json",
 )
 # Preserved alias for callers referencing the original single glob constant.
 REPORT_GLOB_PATTERN = REPORT_GLOB_PATTERNS[0]
@@ -216,10 +218,24 @@ def _normalize_memory_soak_report(payload: dict[str, Any], path: str, backend: s
                 f"{backend}: required trim stage {required_stage} is missing from trimEvaluations"
             )
 
+    report_contract = payload.get("workloadContract")
+    is_region_crossing_report = (
+        os.path.basename(path).startswith("region-crossing-pss-soak-report-")
+        or backend.endswith("-region-crossing")
+        or (
+            isinstance(report_contract, dict)
+            and report_contract.get("tierId") == EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID
+        )
+    )
+    expected_tier_id = (
+        EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID
+        if is_region_crossing_report
+        else EXPECTED_WORKLOAD_TIER_ID
+    )
     contract_errors = validate_report_workload_contract(
         payload,
         f"{path} ({backend})",
-        expected_tier_id=EXPECTED_WORKLOAD_TIER_ID,
+        expected_tier_id=expected_tier_id,
     )
     failure_reasons.extend(contract_errors)
 

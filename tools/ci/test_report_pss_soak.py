@@ -1369,6 +1369,27 @@ class ReportPssSoakTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
                 report_pss_soak.validate_baseline_document(redundant_pending, "redundant_pending.json")
 
+    def test_discovers_and_validates_region_crossing_pss_soak_report(self):
+        canonical = baseline_common.load_canonical_workload_contract()
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "region-crossing-pss-soak-report-filament-region-crossing.json")
+            report_doc = _sample_soak_report(backend="filament-region-crossing")
+            report_doc["workloadContract"] = {
+                "manifest": canonical["manifest"],
+                "schemaVersion": canonical["schemaVersion"],
+                "tierId": "region-crossing",
+                "manifestSha256": canonical["manifestSha256"],
+                "tierFingerprint": canonical["tierFingerprints"]["region-crossing"],
+            }
+            _write_json(report_path, report_doc)
+            discovered = report_pss_soak.discover_soak_report_files([tmp])
+            self.assertEqual(discovered, [report_path])
+            loaded, errors, count = report_pss_soak.parse_soak_reports(discovered)
+            self.assertEqual(errors, [])
+            self.assertEqual(count, 1)
+            self.assertIn("filament-region-crossing", loaded)
+            self.assertTrue(loaded["filament-region-crossing"]["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()

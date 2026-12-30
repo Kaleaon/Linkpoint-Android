@@ -7477,6 +7477,38 @@ jobs:
             self.assertIn("targetManifestSha256", val_err.getvalue())
             self.assertIn("is stale", val_err.getvalue())
 
+    def test_region_crossing_macrobenchmark_tier_and_opensim_metric_extraction(self):
+        self.assertEqual(
+            report_benchmarks._infer_macrobenchmark_tier_id("viewportFilamentRegionCrossingFrameTiming"),
+            "region-crossing",
+        )
+        self.assertIn("region-crossing", report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE)
+        self.assertIn(
+            "borderCrossingAvgDurationMs",
+            report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["region-crossing"],
+        )
+        payload = {
+            "profile": "region-crossing",
+            "tierId": "region-crossing",
+            "loginDurationMs": 800.0,
+            "streamSettleDurationMs": 1200.0,
+            "primGeometryBuildMs": 45.0,
+            "textureDecodeTotalMs": 320.0,
+            "meshesRequested": 4,
+            "meshDecodeTotalMs": 90.0,
+            "borderCrossingCount": 4,
+            "borderCrossingAvgDurationMs": 410.5,
+            "heapDeltaMb": 6.2,
+        }
+        samples = report_benchmarks._extract_opensim_workload_samples(payload)
+        metrics = {metric_name: value for _, metric_name, _, _, value, _ in samples}
+        self.assertEqual(metrics["borderCrossingAvgDurationMs"], 410.5)
+        # Zero borderCrossingCount must guard out borderCrossingAvgDurationMs.
+        zero_payload = {**payload, "borderCrossingCount": 0}
+        zero_samples = report_benchmarks._extract_opensim_workload_samples(zero_payload)
+        zero_metrics = {metric_name for _, metric_name, _, _, _, _ in zero_samples}
+        self.assertNotIn("borderCrossingAvgDurationMs", zero_metrics)
+
 
 if __name__ == "__main__":
     unittest.main()

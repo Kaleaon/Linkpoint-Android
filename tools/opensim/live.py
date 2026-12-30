@@ -205,6 +205,38 @@ def load_canonical_workloads(path=None):
                 f"canonical workloads tier {tier['id']!r} in {manifest_path!r} must define strictly ascending "
                 f"positive power-of-two 'textureDimensions' (got {dims!r})"
             )
+        crossing_budget = tier.get("crossingBudget")
+        if crossing_budget is not None:
+            if not isinstance(crossing_budget, dict):
+                raise ValueError(
+                    f"canonical workloads tier {tier['id']!r} in {manifest_path!r} has non-object 'crossingBudget'"
+                )
+            if crossing_budget.get("transitionMode") != "border-crossing":
+                raise ValueError(
+                    f"canonical workloads tier {tier['id']!r} in {manifest_path!r} has unsupported "
+                    f"crossingBudget.transitionMode {crossing_budget.get('transitionMode')!r}"
+                )
+            min_crossings = crossing_budget.get("minCrossingsPerCycle")
+            if isinstance(min_crossings, bool) or not isinstance(min_crossings, int) or min_crossings < 1:
+                raise ValueError(
+                    f"canonical workloads tier {tier['id']!r} in {manifest_path!r} must define positive int "
+                    f"'crossingBudget.minCrossingsPerCycle' (got {min_crossings!r})"
+                )
+            if not isinstance(crossing_budget.get("childCircuitPrewarm"), bool):
+                raise ValueError(
+                    f"canonical workloads tier {tier['id']!r} in {manifest_path!r} must define boolean "
+                    f"'crossingBudget.childCircuitPrewarm'"
+                )
+            max_handoff_ms = crossing_budget.get("maxCrossingHandoffMs")
+            if isinstance(max_handoff_ms, bool) or not isinstance(max_handoff_ms, int) or max_handoff_ms <= 0:
+                raise ValueError(
+                    f"canonical workloads tier {tier['id']!r} in {manifest_path!r} must define positive int "
+                    f"'crossingBudget.maxCrossingHandoffMs' (got {max_handoff_ms!r})"
+                )
+            if int(tier.get("regionCount", 0)) < 2:
+                raise ValueError(
+                    f"canonical workloads tier {tier['id']!r} with 'crossingBudget' must define regionCount >= 2"
+                )
     return data
 
 

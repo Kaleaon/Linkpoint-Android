@@ -241,6 +241,61 @@ class BenchmarkWorkloadServerTest {
     }
 
     @Test
+    fun regionCrossingServerBindsDistinctPerRegionUdpPortsAndDeliversEventQueueHandoff() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.REGION_CROSSING).start().use { server ->
+            assertEquals(3, server.regions.size)
+            val ports = server.regions.map { server.udpPortForRegion(it.index) }
+            assertEquals("Expected distinct UDP ports per region", ports.size, ports.toSet().size)
+
+            // Pre-warm neighbor region 1 via EnableSimulator on region 0's EventQueue.
+            server.prewarmNeighborRegion(fromRegionIndex = 0, targetRegionIndex = 1)
+            val eqEnable = httpPost(
+                "${server.baseUrl}/eq?region=0",
+                Llsd.toXml(mapOf("ack" to 0, "done" to false)).toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+            )
+            assertEquals(200, eqEnable.first)
+            val enableDoc = Llsd.parseXml(eqEnable.second) as Map<*, *>
+            val enableEvents = enableDoc["events"] as List<*>
+            assertEquals(1, enableEvents.size)
+            val enableMsg = enableEvents.first() as Map<*, *>
+            assertEquals("EnableSimulator", enableMsg["message"])
+
+            // Send UseCircuitCode to region 1's distinct UDP port to prove child-circuit pre-warm.
+            val address = InetAddress.getByName("127.0.0.1")
+            DatagramSocket().use { socket ->
+                val pkt = Messages.useCircuitCode(server.circuitCode, server.sessionId, server.agentId)
+                sendUdpPacket(socket, address, ports[1], 1, pkt.id, pkt.body)
+                assertTrue(
+                    "Expected child circuit prewarm recorded for region 1",
+                    server.waitForChildCircuitPrewarm(1, timeoutMs = 5_000L),
+                )
+            }
+            assertEquals(1, server.childCircuitPrewarmCount)
+            assertTrue(1 in server.prewarmedChildRegions)
+
+            // Trigger CrossedRegion and verify EventQueue delivery with region 1 SeedCapability & SimPort.
+            server.triggerRegionCrossing(fromRegionIndex = 0, targetRegionIndex = 1)
+            val eqCross = httpPost(
+                "${server.baseUrl}/eq?region=0",
+                Llsd.toXml(mapOf("ack" to 1, "done" to false)).toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+            )
+            assertEquals(200, eqCross.first)
+            val crossDoc = Llsd.parseXml(eqCross.second) as Map<*, *>
+            val crossEvents = crossDoc["events"] as List<*>
+            assertEquals(1, crossEvents.size)
+            val crossMsg = crossEvents.first() as Map<*, *>
+            assertEquals("CrossedRegion", crossMsg["message"])
+            val crossBody = crossMsg["body"] as Map<*, *>
+            val regionData = (crossBody["RegionData"] as List<*>).first() as Map<*, *>
+            assertEquals(server.seedCapabilityUrlForRegion(1), regionData["SeedCapability"])
+            assertEquals(ports[1], regionData["SimPort"])
+            assertEquals(0, server.completedTeleportCount)
+        }
+    }
+
+    @Test
     fun multiLodRiggedMeshDecodesAllFourLodsWithNormalsUvsAndSkinWeights() {
         BenchmarkWorkloadServer(workload = BenchmarkWorkload.CROWDED_AVATARS).start().use { server ->
             val region = server.regions.first()

@@ -178,6 +178,27 @@ class MultiTeleportPssSoakInstrumentationTest {
     }
 
     @Test
+    fun filamentRegionCrossingPssSoakAndTrimReclamation() {
+        runMultiTeleportSoakAndTrim(
+            backendName = "filament-region-crossing",
+            useGles = false,
+            requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
+            tierId = CanonicalWorkloads.REGION_CROSSING_ID,
+            useRegionCrossing = true,
+        )
+    }
+
+    @Test
+    fun glesRegionCrossingPssSoakAndTrimReclamation() {
+        runMultiTeleportSoakAndTrim(
+            backendName = "gles-region-crossing",
+            useGles = true,
+            tierId = CanonicalWorkloads.REGION_CROSSING_ID,
+            useRegionCrossing = true,
+        )
+    }
+
+    @Test
     fun simulatedLeakAndBypassedTrimFailEvaluatorsOnDevice() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val profile = MemoryBudgetProfile.forAndroidContext(context)
@@ -347,6 +368,8 @@ class MultiTeleportPssSoakInstrumentationTest {
         backendName: String,
         useGles: Boolean,
         requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+        tierId: String = CanonicalWorkloads.TELEPORT_CHURN_ID,
+        useRegionCrossing: Boolean = false,
     ) {
         assertTrue(
             "Expected liblinkpoint_j2k.so to be available on Android runtime",
@@ -375,6 +398,16 @@ class MultiTeleportPssSoakInstrumentationTest {
         // Diagnostics only: no assertion, timeout, or workload change.
         val currentStage = AtomicReference("start")
         val stageSinceMs = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+        val progressFilePrefix = if (useRegionCrossing) {
+            "region-crossing-soak-progress"
+        } else {
+            "multi-teleport-soak-progress"
+        }
+        val reportFilePrefix = if (useRegionCrossing) {
+            "region-crossing-pss-soak-report"
+        } else {
+            "multi-teleport-pss-soak-report"
+        }
         fun markStage(stage: String) {
             currentStage.set(stage)
             stageSinceMs.set(System.currentTimeMillis())
@@ -388,7 +421,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     File(context.filesDir, "soak_reports")
                 }
                 val _ = dir.mkdirs()
-                File(dir, "multi-teleport-soak-progress-$backendName.txt")
+                File(dir, "$progressFilePrefix-$backendName.txt")
                     .appendText("$stage\n", Charsets.UTF_8)
             }
         }
@@ -440,7 +473,7 @@ class MultiTeleportPssSoakInstrumentationTest {
             deviceTier = app.deviceTier,
         )
         val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = WARMUP_CYCLES)
-        val teleportChurnTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+        val teleportChurnTier = CanonicalWorkloads.tierById(tierId)
         val teleportCount = resolveSoakTeleportCount(
             gpuTextureBudgetBytes = profile.gpuTextureBudgetBytes,
             tier = teleportChurnTier,
@@ -731,14 +764,41 @@ class MultiTeleportPssSoakInstrumentationTest {
                         residency = snapshotResidency(),
                     )
 
-                    // Execute >= 10 consecutive cross-region teleports with distinct canonical regions.
+                    // Execute >= 10 consecutive cross-region transitions (teleports or seamless border crossings).
                     markStage("initial-region-settled")
+                    if (useRegionCrossing) {
+                        host.session.setMovement(forward = 0, strafe = 0, up = 0, fly = true)
+                        assertTrue(
+                            "Expected flight mode enabled before region-crossing soak",
+                            awaitCondition(timeoutMs = 5_000L) { host.session.isFlying.value },
+                        )
+                    }
                     for (cycle in 1..teleportCount) {
-                        markStage("teleport-cycle-$cycle")
+                        markStage(if (useRegionCrossing) "crossing-cycle-$cycle" else "teleport-cycle-$cycle")
                         val targetRegion = localGrid?.regions?.get(cycle)
                         val targetName = targetRegion?.name ?: "Mock Region %02d".format(cycle)
-                        runBlocking {
-                            host.session.teleport(targetName)
+                        if (useRegionCrossing) {
+                            val grid = requireNotNull(localGrid) {
+                                "Region-crossing PSS soak requires loopback AndroidLoopbackMultiRegionGrid"
+                            }
+                            val fromIdx = cycle - 1
+                            val targetIdx = requireNotNull(targetRegion).index
+                            grid.prewarmNeighborRegion(
+                                fromRegionIndex = fromIdx,
+                                targetRegionIndex = targetIdx,
+                            )
+                            assertTrue(
+                                "Expected child circuit prewarm for $targetName before CrossedRegion",
+                                grid.waitForChildCircuitPrewarm(targetIdx, timeoutMs = 15_000L),
+                            )
+                            grid.triggerRegionCrossing(
+                                fromRegionIndex = fromIdx,
+                                targetRegionIndex = targetIdx,
+                            )
+                        } else {
+                            runBlocking {
+                                host.session.teleport(targetName)
+                            }
                         }
                         waitForRegionSettled(
                             host = host,
@@ -749,6 +809,13 @@ class MultiTeleportPssSoakInstrumentationTest {
                             frameFixtureRegion = ::frameRegion,
                             frameDiagnostics = ::frameDiagnosticsSummary,
                         )
+                        if (useRegionCrossing) {
+                            assertTrue(
+                                "Expected flight state preserved across seamless region crossing into $targetName " +
+                                    "(clearFlight = false)",
+                                host.session.isFlying.value,
+                            )
+                        }
                         android.util.Log.i(
                             "PssSoakSuite",
                             "cycle-$cycle assets texture=${localGrid?.textureRequests?.size} mesh=${localGrid?.meshRequests?.size} caps=${host.session.capabilities.value.keys} region=${host.session.region.value?.name} scene=${host.session.scene.snapshot().map { it.localId }} residency=${snapshotResidency()}",
@@ -759,6 +826,20 @@ class MultiTeleportPssSoakInstrumentationTest {
                             cycleIndex = cycle,
                             host = host,
                             residency = snapshotResidency(),
+                        )
+                    }
+                    if (useRegionCrossing && localGrid != null) {
+                        assertTrue(
+                            "Expected >= $teleportCount child circuit prewarms, got ${localGrid.childCircuitPrewarmCount.get()}",
+                            localGrid.childCircuitPrewarmCount.get() >= teleportCount,
+                        )
+                        assertTrue(
+                            "Expected >= $teleportCount seamless region crossings, got ${localGrid.completedRegionCrossingCount.get()}",
+                            localGrid.completedRegionCrossingCount.get() >= teleportCount,
+                        )
+                        assertTrue(
+                            "Expected zero TeleportFinish transitions during region-crossing soak, got ${localGrid.teleportHistory}",
+                            localGrid.teleportHistory.isEmpty(),
                         )
                     }
 
@@ -933,7 +1014,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         MemorySoakReport.SOAK_CLASSIFICATION_HARDWARE
                     }
                     val usedSoftwareGlFallback = trimEvaluations.any { it.usedSoftwareGlFallback }
-                    val canonicalContract = CanonicalWorkloads.contractFor(CanonicalWorkloads.TELEPORT_CHURN_ID)
+                    val canonicalContract = CanonicalWorkloads.contractFor(tierId)
                     val report = MemorySoakReport(
                         suiteName = "MultiTeleportPssSoakInstrumentationTest",
                         backend = backendName,
@@ -957,7 +1038,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         ),
                     )
                     markStage("report-emitted")
-                    emitSoakReport(context, backendName, report)
+                    emitSoakReport(context, backendName, report, filePrefix = reportFilePrefix)
 
                     if (!isSoftwareEmulator) {
                         assertFalse(
@@ -1318,9 +1399,10 @@ class MultiTeleportPssSoakInstrumentationTest {
         context: Context,
         backendName: String,
         report: MemorySoakReport,
+        filePrefix: String = "multi-teleport-pss-soak-report",
     ) {
         val json = report.toJson()
-        val fileName = "multi-teleport-pss-soak-report-$backendName.json"
+        val fileName = "$filePrefix-$backendName.json"
 
         val additionalDir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         if (!additionalDir.isNullOrBlank()) {
