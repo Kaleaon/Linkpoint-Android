@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -23,10 +24,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsOverheadChatBubblesSection(

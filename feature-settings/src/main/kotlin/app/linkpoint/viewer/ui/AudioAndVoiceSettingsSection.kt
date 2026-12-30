@@ -33,8 +33,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import kotlin.math.roundToInt
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.roundToInt
 
 const val SETTINGS_AUDIO_VOICE_PANEL_KEY = "settings_audio_voice_panel"
 

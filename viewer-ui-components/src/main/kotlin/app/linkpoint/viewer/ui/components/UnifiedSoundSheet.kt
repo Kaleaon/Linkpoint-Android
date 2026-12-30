@@ -31,10 +31,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /** Combined header indicator state for the unified topbar Sound button. */
 enum class HeaderSoundState {
