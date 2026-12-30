@@ -3776,4 +3776,202 @@ class GlesLocalProbeAndPlanarMirrorTest {
         assertTrue("Mirrored below-water eye alone would enter underwater optics", mirroredState.isUnderwater)
         assertFalse("Above-water viewer camera Z must keep region water optics above water", viewerState.isUnderwater)
     }
+
+    @Test
+    fun filterPlanarMirrorTransparentSortsByMirrorCameraPosWithSortCentersStabilityAndScratchReuse() {
+        val state = GlesPlanarReflectionCullingState()
+        val pose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 138f, 25f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val mirror = testMirror(
+            localId = 7000L,
+            planePoint = Vec3(128f, 136f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        val reflectedPose = PlanarMirrorMath.reflectCameraPose(
+            cameraPose = pose.copy(fovYDegrees = 60f),
+            planePoint = mirror.planePoint,
+            planeNormal = mirror.planeNormal,
+        )
+        // Main camera is at y=128 looking +Y toward mirror at y=136 -> mirrorCamPos is at (128, 144, 25).
+        val mirrorCamPos = floatArrayOf(reflectedPose.eye.x, reflectedPose.eye.y, reflectedPose.eye.z)
+        assertArrayEquals(floatArrayOf(128f, 144f, 25f), mirrorCamPos, 1e-4f)
+
+        fun transparentMeshItem(
+            localId: Long,
+            pos: Vec3,
+            mainDistSq: Float,
+            isMirror: Boolean = false,
+            localSortCenterY: Float = 0f,
+            dynamicLocalSortCenter: FloatArray? = null,
+        ): GlesDrawItem<GlesMeshBuffer> = GlesDrawItem(
+            localId = localId,
+            mesh = GlesMeshBuffer(
+                vbo = 1,
+                ibo = 2,
+                indexCount = 6,
+                indexType = GLES20.GL_UNSIGNED_SHORT,
+                vertexCount = 4,
+                faceIndex = 0,
+                isRigged = false,
+                boundsCenter = Vec3(0f, 0f, 0f),
+                boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+            ),
+            modelMatrix = floatArrayOf(
+                1f, 0f, 0f, 0f,
+                0f, 1f, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                pos.x, pos.y, pos.z, 1f,
+            ),
+            textureGlId = 3,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 0.5f,
+            distSq = mainDistSq,
+            worldBoundingRadius = 1f,
+            isMirror = isMirror,
+            localSortCenterY = localSortCenterY,
+            dynamicLocalSortCenter = dynamicLocalSortCenter,
+        )
+
+        // Main-camera back-to-front order (camera at y=128):
+        // - 7000: mirror prim itself (excluded)
+        // - 7001: near mirror (y=135) -> main distSq=49 (farther), mirror distSq=81 (closest -> last)
+        // - 7002: mid tie A (y=132) -> main distSq=16, mirror distSq=144
+        // - 7003: mid tie B via localSortCenterY=+2 from y=130 (world y=132) -> main distSq=16, mirror distSq=144 (tie with 7002)
+        // - 7004: near camera via dynamicLocalSortCenter=[0,-1,0] from y=130 (world y=129) -> main distSq=1 (closest), mirror distSq=225 (farthest -> first)
+        val mirrorPrim = transparentMeshItem(7000L, mirror.planePoint, mainDistSq = 64f, isMirror = true)
+        val nearMirror = transparentMeshItem(7001L, Vec3(128f, 135f, 25f), mainDistSq = 49f)
+        val midTieA = transparentMeshItem(7002L, Vec3(128f, 132f, 25f), mainDistSq = 16f)
+        val midTieB = transparentMeshItem(7003L, Vec3(128f, 130f, 25f), mainDistSq = 16f, localSortCenterY = 2f)
+        val nearCamera = transparentMeshItem(
+            7004L,
+            Vec3(128f, 130f, 25f),
+            mainDistSq = 1f,
+            localSortCenterY = 4f,
+            dynamicLocalSortCenter = floatArrayOf(0f, -1f, 0f),
+        )
+        val bucketsTransparent = mutableListOf(mirrorPrim, nearMirror, midTieA, midTieB, nearCamera)
+
+        val initialDistBuf = state.transparentSortScratch.distSq
+        val initialIdxBuf = state.transparentSortScratch.indices
+        val initialAuxBuf = state.transparentSortScratch.auxIndices
+
+        // With null frustum culler, filterPlanarMirrorTransparent still excludes isMirror and sorts by mirrorCamPos.
+        val filtered = state.filterPlanarMirrorTransparent(bucketsTransparent, mirrorCamPos)
+        assertSame(state.planarMirrorTransparentScratch, filtered)
+        assertEquals(
+            "Mirror camera at y=144 must reverse transparent order while preserving equidistant tie order (7002 before 7003)",
+            listOf(7004L, 7002L, 7003L, 7001L),
+            filtered.map { it.localId },
+        )
+        assertEquals(
+            "Source buckets.transparent must remain untouched",
+            listOf(7000L, 7001L, 7002L, 7003L, 7004L),
+            bucketsTransparent.map { it.localId },
+        )
+        assertEquals(49f, nearMirror.distSq, 0f)
+        assertEquals(16f, midTieA.distSq, 0f)
+        assertEquals(16f, midTieB.distSq, 0f)
+        assertEquals(1f, nearCamera.distSq, 0f)
+        assertSame(initialDistBuf, state.transparentSortScratch.distSq)
+        assertSame(initialIdxBuf, state.transparentSortScratch.indices)
+        assertSame(initialAuxBuf, state.transparentSortScratch.auxIndices)
+
+        // Omitting cameraPos preserves existing main-camera order behavior.
+        val unsorted = state.filterPlanarMirrorTransparent(bucketsTransparent)
+        assertEquals(listOf(7001L, 7002L, 7003L, 7004L), unsorted.map { it.localId })
+    }
+
+    @Test
+    fun es3LayeredClearcoatAndSheenIblShareLocalProbeAndPlanarMirrorRadiance() {
+        val probeHelper = GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("")
+        assertTrue(
+            "Local probe snippet must expose reusable sampleLocalProbeRadiance helper",
+            probeHelper.contains("vec3 sampleLocalProbeRadiance(vec3 reflDir, float sampleRoughness, out float outProbeBlend)"),
+        )
+        assertTrue(
+            "Local probe helper must sample uLocalProbeMap using sampleRoughness",
+            probeHelper.contains("float probeLod = sampleRoughness * max(uLocalProbeParams.x, 0.0);") &&
+                probeHelper.contains("textureLod(uLocalProbeMap, probeSampleDir, probeLod).rgb"),
+        )
+
+        val mirrorHelper = GlesSkyIblShaderSnippets.planarMirrorRadianceHelperSnippet("")
+        assertTrue(
+            "Planar mirror helper must expose samplePlanarMirrorRadiance",
+            mirrorHelper.contains("vec3 samplePlanarMirrorRadiance(highp vec2 mirrorUv, float sampleRoughness, float mirrorStrength)") &&
+                mirrorHelper.contains("textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb * mirrorStrength"),
+        )
+
+        val mirrorComposite = GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("")
+        assertTrue(
+            "Planar mirror composite must expose unperturbed envMirrorBaseUv, envMirrorStrength, and envMirrorBlend",
+            mirrorComposite.contains("highp vec2 envMirrorBaseUv = vec2(0.0);") &&
+                mirrorComposite.contains("envMirrorBaseUv = clamp(mirrorBaseUv, vec2(0.002), vec2(0.998));") &&
+                mirrorComposite.contains("envMirrorStrength = mirrorStrength;") &&
+                mirrorComposite.contains("envMirrorBlend = mirrorBlend;"),
+        )
+
+        val standardLitShaders = listOf(
+            "PRIM_LIT" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true),
+            "PRIM_LIT_INSTANCED" to GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT)!!,
+            "RIGGED_MESH" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true),
+        )
+        for ((label, pair) in standardLitShaders) {
+            val fs = pair.fragmentSource
+            assertTrue("$label must declare sampleLocalProbeRadiance", fs.contains("vec3 sampleLocalProbeRadiance("))
+            assertTrue("$label must declare samplePlanarMirrorRadiance", fs.contains("vec3 samplePlanarMirrorRadiance("))
+
+            val layeredEnvSection = fs.substringAfter("vec3 envCombined = envDiff + envSpec;")
+            val sheenBlock = layeredEnvSection.substringAfter("if (sheenMax > 0.001) {").substringBefore("if (clearcoat > 0.001) {")
+            assertTrue(
+                "$label sheen IBL must sample shared sky and local probe radiance at mix(0.5, 1.0, sheenRoughness)",
+                sheenBlock.contains("float sheenSampleRoughness = mix(0.5, 1.0, sheenRoughness);") &&
+                    sheenBlock.contains("sampleLocalProbeRadiance(reflDir, sheenSampleRoughness, sheenProbeBlend)") &&
+                    sheenBlock.contains("sheenIrr = mix(sheenIrr, sheenProbeRad * ao, sheenProbeBlend);"),
+            )
+            assertFalse("$label sheen IBL must not sample planar mirror", sheenBlock.contains("samplePlanarMirrorRadiance"))
+
+            val clearcoatBlock = fs.substringAfter("vec3 ccReflDir = reflect(-viewDir, geomN);")
+                .substringBefore("vec3 pbrLin = envCombined + direct;")
+            assertTrue(
+                "$label clearcoat IBL must sample local probe along ccReflDir at clearcoatRoughness",
+                clearcoatBlock.contains("sampleLocalProbeRadiance(ccReflDir, clearcoatRoughness, ccProbeBlend)") &&
+                    clearcoatBlock.contains("ccEnvRad = mix(ccEnvRad, ccProbeRad, ccProbeBlend);"),
+            )
+            assertTrue(
+                "$label clearcoat IBL must sample planar mirror using unperturbed envMirrorBaseUv at clearcoatRoughness",
+                clearcoatBlock.contains("if (envMirrorBlend > 0.001)") &&
+                    clearcoatBlock.contains("samplePlanarMirrorRadiance(envMirrorBaseUv, clearcoatRoughness, envMirrorStrength)") &&
+                    clearcoatBlock.contains("ccEnvRad = mix(ccEnvRad, ccMirrorRad, envMirrorBlend);"),
+            )
+            assertFalse(
+                "$label clearcoat IBL must not use base-normal-perturbed mirrorUv",
+                clearcoatBlock.contains("mirrorUv"),
+            )
+            assertTrue(
+                "$label clearcoat IBL must composite ccEnvSpec with envCombined * (1.0 - ccFenv)",
+                clearcoatBlock.contains("vec3 ccEnvSpec = ccEnvRad * (0.04 * ccBrdf.x + ccBrdf.y) * clearcoat * ao;") &&
+                    clearcoatBlock.contains("envCombined = envCombined * (1.0 - ccFenv) + ccEnvSpec;"),
+            )
+        }
+
+        val strippedLitShaders = listOf(
+            "PRIM_LIT_CONSTRAINED" to GlesShaderCatalog.shaderPair(
+                GlesShaderProgramId.PRIM_LIT,
+                useEs3 = true,
+                profile = app.linkpoint.viewer.world.gles.GlesShaderProfile.CONSTRAINED,
+            ),
+            "PRIM_LIT_ES2" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = false),
+            "RIGGED_MESH_ES2" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = false),
+        )
+        for ((label, pair) in strippedLitShaders) {
+            assertFalse("$label must omit sampleLocalProbeRadiance", pair.fragmentSource.contains("sampleLocalProbeRadiance"))
+            assertFalse("$label must omit samplePlanarMirrorRadiance", pair.fragmentSource.contains("samplePlanarMirrorRadiance"))
+            assertFalse("$label must omit envMirrorBaseUv", pair.fragmentSource.contains("envMirrorBaseUv"))
+        }
+    }
 }

@@ -97,45 +97,16 @@ fun AvatarRenderSettingsScreen(
     val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
     val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
-    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
-    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
-    val governorDegradationPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
-    val latestWorldStats by host.latestWorldStats.collectAsStateWithLifecycle()
-    val effectiveBatterySaver = app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
-        batterySaverEnabled = batterySaver,
-        telemetry = displayTelemetry,
+    val controlCap = rememberGraphicsControlCapabilities(host)
+    val effectiveBatterySaver = controlCap.batterySaverEnabled
+    val thermalProtectionActive = controlCap.thermalProtectionActive
+    val activeGovernorBudget = rememberActiveGovernorBudgetSnapshot(host, controlCap)
+    val avatarQualityState = rememberAvatarQualityUiState(
+        host = host,
+        controlCap = controlCap,
+        budget = activeGovernorBudget,
     )
-    val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
-    val activeGovernorTier = remember(latestWorldStats) {
-        resolveActiveGovernorBudgetTier(latestWorldStats)
-    }
-    val controlCap = remember(
-        renderBackendStatus,
-        deviceTier,
-        effectiveBatterySaver,
-        thermalProtectionActive,
-        activeGovernorTier,
-    ) {
-        resolveGraphicsControlCapabilities(
-            status = renderBackendStatus,
-            deviceTier = deviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            thermalProtectionActive = thermalProtectionActive,
-            governorBudgetTier = activeGovernorTier,
-        )
-    }
-    val activeGovernorBudget = remember(
-        controlCap.governorBudgetTier,
-        deviceTier,
-        governorDegradationPriority,
-    ) {
-        app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.previewBudgetSnapshot(
-            tier = controlCap.governorBudgetTier ?: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
-            deviceTier = deviceTier,
-            degradationPriority = governorDegradationPriority,
-        )
-    }
+    val avatarQuality = avatarQualityState.resolution
     val activeCrowdBudget = remember(
         controlCap.tierPolicy,
         activeGovernorBudget,
@@ -151,10 +122,19 @@ fun AvatarRenderSettingsScreen(
     val maxNonImpostorsCapped = effectiveMaxNonImpostors in 1 until app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
         (maxNonImpostorAvatars <= 0 || effectiveMaxNonImpostors < maxNonImpostorAvatars)
     val maxNonImpostorsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxNonImpostorsCapped)?.localizedLabel()
+    val governorThrottlingActive =
+        activeGovernorBudget.tier != app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL
     val safetyCeilingActive = deviceTier == app.linkpoint.core.DeviceTier.CONSTRAINED ||
         thermalProtectionActive ||
         effectiveBatterySaver ||
         maxNonImpostorsCapped
+    val avatarQualitySafetyCeilingActive = deviceTier == app.linkpoint.core.DeviceTier.CONSTRAINED ||
+        thermalProtectionActive ||
+        effectiveBatterySaver ||
+        governorThrottlingActive ||
+        avatarQuality.lodClampedBySafetyCeiling ||
+        avatarQuality.secondaryMapsClampedBySafetyCeiling ||
+        avatarQuality.attachmentsClampedBySafetyCeiling
     val overrideRecords by host.avatarOverrideRecords.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
@@ -371,8 +351,13 @@ fun AvatarRenderSettingsScreen(
                                     onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
                                     maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                                     onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
-                                    safetyCeilingActive = safetyCeilingActive,
+                                    safetyCeilingActive = avatarQualitySafetyCeilingActive,
                                     testTagPrefix = "avatar_render",
+                                    avatarQuality = avatarQuality,
+                                    requestedAvatarLodFactor = avatarQualityState.requestedAvatarLodFactor,
+                                    effectiveWorldDrawDistanceMeters = avatarQualityState.effectiveWorldDrawDistanceMeters,
+                                    worldDrawDistanceScaledDown = avatarQualityState.worldDrawDistanceScaledDown,
+                                    governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel(),
                                     pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
                                     pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
                                 )

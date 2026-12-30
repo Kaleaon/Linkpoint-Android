@@ -228,8 +228,13 @@ internal class StudioPlanAssetUploader(
         } else {
             emptyList()
         }
-        val missingMaterialIds = referencedMaterialIds.filterNot {
-            it in project.pbrMaterials || project.assets[it]?.bytes?.isNotEmpty() == true
+        val missingMaterialIds = referencedMaterialIds.filterNot { matId ->
+            matId in project.pbrMaterials || project.assets[matId]
+                ?.takeIf { it.bytes.isNotEmpty() }
+                ?.let { asset ->
+                    asset.kind != PfsAssetKind.GLTF_MATERIAL ||
+                        runCatching { GltfMaterial.parseGltf(String(asset.bytes, Charsets.UTF_8)) }.isSuccess
+                } == true
         }
         val materialUploadQueue = referencedMaterialIds - missingMaterialIds.toSet()
 

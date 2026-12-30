@@ -106,6 +106,7 @@ internal class WorldRendererEnvironmentDelegate(
             }
             if (depthTexture == null) {
                 environmentRenderer.bindGodRaysSceneDepthMap(null)
+                godRaysPass.unbindSceneDepth()
                 visionSphereOverlay.bindSceneDepthMap(null)
             }
         }

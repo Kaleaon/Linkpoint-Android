@@ -70,6 +70,34 @@ internal class FilamentPhysicsOverlayRenderer(
     private var lastRange: Float = -1f
     private var lastSignature: Long = 0L
 
+    fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
+        collectActiveMaterialHandles(
+            out = out,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+            materialNativeObjectOf = ::safeMaterialNativeObject,
+        )
+    }
+
+    internal fun collectActiveMaterialHandles(
+        out: MutableSet<Long>,
+        instanceOf: (Int) -> Int,
+        primitiveCountOf: (Int) -> Int,
+        materialHandleAt: (Int, Int) -> Long,
+        materialNativeObjectOf: (MaterialInstance) -> Long = ::safeMaterialNativeObject,
+    ) {
+        collectRetainedAndRenderableMaterialHandles(
+            retainedMaterials = activeMaterials,
+            entities = activeEntities,
+            out = out,
+            materialNativeObjectOf = materialNativeObjectOf,
+            instanceOf = instanceOf,
+            primitiveCountOf = primitiveCountOf,
+            materialHandleAt = materialHandleAt,
+        )
+    }
+
     fun sync(
         engine: Engine,
         scene: Scene,

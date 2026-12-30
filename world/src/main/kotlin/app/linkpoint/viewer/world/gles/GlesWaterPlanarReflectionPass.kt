@@ -568,6 +568,7 @@ internal class GlesPlanarReflectionCullingState {
     val planarMirrorOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     val planarMirrorTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val localProbeOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val transparentSortScratch = GlesTransparentSortScratch(128)
 
     private var cacheValid = false
     private var eyeX = 0f
@@ -744,12 +745,17 @@ internal class GlesPlanarReflectionCullingState {
         allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
     )
 
-    fun filterReflectionTransparent(transparent: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterTransparentDrawItemsForReflectionPass(
+    fun filterReflectionTransparent(
+        transparent: List<GlesDrawItem<GlesMeshBuffer>>,
+        cameraPos: FloatArray? = null,
+    ): List<GlesDrawItem<GlesMeshBuffer>> = filterTransparentDrawItemsForReflectionPass(
         transparentItems = transparent,
         reflectionCuller = reflectionFrustumCuller,
         reflectionOnlyLocalIds = waterReflectionOnlyLocalIds,
         out = reflTransparentScratch,
         allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
+        cameraPos = cameraPos,
+        sortScratch = transparentSortScratch,
     )
 
     fun filterPlanarMirrorOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
@@ -760,12 +766,17 @@ internal class GlesPlanarReflectionCullingState {
         planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
     )
 
-    fun filterPlanarMirrorTransparent(transparent: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterTransparentDrawItemsForMirrorPass(
+    fun filterPlanarMirrorTransparent(
+        transparent: List<GlesDrawItem<GlesMeshBuffer>>,
+        cameraPos: FloatArray? = null,
+    ): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterTransparentDrawItemsForMirrorPass(
         transparentItems = transparent,
         out = planarMirrorTransparentScratch,
         frustumCuller = planarMirrorFrustumCuller,
         allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
         planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
+        cameraPos = cameraPos,
+        sortScratch = transparentSortScratch,
     )
 
     fun filterLocalProbeOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
@@ -977,7 +988,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                         budgetTier = currentBudget.tier,
                     )
                 ) {
-                    reflectionCulling.filterReflectionTransparent(buckets.transparent)
+                    reflectionCulling.filterReflectionTransparent(buckets.transparent, reflCamPos)
                 } else {
                     emptyList()
                 }
