@@ -1007,6 +1007,8 @@ internal class ViewerHostAccountGridDomainImpl(
     }
 
     internal val gridHealthProbeCache = GridHealthProbeCache()
+    internal val gridHealthStateLock = Any()
+    internal val gridHealthInvalidationEpochs = HashMap<String, Long>()
     internal val _gridHealthSnapshots = MutableStateFlow<Map<String, GridHealthProbeResult>>(emptyMap())
     override val gridHealthSnapshots: StateFlow<Map<String, GridHealthProbeResult>> = _gridHealthSnapshots.asStateFlow()
 
@@ -1016,12 +1018,33 @@ internal class ViewerHostAccountGridDomainImpl(
     @androidx.annotation.VisibleForTesting
     override var gridHealthProberOverride: (suspend (List<Grid>) -> Map<String, GridHealthProbeResult>)? = null
 
+    internal fun invalidateGridHealthState(vararg gridKeys: String) {
+        val normalizedKeys = gridKeys
+            .asSequence()
+            .map { it.trim().lowercase(Locale.US) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        if (normalizedKeys.isEmpty()) return
+        synchronized(gridHealthStateLock) {
+            for (key in normalizedKeys) {
+                gridHealthInvalidationEpochs[key] = (gridHealthInvalidationEpochs[key] ?: 0L) + 1L
+                gridHealthProbeCache.invalidate(key)
+            }
+            _gridHealthSnapshots.update { current ->
+                val filtered = current.filterKeys { it.trim().lowercase(Locale.US) !in normalizedKeys }
+                if (filtered.size == current.size) current else filtered
+            }
+        }
+    }
+
     override suspend fun probeAllSavedOnlineGrids(forceRefresh: Boolean): Map<String, GridHealthProbeResult> = with(host) {
         probeAllSavedOnlineGridsImpl(
             forceRefresh = forceRefresh,
             cache = gridHealthProbeCache,
             snapshotsFlow = _gridHealthSnapshots,
             refreshingFlow = _gridHealthRefreshing,
+            stateLock = gridHealthStateLock,
+            invalidationEpochs = gridHealthInvalidationEpochs,
         )
     }
 
