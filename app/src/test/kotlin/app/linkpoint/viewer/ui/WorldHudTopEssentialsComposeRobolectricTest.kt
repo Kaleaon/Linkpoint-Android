@@ -1608,13 +1608,16 @@ class WorldHudTopEssentialsComposeRobolectricTest {
     }
 
     @Test
-    fun standardTopEndControlsScaleWithTopEssentialsScaleAndRespect48DpFloor() {
+    fun standardTopEndControlsScaleWithTopEssentialsScaleAndRespectTouchTargetFloor() {
         lateinit var worldState: WorldScreenState
-        var currentScale by mutableStateOf(1.0f)
-        var currentZenMode by mutableStateOf(false)
-        var currentMcpVisible by mutableStateOf(true)
-        val viewportWidth = 390f
-        val viewportHeight = 844f
+
+        val scaleExpectations = listOf(
+            0.75f to 48.0f,
+            1.00f to 48.0f,
+            1.25f to 60.0f,
+            1.40f to 67.2f,
+        )
+        var currentScale by mutableStateOf(1.00f)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -1630,29 +1633,26 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                     renderer = renderer,
                 )
                 val scale = currentScale
-                val zenMode = currentZenMode
-                val mcpVisible = currentMcpVisible
                 val layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale)
                 val topSlots = WorldHudSlotLayout.solveTopSlots(
-                    viewportWidthDp = viewportWidth,
-                    viewportHeightDp = viewportHeight,
-                    zenMode = zenMode,
-                    mcpKillSwitchVisible = mcpVisible,
+                    viewportWidthDp = 390f,
+                    viewportHeightDp = 844f,
+                    mcpKillSwitchVisible = true,
                     layoutSettings = layoutSettings,
                     densityProfile = DensityProfile.STANDARD,
                 )
-                val availableWidth = (topSlots.topStartBounds?.width ?: viewportWidth).dp
+                val availableWidth = requireNotNull(topSlots.topStartBounds).width.dp
                 val metrics = remember(scale, availableWidth) {
                     createTestMetrics(
-                        widthDp = viewportWidth.dp,
-                        heightDp = viewportHeight.dp,
+                        widthDp = 390.dp,
+                        heightDp = 844.dp,
                         isTablet = false,
                         topStartAvailableWidth = availableWidth,
                         topEssentialsChipMinHeight = computeScaledTouchTargetDp(scale = scale),
                         topEssentialsSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = scale),
                     )
                 }
-                Box(modifier = Modifier.size(viewportWidth.dp, viewportHeight.dp)) {
+                Box(modifier = Modifier.size(390.dp, 844.dp)) {
                     with(worldState) {
                         WorldHudTopOverlay(
                             boxScope = this@Box,
@@ -1665,23 +1665,11 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                 }
             }
         }
-        composeRule.waitForIdle()
 
-        val scaleCases = listOf(
-            0.75f to 48.0f,
-            1.00f to 48.0f,
-            1.25f to 60.0f,
-            1.40f to 67.2f,
-        )
-
-        for ((scale, expectedSizeDp) in scaleCases) {
-            val label = "390x844dp @ ${scale}x"
-
-            // 1. Standard mode with top essentials bar + MCP Kill Switch + Zen toggle.
+        for ((scale, expectedSizeDp) in scaleExpectations) {
+            // 1. Standard mode with top essentials bar + MCP kill switch + Zen toggle.
             composeRule.runOnIdle {
                 currentScale = scale
-                currentZenMode = false
-                currentMcpVisible = true
                 worldState.hudOverlayLayout = worldState.hudOverlayLayout.copy(topEssentialsScale = scale)
                 worldState.zenMode = false
                 worldState.hudVisibility = worldState.hudVisibility.copy(showTopEssentialsBar = true)
@@ -1689,7 +1677,8 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val topBarBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+            val standardLabel = "standard @ ${scale}x"
+            val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
             val killSwitchBounds = composeRule.onNodeWithTag("world_mcp_kill_switch_chip")
@@ -1704,95 +1693,40 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                 .getUnclippedBoundsInRoot()
 
             assertEquals(
-                "McpHudKillSwitchChip height must scale to ${expectedSizeDp}dp on $label",
+                "McpHudKillSwitchChip height must equal ${expectedSizeDp}dp in $standardLabel",
                 expectedSizeDp,
                 killSwitchBounds.height.value,
                 1.5f,
             )
             assertTrue(
-                "McpHudKillSwitchChip width (${killSwitchBounds.width}) must be >= ${expectedSizeDp}dp on $label",
+                "McpHudKillSwitchChip width (${killSwitchBounds.width}) must be >= ${expectedSizeDp}dp in $standardLabel",
                 killSwitchBounds.width.value >= expectedSizeDp - 1.5f,
             )
             assertEquals(
-                "WorldZenToggleButton height must scale to ${expectedSizeDp}dp on $label",
-                expectedSizeDp,
-                zenToggleBounds.height.value,
-                1.5f,
-            )
-            assertEquals(
-                "WorldZenToggleButton width must scale to ${expectedSizeDp}dp on $label",
+                "WorldZenToggleButton width must equal ${expectedSizeDp}dp in $standardLabel",
                 expectedSizeDp,
                 zenToggleBounds.width.value,
                 1.5f,
             )
+            assertEquals(
+                "WorldZenToggleButton height must equal ${expectedSizeDp}dp in $standardLabel",
+                expectedSizeDp,
+                zenToggleBounds.height.value,
+                1.5f,
+            )
             assertTrue(
-                "Top essentials bar (${topBarBounds.right}) must not overlap MCP Kill Switch (${killSwitchBounds.left}) on $label",
-                topBarBounds.right <= killSwitchBounds.left + 1.dp,
+                "Top essentials bar (${barBounds.right}) must not overlap MCP Kill Switch (${killSwitchBounds.left}) in $standardLabel",
+                barBounds.right <= killSwitchBounds.left + 1.dp,
             )
 
-            // 2. Zen mode with MCP Kill Switch + MasterAudioMuteButton + NotificationBellButton + Zen toggle.
+            // 2. Hidden top essentials bar exposes WorldHudRestoreControls.
             composeRule.runOnIdle {
-                currentZenMode = true
-                worldState.zenMode = true
-            }
-            composeRule.waitForIdle()
-
-            val muteBounds = composeRule.onNodeWithTag("world_zen_master_mute_button")
-                .assertIsDisplayed()
-                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
-                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
-                .getUnclippedBoundsInRoot()
-            val bellBounds = composeRule.onNodeWithTag("world_zen_notifications_button")
-                .assertIsDisplayed()
-                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
-                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
-                .getUnclippedBoundsInRoot()
-            val zenModeToggleBounds = composeRule.onNodeWithTag("world_zen_toggle")
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-
-            assertEquals(
-                "MasterAudioMuteButton height must scale to ${expectedSizeDp}dp on $label",
-                expectedSizeDp,
-                muteBounds.height.value,
-                1.5f,
-            )
-            assertEquals(
-                "MasterAudioMuteButton width must scale to ${expectedSizeDp}dp on $label",
-                expectedSizeDp,
-                muteBounds.width.value,
-                1.5f,
-            )
-            assertEquals(
-                "NotificationBellButton height must scale to ${expectedSizeDp}dp on $label",
-                expectedSizeDp,
-                bellBounds.height.value,
-                1.5f,
-            )
-            assertEquals(
-                "NotificationBellButton width must scale to ${expectedSizeDp}dp on $label",
-                expectedSizeDp,
-                bellBounds.width.value,
-                1.5f,
-            )
-            assertEquals(
-                "WorldZenToggleButton height in Zen mode must scale to ${expectedSizeDp}dp on $label",
-                expectedSizeDp,
-                zenModeToggleBounds.height.value,
-                1.5f,
-            )
-
-            // 3. Hidden top essentials bar with WorldHudRestoreControls + Zen toggle.
-            composeRule.runOnIdle {
-                currentZenMode = false
-                currentMcpVisible = false
-                worldState.zenMode = false
                 worldState.hudVisibility = worldState.hudVisibility.copy(showTopEssentialsBar = false)
-                worldState.mcpKillSwitchEngaged = false
             }
             composeRule.waitForIdle()
 
-            val restorePrefsBounds = composeRule.onNodeWithTag("world_hud_quick_prefs_restore_button")
+            val restoreLabel = "restore controls @ ${scale}x"
+            val quickPrefsRestoreBounds = composeRule.onNodeWithTag("world_hud_quick_prefs_restore_button")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
                 .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
@@ -1804,26 +1738,69 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                 .getUnclippedBoundsInRoot()
 
             assertEquals(
-                "WorldHudRestoreControls quick-prefs button height must scale to ${expectedSizeDp}dp on $label",
+                "Quick Prefs restore button width must equal ${expectedSizeDp}dp in $restoreLabel",
                 expectedSizeDp,
-                restorePrefsBounds.height.value,
+                quickPrefsRestoreBounds.width.value,
                 1.5f,
             )
             assertEquals(
-                "WorldHudRestoreControls quick-prefs button width must scale to ${expectedSizeDp}dp on $label",
+                "Quick Prefs restore button height must equal ${expectedSizeDp}dp in $restoreLabel",
                 expectedSizeDp,
-                restorePrefsBounds.width.value,
+                quickPrefsRestoreBounds.height.value,
                 1.5f,
             )
             assertEquals(
-                "WorldHudRestoreControls restore chip height must scale to ${expectedSizeDp}dp on $label",
+                "Restore HUD chip height must equal ${expectedSizeDp}dp in $restoreLabel",
                 expectedSizeDp,
                 restoreChipBounds.height.value,
                 1.5f,
             )
             assertTrue(
-                "WorldHudRestoreControls restore chip width (${restoreChipBounds.width}) must be >= ${expectedSizeDp}dp on $label",
+                "Restore HUD chip width (${restoreChipBounds.width}) must be >= ${expectedSizeDp}dp in $restoreLabel",
                 restoreChipBounds.width.value >= expectedSizeDp - 1.5f,
+            )
+
+            // 3. Zen mode exposes MasterAudioMuteButton and NotificationBellButton.
+            composeRule.runOnIdle {
+                worldState.zenMode = true
+            }
+            composeRule.waitForIdle()
+
+            val zenLabel = "zen mode @ ${scale}x"
+            val muteBounds = composeRule.onNodeWithTag("world_zen_master_mute_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val bellBounds = composeRule.onNodeWithTag("world_zen_notifications_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "MasterAudioMuteButton width must equal ${expectedSizeDp}dp in $zenLabel",
+                expectedSizeDp,
+                muteBounds.width.value,
+                1.5f,
+            )
+            assertEquals(
+                "MasterAudioMuteButton height must equal ${expectedSizeDp}dp in $zenLabel",
+                expectedSizeDp,
+                muteBounds.height.value,
+                1.5f,
+            )
+            assertEquals(
+                "NotificationBellButton width must equal ${expectedSizeDp}dp in $zenLabel",
+                expectedSizeDp,
+                bellBounds.width.value,
+                1.5f,
+            )
+            assertEquals(
+                "NotificationBellButton height must equal ${expectedSizeDp}dp in $zenLabel",
+                expectedSizeDp,
+                bellBounds.height.value,
+                1.5f,
             )
         }
     }

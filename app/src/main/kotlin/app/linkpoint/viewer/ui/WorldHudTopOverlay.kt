@@ -1367,10 +1367,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             topEndHudWidthPx = it.width
                             val measuredBottomEdgePx = (it.height - topEndBottomPadPx).coerceAtLeast(0)
                             topEndHudHeightPx = measuredBottomEdgePx
-                            topHudHeightPx = maxOf(
-                                if (topEssentialsCustom) 0 else topEssentialsHeightPx,
-                                measuredBottomEdgePx,
-                            )
+                            topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else topEssentialsHeightPx, measuredBottomEdgePx)
                         }
                         .padding(
                             top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop,

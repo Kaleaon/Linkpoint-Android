@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -21,6 +20,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -28,8 +28,10 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -199,68 +201,57 @@ internal fun InventoryFilterSheet(
                     title = stringResource(R.string.inventory_filter_section_tags_and_labels),
                     fillMaxWidth = true,
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                ) {
-                    InventoryColorLabel.entries.forEach { label ->
-                        val selected = filterState.colorLabelFilter == label
-                        val swatch = label.swatchColor(cs)
-                        ThemedChip(
-                            selected = selected,
-                            enabled = enabled,
-                            onClick = { onSelectColorLabelFilter(label) },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                        .background(swatch),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(label.labelRes()),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_filter_color_${label.name.lowercase()}"),
-                        )
-                    }
-                }
-                if (availableTags.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        availableTags.forEach { tag ->
-                            val selected = filterState.normalizedTagFilter == tag
-                            ThemedChip(
-                                selected = selected,
-                                enabled = enabled,
-                                onClick = { onSelectTagFilter(tag) },
-                                label = {
-                                    Text(
-                                        text = "#$tag",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingIcon = if (selected) {
-                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                } else {
-                                    null
-                                },
+                ThemedSingleSelectChipGroup(
+                    options = InventoryColorLabel.entries,
+                    isSelected = { label -> filterState.colorLabelFilter == label },
+                    onSelect = onSelectColorLabelFilter,
+                    enabled = enabled,
+                    optionLeadingIcon = { label, _ ->
+                        {
+                            val swatch = label.swatchColor(cs)
+                            Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("inventory_filter_tag_$tag"),
+                                    .size(10.dp)
+                                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                                    .background(swatch),
                             )
                         }
-                    }
+                    },
+                    optionLabel = { label ->
+                        Text(
+                            text = stringResource(label.labelRes()),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    optionModifier = { label ->
+                        Modifier.testTag("inventory_filter_color_${label.name.lowercase(Locale.ROOT)}")
+                    },
+                    modifier = Modifier.testTag("inventory_filter_color_group"),
+                )
+                if (availableTags.isNotEmpty()) {
+                    ThemedSingleSelectChipGroup(
+                        options = availableTags,
+                        isSelected = { tag -> filterState.normalizedTagFilter == tag },
+                        onSelect = onSelectTagFilter,
+                        enabled = enabled,
+                        optionLabel = { tag ->
+                            Text(
+                                text = "#$tag",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        optionLeadingIcon = { _, selected ->
+                            if (selected) {
+                                { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else {
+                                null
+                            }
+                        },
+                        optionModifier = { tag -> Modifier.testTag("inventory_filter_tag_$tag") },
+                        modifier = Modifier.testTag("inventory_filter_tag_group"),
+                    )
                 }
             }
             ThemedHorizontalDivider()
@@ -296,29 +287,24 @@ internal fun InventoryFilterSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                ) {
-                    emptyFolderChipItems.forEach { (visibility, labelRes) ->
-                        val selected = emptyFolderVisibility == visibility
-                        ThemedChip(
-                            selected = selected,
-                            enabled = enabled,
-                            onClick = { onSelectEmptyFolderVisibility(visibility) },
-                            label = { Text(stringResource(labelRes)) },
-                            leadingIcon = if (selected) {
-                                { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_filter_empty_folders_${visibility.prefValue}"),
-                        )
-                    }
-                }
+                ThemedSingleSelectChipGroup(
+                    options = emptyFolderChipItems,
+                    isSelected = { (visibility, _) -> emptyFolderVisibility == visibility },
+                    onSelect = { (visibility, _) -> onSelectEmptyFolderVisibility(visibility) },
+                    enabled = enabled,
+                    optionLabel = { (_, labelRes) -> Text(stringResource(labelRes)) },
+                    optionLeadingIcon = { _, selected ->
+                        if (selected) {
+                            { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else {
+                            null
+                        }
+                    },
+                    optionModifier = { (visibility, _) ->
+                        Modifier.testTag("inventory_filter_empty_folders_${visibility.prefValue}")
+                    },
+                    modifier = Modifier.testTag("inventory_filter_empty_folders_group"),
+                )
             }
             ThemedHorizontalDivider()
             val dateFilter = filterState.dateFilter
@@ -348,59 +334,57 @@ internal fun InventoryFilterSheet(
                     enabled = enabled,
                     modifier = Modifier.testTag("inventory_filter_since_logoff"),
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedSingleSelectChipGroup(
+                    options = dateDirectionItems,
+                    isSelected = { (direction, _) -> dateFilter.direction == direction },
+                    onSelect = { (direction, _) -> onSelectDateDirection(direction) },
+                    enabled = relativeDateEnabled,
+                    optionLabel = { (_, labelRes) -> Text(stringResource(labelRes)) },
+                    optionLeadingIcon = { _, selected ->
+                        if (selected) {
+                            { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else {
+                            null
+                        }
+                    },
+                    optionModifier = { (direction, _) ->
+                        Modifier.testTag("inventory_filter_date_${direction.name.lowercase(Locale.ROOT)}")
+                    },
+                    modifier = Modifier.testTag("inventory_filter_date_direction_group"),
+                )
+                val dateFieldSlots = remember { listOf(0, 1) }
+                AdaptiveTwoColumnGrid(
+                    items = dateFieldSlots,
                     horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                ) {
-                    dateDirectionItems.forEach { (direction, labelRes) ->
-                        val selected = dateFilter.direction == direction
-                        ThemedChip(
-                            selected = selected,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { fieldIndex, itemModifier ->
+                    if (fieldIndex == 0) {
+                        ThemedTextField(
+                            value = if (dateFilter.sanitizedHoursAgo > 0) dateFilter.sanitizedHoursAgo.toString() else "",
+                            onValueChange = { raw -> onHoursAgoChange(InventoryDateFilter.parseAgeInput(raw)) },
                             enabled = relativeDateEnabled,
-                            onClick = { onSelectDateDirection(direction) },
-                            label = { Text(stringResource(labelRes)) },
-                            leadingIcon = if (selected) {
-                                { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.inventory_filter_date_hours)) },
+                            placeholder = { Text("0") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_filter_date_${direction.name.lowercase()}"),
+                                .testTag("inventory_filter_date_hours"),
+                        )
+                    } else {
+                        ThemedTextField(
+                            value = if (dateFilter.sanitizedDaysAgo > 0) dateFilter.sanitizedDaysAgo.toString() else "",
+                            onValueChange = { raw -> onDaysAgoChange(InventoryDateFilter.parseAgeInput(raw)) },
+                            enabled = relativeDateEnabled,
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.inventory_filter_date_days)) },
+                            placeholder = { Text("0") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = itemModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_filter_date_days"),
                         )
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedTextField(
-                        value = if (dateFilter.sanitizedHoursAgo > 0) dateFilter.sanitizedHoursAgo.toString() else "",
-                        onValueChange = { raw -> onHoursAgoChange(InventoryDateFilter.parseAgeInput(raw)) },
-                        enabled = relativeDateEnabled,
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.inventory_filter_date_hours)) },
-                        placeholder = { Text("0") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_filter_date_hours"),
-                    )
-                    ThemedTextField(
-                        value = if (dateFilter.sanitizedDaysAgo > 0) dateFilter.sanitizedDaysAgo.toString() else "",
-                        onValueChange = { raw -> onDaysAgoChange(InventoryDateFilter.parseAgeInput(raw)) },
-                        enabled = relativeDateEnabled,
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.inventory_filter_date_days)) },
-                        placeholder = { Text("0") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_filter_date_days"),
-                    )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -408,29 +392,27 @@ internal fun InventoryFilterSheet(
                     title = stringResource(R.string.inventory_filter_section_category),
                     fillMaxWidth = true,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    assetChipItems.forEach { (assetFilter, labelRes) ->
-                        val selected = filterState.assetFilter == assetFilter &&
+                ThemedSingleSelectChipGroup(
+                    options = assetChipItems,
+                    isSelected = { (assetFilter, _) ->
+                        filterState.assetFilter == assetFilter &&
                             (assetFilter != InventoryAssetFilter.ALL || selectedAssetTypes.isEmpty())
-                        ThemedChip(
-                            selected = selected,
-                            enabled = enabled,
-                            onClick = { onSelectAssetFilter(assetFilter) },
-                            label = { Text(stringResource(labelRes)) },
-                            leadingIcon = if (selected && assetFilter != InventoryAssetFilter.ALL) {
-                                { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_filter_${assetFilter.name.lowercase()}"),
-                        )
-                    }
-                }
+                    },
+                    onSelect = { (assetFilter, _) -> onSelectAssetFilter(assetFilter) },
+                    enabled = enabled,
+                    optionLabel = { (_, labelRes) -> Text(stringResource(labelRes)) },
+                    optionLeadingIcon = { (assetFilter, _), selected ->
+                        if (selected && assetFilter != InventoryAssetFilter.ALL) {
+                            { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else {
+                            null
+                        }
+                    },
+                    optionModifier = { (assetFilter, _) ->
+                        Modifier.testTag("inventory_filter_${assetFilter.name.lowercase(Locale.ROOT)}")
+                    },
+                    modifier = Modifier.testTag("inventory_filter_category_group"),
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedSectionTitle(
@@ -498,29 +480,24 @@ internal fun InventoryFilterSheet(
                     title = stringResource(R.string.inventory_filter_section_links),
                     fillMaxWidth = true,
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                ) {
-                    linkChipItems.forEach { (linkFilter, labelRes) ->
-                        val selected = filterState.effectiveLinkFilter == linkFilter
-                        ThemedChip(
-                            selected = selected,
-                            enabled = enabled,
-                            onClick = { onSelectLinkFilter(linkFilter) },
-                            label = { Text(stringResource(labelRes)) },
-                            leadingIcon = if (selected) {
-                                { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_filter_link_${linkFilter.name.lowercase()}"),
-                        )
-                    }
-                }
+                ThemedSingleSelectChipGroup(
+                    options = linkChipItems,
+                    isSelected = { (linkFilter, _) -> filterState.effectiveLinkFilter == linkFilter },
+                    onSelect = { (linkFilter, _) -> onSelectLinkFilter(linkFilter) },
+                    enabled = enabled,
+                    optionLabel = { (_, labelRes) -> Text(stringResource(labelRes)) },
+                    optionLeadingIcon = { _, selected ->
+                        if (selected) {
+                            { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else {
+                            null
+                        }
+                    },
+                    optionModifier = { (linkFilter, _) ->
+                        Modifier.testTag("inventory_filter_link_${linkFilter.name.lowercase(Locale.ROOT)}")
+                    },
+                    modifier = Modifier.testTag("inventory_filter_link_group"),
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 ThemedSectionTitle(

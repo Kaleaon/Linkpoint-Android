@@ -58,14 +58,7 @@ dependencies {
         if (hasViewerUiStateTestFixtures) {
             testImplementation(testFixtures(project(":viewer-ui-state")))
         }
-        testImplementation(platform(libs.compose.bom))
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
-        testImplementation(libs.robolectric)
-        testImplementation(libs.androidx.test.core.ktx)
-        testImplementation(libs.androidx.test.ext.junit)
-        testImplementation(libs.compose.ui.test.junit4)
-        debugImplementation(platform(libs.compose.bom))
-        debugImplementation(libs.compose.ui.test.manifest)
     }
 }

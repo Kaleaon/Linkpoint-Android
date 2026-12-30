@@ -658,9 +658,13 @@
     <string name="hud_visibility_voice_captions_summary">ترجمة نصية مباشرة للكلام على الشاشة أثناء الجلسات الصوتية</string>
     <string name="hud_visibility_voice_captions_title">الترجمة الصوتية المباشرة</string>
     <string name="land_watchdog_action_calendar">التقويم</string>
+    <string name="land_watchdog_action_calendar_cd">تصدير %1$s إلى التقويم</string>
     <string name="land_watchdog_action_delete">حذف</string>
+    <string name="land_watchdog_action_delete_cd">حذف %1$s</string>
     <string name="land_watchdog_action_edit">تعديل</string>
+    <string name="land_watchdog_action_edit_cd">تعديل %1$s</string>
     <string name="land_watchdog_action_teleport">انتقال فوري</string>
+    <string name="land_watchdog_action_teleport_cd">انتقال فوري إلى %1$s</string>
     <string name="land_watchdog_add_lease">إضافة إيجار</string>
     <string name="land_watchdog_add_lease_title">إضافة عقد إيجار</string>
     <string name="land_watchdog_confirm_subtitle">تتبع صندوق الإيجار هذا مع تذكيرات تجديد دون اتصال قبل 48 ساعة و24 ساعة وساعتين.</string>
@@ -698,6 +702,7 @@
     <string name="land_watchdog_stage_48h">قبل 48 ساعة</string>
     <string name="land_watchdog_stages_summary">يجدول تذكيرات الانتهاء تلقائيًا قبل 48 ساعة و24 ساعة وساعتين.</string>
     <string name="land_watchdog_track_lease">تتبع الإيجار</string>
+    <string name="land_watchdog_urgent_badge">عاجل</string>
     <string name="my_land_action_map">الخريطة</string>
     <string name="my_land_action_refresh">تحديث</string>
     <string name="my_land_action_retry">إعادة المحاولة</string>
@@ -835,6 +840,8 @@
     <string name="phototools_scene_preset_empty">احفظ مشهداً لاستدعاء السماء والمظهر والجودة والكاميرا بنقرة واحدة.</string>
     <string name="phototools_scene_preset_menu_cd">خيارات لـ %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">اسم الإعداد المسبق</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">تم تطبيق %1$s · مقيّد: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">تم تطبيق %1$s · مقيّد: %2$s · تم التخطي: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">تم تطبيق %1$s · تم تخطي: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">تم التخطي لـ %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">استبدال بالحالي</string>
@@ -845,11 +852,14 @@
     <string name="phototools_scene_preset_selective_apply">تطبيق انتقائي…</string>
     <string name="phototools_scene_preset_skip_battery">موفر البطارية</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">الكاميرا غير متاحة</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">جهاز محدود القدرات</string>
+    <string name="phototools_scene_preset_skip_gles">حد GLES</string>
     <string name="phototools_scene_preset_skip_gles2">حد GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">أصل EEP غير متاح</string>
     <string name="phototools_scene_preset_skip_not_saved">غير محفوظ</string>
     <string name="phototools_scene_preset_skip_rlva">مقفل بواسطة RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">تقييد حراري</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">تحذير حراري مسبق</string>
     <string name="phototools_split_compare">تقسيم</string>
     <string name="phototools_split_compare_cd">تبديل المقارنة المباشرة بتقسيم الشاشة</string>
     <string name="phototools_split_fallback_battery">تم إيقاف التقسيم المباشر في موفر البطارية؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
@@ -1830,12 +1840,15 @@
     <string name="world_area_search_empty_selection">لم يتم تحديد أي كائن بعد. اختر كائنًا من العناصر القريبة أو افحص أقرب كائن.</string>
     <string name="world_area_search_filter_all">الكل</string>
     <string name="world_area_search_filter_click_action_any">أي إجراء</string>
+    <string name="world_area_search_filter_conflict_cleared_status">أدى %1$s إلى إلغاء %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">اسم المنشئ أو UUID…</string>
     <string name="world_area_search_filter_description_placeholder">يحتوي على نص الوصف…</string>
     <string name="world_area_search_filter_display_header">العرض والنطاق</string>
     <string name="world_area_search_filter_distance_header">المسافة (م)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">استبعاد %1$s</string>
     <string name="world_area_search_filter_exclude_header">استبعاد</string>
     <string name="world_area_search_filter_group_placeholder">اسم المجموعة أو UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">تضمين %1$s</string>
     <string name="world_area_search_filter_max_distance">الأقصى (م)</string>
     <string name="world_area_search_filter_min_distance">الأدنى (م)</string>
     <string name="world_area_search_filter_mine">ملكي</string>
@@ -1843,7 +1856,9 @@
     <string name="world_area_search_filter_object_flags_header">علامات الكائن</string>
     <string name="world_area_search_filter_owner_placeholder">اسم المالك أو UUID…</string>
     <string name="world_area_search_filter_permissions_header">الأذونات</string>
+    <string name="world_area_search_filter_range_header">النطاق</string>
     <string name="world_area_search_filter_reset">إعادة تعيين الفلاتر</string>
+    <string name="world_area_search_filter_sort_header">ترتيب الفرز</string>
     <string name="world_area_search_filter_temp">مؤقت</string>
     <string name="world_area_search_filters_subtitle">تصفية حسب العلامات وإجراء النقر والمسافة والبيانات الوصفية والبيع</string>
     <string name="world_area_search_filters_title">فلاتر البحث في المنطقة</string>
@@ -2307,6 +2322,7 @@
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
     <string name="world_build_remove_item_cd">إزالة العنصر</string>
+    <string name="world_build_rez_platform_chip">إنشاء منصة (%1$s م)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">تقدير إرشادي فقط؛ قيمة GetObjectCost من المحاكي هي المعتمدة عند الاتصال.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">الأوزان الإرشادية — التنزيل: %1$s · الفيزياء: %2$s · الخادم: %3$s</string>
@@ -3563,6 +3579,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_status_removed_item">تمت إزالة %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">تم إنشاء %1$s</string>
+    <string name="world_build_studio_status_rezzed_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <string name="world_build_studio_status_rezzed_preset">تم إظهار %1$s على بُعد 2 متر للأمام</string>
     <string name="world_build_studio_status_rezzed_random_grass">تم إنشاء عشب عشوائي</string>
     <string name="world_build_studio_status_rezzed_random_tree">تم إنشاء شجرة عشوائية</string>
@@ -3706,6 +3723,7 @@
     <string name="world_chat_error_invalid_slash_command">أمر شرطة مائلة غير صالح: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
+    <string name="world_chat_error_rez_platform_failed">تعذر إنشاء المنصة</string>
     <string name="world_chat_error_teleport_altitude_not_started">تعذر بدء الانتقال الفوري إلى الارتفاع</string>
     <string name="world_chat_error_teleport_camera_not_started">تعذر بدء الانتقال الفوري إلى الكاميرا</string>
     <string name="world_chat_error_teleport_ground_not_started">تعذر بدء الانتقال الفوري إلى الأرض</string>
@@ -3727,6 +3745,7 @@
     <string name="world_chat_error_usage_mapto">الاستخدام: %1$smapto &lt;منطقة&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد /%1$s</string>
     <string name="world_chat_error_usage_message_command">الاستخدام: /%1$s &lt;رسالة&gt;</string>
+    <string name="world_chat_error_usage_rezplat">الاستخدام: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">الاستخدام: /roll [private] &lt;NdS[+/-M]&gt; (مثال: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">الاستخدام: /tp x y [z] أو /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">الاستخدام: %1$stp2 &lt;اسم المقيم&gt;</string>
@@ -3753,6 +3772,7 @@
     <string name="world_chat_status_landmark_created">تم إنشاء العلامة</string>
     <string name="world_chat_status_landmark_created_named">تم إنشاء العلامة \"%1$s\"</string>
     <string name="world_chat_status_looking_at">جارٍ النظر إلى %1$s</string>
+    <string name="world_chat_status_rez_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <string name="world_chat_status_teleport_altitude">جارٍ الانتقال الفوري إلى ارتفاع %1$d م</string>
     <string name="world_chat_status_teleport_camera">جارٍ الانتقال الفوري إلى الكاميرا (%1$d، %2$d، %3$d)</string>
     <string name="world_chat_status_teleport_coords">جارٍ الانتقال الفوري إلى %1$d، %2$d، %3$d</string>

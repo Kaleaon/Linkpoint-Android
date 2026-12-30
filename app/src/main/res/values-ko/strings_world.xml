@@ -618,9 +618,13 @@
     <string name="hud_visibility_voice_captions_summary">음성 세션 중 화면에 표시되는 실시간 음성 자막</string>
     <string name="hud_visibility_voice_captions_title">음성 실시간 자막</string>
     <string name="land_watchdog_action_calendar">캘린더</string>
+    <string name="land_watchdog_action_calendar_cd">%1$s 일정을 캘린더로 내보내기</string>
     <string name="land_watchdog_action_delete">삭제</string>
+    <string name="land_watchdog_action_delete_cd">%1$s 삭제</string>
     <string name="land_watchdog_action_edit">편집</string>
+    <string name="land_watchdog_action_edit_cd">%1$s 편집</string>
     <string name="land_watchdog_action_teleport">텔레포트</string>
+    <string name="land_watchdog_action_teleport_cd">%1$s(으)로 텔레포트</string>
     <string name="land_watchdog_add_lease">임대 추가</string>
     <string name="land_watchdog_add_lease_title">임대 계약 추가</string>
     <string name="land_watchdog_confirm_subtitle">48시간, 24시간, 2시간 전 오프라인 갱신 알림으로 이 임대 박스를 추적합니다.</string>
@@ -658,6 +662,7 @@
     <string name="land_watchdog_stage_48h">48시간 전</string>
     <string name="land_watchdog_stages_summary">48시간, 24시간, 2시간 전 만료 알림을 자동으로 예약합니다.</string>
     <string name="land_watchdog_track_lease">임대 추적</string>
+    <string name="land_watchdog_urgent_badge">긴급</string>
     <string name="my_land_action_map">지도</string>
     <string name="my_land_action_refresh">새로고침</string>
     <string name="my_land_action_retry">다시 시도</string>
@@ -790,6 +795,8 @@
     <string name="phototools_scene_preset_empty">장면을 저장하면 하늘, 룩, 품질, 카메라를 한 번의 탭으로 불러올 수 있습니다.</string>
     <string name="phototools_scene_preset_menu_cd">%1$s 옵션</string>
     <string name="phototools_scene_preset_name_placeholder">프리셋 이름</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">%1$s 적용됨 · 제한됨: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">%1$s 적용됨 · 제한됨: %2$s · 건너뜀: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">%1$s 적용됨 · 건너뜀: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">%1$s 건너뜀: %2$s</string>
     <string name="phototools_scene_preset_overwrite">현재 설정으로 덮어쓰기</string>
@@ -800,11 +807,14 @@
     <string name="phototools_scene_preset_selective_apply">선택 적용…</string>
     <string name="phototools_scene_preset_skip_battery">배터리 절약 모드</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">카메라 사용 불가</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">저사양 기기</string>
+    <string name="phototools_scene_preset_skip_gles">GLES 제한</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 제한</string>
     <string name="phototools_scene_preset_skip_inventory">EEP 에셋 사용 불가</string>
     <string name="phototools_scene_preset_skip_not_saved">저장되지 않음</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa로 잠김</string>
     <string name="phototools_scene_preset_skip_thermal">발열 제한</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">발열 사전 제한</string>
     <string name="phototools_split_compare">분할</string>
     <string name="phototools_split_compare_cd">실시간 분할 화면 비교 전환</string>
     <string name="phototools_split_fallback_battery">배터리 절약 모드에서는 실시간 분할이 일시 중지됩니다. 비교를 길게 눌러 미리 보세요.</string>
@@ -1585,12 +1595,15 @@
     <string name="world_area_search_empty_selection">아직 선택된 오브젝트가 없습니다. 주변 목록에서 선택하거나 가장 가까운 오브젝트를 검사하세요.</string>
     <string name="world_area_search_filter_all">전체</string>
     <string name="world_area_search_filter_click_action_any">모두</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s 선택으로 %2$s 필터가 해제되었습니다.</string>
     <string name="world_area_search_filter_creator_placeholder">제작자 이름 또는 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">설명 텍스트 포함…</string>
     <string name="world_area_search_filter_display_header">표시 및 범위</string>
     <string name="world_area_search_filter_distance_header">거리 (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">%1$s 제외</string>
     <string name="world_area_search_filter_exclude_header">제외</string>
     <string name="world_area_search_filter_group_placeholder">그룹 이름 또는 UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">%1$s 포함</string>
     <string name="world_area_search_filter_max_distance">최대 (m)</string>
     <string name="world_area_search_filter_min_distance">최소 (m)</string>
     <string name="world_area_search_filter_mine">내 것</string>
@@ -1598,7 +1611,9 @@
     <string name="world_area_search_filter_object_flags_header">오브젝트 플래그</string>
     <string name="world_area_search_filter_owner_placeholder">소유자 이름 또는 UUID…</string>
     <string name="world_area_search_filter_permissions_header">권한</string>
+    <string name="world_area_search_filter_range_header">범위</string>
     <string name="world_area_search_filter_reset">필터 초기화</string>
+    <string name="world_area_search_filter_sort_header">정렬 순서</string>
     <string name="world_area_search_filter_temp">임시</string>
     <string name="world_area_search_filters_subtitle">플래그, 클릭 동작, 거리, 메타데이터 및 판매로 필터링</string>
     <string name="world_area_search_filters_title">영역 검색 필터</string>
@@ -1907,6 +1922,7 @@
     <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
     <string name="world_build_remove_item_cd">항목 제거</string>
+    <string name="world_build_rez_platform_chip">플랫폼 레즈 (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">참고 가중치 — 다운로드: %1$s · 물리: %2$s · 서버: %3$s</string>
@@ -2858,6 +2874,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없음</string>
     <string name="world_build_studio_status_removed_item">%1$s 제거됨</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s 생성됨</string>
+    <string name="world_build_studio_status_rezzed_platform">아바타 발아래에 %1$sm 플랫폼을 레즈했습니다</string>
     <string name="world_build_studio_status_rezzed_preset">전방 2m에 %1$s 레즈됨</string>
     <string name="world_build_studio_status_rezzed_random_grass">무작위 풀 생성됨</string>
     <string name="world_build_studio_status_rezzed_random_tree">무작위 나무 생성됨</string>
@@ -2991,6 +3008,7 @@
     <string name="world_chat_error_invalid_slash_command">잘못된 슬래시 명령: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">\"%1$s\"와(과) 일치하는 근처 주민이 없습니다</string>
     <string name="world_chat_error_region_lookup_failed">지역 조회에 실패했습니다</string>
+    <string name="world_chat_error_rez_platform_failed">플랫폼을 레즈할 수 없습니다</string>
     <string name="world_chat_error_teleport_altitude_not_started">고도 텔레포트를 시작할 수 없습니다</string>
     <string name="world_chat_error_teleport_camera_not_started">카메라 텔레포트를 시작할 수 없습니다</string>
     <string name="world_chat_error_teleport_ground_not_started">지면 텔레포트를 시작할 수 없습니다</string>
@@ -3012,6 +3030,7 @@
     <string name="world_chat_error_usage_mapto">사용법: %1$smapto &lt;지역&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">/%1$s 뒤에 메시지를 입력하세요</string>
     <string name="world_chat_error_usage_message_command">사용법: /%1$s &lt;메시지&gt;</string>
+    <string name="world_chat_error_usage_rezplat">사용법: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">사용법: /roll [private] &lt;NdS[+/-M]&gt; (예: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">사용법: /tp x y [z] 또는 /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">사용법: %1$stp2 &lt;주민 이름&gt;</string>
@@ -3033,6 +3052,7 @@
     <string name="world_chat_status_landmark_created">랜드마크를 만들었습니다</string>
     <string name="world_chat_status_landmark_created_named">랜드마크 \"%1$s\"을(를) 만들었습니다</string>
     <string name="world_chat_status_looking_at">%1$s 보는 중</string>
+    <string name="world_chat_status_rez_platform">아바타 발아래에 %1$sm 플랫폼을 레즈했습니다</string>
     <string name="world_chat_status_teleport_altitude">고도 %1$d m로 텔레포트 중</string>
     <string name="world_chat_status_teleport_camera">카메라 (%1$d, %2$d, %3$d)로 텔레포트 중</string>
     <string name="world_chat_status_teleport_coords">%1$d, %2$d, %3$d(으)로 텔레포트 중</string>
