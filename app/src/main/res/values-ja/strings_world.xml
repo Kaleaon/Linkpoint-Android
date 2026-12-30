@@ -1786,7 +1786,6 @@
     <string name="world_build_array_param_count">個数</string>
     <string name="world_build_array_param_grid_x">列 (X)</string>
     <string name="world_build_array_param_grid_y">行 (Y)</string>
-    <string name="world_build_array_param_grid_z">段 (Z)</string>
     <string name="world_build_array_param_offset_x">オフセット X</string>
     <string name="world_build_array_param_offset_y">オフセット Y</string>
     <string name="world_build_array_param_offset_z">オフセット Z</string>
@@ -1795,7 +1794,6 @@
     <string name="world_build_array_param_rot_step_z">回転ステップ Z</string>
     <string name="world_build_array_param_spacing_x">間隔 X</string>
     <string name="world_build_array_param_spacing_y">間隔 Y</string>
-    <string name="world_build_array_param_spacing_z">間隔 Z</string>
     <string name="world_build_array_param_span_angle">スパン角</string>
     <string name="world_build_array_param_steps">段数</string>
     <string name="world_build_array_param_total_sweep">合計角度</string>
@@ -4033,7 +4031,6 @@
     <string name="world_map_landmarks_resolving">座標を解決中…</string>
     <string name="world_map_landmarks_teleport">テレポート</string>
     <string name="world_map_landmarks_unresolved">座標未解決 — タップしてテレポートしランドマークを使用します</string>
-    <string name="world_map_legend_button_cd">マップ凡例とレイヤー</string>
     <string name="world_map_legend_layer_adult_events">アダルトイベント</string>
     <string name="world_map_legend_layer_general_events">一般イベント</string>
     <string name="world_map_legend_layer_infohubs">インフォハブとテレハブ</string>
@@ -4043,15 +4040,11 @@
     <string name="world_map_legend_layer_photo_memories">フォトメモリー</string>
     <string name="world_map_legend_reset">リセット</string>
     <string name="world_map_legend_title">マップ凡例とレイヤー</string>
-    <string name="world_map_mini_bookmark">ブックマーク</string>
-    <string name="world_map_mini_home">テレポート ホーム</string>
     <string name="world_map_mini_north">北</string>
-    <string name="world_map_mini_recenter">最近の投稿</string>
     <plurals name="world_map_mini_status">
         <item quantity="other">ミニマップ・北上・%1$d近くの住民</item>
     </plurals>
     <string name="world_map_mini_status_north_up">ミニマップ · 北を上</string>
-    <string name="world_map_mini_title">ミニマップ・%1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · ナビゲーション有効</string>
     <string name="world_map_no_regions_found">オンラインでの地域が「%1$s」にマッチしない</string>
     <string name="world_map_offline_water">オフライン/水</string>
@@ -4579,7 +4572,6 @@
     <string name="world_phototools_dof_rack_set_b">点Bを設定</string>
     <string name="world_phototools_dof_rack_set_b_value">点Bを設定 · %1$.1f m</string>
     <string name="world_phototools_dof_rack_title">ラックフォーカス送り</string>
-    <string name="world_phototools_dof_reticle_cd">%1$.1fメートル地点のフォーカスレチクル</string>
     <string name="world_phototools_dof_tap_focus">タップフォーカス</string>
     <string name="world_phototools_dof_tap_focus_prompt">被写体をタップしてピントを合わせる</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">点Aにする被写体をタップ</string>
@@ -4655,9 +4647,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2Dスタジオライト軌道パッド</string>
     <string name="world_phototools_studio_light_orbit_readout">方位角 %1$d°・仰角 %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">フィル</string>
-    <string name="world_phototools_studio_light_placement_front">フロント</string>
     <string name="world_phototools_studio_light_placement_key">キー</string>
-    <string name="world_phototools_studio_light_placement_overhead">オーバーヘッド</string>
     <string name="world_phototools_studio_light_preset_butterfly">バタフライ</string>
     <string name="world_phototools_studio_light_preset_neon_rim">ネオンリム</string>
     <string name="world_phototools_studio_light_preset_rembrandt">レンブラント</string>
@@ -5135,7 +5125,7 @@
     <string name="world_script_debug_chat_type_whisper">ささやく</string>
     <string name="world_script_debug_clear_on_close">閉じるときに消去</string>
     <string name="world_script_debug_command_input_cd">LSLチャンネルコマンド入力</string>
-    <string name="world_script_debug_command_placeholder">ch %1$d へのコマンド...</string>
+    <string name="world_script_debug_command_placeholder">ch %1$d へのコマンド…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">クリップボードにコピーしました</string>
     <string name="world_script_debug_copy_line_cd">エラー行をコピー</string>
@@ -5171,7 +5161,6 @@
     <string name="world_script_debug_tag_error">[エラー]</string>
     <string name="world_script_debug_tag_object">[オブジェクト]</string>
     <string name="world_script_debug_tag_owner_say">[オーナー]</string>
-    <string name="world_script_debug_title">スクリプトデバッグ</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d バイト</item>
     </plurals>
@@ -5244,14 +5233,12 @@
     <string name="world_soft_key_move">移動</string>
     <string name="world_sound_3d_ambient_summary">距離減衰と定電力ステレオパン対応。ハイブリッドエンジンで短い効果音と10～30秒の環境ループを再生します。</string>
     <string name="world_sound_3d_volume_label">3Dオブジェクトと環境音の音量</string>
-    <string name="world_sound_bookmark_delete_cd">%1$sを削除</string>
     <string name="world_sound_bookmark_dialog_add_title">ストリームを保存</string>
     <string name="world_sound_bookmark_dialog_rename_title">ブックマーク名を変更</string>
     <string name="world_sound_bookmark_label_field">ブックマーク名</string>
     <string name="world_sound_bookmark_label_placeholder">クラブネオンDJラジオ</string>
     <string name="world_sound_bookmark_more_cd">%1$s のその他の操作</string>
     <string name="world_sound_bookmark_play_cd">%1$sを再生</string>
-    <string name="world_sound_bookmark_rename_cd">%1$sの名前を変更</string>
     <string name="world_sound_bookmark_save_action">保存</string>
     <string name="world_sound_bookmark_stream">ストリームを保存</string>
     <string name="world_sound_bookmarks_empty">保存されたストリームはまだありません。区画ストリームやカスタムURLを保存していつでも再生できます。</string>
@@ -5395,9 +5382,7 @@
     <string name="world_sound_track_copy_cd">%1$sをコピー</string>
     <string name="world_sound_track_more_cd">%1$s のその他の操作</string>
     <string name="world_sound_track_search">曲名を検索</string>
-    <string name="world_sound_track_search_cd">%1$sを検索</string>
     <string name="world_sound_track_share">曲名を共有</string>
-    <string name="world_sound_track_share_cd">%1$sを共有</string>
     <string name="world_sound_track_share_chooser">曲名を共有</string>
     <string name="world_sound_underwater_rolloff_factor">水中減衰</string>
     <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
@@ -5536,7 +5521,6 @@
     <string name="world_tools_snapshot">スナップショット</string>
     <string name="world_tools_stats">統計情報</string>
     <string name="world_tools_stats_on">統計・オン</string>
-    <string name="world_tools_teleports">テレポート</string>
     <string name="world_tools_terrain_sculpt">地形スカルプト</string>
     <string name="world_tools_visual_comfort">視覚保護</string>
     <string name="world_tools_visual_comfort_active">視覚保護 · %1$s</string>

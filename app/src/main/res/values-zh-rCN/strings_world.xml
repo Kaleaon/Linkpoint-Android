@@ -1786,7 +1786,6 @@
     <string name="world_build_array_param_count">数量</string>
     <string name="world_build_array_param_grid_x">列数 (X)</string>
     <string name="world_build_array_param_grid_y">行数 (Y)</string>
-    <string name="world_build_array_param_grid_z">层数 (Z)</string>
     <string name="world_build_array_param_offset_x">偏移 X</string>
     <string name="world_build_array_param_offset_y">偏移 Y</string>
     <string name="world_build_array_param_offset_z">偏移 Z</string>
@@ -1795,7 +1794,6 @@
     <string name="world_build_array_param_rot_step_z">旋转步进 Z</string>
     <string name="world_build_array_param_spacing_x">间距 X</string>
     <string name="world_build_array_param_spacing_y">间距 Y</string>
-    <string name="world_build_array_param_spacing_z">间距 Z</string>
     <string name="world_build_array_param_span_angle">跨度角</string>
     <string name="world_build_array_param_steps">台阶数</string>
     <string name="world_build_array_param_total_sweep">总旋转角</string>
@@ -4033,7 +4031,6 @@
     <string name="world_map_landmarks_resolving">正在解析坐标…</string>
     <string name="world_map_landmarks_teleport">传送</string>
     <string name="world_map_landmarks_unresolved">坐标待解析 — 点按“传送”以使用该地标</string>
-    <string name="world_map_legend_button_cd">地图图例与图层</string>
     <string name="world_map_legend_layer_adult_events">成人活动</string>
     <string name="world_map_legend_layer_general_events">常规活动</string>
     <string name="world_map_legend_layer_infohubs">信息中心与传送枢纽</string>
@@ -4043,15 +4040,11 @@
     <string name="world_map_legend_layer_photo_memories">照片回忆</string>
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
-    <string name="world_map_mini_bookmark">书签</string>
-    <string name="world_map_mini_home">远程端口主机</string>
     <string name="world_map_mini_north">不详</string>
-    <string name="world_map_mini_recenter">近期</string>
     <plurals name="world_map_mini_status">
         <item quantity="other">• 附近%1$d居民</item>
     </plurals>
     <string name="world_map_mini_status_north_up">小地图 · 北朝上</string>
-    <string name="world_map_mini_title">%1$s 微型地图</string>
     <string name="world_map_navigation_mode_active_state">%1$s · 导航已激活</string>
     <string name="world_map_no_regions_found">没有找到匹配\"%1$s\"的在线区域.</string>
     <string name="world_map_offline_water">离线/ 水</string>
@@ -4579,7 +4572,6 @@
     <string name="world_phototools_dof_rack_set_b">设为 B</string>
     <string name="world_phototools_dof_rack_set_b_value">设为 B · %1$.1f 米</string>
     <string name="world_phototools_dof_rack_title">跟焦切换</string>
-    <string name="world_phototools_dof_reticle_cd">位于 %1$.1f 米处的对焦准星</string>
     <string name="world_phototools_dof_tap_focus">点按对焦</string>
     <string name="world_phototools_dof_tap_focus_prompt">点按主体以对焦</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">点按主体以设为 A 点</string>
@@ -4655,9 +4647,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2D 影棚灯光轨道板</string>
     <string name="world_phototools_studio_light_orbit_readout">方位角 %1$d° · 仰角 %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">补光</string>
-    <string name="world_phototools_studio_light_placement_front">正面光</string>
     <string name="world_phototools_studio_light_placement_key">主光</string>
-    <string name="world_phototools_studio_light_placement_overhead">顶光</string>
     <string name="world_phototools_studio_light_preset_butterfly">蝴蝶光</string>
     <string name="world_phototools_studio_light_preset_neon_rim">霓虹轮廓光</string>
     <string name="world_phototools_studio_light_preset_rembrandt">伦勃朗光</string>
@@ -5135,7 +5125,7 @@
     <string name="world_script_debug_chat_type_whisper">耳语</string>
     <string name="world_script_debug_clear_on_close">关闭时清除</string>
     <string name="world_script_debug_command_input_cd">LSL 频道命令输入</string>
-    <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令...</string>
+    <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">已复制到剪贴板</string>
     <string name="world_script_debug_copy_line_cd">复制错误行</string>
@@ -5171,7 +5161,6 @@
     <string name="world_script_debug_tag_error">[错误]</string>
     <string name="world_script_debug_tag_object">[物体]</string>
     <string name="world_script_debug_tag_owner_say">[所有者]</string>
-    <string name="world_script_debug_title">脚本调试</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d 字节</item>
     </plurals>
@@ -5244,14 +5233,12 @@
     <string name="world_soft_key_move">移动</string>
     <string name="world_sound_3d_ambient_summary">距离衰减与等功率立体声声像；混合引擎同时支持短音效与 10–30 秒环境循环。</string>
     <string name="world_sound_3d_volume_label">3D 物体与环境音量</string>
-    <string name="world_sound_bookmark_delete_cd">删除 %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">收藏音频流</string>
     <string name="world_sound_bookmark_dialog_rename_title">重命名收藏</string>
     <string name="world_sound_bookmark_label_field">收藏名称</string>
     <string name="world_sound_bookmark_label_placeholder">霓虹俱乐部 DJ 电台</string>
     <string name="world_sound_bookmark_more_cd">%1$s 的更多操作</string>
     <string name="world_sound_bookmark_play_cd">播放 %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">重命名 %1$s</string>
     <string name="world_sound_bookmark_save_action">保存</string>
     <string name="world_sound_bookmark_stream">收藏音频流</string>
     <string name="world_sound_bookmarks_empty">暂无收藏的音频流。保存当前地块音频流或自定义链接即可随时播放。</string>
@@ -5395,9 +5382,7 @@
     <string name="world_sound_track_copy_cd">复制 %1$s</string>
     <string name="world_sound_track_more_cd">%1$s 的更多操作</string>
     <string name="world_sound_track_search">搜索曲目</string>
-    <string name="world_sound_track_search_cd">搜索 %1$s</string>
     <string name="world_sound_track_share">分享曲目</string>
-    <string name="world_sound_track_share_cd">分享 %1$s</string>
     <string name="world_sound_track_share_chooser">分享曲目</string>
     <string name="world_sound_underwater_rolloff_factor">水下衰减</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
@@ -5536,7 +5521,6 @@
     <string name="world_tools_snapshot">快照</string>
     <string name="world_tools_stats">点数</string>
     <string name="world_tools_stats_on">目标 o</string>
-    <string name="world_tools_teleports">电信</string>
     <string name="world_tools_terrain_sculpt">地形雕刻</string>
     <string name="world_tools_visual_comfort">视觉舒适</string>
     <string name="world_tools_visual_comfort_active">视觉舒适 · %1$s</string>

@@ -1932,7 +1932,6 @@
     <string name="world_build_array_param_count">Quantidade</string>
     <string name="world_build_array_param_grid_x">Colunas (X)</string>
     <string name="world_build_array_param_grid_y">Linhas (Y)</string>
-    <string name="world_build_array_param_grid_z">Camadas (Z)</string>
     <string name="world_build_array_param_offset_x">Deslocamento X</string>
     <string name="world_build_array_param_offset_y">Deslocamento Y</string>
     <string name="world_build_array_param_offset_z">Deslocamento Z</string>
@@ -1941,7 +1940,6 @@
     <string name="world_build_array_param_rot_step_z">Passo de rotação Z</string>
     <string name="world_build_array_param_spacing_x">Espaçamento X</string>
     <string name="world_build_array_param_spacing_y">Espaçamento Y</string>
-    <string name="world_build_array_param_spacing_z">Espaçamento Z</string>
     <string name="world_build_array_param_span_angle">Ângulo de abertura</string>
     <string name="world_build_array_param_steps">Degraus</string>
     <string name="world_build_array_param_total_sweep">Varredura total</string>
@@ -4397,7 +4395,6 @@
     <string name="world_map_landmarks_resolving">Resolvendo coordenadas…</string>
     <string name="world_map_landmarks_teleport">Teleportar</string>
     <string name="world_map_landmarks_unresolved">Coordenadas pendentes — toque em Teleportar para usar o marco</string>
-    <string name="world_map_legend_button_cd">Legenda do mapa e camadas</string>
     <string name="world_map_legend_layer_adult_events">Eventos adultos</string>
     <string name="world_map_legend_layer_general_events">Eventos gerais</string>
     <string name="world_map_legend_layer_infohubs">Infohubs e telehubs</string>
@@ -4407,17 +4404,13 @@
     <string name="world_map_legend_layer_photo_memories">Memórias fotográficas</string>
     <string name="world_map_legend_reset">Redefinir</string>
     <string name="world_map_legend_title">Legenda e camadas do mapa</string>
-    <string name="world_map_mini_bookmark">Marcador</string>
-    <string name="world_map_mini_home">Teletransporte para casa</string>
     <string name="world_map_mini_north">N</string>
-    <string name="world_map_mini_recenter">Mais recente.</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Minimap · Norte para cima · %1$d residente nas proximidades</item>
         <item quantity="many">Minimap · Norte para cima · %1$d residentes nas proximidades</item>
         <item quantity="other">Minimap · Norte para cima · %1$d residentes nas proximidades</item>
     </plurals>
     <string name="world_map_mini_status_north_up">Minimapa · norte para cima</string>
-    <string name="world_map_mini_title">Minimapa · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navegação ativa</string>
     <string name="world_map_no_regions_found">Nenhuma região on-line encontrada combinando com \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Água</string>
@@ -4983,7 +4976,6 @@
     <string name="world_phototools_dof_rack_set_b">Definir B</string>
     <string name="world_phototools_dof_rack_set_b_value">Definir B · %1$.1f m</string>
     <string name="world_phototools_dof_rack_title">Transição de foco (Rack)</string>
-    <string name="world_phototools_dof_reticle_cd">Retículo de foco a %1$.1f metros</string>
     <string name="world_phototools_dof_tap_focus">Toque para focar</string>
     <string name="world_phototools_dof_tap_focus_prompt">Toque no alvo para focar</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">Toque no alvo para o Ponto A</string>
@@ -5059,9 +5051,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">Painel de órbita 2D da luz de estúdio</string>
     <string name="world_phototools_studio_light_orbit_readout">Azimute %1$d° · Elevação %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Preenchimento</string>
-    <string name="world_phototools_studio_light_placement_front">Frontal</string>
     <string name="world_phototools_studio_light_placement_key">Principal</string>
-    <string name="world_phototools_studio_light_placement_overhead">Superior</string>
     <string name="world_phototools_studio_light_preset_butterfly">Borboleta</string>
     <string name="world_phototools_studio_light_preset_neon_rim">Recorte neon</string>
     <string name="world_phototools_studio_light_preset_rembrandt">Estilo Rembrandt</string>
@@ -5561,7 +5551,7 @@
     <string name="world_script_debug_chat_type_whisper">Sussurrar</string>
     <string name="world_script_debug_clear_on_close">Limpar ao fechar</string>
     <string name="world_script_debug_command_input_cd">Entrada de comando do canal LSL</string>
-    <string name="world_script_debug_command_placeholder">Comando no canal %1$d...</string>
+    <string name="world_script_debug_command_placeholder">Comando no canal %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copiado para a área de transferência</string>
     <string name="world_script_debug_copy_line_cd">Copiar linha de erro</string>
@@ -5599,7 +5589,6 @@
     <string name="world_script_debug_tag_error">[Erro]</string>
     <string name="world_script_debug_tag_object">[Objeto]</string>
     <string name="world_script_debug_tag_owner_say">[Proprietário]</string>
-    <string name="world_script_debug_title">Depuração de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte (limite)</item>
         <item quantity="many">%1$d / %2$d bytes (limite)</item>
@@ -5674,14 +5663,12 @@
     <string name="world_soft_key_move">Mover</string>
     <string name="world_sound_3d_ambient_summary">Atenuação por distância e panorâmica estéreo constante; o motor híbrido reproduz efeitos curtos e loops ambientais de 10–30 s.</string>
     <string name="world_sound_3d_volume_label">Volume de objetos 3D e som ambiente</string>
-    <string name="world_sound_bookmark_delete_cd">Excluir %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">Salvar transmissão</string>
     <string name="world_sound_bookmark_dialog_rename_title">Renomear favorito</string>
     <string name="world_sound_bookmark_label_field">Nome do favorito</string>
     <string name="world_sound_bookmark_label_placeholder">Rádio DJ Club Neon</string>
     <string name="world_sound_bookmark_more_cd">Mais ações para %1$s</string>
     <string name="world_sound_bookmark_play_cd">Reproduzir %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">Renomear %1$s</string>
     <string name="world_sound_bookmark_save_action">Salvar</string>
     <string name="world_sound_bookmark_stream">Salvar transmissão</string>
     <string name="world_sound_bookmarks_empty">Nenhuma transmissão salva ainda. Salve a transmissão do terreno ou uma URL personalizada para ouvir quando quiser.</string>
@@ -5829,9 +5816,7 @@
     <string name="world_sound_track_copy_cd">Copiar %1$s</string>
     <string name="world_sound_track_more_cd">Mais ações para %1$s</string>
     <string name="world_sound_track_search">Pesquisar faixa</string>
-    <string name="world_sound_track_search_cd">Pesquisar %1$s</string>
     <string name="world_sound_track_share">Compartilhar faixa</string>
-    <string name="world_sound_track_share_cd">Compartilhar %1$s</string>
     <string name="world_sound_track_share_chooser">Compartilhar faixa</string>
     <string name="world_sound_underwater_rolloff_factor">Atenuação subaquática</string>
     <string name="world_sound_unmute_world_audio">Reativar áudio do mundo</string>
@@ -5982,7 +5967,6 @@
     <string name="world_tools_snapshot">Captura</string>
     <string name="world_tools_stats">Estatísticas</string>
     <string name="world_tools_stats_on">Estatísticas · ATIVO</string>
-    <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_terrain_sculpt">Escultura de terreno</string>
     <string name="world_tools_visual_comfort">Conforto visual</string>
     <string name="world_tools_visual_comfort_active">Conforto visual · %1$s</string>

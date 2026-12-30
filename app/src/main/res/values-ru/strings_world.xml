@@ -2005,7 +2005,6 @@
     <string name="world_build_array_param_count">Количество</string>
     <string name="world_build_array_param_grid_x">Столбцы (X)</string>
     <string name="world_build_array_param_grid_y">Строки (Y)</string>
-    <string name="world_build_array_param_grid_z">Слои (Z)</string>
     <string name="world_build_array_param_offset_x">Смещение X</string>
     <string name="world_build_array_param_offset_y">Смещение Y</string>
     <string name="world_build_array_param_offset_z">Смещение Z</string>
@@ -2014,7 +2013,6 @@
     <string name="world_build_array_param_rot_step_z">Шаг поворота Z</string>
     <string name="world_build_array_param_spacing_x">Интервал X</string>
     <string name="world_build_array_param_spacing_y">Интервал Y</string>
-    <string name="world_build_array_param_spacing_z">Интервал Z</string>
     <string name="world_build_array_param_span_angle">Угол пролёта</string>
     <string name="world_build_array_param_steps">Ступени</string>
     <string name="world_build_array_param_total_sweep">Общий угол</string>
@@ -4579,7 +4577,6 @@
     <string name="world_map_landmarks_resolving">Определение координат…</string>
     <string name="world_map_landmarks_teleport">Телепорт</string>
     <string name="world_map_landmarks_unresolved">Координаты ожидаются — нажмите «Телепорт», чтобы использовать закладку</string>
-    <string name="world_map_legend_button_cd">Легенда карты и слои</string>
     <string name="world_map_legend_layer_adult_events">События для взрослых</string>
     <string name="world_map_legend_layer_general_events">Общие события</string>
     <string name="world_map_legend_layer_infohubs">Инфохабы и телехабы</string>
@@ -4589,10 +4586,7 @@
     <string name="world_map_legend_layer_photo_memories">Фотовоспоминания</string>
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
-    <string name="world_map_mini_bookmark">Закладка</string>
-    <string name="world_map_mini_home">Телепорт домой</string>
     <string name="world_map_mini_north">С</string>
-    <string name="world_map_mini_recenter">По центру</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Мини-карта · Север вверху · %1$d житель рядом</item>
         <item quantity="few">Мини-карта · Север вверху · %1$d жителя рядом</item>
@@ -4600,7 +4594,6 @@
         <item quantity="other">Мини-карта · Север вверху · %1$d жителя рядом</item>
     </plurals>
     <string name="world_map_mini_status_north_up">Мини-карта · север вверху</string>
-    <string name="world_map_mini_title">Мини-карта · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Навигация активна</string>
     <string name="world_map_no_regions_found">Не найдено онлайн-регионов по запросу «%1$s».</string>
     <string name="world_map_offline_water">Офлайн / Вода</string>
@@ -5185,7 +5178,6 @@
     <string name="world_phototools_dof_rack_set_b">Задать Б</string>
     <string name="world_phototools_dof_rack_set_b_value">Задать Б · %1$.1f м</string>
     <string name="world_phototools_dof_rack_title">Перевод фокуса</string>
-    <string name="world_phototools_dof_reticle_cd">Метка фокуса на расстоянии %1$.1f м</string>
     <string name="world_phototools_dof_tap_focus">Фокус по касанию</string>
     <string name="world_phototools_dof_tap_focus_prompt">Коснитесь объекта для фокусировки</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">Коснитесь объекта для точки А</string>
@@ -5261,9 +5253,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2D-панель орбиты студийного света</string>
     <string name="world_phototools_studio_light_orbit_readout">Азимут %1$d° · Высота %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Заполняющий</string>
-    <string name="world_phototools_studio_light_placement_front">Фронтальный</string>
     <string name="world_phototools_studio_light_placement_key">Ключевой</string>
-    <string name="world_phototools_studio_light_placement_overhead">Верхний</string>
     <string name="world_phototools_studio_light_preset_butterfly">Бабочка</string>
     <string name="world_phototools_studio_light_preset_neon_rim">Неоновый контур</string>
     <string name="world_phototools_studio_light_preset_rembrandt">Рембрандт</string>
@@ -5774,7 +5764,7 @@
     <string name="world_script_debug_chat_type_whisper">Шепнуть</string>
     <string name="world_script_debug_clear_on_close">Очищать при закрытии</string>
     <string name="world_script_debug_command_input_cd">Ввод команды канала LSL</string>
-    <string name="world_script_debug_command_placeholder">Команда в кан. %1$d...</string>
+    <string name="world_script_debug_command_placeholder">Команда в кан. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Скопировано в буфер обмена</string>
     <string name="world_script_debug_copy_line_cd">Копировать строку ошибки</string>
@@ -5813,7 +5803,6 @@
     <string name="world_script_debug_tag_error">[Ошибка]</string>
     <string name="world_script_debug_tag_object">[Объект]</string>
     <string name="world_script_debug_tag_owner_say">[Владельцу]</string>
-    <string name="world_script_debug_title">Отладка скриптов</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d байт</item>
         <item quantity="few">%1$d / %2$d байта</item>
@@ -5889,14 +5878,12 @@
     <string name="world_soft_key_move">Движение</string>
     <string name="world_sound_3d_ambient_summary">Затухание по расстоянию и стереопанорамирование; гибридный движок играет короткие эффекты и фоновые петли 10–30 с.</string>
     <string name="world_sound_3d_volume_label">Громкость 3D-объектов и окружения</string>
-    <string name="world_sound_bookmark_delete_cd">Удалить %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">Сохранить поток</string>
     <string name="world_sound_bookmark_dialog_rename_title">Переименовать закладку</string>
     <string name="world_sound_bookmark_label_field">Название закладки</string>
     <string name="world_sound_bookmark_label_placeholder">Радио DJ Клуб Неон</string>
     <string name="world_sound_bookmark_more_cd">Дополнительные действия для %1$s</string>
     <string name="world_sound_bookmark_play_cd">Воспроизвести %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">Переименовать %1$s</string>
     <string name="world_sound_bookmark_save_action">Сохранить</string>
     <string name="world_sound_bookmark_stream">Сохранить поток</string>
     <string name="world_sound_bookmarks_empty">Сохранённых потоков пока нет. Сохраните поток участка или собственный URL для быстрого воспроизведения.</string>
@@ -6046,9 +6033,7 @@
     <string name="world_sound_track_copy_cd">Копировать %1$s</string>
     <string name="world_sound_track_more_cd">Дополнительные действия для %1$s</string>
     <string name="world_sound_track_search">Найти трек</string>
-    <string name="world_sound_track_search_cd">Найти %1$s</string>
     <string name="world_sound_track_share">Поделиться треком</string>
-    <string name="world_sound_track_share_cd">Поделиться %1$s</string>
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
     <string name="world_sound_underwater_rolloff_factor">Подводное затухание</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
@@ -6205,7 +6190,6 @@
     <string name="world_tools_snapshot">Снимок</string>
     <string name="world_tools_stats">Статистика</string>
     <string name="world_tools_stats_on">Статистика · ВКЛ</string>
-    <string name="world_tools_teleports">Телепорты</string>
     <string name="world_tools_terrain_sculpt">Скульптурирование рельефа</string>
     <string name="world_tools_visual_comfort">Зрительный комфорт</string>
     <string name="world_tools_visual_comfort_active">Зрительный комфорт · %1$s</string>
