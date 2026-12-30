@@ -1258,7 +1258,7 @@ fun ThemedCard(
         glassEnabled
     val resolvedContent = contentColor ?: if (becomesFrostedHost || nestedInFrostedHost) {
         look.liquidGlassForeground
-    } else if (containerColor == null && resolvedContainer != look.cardSurface && resolvedContainer != Color.Transparent) {
+    } else if ((containerColor == null || resolvedContainer != containerColor) && resolvedContainer != look.cardSurface && resolvedContainer != Color.Transparent) {
         val contrastBg = if (resolvedContainer.alpha < 1f) {
             resolvedContainer.compositeOver(cs.surface)
         } else {

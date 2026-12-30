@@ -2627,4 +2627,170 @@ class TonalBorderlessSurfaceContractTest {
             }
         }
     }
+
+    @Test
+    fun tonalTilesStepInStandardCardsAndSameTierNeutralFillsNormalizeAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (pack in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val resolved = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    val tileInStandard = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.STANDARD,
+                    )
+                    val tileInHigh = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val explicitCardInHigh = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerHigh,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val explicitTileInHigh = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainerHigh,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val poseStandInactiveTile = resolveThemedSurfaceContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        parentTonalTier = TonalSurfaceTier.STANDARD,
+                    )
+
+                    assertEquals("$tag TILE under HIGH must stay look.tileSurface", resolved.tileSurface, tileInHigh)
+
+                    if (pack.look.card == CardStyle.TONAL && !highContrast) {
+                        val semanticTokens = setOf(
+                            cs.primaryContainer.copy(alpha = 1f),
+                            cs.secondaryContainer.copy(alpha = 1f),
+                            cs.tertiaryContainer.copy(alpha = 1f),
+                            cs.errorContainer.copy(alpha = 1f),
+                        )
+                        val highIsSemantic = cs.surfaceContainerHigh.copy(alpha = 1f) in semanticTokens
+                        val stdIsSemantic = cs.surfaceContainer.copy(alpha = 1f) in semanticTokens
+
+                        assertEquals("$tag TILE under STANDARD must step to surfaceContainerLow", cs.surfaceContainerLow, tileInStandard)
+                        if (highIsSemantic) {
+                            assertEquals("$tag semantic-aliased surfaceContainerHigh CARD must stay unchanged", cs.surfaceContainerHigh, explicitCardInHigh)
+                            assertEquals("$tag semantic-aliased surfaceContainerHigh TILE must stay unchanged", cs.surfaceContainerHigh, explicitTileInHigh)
+                        } else {
+                            assertEquals("$tag explicit surfaceContainerHigh CARD in HIGH must normalize to surfaceContainer", cs.surfaceContainer, explicitCardInHigh)
+                            assertEquals("$tag explicit surfaceContainerHigh TILE in HIGH must normalize to surfaceContainer", cs.surfaceContainer, explicitTileInHigh)
+                            if (cs.surfaceContainer != cs.surfaceContainerHigh) {
+                                assertNotEquals("$tag normalized CARD must differ from HIGH host", cs.surfaceContainerHigh, explicitCardInHigh)
+                                assertNotEquals("$tag normalized TILE must differ from HIGH host", cs.surfaceContainerHigh, explicitTileInHigh)
+                            }
+                            assertEquals(
+                                "$tag normalized HIGH-parent CARD must propagate STANDARD tier",
+                                TonalSurfaceTier.STANDARD,
+                                resolveThemedSurfaceChildTonalTier(
+                                    look = resolved,
+                                    colorScheme = cs,
+                                    role = ThemedSurfaceRole.CARD,
+                                    containerColor = cs.surfaceContainerHigh,
+                                    resolvedContainerColor = explicitCardInHigh,
+                                    parentTonalTier = TonalSurfaceTier.HIGH,
+                                ),
+                            )
+                        }
+                        if (stdIsSemantic) {
+                            assertEquals("$tag semantic-aliased surfaceContainer TILE must stay unchanged", cs.surfaceContainer, poseStandInactiveTile)
+                        } else {
+                            assertEquals("$tag PoseStand inactive TILE in STANDARD must normalize to surfaceContainerLow", cs.surfaceContainerLow, poseStandInactiveTile)
+                            if (cs.surfaceContainerLow != cs.surfaceContainer) {
+                                assertNotEquals("$tag PoseStand inactive TILE must differ from STANDARD card parent", cs.surfaceContainer, poseStandInactiveTile)
+                            }
+                            assertEquals(
+                                "$tag normalized STANDARD-parent TILE must propagate LOW tier",
+                                TonalSurfaceTier.LOW,
+                                resolveThemedSurfaceChildTonalTier(
+                                    look = resolved,
+                                    colorScheme = cs,
+                                    role = ThemedSurfaceRole.TILE,
+                                    containerColor = cs.surfaceContainer,
+                                    resolvedContainerColor = poseStandInactiveTile,
+                                    parentTonalTier = TonalSurfaceTier.STANDARD,
+                                ),
+                            )
+                        }
+                        if (cs.surfaceContainerLow != cs.surfaceContainer) {
+                            assertNotEquals("$tag stepped TILE must differ from STANDARD card parent", cs.surfaceContainer, tileInStandard)
+                        }
+                        assertEquals(
+                            "$tag stepped STANDARD-parent TILE must propagate LOW tier",
+                            TonalSurfaceTier.LOW,
+                            resolveThemedSurfaceChildTonalTier(
+                                look = resolved,
+                                colorScheme = cs,
+                                role = ThemedSurfaceRole.TILE,
+                                containerColor = null,
+                                resolvedContainerColor = tileInStandard,
+                                parentTonalTier = TonalSurfaceTier.STANDARD,
+                            ),
+                        )
+
+                        // Opt-out and semantic preservation
+                        assertEquals(
+                            "$tag allowNeutralCardFillNormalization=false must keep surfaceContainerHigh",
+                            cs.surfaceContainerHigh,
+                            resolveThemedSurfaceContainerColor(
+                                look = resolved,
+                                colorScheme = cs,
+                                role = ThemedSurfaceRole.CARD,
+                                containerColor = cs.surfaceContainerHigh,
+                                allowNeutralCardFillNormalization = false,
+                                parentTonalTier = TonalSurfaceTier.HIGH,
+                            ),
+                        )
+                        assertEquals(
+                            "$tag translucent active PoseStand tile must stay unchanged",
+                            cs.primaryContainer.copy(alpha = 0.15f),
+                            resolveThemedSurfaceContainerColor(
+                                look = resolved,
+                                colorScheme = cs,
+                                role = ThemedSurfaceRole.TILE,
+                                containerColor = cs.primaryContainer.copy(alpha = 0.15f),
+                                parentTonalTier = TonalSurfaceTier.STANDARD,
+                            ),
+                        )
+                        assertEquals(
+                            "$tag semantic primaryContainer TILE must stay unchanged",
+                            cs.primaryContainer,
+                            resolveThemedSurfaceContainerColor(
+                                look = resolved,
+                                colorScheme = cs,
+                                role = ThemedSurfaceRole.TILE,
+                                containerColor = cs.primaryContainer,
+                                parentTonalTier = TonalSurfaceTier.STANDARD,
+                            ),
+                        )
+                    } else {
+                        assertEquals("$tag non-tonal/HC TILE under STANDARD must keep look.tileSurface", resolved.tileSurface, tileInStandard)
+                        if (pack.look.card != CardStyle.RULE && pack.look.card != CardStyle.QUIET) {
+                            assertEquals("$tag non-tonal/HC explicit CARD in HIGH must stay surfaceContainerHigh", cs.surfaceContainerHigh, explicitCardInHigh)
+                            assertEquals("$tag non-tonal/HC explicit TILE in STANDARD must stay surfaceContainer", cs.surfaceContainer, poseStandInactiveTile)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
