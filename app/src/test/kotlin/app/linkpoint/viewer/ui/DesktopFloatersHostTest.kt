@@ -69,6 +69,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.scene.VideoRecordingPolicy
@@ -139,6 +140,8 @@ import kotlin.math.roundToInt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1440dp-h900dp-land")
 class DesktopFloatersHostTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -2495,7 +2498,7 @@ class DesktopFloatersHostTest {
     }
 
     @Test
-    fun shadedFloaterKeyboardAndAccessibilityMoveIntoLowerWorkspaceWhileResizeUsesFullHeight() {
+    fun shadedFloaterKeyboardAndAccessibilityMoveAndResizePreserveShadedVerticalClamping() {
         val viewport = LpViewport(1280, 800)
         val atUnshadedCeiling = LpRect(xDp = 40, yDp = 360, widthDp = 420, heightDp = 440)
 
@@ -2518,13 +2521,13 @@ class DesktopFloatersHostTest {
         assertTrue(handledMove)
         assertEquals(LpRect(xDp = 40, yDp = 376, widthDp = 420, heightDp = 440), keyResult)
 
-        // Shift+Arrow resize ignores shaded state and clamps against full unshaded height.
+        // Shift+Down and Shift+Up keep the shaded titlebar anchored while updating stored heightDp.
         val lowerShaded = LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 440)
-        var resizeResult: LpRect? = null
+        var resizeTallerResult: LpRect? = null
         val shiftDownEvent = androidx.compose.ui.input.key.KeyEvent(
             KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0, KeyEvent.META_SHIFT_ON),
         )
-        val handledResize = handleFloaterKeyEvent(
+        val handledResizeTaller = handleFloaterKeyEvent(
             event = shiftDownEvent,
             rect = lowerShaded,
             viewport = viewport,
@@ -2532,13 +2535,31 @@ class DesktopFloatersHostTest {
             isCaptured = true,
             shaded = true,
             headerHeightDp = 26,
-            onRectChange = { resizeResult = it },
+            onRectChange = { resizeTallerResult = it },
             onClose = {},
         )
-        assertTrue(handledResize)
-        assertEquals(LpRect(xDp = 40, yDp = 800 - 456, widthDp = 420, heightDp = 456), resizeResult)
+        assertTrue(handledResizeTaller)
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 456), resizeTallerResult)
 
-        // Accessibility step moves shaded floater into lower workspace, while resize clamps full height.
+        var resizeShorterResult: LpRect? = null
+        val shiftUpEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP, 0, KeyEvent.META_SHIFT_ON),
+        )
+        val handledResizeShorter = handleFloaterKeyEvent(
+            event = shiftUpEvent,
+            rect = lowerShaded,
+            viewport = viewport,
+            canClose = true,
+            isCaptured = true,
+            shaded = true,
+            headerHeightDp = 26,
+            onRectChange = { resizeShorterResult = it },
+            onClose = {},
+        )
+        assertTrue(handledResizeShorter)
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 424), resizeShorterResult)
+
+        // Accessibility step moves shaded floater into lower workspace and keeps yDp anchored on height resize.
         val steppedDown = stepDesktopFloaterRect(
             rect = atUnshadedCeiling,
             viewport = viewport,
@@ -2555,7 +2576,16 @@ class DesktopFloatersHostTest {
             shaded = true,
             headerHeightDp = 26,
         )
-        assertEquals(LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464), steppedTaller)
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 464), steppedTaller)
+
+        val steppedShorter = stepDesktopFloaterRect(
+            rect = lowerShaded,
+            viewport = viewport,
+            deltaHeightDp = -24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 416), steppedShorter)
 
         // TalkBack custom move actions honor shaded state.
         var customActionRect: LpRect? = null
@@ -3439,7 +3469,7 @@ class DesktopFloatersHostTest {
     }
 
     @Test
-    fun shadedFloaterWidthOnlyResizePreservesBottomParkedYWhileHeightResizeClampsFullHeight() {
+    fun shadedFloaterWidthAndHeightResizePreserveBottomParkedY() {
         val viewport = LpViewport(1280, 800)
         val lowerShaded = LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 440)
 
@@ -3483,7 +3513,46 @@ class DesktopFloatersHostTest {
         )
         assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 404, heightDp = 440), keyNarrowerResult)
 
-        // stepDesktopFloaterRect width-only resize preserves yDp; height resize clamps full height.
+        // Shift+Down and Shift+Up (height keyboard resizes) also keep yDp anchored while updating heightDp.
+        var keyTallerResult: LpRect? = null
+        val shiftDownEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0, KeyEvent.META_SHIFT_ON),
+        )
+        assertTrue(
+            handleFloaterKeyEvent(
+                event = shiftDownEvent,
+                rect = lowerShaded,
+                viewport = viewport,
+                canClose = true,
+                isCaptured = true,
+                shaded = true,
+                headerHeightDp = 26,
+                onRectChange = { keyTallerResult = it },
+                onClose = {},
+            ),
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 456), keyTallerResult)
+
+        var keyShorterResult: LpRect? = null
+        val shiftUpEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP, 0, KeyEvent.META_SHIFT_ON),
+        )
+        assertTrue(
+            handleFloaterKeyEvent(
+                event = shiftUpEvent,
+                rect = lowerShaded,
+                viewport = viewport,
+                canClose = true,
+                isCaptured = true,
+                shaded = true,
+                headerHeightDp = 26,
+                onRectChange = { keyShorterResult = it },
+                onClose = {},
+            ),
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 424), keyShorterResult)
+
+        // stepDesktopFloaterRect preserves yDp for both width and height resizes while shaded.
         val steppedWider = stepDesktopFloaterRect(
             rect = lowerShaded,
             viewport = viewport,
@@ -3500,9 +3569,18 @@ class DesktopFloatersHostTest {
             shaded = true,
             headerHeightDp = 26,
         )
-        assertEquals(LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464), steppedTaller)
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 464), steppedTaller)
 
-        // TalkBack resize custom actions preserve yDp for width-only resizes and clamp full height on Taller.
+        val steppedShorter = stepDesktopFloaterRect(
+            rect = lowerShaded,
+            viewport = viewport,
+            deltaHeightDp = -24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 416), steppedShorter)
+
+        // TalkBack resize custom actions preserve yDp for Wider, Taller, and Shorter while updating heightDp.
         var customResizeResult: LpRect? = null
         val resizeActions = buildFloaterResizeCustomActions(
             widerLabel = "Wider",
@@ -3520,7 +3598,49 @@ class DesktopFloatersHostTest {
         assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 444, heightDp = 440), customResizeResult)
 
         assertTrue(resizeActions.first { it.label == "Taller" }.action())
-        assertEquals(LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464), customResizeResult)
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 464), customResizeResult)
+
+        assertTrue(resizeActions.first { it.label == "Shorter" }.action())
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 416), customResizeResult)
+    }
+
+    @Test
+    fun shadedFloaterHeightResizeDefersFullHeightVerticalClampingUntilUnshade() {
+        val viewport = LpViewport(1280, 800)
+        var overrides: Map<String, String> = emptyMap()
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { overrides },
+            saveOverrides = { overrides = it },
+            initialViewport = viewport,
+        )
+        val _ = controller.floatPanel("inventory", LpRect(xDp = 40, yDp = 360, widthDp = 420, heightDp = 440))
+        assertTrue(controller.togglePanelShaded("inventory"))
+
+        // Park the shaded titlebar near the bottom edge of the viewport.
+        val parkedRect = LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 440)
+        val _ = controller.floatPanel("inventory", parkedRect, headerHeightDp = 26)
+        assertEquals(parkedRect, controller.layoutState.value.panels["inventory"]?.floatRectDp)
+
+        // Increase height while shaded via stepDesktopFloaterRect: yDp remains 700 while heightDp becomes 464.
+        val tallerShaded = stepDesktopFloaterRect(
+            rect = parkedRect,
+            viewport = viewport,
+            deltaHeightDp = 24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 464), tallerShaded)
+        val _ = controller.floatPanel("inventory", tallerShaded, headerHeightDp = 26)
+        assertEquals(tallerShaded, controller.layoutState.value.panels["inventory"]?.floatRectDp)
+
+        // Unshading clamps yDp against the updated expanded height (800 - 464 = 336).
+        assertFalse(controller.togglePanelShaded("inventory"))
+        assertEquals(
+            LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464),
+            controller.layoutState.value.panels["inventory"]?.floatRectDp,
+        )
     }
 
     @Test

@@ -762,7 +762,6 @@ internal fun VisualComfortPresetSelector(
                 val isSelected = selectedMode == mode
                 ThemedClickableSurface(
                     onClick = { onSelectMode(mode) },
-                    shape = MaterialTheme.shapes.large,
                     color = if (isSelected) cs.secondaryContainer else cs.surfaceContainer,
                     contentColor = if (isSelected) cs.primary else cs.onSurfaceVariant,
                     borderColor = if (isSelected) cs.secondary else null,

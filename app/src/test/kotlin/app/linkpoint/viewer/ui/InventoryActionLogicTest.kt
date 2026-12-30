@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCopyBatchOutcome
 import app.linkpoint.core.model.InventoryCopyBatchResult
@@ -17,6 +18,10 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import kotlinx.coroutines.CancellationException
@@ -25,11 +30,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.UUID
 
 class InventoryActionLogicTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000002")
@@ -8238,5 +8246,154 @@ class InventoryActionLogicTest {
             )
             assertTrue("Unpinned empty folder should remain hidden under $mode", unpinnedSearch.folders.isEmpty())
         }
+    }
+
+    @Test
+    fun findSelfAttachedSceneObjectScopesToLocalAvatarAndAvoidsCrossAvatarCollisions() {
+        val selfId = UUID.fromString("00000000-0000-4000-8000-000000000801")
+        val otherAvatarId = UUID.fromString("00000000-0000-4000-8000-000000000802")
+        val sharedAttachItemId = UUID.fromString("00000000-0000-4000-8000-000000000810")
+        val otherOnlyItemId = UUID.fromString("00000000-0000-4000-8000-000000000811")
+        val selfLocalId = 10L
+        val otherAvatarLocalId = 99L
+
+        val scene = SceneStore()
+        scene.putObject(
+            SimObject(
+                localId = otherAvatarLocalId,
+                fullId = otherAvatarId,
+                pcode = PCode.AVATAR,
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 801L,
+                fullId = UUID.randomUUID(),
+                parentId = otherAvatarLocalId,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                attachItemId = sharedAttachItemId,
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 803L,
+                fullId = UUID.randomUUID(),
+                parentId = otherAvatarLocalId,
+                attachmentPoint = 2,
+                attachItemId = otherOnlyItemId,
+            ),
+        )
+
+        // Missing selfId or unloaded local avatar must never fall back to another avatar's attachment.
+        assertNull(
+            InventoryActionLogic.findSelfAttachedSceneObject(
+                scene = scene,
+                selfId = null,
+                targetId = sharedAttachItemId,
+                itemId = sharedAttachItemId,
+            ),
+        )
+        assertNull(
+            InventoryActionLogic.findSelfAttachedSceneObject(
+                scene = scene,
+                selfId = selfId,
+                targetId = sharedAttachItemId,
+                itemId = sharedAttachItemId,
+            ),
+        )
+
+        // Once the local avatar arrives, an attachment worn only by another avatar still returns null.
+        scene.putObject(
+            SimObject(
+                localId = selfLocalId,
+                fullId = selfId,
+                pcode = PCode.AVATAR,
+            ),
+        )
+        assertNull(
+            InventoryActionLogic.findSelfAttachedSceneObject(
+                scene = scene,
+                selfId = selfId,
+                targetId = otherOnlyItemId,
+                itemId = otherOnlyItemId,
+            ),
+        )
+
+        // When both avatars wear the same attachItemId, only the local avatar's object is returned.
+        scene.putObject(
+            SimObject(
+                localId = 802L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 2,
+                attachItemId = sharedAttachItemId,
+            ),
+        )
+        val matched = InventoryActionLogic.findSelfAttachedSceneObject(
+            scene = scene,
+            selfId = selfId,
+            targetId = sharedAttachItemId,
+            itemId = sharedAttachItemId,
+        )
+        assertEquals(802L, matched?.localId)
+    }
+
+    @Test
+    fun findSelfAttachedSceneObjectFallsBackFromTargetIdToLinkItemIdForLocalAvatarOnly() {
+        val selfId = UUID.fromString("00000000-0000-4000-8000-000000000821")
+        val otherAvatarId = UUID.fromString("00000000-0000-4000-8000-000000000822")
+        val targetId = UUID.fromString("00000000-0000-4000-8000-000000000830")
+        val linkItemId = UUID.fromString("00000000-0000-4000-8000-000000000831")
+        val selfLocalId = 20L
+        val otherAvatarLocalId = 120L
+
+        val scene = SceneStore()
+        scene.putObject(SimObject(localId = otherAvatarLocalId, fullId = otherAvatarId, pcode = PCode.AVATAR))
+        scene.putObject(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        // Another avatar wears targetId; self wears linkItemId.
+        scene.putObject(
+            SimObject(
+                localId = 901L,
+                fullId = UUID.randomUUID(),
+                parentId = otherAvatarLocalId,
+                attachmentPoint = 2,
+                attachItemId = targetId,
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 902L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 5,
+                attachItemId = linkItemId,
+            ),
+        )
+
+        val fallbackMatch = InventoryActionLogic.findSelfAttachedSceneObject(
+            scene = scene,
+            selfId = selfId,
+            targetId = targetId,
+            itemId = linkItemId,
+        )
+        assertEquals(902L, fallbackMatch?.localId)
+
+        // When the local avatar also wears targetId, targetId takes precedence over linkItemId.
+        scene.putObject(
+            SimObject(
+                localId = 903L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = targetId,
+            ),
+        )
+        val targetMatch = InventoryActionLogic.findSelfAttachedSceneObject(
+            scene = scene,
+            selfId = selfId,
+            targetId = targetId,
+            itemId = linkItemId,
+        )
+        assertEquals(903L, targetMatch?.localId)
     }
 }

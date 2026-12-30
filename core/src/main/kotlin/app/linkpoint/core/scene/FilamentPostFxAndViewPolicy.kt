@@ -130,6 +130,20 @@ internal fun resolveEepCameraExposureBoundsImpl(
     )
 }
 
+internal fun resolveAdaptiveExposureEnabledImpl(
+    requestedEnabled: Boolean,
+    es3Supported: Boolean,
+    batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
+    capOptionalPostFx: Boolean,
+    allowOptionalPostFx: Boolean,
+): Boolean = requestedEnabled &&
+    es3Supported &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    !capOptionalPostFx &&
+    allowOptionalPostFx
+
 internal fun resolveCameraExposureImpl(
     adaptiveExposureEnabled: Boolean,
     adaptiveExposureEv: Float,
@@ -319,6 +333,9 @@ internal fun resolveVignetteImpl(
     midPoint: Float,
     roundness: Float,
     feather: Float,
+    deviceTier: DeviceTier,
+    capOptionalPostFx: Boolean,
+    powerPolicy: FilamentPowerLoadPolicy,
 ): FilamentVignettePlan {
     val safeMidPoint = if (midPoint.isFinite()) {
         midPoint.coerceIn(FilamentRenderPolicy.MIN_VIGNETTE_MID_POINT, FilamentRenderPolicy.MAX_VIGNETTE_MID_POINT)
@@ -335,8 +352,14 @@ internal fun resolveVignetteImpl(
     } else {
         FilamentRenderPolicy.DEFAULT_VIGNETTE_FEATHER
     }
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val disabled = !enabled ||
+        deviceTier == DeviceTier.CONSTRAINED ||
+        capOptionalPostFx ||
+        tierPolicy.capOptionalPostFx ||
+        !powerPolicy.allowOptionalPostFx
     return FilamentVignettePlan(
-        enabled = enabled,
+        enabled = !disabled,
         midPoint = safeMidPoint,
         roundness = safeRoundness,
         feather = safeFeather,
@@ -748,6 +771,29 @@ internal fun resolveGodRaysStrengthImpl(
     if (capOptionalPostFx || !showSky || !filter.showSky || !filter.showGodRays || filter.isolatedLocalId != null) return 0f
     if (!rawStrength.isFinite() || rawStrength <= 0.005f) return 0f
     return (rawStrength * 0.65f).coerceIn(0f, FilamentRenderPolicy.MAX_FILAMENT_GOD_RAYS_STRENGTH)
+}
+
+internal fun resolveGodRaysSampleCountImpl(
+    deviceTier: DeviceTier,
+    thermalPreThrottle: Boolean = false,
+    thermalThrottled: Boolean = false,
+    budgetTier: OffscreenPassBudgetTier = OffscreenPassBudgetTier.FULL,
+): Int {
+    val raw = when {
+        thermalThrottled ||
+            budgetTier == OffscreenPassBudgetTier.CONSERVE ||
+            deviceTier == DeviceTier.CONSTRAINED -> FilamentRenderPolicy.GOD_RAYS_SAMPLES_LOW
+
+        thermalPreThrottle ||
+            deviceTier == DeviceTier.STANDARD ||
+            budgetTier == OffscreenPassBudgetTier.BALANCED -> FilamentRenderPolicy.GOD_RAYS_SAMPLES_MEDIUM
+
+        else -> FilamentRenderPolicy.GOD_RAYS_SAMPLES_HIGH
+    }
+    return raw.coerceIn(
+        FilamentRenderPolicy.MIN_GOD_RAYS_SAMPLE_COUNT,
+        FilamentRenderPolicy.MAX_GOD_RAYS_SAMPLE_COUNT,
+    )
 }
 
 internal fun resolveSkyAuroraStrengthImpl(

@@ -273,8 +273,7 @@ fun ReportAbuseDialog(
             ThemedSectionTitle(stringResource(R.string.report_abuse_target_section))
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.small,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("report_abuse_metadata_card"),
@@ -310,8 +309,8 @@ fun ReportAbuseDialog(
                     onClick = { categoryMenuOpen = true },
                     enabled = canSelectCategory,
                     containerColor = cs.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary else cs.outlineVariant),
+                    shape = LocalLinkpointLook.current.tileShape,
+                    borderColor = if (selectedCategory != null) cs.primary else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

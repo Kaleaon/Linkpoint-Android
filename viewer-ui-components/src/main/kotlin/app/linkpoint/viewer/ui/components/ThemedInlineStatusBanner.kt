@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
@@ -184,6 +186,7 @@ fun resolveThemedInlineStatusBannerForegroundColors(
     linkpointColors: LinkpointColors,
     inFrostedHost: Boolean = false,
     containerColor: Color = Color.Unspecified,
+    hostBackdropColor: Color? = null,
 ): ThemedInlineStatusBannerForegroundColors {
     val rawContentColor = when (tone) {
         StatusBadgeTone.ERROR -> colorScheme.error
@@ -193,10 +196,29 @@ fun resolveThemedInlineStatusBannerForegroundColors(
         StatusBadgeTone.NEUTRAL -> colorScheme.onSurfaceVariant
     }
     val hasFrostedEnvelope = inFrostedHost && look.frostedCardEnvelope.isNotEmpty()
+    val isRuleOrQuietCard = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
+    val shouldCalibrateAgainstHost = !hasFrostedEnvelope && (isRuleOrQuietCard || hostBackdropColor != null)
     val isTonalOpaqueTone = look.look.card == CardStyle.TONAL &&
         !hasFrostedEnvelope &&
         containerColor != Color.Unspecified &&
         (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE || tone == StatusBadgeTone.NEUTRAL)
+    val effectiveBannerBackground = if (shouldCalibrateAgainstHost) {
+        val normalizedContainer = containerColor.takeIf { it != Color.Unspecified }?.let { raw ->
+            resolveThemedSurfaceContainerColor(
+                look = look,
+                colorScheme = colorScheme,
+                role = if (isRuleOrQuietCard) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
+                containerColor = raw,
+            )
+        }
+        resolveEffectiveHostBackdropColor(
+            containerColor = normalizedContainer,
+            parentBackdropColor = hostBackdropColor,
+            fallbackSurface = colorScheme.surface,
+        )
+    } else {
+        null
+    }
     val effectiveEnvelope = if (
         hasFrostedEnvelope &&
         containerColor != Color.Unspecified &&
@@ -216,6 +238,14 @@ fun resolveThemedInlineStatusBannerForegroundColors(
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawContentColor,
                 backgrounds = effectiveEnvelope,
+                minRatio = look.textFloor,
+            )
+        }
+
+        effectiveBannerBackground != null -> {
+            ColorContrast.ensureMinContrast(
+                fg = rawContentColor,
+                bg = effectiveBannerBackground,
                 minRatio = look.textFloor,
             )
         }
@@ -241,6 +271,14 @@ fun resolveThemedInlineStatusBannerForegroundColors(
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawIconTint,
                 backgrounds = effectiveEnvelope,
+                minRatio = look.chromeFloor,
+            )
+        }
+
+        effectiveBannerBackground != null -> {
+            ColorContrast.ensureMinContrast(
+                fg = rawIconTint,
+                bg = effectiveBannerBackground,
                 minRatio = look.chromeFloor,
             )
         }
@@ -285,6 +323,7 @@ fun resolveThemedInlineStatusBannerStyle(
     colorScheme: ColorScheme,
     linkpointColors: LinkpointColors,
     inFrostedHost: Boolean = false,
+    hostBackdropColor: Color? = null,
 ): ThemedInlineStatusBannerStyle {
     val surface = resolveThemedInlineStatusBannerSurfaceStyle(
         tone = tone,
@@ -299,6 +338,7 @@ fun resolveThemedInlineStatusBannerStyle(
         linkpointColors = linkpointColors,
         inFrostedHost = inFrostedHost,
         containerColor = surface.containerColor,
+        hostBackdropColor = hostBackdropColor,
     )
     return ThemedInlineStatusBannerStyle(
         role = surface.role,
@@ -314,9 +354,11 @@ fun resolveThemedInlineStatusBannerStyle(
  * Shared theme-aware inline status banner applying [Modifier.linkpointAssertiveAlert]
  * (`LiveRegionMode.Assertive`, default when [tone] is [StatusBadgeTone.ERROR]) or
  * [Modifier.linkpointPoliteStatus] (`LiveRegionMode.Polite`, default for non-error tones) per
- * WCAG 2.2 SC 4.1.3 & SC 3.3.1 (Techniques ARIA19 & ARIA22), with optional [leadingContent]
- * (replacing [icon] for inline progress loaders), [trailingAction] (for inline refresh buttons),
- * and [bottomAction] (for full-width retry or override buttons) slots.
+ * WCAG 2.2 SC 4.1.3 & SC 3.3.1 (Techniques ARIA19 & ARIA22), with optional [title] (optionally
+ * marked as a programmatic heading via [markTitleAsHeading]), bounded [messageMaxLines] (ellipsized
+ * when bounded), [leadingContent] (replacing [icon] for inline progress loaders), [trailingAction]
+ * (for inline refresh or clear buttons), and [bottomAction] (for full-width retry or override
+ * buttons) slots.
  */
 @Composable
 fun ThemedInlineStatusBanner(
@@ -334,10 +376,15 @@ fun ThemedInlineStatusBanner(
     liveRegionAnnouncement: String? = null,
     trailingAction: (@Composable () -> Unit)? = null,
     bottomAction: (@Composable () -> Unit)? = null,
+    title: String? = null,
+    titleStyle: TextStyle = MaterialTheme.typography.titleSmall,
+    markTitleAsHeading: Boolean = false,
+    messageMaxLines: Int = Int.MAX_VALUE,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val hostBackdropColor = LocalThemedSurfaceBackdropColor.current
     val surfaceStyle = resolveThemedInlineStatusBannerSurfaceStyle(
         tone = tone,
         look = look,
@@ -378,6 +425,7 @@ fun ThemedInlineStatusBanner(
             linkpointColors = innerLp,
             inFrostedHost = LocalFrostedBackdropHost.current,
             containerColor = surfaceStyle.containerColor,
+            hostBackdropColor = hostBackdropColor,
         )
         val horizontalPad = resolveThemedInlineStatusBannerHorizontalPadding(
             look = innerLook,
@@ -406,12 +454,41 @@ fun ThemedInlineStatusBanner(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    Text(
-                        text = message,
-                        style = textStyle,
-                        color = foreground.contentColor,
-                        modifier = Modifier.weight(1f),
-                    )
+                    val messageOverflow = if (messageMaxLines < Int.MAX_VALUE) {
+                        TextOverflow.Ellipsis
+                    } else {
+                        TextOverflow.Clip
+                    }
+                    if (title != null) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(innerLook.densityTokens.microSpacing),
+                        ) {
+                            Text(
+                                text = title,
+                                style = titleStyle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = foreground.contentColor,
+                                modifier = if (markTitleAsHeading) Modifier.linkpointHeading() else Modifier,
+                            )
+                            Text(
+                                text = message,
+                                style = textStyle,
+                                color = foreground.contentColor,
+                                maxLines = messageMaxLines,
+                                overflow = messageOverflow,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = message,
+                            style = textStyle,
+                            color = foreground.contentColor,
+                            maxLines = messageMaxLines,
+                            overflow = messageOverflow,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     trailingAction?.invoke()
                 }
                 bottomAction?.invoke()

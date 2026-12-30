@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -95,6 +96,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.delay
@@ -367,7 +369,8 @@ fun TextureConsoleSheet(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val fontScale = currentEffectiveFontScale()
-            val searchField: @Composable (Modifier) -> Unit = { searchModifier ->
+            val searchFocusController = remember { MovableFocusController(null) }
+            val searchField = rememberMovableSlot(focusController = searchFocusController) { searchModifier ->
                 ThemedTextField(
                     value = uuidQuery,
                     onValueChange = { uuidQuery = it },
@@ -424,10 +427,11 @@ fun TextureConsoleSheet(
                         onClick = { sortMenuExpanded = true },
                         shape = look.inputShape,
                         color = sortContainerColor,
-                        border = resolveTextureConsoleControlBorder(
-                            look = look,
-                            borderColor = if (sortMenuExpanded) cs.primary else cs.outlineVariant,
-                        ),
+                        border = if (sortMenuExpanded) {
+                            look.borderStroke(color = cs.primary)
+                        } else {
+                            null
+                        },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointExpandableSemantics(
@@ -495,6 +499,7 @@ fun TextureConsoleSheet(
                     availableWidth = maxWidth,
                     effectiveFontScale = fontScale,
                 )
+                searchFocusController.onTransitionKey(stackSearchAndSort)
                 if (stackSearchAndSort) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),

@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -26,6 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * verifying JVM latency under the 1,000-name / 200-friend / 200-chat / 40-nearby fixture.
  */
 class UuidNamesBatchingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 

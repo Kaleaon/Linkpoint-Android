@@ -41,6 +41,7 @@ sealed interface PersonaSwitchFailure {
     data object TitlerNotConnected : PersonaSwitchFailure
     data class TitlerCommandFailed(val detail: String? = null) : PersonaSwitchFailure
     data object OutfitNotConnected : PersonaSwitchFailure
+    data object OutfitInventoryLocked : PersonaSwitchFailure
     data class OutfitEquipFailed(val detail: String? = null) : PersonaSwitchFailure
 
     fun toUiText(): UiText = when (this) {
@@ -64,6 +65,10 @@ sealed interface PersonaSwitchFailure {
 
         OutfitNotConnected -> UiText.StringResource(
             ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_OUTFIT_NOT_CONNECTED),
+        )
+
+        OutfitInventoryLocked -> UiText.StringResource(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE),
         )
 
         is OutfitEquipFailed -> detail?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
@@ -108,6 +113,7 @@ class RoleplayPersonaSwitchCoordinator(
     private val applyChatDefaults: (range: LocalChatRange, oocStyle: OocBracketStyle) -> Unit,
     private val formatOutfitOutcome: (OutfitActionResult) -> FormattedOutfitActionOutcome,
     private val onSwitchOutcome: (PersonaSwitchOutcome) -> Unit,
+    private val canOpenInventory: () -> Boolean = { true },
 ) {
     private val jobLock = Any()
     private var activeJob: Job? = null
@@ -170,6 +176,8 @@ class RoleplayPersonaSwitchCoordinator(
                     coroutineContext.ensureActive()
                     if (!isConnected()) {
                         val _ = failures.add(PersonaSwitchFailure.OutfitNotConnected)
+                    } else if (!canOpenInventory()) {
+                        val _ = failures.add(PersonaSwitchFailure.OutfitInventoryLocked)
                     } else {
                         if (!isStillCurrent()) return@launch
                         val result = wearOutfitFolder(outfitFolderId, true)

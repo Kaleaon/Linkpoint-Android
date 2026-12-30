@@ -115,7 +115,6 @@ internal fun PocketModeHeaderPill(
             shape = pillShape,
             containerColor = cs.secondaryContainer,
             contentColor = cs.onSecondaryContainer,
-            borderColor = cs.outlineVariant,
         ) {
             Row(
                 modifier = Modifier.padding(
@@ -292,7 +291,7 @@ internal fun PocketModeCommuterDeckContent(
     val sectionGap = look.densityTokens.sectionSpacing
     val listGap = look.densityTokens.listSpacing
     val cardShape = look.cardShape
-    val buttonShape = MaterialTheme.shapes.small
+    val buttonShape = look.tileShape
     var localPttHeld by remember { mutableStateOf(false) }
     val pttActive = isPttTransmitting || localPttHeld
 

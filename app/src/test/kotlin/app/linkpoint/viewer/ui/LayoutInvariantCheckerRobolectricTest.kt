@@ -27,6 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
+import app.linkpoint.core.TestTimeoutRule
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,10 +38,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.nio.file.Files
 
+@OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LayoutInvariantCheckerRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1252,5 +1260,283 @@ class LayoutInvariantCheckerRobolectricTest {
                     it.detail.contains("BOOK overlay surface intersects vertical hinge")
             },
         )
+    }
+
+    @Test
+    fun collectSurfaceViolationsIgnoresViolationsInBackgroundStackedDialog() {
+        composeRule.setContent {
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("background_dialog_small_button"),
+                )
+            }
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("foreground_dialog_valid_button"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "stacked_dialog_background_only",
+            surfaceDisplayName = "Stacked Dialog Background Only",
+            configName = "stacked_dialog_background_only",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            useDialogRootIfPresent = true,
+        )
+        assertTrue(
+            "Expected topmost clean dialog to produce no MIN_TOUCH_TARGET violations, got: $violations",
+            violations.none { it.rule == LayoutInvariantRule.MIN_TOUCH_TARGET },
+        )
+    }
+
+    @Test
+    fun collectSurfaceViolationsReportsViolationsInForegroundStackedDialog() {
+        composeRule.setContent {
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("background_dialog_valid_button"),
+                )
+            }
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("foreground_dialog_small_button"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "stacked_dialog_foreground_only",
+            surfaceDisplayName = "Stacked Dialog Foreground Only",
+            configName = "stacked_dialog_foreground_only",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            useDialogRootIfPresent = true,
+        )
+        assertTrue(
+            "Expected MIN_TOUCH_TARGET violation for foreground stacked dialog button, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.MIN_TOUCH_TARGET &&
+                    it.nodeDescriptor == "tag='foreground_dialog_small_button'"
+            },
+        )
+    }
+
+    @Test
+    fun collectViolationsForStandaloneRootTargetsTopmostStackedDialog() {
+        composeRule.setContent {
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("standalone_bg_dialog_small_button"),
+                )
+            }
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("standalone_fg_dialog_small_button"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectViolationsForStandaloneRoot(
+            composeRule = composeRule,
+            screenId = "stacked_standalone_dialog",
+            screenDisplayName = "Stacked Standalone Dialog",
+            config = FormFactorMatrixConfig(
+                name = "stacked_standalone_dialog",
+                viewportWidthDp = 411f,
+                viewportHeightDp = 891f,
+            ),
+        )
+        assertTrue(
+            "Expected standalone root check to flag foreground dialog button, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.MIN_TOUCH_TARGET &&
+                    it.nodeDescriptor == "tag='standalone_fg_dialog_small_button'"
+            },
+        )
+        assertTrue(
+            "Expected standalone root check to ignore background dialog button, got: $violations",
+            violations.none { it.nodeDescriptor == "tag='standalone_bg_dialog_small_button'" },
+        )
+    }
+
+    @Test
+    fun captureAndAssertSurfaceInvariantsTargetsTopmostStackedDialog() {
+        composeRule.setContent {
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("snapshot_bg_dialog_small_button"),
+                )
+            }
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("snapshot_fg_dialog_small_button"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tempSnapshot = Files.createTempFile("stacked_dialog_snapshot", ".png").toFile()
+        try {
+            val failures = mutableListOf<String>()
+            VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                composeRule = composeRule,
+                surfaceId = "stacked_dialog_capture_test",
+                configName = "stacked_dialog_capture_test",
+                viewportWidthDp = 411f,
+                viewportHeightDp = 891f,
+                file = tempSnapshot,
+                useDialogRootIfPresent = true,
+                roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record),
+                baselineEntries = emptySet(),
+                collectFailures = failures,
+            )
+            val combinedReport = failures.joinToString("\n")
+            assertTrue(
+                "Expected captureAndAssertSurfaceInvariants to flag foreground dialog button, got: $combinedReport",
+                combinedReport.contains("snapshot_fg_dialog_small_button"),
+            )
+            assertTrue(
+                "Expected captureAndAssertSurfaceInvariants to ignore background dialog button, got: $combinedReport",
+                !combinedReport.contains("snapshot_bg_dialog_small_button"),
+            )
+        } finally {
+            val _ = tempSnapshot.delete()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun captureAndAssertSurfaceInvariantsForwardsImeBottomDpAndCheckMidWordWrap() {
+        composeRule.setContent {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 16.dp, y = 24.dp)
+                        .width(64.dp),
+                ) {
+                    Text(
+                        text = "Configuration",
+                        style = TextStyle(fontSize = 18.sp, lineHeight = 22.sp),
+                        modifier = Modifier.testTag("snapshot_mid_word_text"),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 16.dp, y = 600.dp)
+                        .size(width = 160.dp, height = 48.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("snapshot_ime_occluded_button"),
+                ) {
+                    Text("Occluded")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tempSnapshot = Files.createTempFile("forwarded_options_snapshot", ".png").toFile()
+        try {
+            val defaultFailures = mutableListOf<String>()
+            VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                composeRule = composeRule,
+                surfaceId = "forwarded_options_default",
+                configName = "forwarded_options_default",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                file = tempSnapshot,
+                fontScale = 1.0f,
+                roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record),
+                baselineEntries = emptySet(),
+                collectFailures = defaultFailures,
+            )
+            val defaultReport = defaultFailures.joinToString("\n")
+            assertTrue(
+                "Expected default options (imeBottomDp=0, checkMidWordWrap=null at 360dp/1.0x) to report neither IME clipping nor mid-word wrap, got: $defaultReport",
+                !defaultReport.contains("snapshot_ime_occluded_button") &&
+                    !defaultReport.contains("snapshot_mid_word_text"),
+            )
+
+            val explicitFailures = mutableListOf<String>()
+            VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                composeRule = composeRule,
+                surfaceId = "forwarded_options_explicit",
+                configName = "forwarded_options_explicit",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                file = tempSnapshot,
+                fontScale = 1.0f,
+                checkMidWordWrap = true,
+                imeBottomDp = 280f,
+                roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record),
+                baselineEntries = emptySet(),
+                collectFailures = explicitFailures,
+            )
+            val explicitReport = explicitFailures.joinToString("\n")
+            assertTrue(
+                "Expected forwarded imeBottomDp=280f to flag VERTICAL_CLIPPING for snapshot_ime_occluded_button, got: $explicitReport",
+                explicitReport.contains("snapshot_ime_occluded_button") &&
+                    explicitReport.contains(LayoutInvariantRule.VERTICAL_CLIPPING.id),
+            )
+            assertTrue(
+                "Expected forwarded checkMidWordWrap=true to flag TEXT_MID_WORD_WRAP for snapshot_mid_word_text, got: $explicitReport",
+                explicitReport.contains("snapshot_mid_word_text") &&
+                    explicitReport.contains(LayoutInvariantRule.TEXT_MID_WORD_WRAP.id),
+            )
+
+            val suppressedMidWordFailures = mutableListOf<String>()
+            VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                composeRule = composeRule,
+                surfaceId = "forwarded_options_suppressed_wrap",
+                configName = "forwarded_options_suppressed_wrap",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                file = tempSnapshot,
+                fontScale = 1.5f,
+                checkMidWordWrap = false,
+                imeBottomDp = 0f,
+                roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record),
+                baselineEntries = emptySet(),
+                collectFailures = suppressedMidWordFailures,
+            )
+            val suppressedReport = suppressedMidWordFailures.joinToString("\n")
+            assertTrue(
+                "Expected explicit checkMidWordWrap=false to suppress TEXT_MID_WORD_WRAP even at fontScale=1.5x, got: $suppressedReport",
+                !suppressedReport.contains(LayoutInvariantRule.TEXT_MID_WORD_WRAP.id),
+            )
+        } finally {
+            val _ = tempSnapshot.delete()
+        }
     }
 }

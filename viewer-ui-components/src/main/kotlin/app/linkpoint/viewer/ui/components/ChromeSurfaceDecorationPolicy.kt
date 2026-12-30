@@ -146,19 +146,77 @@ fun resolvePanelChromeBorder(
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
             look.card == CardStyle.FROSTED ||
             look.card == CardStyle.SOFT ||
-            look.card == CardStyle.GLOSS ->
-            resolved.borderStroke(
-                color = if (resolved.highContrast) {
-                    ColorContrast.ensureMinContrast(
-                        colorScheme.outlineVariant,
-                        if (containerColor.alpha == 0f) resolved.panelSurface.copy(alpha = 1f) else containerColor.copy(alpha = 1f),
-                        resolved.chromeFloor,
+            look.card == CardStyle.GLOSS -> {
+            val effectiveSurface = if (containerColor.alpha == 0f) resolved.panelSurface else containerColor
+            val isAquaPanel = resolved.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+                pack.navChrome == NavChrome.MAC_AQUA
+            val borderColor = when {
+                resolved.highContrast -> {
+                    val opaqueSurface = effectiveSurface.copy(alpha = 1f)
+                    if (isAquaPanel) {
+                        ColorContrast.ensureMinContrastAgainstAll(
+                            fg = colorScheme.outlineVariant,
+                            backgrounds = listOf(
+                                opaqueSurface,
+                                colorScheme.surfaceContainerHigh.copy(alpha = 1f),
+                            ).distinct(),
+                            minRatio = resolved.chromeFloor,
+                        )
+                    } else {
+                        ColorContrast.ensureMinContrast(
+                            colorScheme.outlineVariant,
+                            opaqueSurface,
+                            resolved.chromeFloor,
+                        )
+                    }
+                }
+
+                isAquaPanel -> {
+                    val opaquePanel = effectiveSurface.copy(alpha = 1f)
+                    val elevatedSurface = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+                    val panelSurfaceBases = buildList {
+                        add(opaquePanel)
+                        if (effectiveSurface.alpha < 1f) {
+                            add(ColorContrast.compositeOver(effectiveSurface, ColorContrast.BLACK))
+                            add(ColorContrast.compositeOver(effectiveSurface, ColorContrast.WHITE))
+                        }
+                        add(elevatedSurface)
+                    }.distinct()
+                    val porcelainStops = panelSurfaceBases.flatMap { base ->
+                        val isLightBackdrop = ColorContrast.isLightSurface(base)
+                        ColorContrast.aquaPorcelainCompositeEnvelope(
+                            base = base,
+                            highlight = ColorContrast.aquaPorcelainHighlightFor(
+                                colorScheme = colorScheme,
+                                isLightBackdrop = isLightBackdrop,
+                                specularHighlight = resolved.specularHighlight,
+                            ),
+                            shadow = colorScheme.scrim,
+                            isLightBackdrop = isLightBackdrop,
+                        )
+                    }
+                    val pinstripeStops = ColorContrast.macAquaPinstripeCompositeEnvelope(
+                        base = elevatedSurface,
+                        stripeColor = colorScheme.onSurface,
                     )
-                } else {
-                    colorScheme.outlineVariant
-                },
+                    ColorContrast.ensureMinContrastAgainstAll(
+                        fg = colorScheme.outlineVariant,
+                        backgrounds = (porcelainStops + pinstripeStops).distinct(),
+                        minRatio = resolved.chromeFloor,
+                    )
+                }
+
+                else -> ColorContrast.ensureMinContrast(
+                    colorScheme.outlineVariant,
+                    effectiveSurface.copy(alpha = 1f),
+                    resolved.chromeFloor,
+                )
+            }
+            resolved.borderStroke(
+                color = borderColor,
                 width = 1.dp,
             )
+        }
 
         chromeProfile == ChromeProfile.TERMINAL_CRT -> resolved.borderStroke(
             color = resolveTerminalCrtBorderColor(

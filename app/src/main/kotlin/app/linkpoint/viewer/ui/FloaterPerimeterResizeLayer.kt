@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
@@ -311,7 +313,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onRectCommit = onRectCommit,
         onClose = onClose,
         modifier = Modifier
-            .align(Alignment.CenterStart)
+            .align(AbsoluteAlignment.CenterLeft)
             .fillMaxHeight()
             .padding(vertical = cornerSize)
             .width(edgeThickness),
@@ -337,7 +339,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onRectCommit = onRectCommit,
         onClose = onClose,
         modifier = Modifier
-            .align(Alignment.CenterEnd)
+            .align(AbsoluteAlignment.CenterRight)
             .fillMaxHeight()
             .padding(vertical = cornerSize)
             .width(edgeThickness),
@@ -363,7 +365,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onRectCommit = onRectCommit,
         onClose = onClose,
         modifier = Modifier
-            .align(Alignment.TopStart)
+            .align(AbsoluteAlignment.TopLeft)
             .width(cornerSize)
             .height(topThickness),
     )
@@ -390,7 +392,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         attachTestTag = false,
         pointerInputKeySuffix = "side_arm",
         modifier = Modifier
-            .align(Alignment.TopStart)
+            .align(AbsoluteAlignment.TopLeft)
             .padding(top = topThickness)
             .width(edgeThickness)
             .height(cornerSize - topThickness),
@@ -416,7 +418,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onRectCommit = onRectCommit,
         onClose = onClose,
         modifier = Modifier
-            .align(Alignment.TopEnd)
+            .align(AbsoluteAlignment.TopRight)
             .width(cornerSize)
             .height(topThickness),
     )
@@ -443,7 +445,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         attachTestTag = false,
         pointerInputKeySuffix = "side_arm",
         modifier = Modifier
-            .align(Alignment.TopEnd)
+            .align(AbsoluteAlignment.TopRight)
             .padding(top = topThickness)
             .width(edgeThickness)
             .height(cornerSize - topThickness),
@@ -469,7 +471,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onRectCommit = onRectCommit,
         onClose = onClose,
         modifier = Modifier
-            .align(Alignment.BottomStart)
+            .align(AbsoluteAlignment.BottomLeft)
             .size(cornerSize),
     )
     FloaterPrimaryResizeHandle(
@@ -540,7 +542,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
         onClose = onClose,
         onMinimise = onMinimise,
         modifier = Modifier
-            .align(Alignment.BottomEnd)
+            .align(AbsoluteAlignment.BottomRight)
             .size(FLOATER_RESIZE_CORNER_SIZE),
         showPrimaryGripIcon = showPrimaryGripIcon,
     )
@@ -651,6 +653,8 @@ private fun FloaterResizeHandle(
                         }
                         return@awaitEachGesture
                     }
+                    latestOnFocus()
+                    down.consume()
 
                     var emittedResizeUpdate = false
                     var resizeAccumX = 0f
@@ -664,9 +668,7 @@ private fun FloaterResizeHandle(
                             val event = awaitPointerEvent(PointerEventPass.Main)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) {
-                                if (dragging) {
-                                    change.consume()
-                                }
+                                change.consume()
                                 break
                             }
                             val delta = change.position - change.previousPosition
@@ -674,7 +676,6 @@ private fun FloaterResizeHandle(
                                 totalDragPx += delta.getDistance()
                                 if (totalDragPx >= slopPx) {
                                     dragging = true
-                                    latestOnFocus()
                                     latestOnResizingChange(true)
                                     resizeAccumX = 0f
                                     resizeAccumY = 0f
@@ -721,7 +722,7 @@ private fun FloaterResizeHandle(
                     Modifier
                 },
             ),
-        contentAlignment = Alignment.BottomEnd,
+        contentAlignment = AbsoluteAlignment.BottomRight,
     ) {
         if (isPrimaryHandle && showPrimaryGripIcon) {
             Icon(
@@ -729,7 +730,7 @@ private fun FloaterResizeHandle(
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(end = FLOATER_RESIZE_OUTER_OUTSET, bottom = FLOATER_RESIZE_OUTER_OUTSET)
+                    .absolutePadding(right = FLOATER_RESIZE_OUTER_OUTSET, bottom = FLOATER_RESIZE_OUTER_OUTSET)
                     .size(12.dp)
                     .testTag("floater_resize_grip_$panelId"),
             )

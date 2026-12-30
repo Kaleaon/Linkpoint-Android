@@ -3856,8 +3856,8 @@ class StudioPlanRezzerTest {
                 manifest = PfsManifest(projectId = "proj-phase4-missing", projectName = "Missing member"),
                 prims = listOf(rootA, lamp, rootB),
             )
-            assertTrue(coordinator.rezOrReconcileProject(project) is StudioPlanRezOutcome.Completed)
-            val oldHash = coordinator.loadManifest(project)!!.prims[2L]!!.lastLivePropertyHash
+            assertTrue(coordinator.rezOrReconcileTrustedProject(project) is StudioPlanRezOutcome.Completed)
+            val oldHash = coordinator.loadTrustedManifest(project)!!.prims[2L]!!.lastLivePropertyHash
             session.autoUpdateSceneOnDelink = false
             session.sentLinkCalls.clear()
             session.onDelink = {
@@ -3867,10 +3867,10 @@ class StudioPlanRezzerTest {
                 }
             }
             val updated = project.copy(prims = listOf(rootA, lamp.copy(parentId = 3L), rootB))
-            val result = coordinator.rezOrReconcileProject(updated) as StudioPlanRezOutcome.Completed
+            val result = coordinator.rezOrReconcileTrustedProject(updated) as StudioPlanRezOutcome.Completed
             assertFalse(result.linked)
             assertTrue(session.sentLinkCalls.isEmpty())
-            assertEquals(oldHash, coordinator.loadManifest(updated)!!.prims[2L]!!.lastLivePropertyHash)
+            assertEquals(oldHash, coordinator.loadTrustedManifest(updated)!!.prims[2L]!!.lastLivePropertyHash)
         }
     }
 

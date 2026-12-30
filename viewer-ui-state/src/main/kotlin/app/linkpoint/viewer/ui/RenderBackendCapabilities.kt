@@ -17,11 +17,11 @@ data class RenderBackendLabels(
     val dynamicResolutionUnsupported: String =
         "Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)",
     val dynamicSkyIblUnsupported: String =
-        "Dynamic sky image-based lighting (IBL) requires the Filament PBR engine",
+        "Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)",
     val phototoolsNoticeEs2: String =
-        "OpenGL ES 2.0 active \u00b7 Dynamic resolution, spot projectors, and post-FX require ES 3.0+; Sky IBL and anti-aliasing require Filament PBR",
+        "OpenGL ES 2.0 active \u00b7 Dynamic resolution, spot projectors, Sky IBL, and post-FX require ES 3.0+; anti-aliasing requires Filament PBR",
     val phototoolsNoticeGles: String =
-        "OpenGL ES active \u00b7 Sky IBL and anti-aliasing require Filament PBR",
+        "OpenGL ES active \u00b7 Anti-aliasing requires Filament PBR",
     val filamentOnlyBadge: String = "Filament only",
 )
 
@@ -83,7 +83,6 @@ fun resolveRenderBackendCapabilities(
     } else {
         null
     }
-    val filamentBadge = if (isGles) labels.filamentOnlyBadge else null
     return RenderBackendCapabilities(
         isGlesActive = isGles,
         isGles2Only = isEs2Only,
@@ -101,9 +100,9 @@ fun resolveRenderBackendCapabilities(
         } else {
             null
         },
-        dynamicSkyIblEnabled = !isGles,
-        dynamicSkyIblBadge = filamentBadge,
-        dynamicSkyIblUnsupportedSummary = if (isGles) {
+        dynamicSkyIblEnabled = !isEs2Only,
+        dynamicSkyIblBadge = if (isEs2Only) "ES 3.0+" else null,
+        dynamicSkyIblUnsupportedSummary = if (isEs2Only) {
             labels.dynamicSkyIblUnsupported
         } else {
             null

@@ -8,10 +8,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -23,6 +27,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -31,6 +36,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -48,6 +56,8 @@ import kotlin.math.abs
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WorldToolsMenuRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -133,12 +143,14 @@ class WorldToolsMenuRobolectricTest {
         )) {
             assertInCategory("world_tools_category_diagnostics", tag)
         }
+        // MCP-agent and diagnostics-more pills live in the collapsed More section.
+        expandCategoryAccordion("world_tools_accordion_more")
         val _ = composeRule.onNodeWithTag("world_mcp_agent_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_diagnostics_more_chip").assertExists()
     }
 
     @Test
-    fun developerDiagnosticsChipsHiddenWhenDeveloperModeOff() {
+    fun developerMorePillsHiddenWhenDeveloperModeOff() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
@@ -147,28 +159,19 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
-        // Entire Diagnostics category, all 9 diagnostic chips, and diagnostic More pills stay hidden.
-        composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertDoesNotExist()
-        composeRule.onNodeWithTag("world_tools_category_diagnostics").assertDoesNotExist()
-        for (tag in listOf(
-            "world_lag_meter_toggle_chip",
-            "world_stats_toggle_chip",
-            "world_cache_assets_chip",
-            "world_tools_complexity_xray_chip",
-            "world_tools_parcel_budget_chip",
-            "world_tools_object_budget_xray_chip",
-            "world_animation_explorer_chip",
-            "world_script_debug_tools_chip",
-            "world_inspect_3d_button",
-            "world_mcp_agent_chip",
-            "world_diagnostics_more_chip",
-        )) {
-            composeRule.onNodeWithTag(tag).assertDoesNotExist()
-        }
+        // The Diagnostics category stays visible for everyone; only the
+        // MCP-agent and diagnostics-more pills gate on developerMode.
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertExists()
+        composeRule.onNodeWithTag("world_mcp_agent_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_diagnostics_more_chip").assertDoesNotExist()
         // Expand accordions to verify user-facing tools and More deep links remain visible when Developer Mode is off.
         expandCategoryAccordion("world_tools_accordion_avatar_appearance")
         expandCategoryAccordion("world_tools_accordion_navigation_world")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         expandCategoryAccordion("world_tools_accordion_more")
+        val _ = composeRule.onNodeWithTag("world_lag_meter_toggle_chip").assertExists()
+        composeRule.onNodeWithTag("world_mcp_agent_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_diagnostics_more_chip").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_avatar_health_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_quick_routines_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip").assertExists()
@@ -655,6 +658,103 @@ class WorldToolsMenuRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_tools_drop_pin_chip")
             .performScrollTo()
             .assertContentDescriptionContains("Drop spatial pin here")
+    }
+
+    @Test
+    fun quickToolsAndSafetyHeadersUseThemedSectionTitleAcrossTerminalAndStandardPacks() {
+        RuntimeEnvironment.setQualifiers("+en")
+        var activeLayout by mutableStateOf(LayoutPacks.TERMINAL)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = activeLayout,
+            ) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        rlvaEnabled = true,
+                        lovenseEnabled = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sheetBoundsTerminal = composeRule.onNodeWithTag("world_tools_bottom_sheet_content")
+            .getUnclippedBoundsInRoot()
+        for ((sectionTag, expectedTitle) in listOf(
+            "world_tools_quick_tools" to "QUICK TOOLS",
+            "world_tools_section_safety" to "SAFETY & INTEGRATIONS",
+        )) {
+            val headingNode = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasText(expectedTitle) and
+                    hasAnyAncestor(hasTestTag(sectionTag)),
+            )
+            val _ = headingNode.performScrollTo().assertIsDisplayed()
+            val semanticsNode = headingNode.fetchSemanticsNode()
+            val spokenTexts = semanticsNode.config.getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+            assertEquals(listOf(expectedTitle), spokenTexts)
+            assertFalse(
+                "Decorative Terminal prompt must not be spoken in $sectionTag heading",
+                spokenTexts.any { it.contains(">") },
+            )
+            val layouts = mutableListOf<TextLayoutResult>()
+            val action = semanticsNode.config[SemanticsActions.GetTextLayoutResult].action
+            assertTrue("Expected GetTextLayoutResult action on $sectionTag", action?.invoke(layouts) == true)
+            assertTrue("Expected TextLayoutResult on $sectionTag", layouts.isNotEmpty())
+            val layout = layouts.first()
+            assertEquals("Terminal $sectionTag header should stay on 1 line", 1, layout.lineCount)
+            assertFalse("Terminal $sectionTag header must not be ellipsized", layout.isLineEllipsized(0))
+            assertFalse("Terminal $sectionTag header must not overflow height", layout.didOverflowHeight)
+            assertEquals(
+                "Terminal $sectionTag header must apply 1.2.sp tracking",
+                LayoutPacks.TERMINAL.headerLetterSpacing.sp,
+                layout.layoutInput.style.letterSpacing,
+            )
+            val headingBounds = headingNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Terminal $sectionTag header must not overflow sheet horizontally",
+                headingBounds.right <= sheetBoundsTerminal.right + 1.dp,
+            )
+        }
+
+        composeRule.runOnIdle { activeLayout = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+
+        val sheetBoundsPolished = composeRule.onNodeWithTag("world_tools_bottom_sheet_content")
+            .getUnclippedBoundsInRoot()
+        for ((sectionTag, expectedTitle) in listOf(
+            "world_tools_quick_tools" to "Quick Tools",
+            "world_tools_section_safety" to "Safety & Integrations",
+        )) {
+            val headingNode = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasText(expectedTitle) and
+                    hasAnyAncestor(hasTestTag(sectionTag)),
+            )
+            val _ = headingNode.performScrollTo().assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val action = headingNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+            assertTrue("Expected GetTextLayoutResult action on $sectionTag", action?.invoke(layouts) == true)
+            assertTrue("Expected TextLayoutResult on $sectionTag", layouts.isNotEmpty())
+            val layout = layouts.first()
+            assertEquals("Polished $sectionTag header should stay on 1 line", 1, layout.lineCount)
+            assertFalse("Polished $sectionTag header must not be ellipsized", layout.isLineEllipsized(0))
+            assertFalse("Polished $sectionTag header must not overflow height", layout.didOverflowHeight)
+            assertEquals(
+                "Polished $sectionTag header must apply pack headerLetterSpacing",
+                LayoutPacks.POLISHED.headerLetterSpacing.sp,
+                layout.layoutInput.style.letterSpacing,
+            )
+            val headingBounds = headingNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Polished $sectionTag header must not overflow sheet horizontally",
+                headingBounds.right <= sheetBoundsPolished.right + 1.dp,
+            )
+        }
     }
 
     private fun expandCategoryAccordion(accordionTag: String) {

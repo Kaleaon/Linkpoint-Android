@@ -62,14 +62,24 @@ class OverlayChromeTokensTest {
 
     @Test
     fun nonSwissPacksPreserveExactHeaderPaddingAndDialogFooterChromePolicies() {
-        // Art Deco (LEFT_RAIL) shares CardStyle.RULE with Swiss Grid but keeps 12.dp header start and standard footer.
+        // Art Deco (LEFT_RAIL) shares CardStyle.RULE with Swiss Grid, keeps 12.dp header start and 2.dp footer inset,
+        // and uses the gilded Art Deco rule divider over a transparent footer.
         val artDecoHeader = LookResolver.overlayHeaderPaddingFor(LayoutPacks.RULE_RAIL)
         assertEquals(OverlayHeaderPaddingTokens(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp), artDecoHeader)
         val artDecoFooter = LookResolver.dialogFooterChromeFor(LayoutPacks.RULE_RAIL)
-        assertFalse(artDecoFooter.showDivider)
-        assertEquals(DialogFooterDividerKind.NONE, artDecoFooter.dividerKind)
-        assertEquals(DialogFooterBackgroundRole.SURFACE_DIM_TINT, artDecoFooter.backgroundRole)
+        assertTrue(artDecoFooter.showDivider)
+        assertEquals(DialogFooterDividerKind.ART_DECO_RULE, artDecoFooter.dividerKind)
+        assertEquals(DialogFooterBackgroundRole.TRANSPARENT, artDecoFooter.backgroundRole)
         assertEquals(2.dp, artDecoFooter.horizontalInsetOffset)
+
+        // Cyberpunk keeps 12.dp header start and 2.dp footer inset, and uses the Cyberpunk telemetry rule over a transparent footer.
+        val cyberpunkHeader = LookResolver.overlayHeaderPaddingFor(LayoutPacks.CYBERPUNK)
+        assertEquals(OverlayHeaderPaddingTokens(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp), cyberpunkHeader)
+        val cyberpunkFooter = LookResolver.dialogFooterChromeFor(LayoutPacks.CYBERPUNK)
+        assertTrue(cyberpunkFooter.showDivider)
+        assertEquals(DialogFooterDividerKind.CYBERPUNK_RULE, cyberpunkFooter.dividerKind)
+        assertEquals(DialogFooterBackgroundRole.TRANSPARENT, cyberpunkFooter.backgroundRole)
+        assertEquals(2.dp, cyberpunkFooter.horizontalInsetOffset)
 
         // Brutalist keeps 12.dp header start, Brutalist footer divider, transparent footer, and 2.dp inset offset.
         val brutalistHeader = LookResolver.overlayHeaderPaddingFor(LayoutPacks.BRUTALIST)

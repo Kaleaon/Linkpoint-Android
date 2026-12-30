@@ -13,14 +13,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -52,6 +55,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class HudProgressiveDisclosureRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -825,5 +830,271 @@ class HudProgressiveDisclosureRobolectricTest {
         assertEquals(1, startEditingCallbackCalls)
         assertEquals(listOf(listOf(wornHud)), detachedUpdates)
         assertTrue(HapticEffect.CONFIRM in haptics)
+    }
+
+    @Test
+    fun wornHudPanelFiltersStillWornHudsOutOfDetachedSection() {
+        val overlapItemId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001")
+        val overlapHud = HudOption(
+            localId = 601L,
+            fullId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000001"),
+            pointId = 35,
+            pointName = "HUD Center",
+            label = "Still Worn Locked HUD",
+            attachItemId = overlapItemId,
+        )
+        val genuinelyDetachedHud = HudOption(
+            localId = 602L,
+            fullId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000002"),
+            pointId = 34,
+            pointName = "HUD Top Left",
+            label = "Detached HUD",
+            attachItemId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000002"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornHudPanel(
+                    wornHuds = listOf(overlapHud),
+                    visibleHudIds = listOf(overlapHud.localId),
+                    detachedHuds = listOf(overlapHud, genuinelyDetachedHud),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { true },
+                    hasSharedMedia = { false },
+                    statusMessage = null,
+                    statusIsError = false,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_detached_section").assertTextContains("(1)", substring = true)
+        composeRule.onNodeWithTag("world_hud_detached_row_${overlapHud.localId}").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_hud_detached_row_${genuinelyDetachedHud.localId}").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun worldWornHudSheetPartialDetachAllKeepsLockedNullAndTempHudsOutOfDetachedList() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111112")
+        val selfLocalId = 700L
+        val lockedNullFullId = UUID.fromString("44444444-4444-4444-8444-444444444401")
+        val lockedTempFullId = UUID.fromString("44444444-4444-4444-8444-444444444402")
+        val lockedTempItemId = UUID.fromString("55555555-5555-4555-8555-555555555502")
+        val unlockedFullId = UUID.fromString("44444444-4444-4444-8444-444444444403")
+        val unlockedItemId = UUID.fromString("55555555-5555-4555-8555-555555555503")
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = 701L,
+                fullId = lockedNullFullId,
+                parentId = selfLocalId,
+                ownerId = selfId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 35,
+                attachItemId = null,
+                position = Vec3.ZERO,
+            ),
+        )
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = 702L,
+                fullId = lockedTempFullId,
+                parentId = selfLocalId,
+                ownerId = selfId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 34,
+                attachItemId = lockedTempItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                position = Vec3.ZERO,
+            ),
+        )
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = 703L,
+                fullId = unlockedFullId,
+                parentId = selfLocalId,
+                ownerId = selfId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 37,
+                attachItemId = unlockedItemId,
+                position = Vec3.ZERO,
+            ),
+        )
+        configureConnectedSession(session = app.host.session, selfId = selfId)
+        app.host.session.setRlvaEnabled(true)
+        val _ = app.host.session.rlva.processCommand(lockedNullFullId, "Locked Null HUD", "@detach=n")
+        val _ = app.host.session.rlva.processCommand(lockedTempFullId, "Locked Temp HUD", "@detach=n")
+
+        try {
+            val lockedNullOption = HudOption(
+                localId = 701L,
+                fullId = lockedNullFullId,
+                pointId = 35,
+                pointName = "HUD Center",
+                label = "Locked Null HUD",
+                attachItemId = null,
+            )
+            val lockedTempOption = HudOption(
+                localId = 702L,
+                fullId = lockedTempFullId,
+                pointId = 34,
+                pointName = "HUD Top Left",
+                label = "Locked Temp HUD",
+                attachItemId = lockedTempItemId,
+            )
+            val unlockedOption = HudOption(
+                localId = 703L,
+                fullId = unlockedFullId,
+                pointId = 37,
+                pointName = "HUD Bottom",
+                label = "Unlocked HUD",
+                attachItemId = unlockedItemId,
+            )
+
+            val detachedUpdates = mutableListOf<List<HudOption>>()
+            var detachedState by mutableStateOf<List<HudOption>>(emptyList())
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WorldWornHudSheet(
+                        host = app.host,
+                        renderer = FakeWorldRenderEngine(),
+                        ctx = app,
+                        connectionState = ConnectionState.CONNECTED,
+                        surfaceViewHeightPx = 1000,
+                        wornHuds = listOf(lockedNullOption, lockedTempOption, unlockedOption),
+                        visibleHudIds = listOf(701L, 702L, 703L),
+                        detachedSessionHuds = detachedState,
+                        hudGlobalScale = 1f,
+                        performHaptic = {},
+                        onDetachedSessionHudsChanged = {
+                            detachedUpdates += it
+                            detachedState = it
+                        },
+                        onSyncHudState = {},
+                        onHideAllHuds = {},
+                        onOpenScaleAndPadding = {},
+                        onOpenHudMediaTarget = {},
+                        onStartEditingHud = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("world_hud_detach_all").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("world_hud_detach_all_confirm").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(listOf(listOf(unlockedOption)), detachedUpdates)
+            val _ = composeRule.onNodeWithTag("world_hud_panel_status").assertTextContains("2 locked by RLVa", substring = true)
+            composeRule.onNodeWithTag("world_hud_detached_row_701").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_hud_detached_row_702").assertDoesNotExist()
+        } finally {
+            app.host.session.rlva.releaseObject(lockedNullFullId)
+            app.host.session.rlva.releaseObject(lockedTempFullId)
+            app.host.session.setRlvaEnabled(false)
+        }
+    }
+
+    @Test
+    fun worldWornHudSheetFallbackOnlyPartialDetachDoesNotAddLockedSceneHudToDetachedList() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111113")
+        val selfLocalId = 800L
+        val lockedNullFullId = UUID.fromString("44444444-4444-4444-8444-444444444411")
+        val fallbackHudItemId = UUID.fromString("55555555-5555-4555-8555-555555555512")
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = 801L,
+                fullId = lockedNullFullId,
+                parentId = selfLocalId,
+                ownerId = selfId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 35,
+                attachItemId = null,
+                position = Vec3.ZERO,
+            ),
+        )
+        configureConnectedSession(session = app.host.session, selfId = selfId)
+        val fallbackHudItem = InventoryItem(
+            id = fallbackHudItemId,
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000002"),
+            name = "Fallback HUD",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("66666666-6666-4666-8666-666666666612"),
+        )
+        val attachFallbackRes = app.host.session.attachInventoryItemResult(
+            item = fallbackHudItem,
+            attachmentPt = 36,
+            add = true,
+        )
+        assertTrue("Expected fallback HUD attach to succeed, got $attachFallbackRes", attachFallbackRes.isSuccess)
+        app.host.session.setRlvaEnabled(true)
+        val _ = app.host.session.rlva.processCommand(lockedNullFullId, "Locked Null HUD", "@detach=n")
+
+        try {
+            val lockedNullOption = HudOption(
+                localId = 801L,
+                fullId = lockedNullFullId,
+                pointId = 35,
+                pointName = "HUD Center",
+                label = "Locked Null HUD",
+                attachItemId = null,
+            )
+
+            val detachedUpdates = mutableListOf<List<HudOption>>()
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WorldWornHudSheet(
+                        host = app.host,
+                        renderer = FakeWorldRenderEngine(),
+                        ctx = app,
+                        connectionState = ConnectionState.CONNECTED,
+                        surfaceViewHeightPx = 1000,
+                        wornHuds = listOf(lockedNullOption),
+                        visibleHudIds = listOf(801L),
+                        detachedSessionHuds = emptyList(),
+                        hudGlobalScale = 1f,
+                        performHaptic = {},
+                        onDetachedSessionHudsChanged = { detachedUpdates += it },
+                        onSyncHudState = {},
+                        onHideAllHuds = {},
+                        onOpenScaleAndPadding = {},
+                        onOpenHudMediaTarget = {},
+                        onStartEditingHud = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("world_hud_detach_all").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("world_hud_detach_all_confirm").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue("Fallback-only detach must not add locked scene HUD to detachedSessionHuds", detachedUpdates.isEmpty())
+            val _ = composeRule.onNodeWithTag("world_hud_panel_status").assertTextContains("1 locked by RLVa", substring = true)
+            composeRule.onNodeWithTag("world_hud_detached_section").assertDoesNotExist()
+        } finally {
+            app.host.session.rlva.releaseObject(lockedNullFullId)
+            app.host.session.setRlvaEnabled(false)
+        }
     }
 }

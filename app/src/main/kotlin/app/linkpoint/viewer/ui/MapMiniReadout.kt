@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -98,8 +99,8 @@ internal fun MapMiniReadout(
 
 /**
  * Flow-driven 4-field Map MINI telemetry readout displaying `REGION`, `POSITION`, `HEADING`,
- * `DRAW`, and a north-up draw-distance footer caption. When [hideLocation] is `true` (RLVa),
- * `REGION` and `POSITION` are redacted to `"—"` while `HEADING` and `DRAW` remain visible.
+ * `DRAW`, and an optional north-up draw-distance footer caption. When [hideLocation] is `true`
+ * (RLVa), `REGION` and `POSITION` are redacted to `"—"` while `HEADING` and `DRAW` remain visible.
  */
 @Composable
 internal fun MapMiniReadout(
@@ -109,6 +110,8 @@ internal fun MapMiniReadout(
     drawDistanceMetersFlow: StateFlow<Float>,
     hideLocation: Boolean,
     modifier: Modifier = Modifier,
+    showFooter: Boolean = true,
+    containerColor: Color = LocalLinkpointLook.current.tileSurface,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -144,9 +147,8 @@ internal fun MapMiniReadout(
         role = ThemedSurfaceRole.CARD,
         modifier = modifier.testTag("map_mini_readout"),
         shape = look.cardShape,
-        containerColor = look.tileSurface,
+        containerColor = containerColor,
         border = look.cardBorder,
-        borderColor = cs.outlineVariant,
     ) {
         Column(
             modifier = Modifier
@@ -192,15 +194,17 @@ internal fun MapMiniReadout(
                         .testTag("map_mini_draw"),
                 )
             }
-            ThemedHorizontalDivider()
-            Text(
-                text = footerText,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("map_mini_footer"),
-            )
+            if (showFooter) {
+                ThemedHorizontalDivider()
+                Text(
+                    text = footerText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("map_mini_footer"),
+                )
+            }
         }
     }
 }

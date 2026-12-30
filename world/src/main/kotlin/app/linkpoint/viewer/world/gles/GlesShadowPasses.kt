@@ -518,6 +518,7 @@ internal fun <T> collectGlesSunShadowCasters(
     if (policy.maxCasters <= 0) return 0
     for (i in opaqueItems.indices) {
         val item = opaqueItems[i]
+        if (!item.castShadows) continue
         if (isDrawItemEligibleGlesSunShadowCaster(item, lightView, policy, near = near, far = far)) {
             outCasters += item
         }

@@ -585,6 +585,8 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
     isBom: Boolean = false,
     legacyMaterial: LegacyMaterial? = null,
     occlusionTex: GpuTexture? = null,
+    mrKhrOverride: TextureTransform? = null,
+    occlusionKhrOverride: TextureTransform? = null,
     specularTex: GpuTexture? = null,
     specularTextureOverride: Texture? = null,
     specularRequiresSrgbOverride: Boolean? = null,
@@ -601,6 +603,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
     allowSecondaryMaps: Boolean = true,
     resolvedBase: ResolvedAvatarTexture? = null,
     canonicalUntinted: Boolean = false,
+    allowExtendedPbrPasses: Boolean = host.resolveExtendedPbrPassesAllowed(o, hud),
 ): Pair<MaterialInstance, String> {
     with(host) {
         if (o.isAvatar) {
@@ -692,7 +695,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
         )
         val allowLitBlend = isLitBlendAllowed()
-        val allowLitRefraction = isLitRefractionAllowed()
+        val allowLitRefraction = isLitRefractionAllowed() && allowExtendedPbrPasses
         val shader = WorldRenderOptimization.selectFilamentFaceShader(
             resolvedAlpha = resolvedAlpha,
             fullbright = app.fullbright,
@@ -701,9 +704,9 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             allowLitBlend = allowLitBlend,
             allowLit = litMaterialSupported,
             isUnlit = resolved?.unlit == true,
-            transmissionFactor = resolved?.transmissionFactor ?: 0f,
+            transmissionFactor = if (allowExtendedPbrPasses) resolved?.transmissionFactor ?: 0f else 0f,
             allowLitRefraction = allowLitRefraction,
-            thicknessFactor = resolved?.thicknessFactor ?: 0f,
+            thicknessFactor = if (allowExtendedPbrPasses) resolved?.thicknessFactor ?: 0f else 0f,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
         // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -715,6 +718,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             isGpuSkinned = f.isGpuSkinned,
             hud = hud,
             shininess = app.shininess,
+            allowExtendedPbrPasses = allowExtendedPbrPasses,
         )
         val emissiveMask = resolveDiffuseAlphaEmissiveMask(
             pbr = resolved,
@@ -757,14 +761,14 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
             ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
         val normalKhr = normalTex?.let { effectivePbr.transforms[TextureSlot.NORMAL] }
-        val mrKhr = mrTex?.let {
+        val mrKhr = mrKhrOverride ?: mrTex?.let {
             if (resolved != null) {
                 resolved.transforms[TextureSlot.METALLIC_ROUGHNESS]
             } else {
                 effectivePbr.legacySpecular?.specTransform
             }
         }
-        val occlusionKhr = occlusionTex?.let { resolved?.transforms?.get(TextureSlot.OCCLUSION) }
+        val occlusionKhr = occlusionKhrOverride ?: occlusionTex?.let { resolved?.transforms?.get(TextureSlot.OCCLUSION) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         val effectiveSpecularTexture = specularTextureOverride ?: specularTex?.texture
         val specularKhr = when {
@@ -784,7 +788,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val specularTextureRequiresShaderSrgbDecode =
             specularRequiresSrgbOverride ?: (specularTex?.requiresShaderSrgbDecode == true)
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
-        val extPbr = if (effectivePbr.legacySpecular == null) extendedPbrTextures else null
+        val extPbr = if (allowExtendedPbrPasses && effectivePbr.legacySpecular == null) extendedPbrTextures else null
         val hasExtPbrTextures = extPbr?.hasAnyTexture == true
         val extClearcoatTex = extPbr?.clearcoatTex?.texture
         val extClearcoatKhr = extPbr?.clearcoatKhr
@@ -799,19 +803,14 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val extAnisotropyTex = extPbr?.anisotropyTex?.texture
         val extAnisotropyKhr = extPbr?.anisotropyKhr
         val localProbeId = resolveObjectLocalProbeId(o, hud)
-        val useBomSkinSubsurface = isNonPbrBomSkinFace(
+        val useSubsurface = isSubsurfaceShaderFace(
             isBom = isBom,
             bomSlot = effectiveResolvedBase.bomSlot,
             pbr = resolved,
             hud = hud,
             fullbright = app.fullbright,
+            allowExtendedPbrPasses = allowExtendedPbrPasses,
         )
-        val usePbrDiffuseTransmissionSubsurface = isPbrDiffuseTransmissionSubsurfaceFace(
-            pbr = resolved,
-            hud = hud,
-            fullbright = app.fullbright,
-        )
-        val useSubsurface = useBomSkinSubsurface || usePbrDiffuseTransmissionSubsurface
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 hiddenFaceMaterial() to "hidden"
@@ -871,7 +870,12 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                         anisotropyKhr = extAnisotropyKhr,
                         stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
-                    ) to materials.selectExtShaderPath("prim_lit_mask", hasExtPbrTextures, extAnisotropyTex != null)
+                    ) to materials.selectExtShaderPath(
+                        "prim_lit_mask",
+                        hasExtPbrTextures,
+                        extAnisotropyTex != null,
+                        hasLocalProbe = localProbeId != 0L,
+                    )
                 }
 
             WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
@@ -945,7 +949,12 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                         anisotropyKhr = extAnisotropyKhr,
                         stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
-                    ) to materials.selectExtShaderPath("prim_lit", hasExtPbrTextures, extAnisotropyTex != null)
+                    ) to materials.selectExtShaderPath(
+                        "prim_lit",
+                        hasExtPbrTextures,
+                        extAnisotropyTex != null,
+                        hasLocalProbe = localProbeId != 0L,
+                    )
                 }
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
@@ -986,7 +995,12 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                     anisotropyKhr = extAnisotropyKhr,
                     stripTint = canonicalUntinted,
                     localProbeId = localProbeId,
-                ) to materials.selectExtShaderPath(baseBlendLabel, hasExtPbrTextures, extAnisotropyTex != null)
+                ) to materials.selectExtShaderPath(
+                    baseBlendLabel,
+                    hasExtPbrTextures,
+                    extAnisotropyTex != null,
+                    hasLocalProbe = localProbeId != 0L,
+                )
             }
 
             WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->

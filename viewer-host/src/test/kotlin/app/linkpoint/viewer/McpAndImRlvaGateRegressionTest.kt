@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.LoginResult
@@ -10,6 +11,12 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.PCode
@@ -26,13 +33,25 @@ import app.linkpoint.viewer.notifications.DirectReplyOutcome
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import app.linkpoint.viewer.wear.handleWearImReply
+import app.linkpoint.viewer.wear.handleWearRespondToOffer
+import app.linkpoint.viewer.wear.handleWearTeleportHome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -47,6 +66,8 @@ import javax.crypto.SecretKey
 
 @RunWith(RobolectricTestRunner::class)
 class McpAndImRlvaGateRegressionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -423,5 +444,625 @@ class McpAndImRlvaGateRegressionTest {
         )
         assertFalse(restored.isError)
         assertTrue(restored.text.contains("Classified Vault Code"))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionStateFlow(session: ViewerSession, fieldName: String, value: T) {
+        val (owner, field) = try {
+            session to ViewerSession::class.java.getDeclaredField(fieldName)
+        } catch (_: NoSuchFieldException) {
+            ViewerSession::class.java.declaredFields.filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session) ?: return@firstNotNullOf null
+                    try {
+                        delegate to delegate.javaClass.getDeclaredField(fieldName)
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                }
+        }
+        field.isAccessible = true
+        (field.get(owner) as MutableStateFlow<T>).value = value
+    }
+
+    @Test
+    fun mcpReadToolsAndResourcesRedactLocationAndNamesUnderRlvaAndRestoreOnLift() = runTest {
+        val host = newHost("mcp_privacy_redaction_all")
+        markSessionConnected(host)
+
+        val secretRegion = "Secret Sanctuary"
+        val secretHandle = (1000L shl 32) or 2000L
+        val secretParcel = "Hidden Cove Parcel"
+        val secretParcelDesc = "Meet behind the waterfall at 142, 88, 34"
+        val agentPos = Vec3(142f, 88f, 34f)
+        val aliceId = UUID(0L, 9001L)
+        val bobId = UUID(0L, 9002L)
+
+        setSessionStateFlow(
+            host.session,
+            "_region",
+            RegionInfo(
+                name = secretRegion,
+                access = 21,
+                handle = secretHandle,
+                waterHeight = 20f,
+            ),
+        )
+        setSessionStateFlow(
+            host.session,
+            "_parcel",
+            ParcelInfo(
+                localId = 17,
+                name = secretParcel,
+                description = secretParcelDesc,
+                areaSqm = 1024,
+                ownerId = UUID(0L, 9099L),
+                maxPrims = 351,
+                totalPrims = 12,
+                musicUrl = "",
+                mediaUrl = "",
+            ),
+        )
+        setSessionStateFlow(host.session, "_agentPosition", agentPos)
+        setSessionStateFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = aliceId,
+                    name = "Alice Secret",
+                    x = 146,
+                    y = 90,
+                    z = 36,
+                    distance = 4.9,
+                ),
+                NearbyAvatar(
+                    id = bobId,
+                    name = "Bob Secret",
+                    x = 160,
+                    y = 110,
+                    z = 40,
+                    distance = 29.1,
+                ),
+            ),
+        )
+        host.recentTeleportLocations.value = listOf(
+            TeleportHistoryEntry(
+                regionName = secretRegion,
+                regionHandle = secretHandle,
+                x = 142f,
+                y = 88f,
+                z = 34f,
+                timestampMs = 1_700_000_000_000L,
+            ),
+            TeleportHistoryEntry(
+                regionName = "Vault Island",
+                regionHandle = (1001L shl 32) or 2001L,
+                x = 64f,
+                y = 77f,
+                z = 52f,
+                timestampMs = 1_700_000_050_000L,
+            ),
+        )
+        // Farther object has smaller localId (101) than closer object (202) to verify distance sorting is disabled under @showloc=n.
+        host.session.scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = UUID(0L, 301L),
+                pcode = PCode.PRIM,
+                position = Vec3(240f, 240f, 80f),
+                text = "Far Beacon",
+            ),
+        )
+        host.session.scene.putForTest(
+            SimObject(
+                localId = 202L,
+                fullId = UUID(0L, 302L),
+                pcode = PCode.PRIM,
+                position = Vec3(143f, 89f, 34f),
+                text = "Near Bench",
+            ),
+        )
+
+        host.setRlvaEnabled(true)
+        val collarId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@showloc=n,shownames=n")
+        setSessionStateFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+        val bridge = McpSessionBridgeImpl(host)
+
+        // 1. get_app_state
+        val appState = bridge.executeTool("get_app_state", buildJsonObject {})
+        assertFalse(appState.isError)
+        val appStateJson = Json.parseToJsonElement(appState.text).jsonObject
+        assertEquals(RlvaPrivacyRedactor.REDACTED_LOCATION, appStateJson["regionName"]?.jsonPrimitive?.content)
+        assertFalse(appState.text.contains(secretRegion))
+
+        // 2. get_diagnostics_bundle inherits redacted appState
+        val bundle = bridge.executeTool(
+            "get_diagnostics_bundle",
+            buildJsonObject {
+                put("includeUiCapture", false)
+                put("includeViewport", false)
+                put("includeTree", false)
+            },
+        )
+        assertFalse(bundle.isError)
+        val bundleJson = Json.parseToJsonElement(bundle.text).jsonObject
+        assertEquals(
+            RlvaPrivacyRedactor.REDACTED_LOCATION,
+            bundleJson["appState"]?.jsonObject?.get("regionName")?.jsonPrimitive?.content,
+        )
+        assertFalse(bundle.text.contains(secretRegion))
+
+        // 3. get_avatar_status
+        val avatarStatus = bridge.executeTool("get_avatar_status", buildJsonObject {})
+        assertFalse(avatarStatus.isError)
+        val statusJson = Json.parseToJsonElement(avatarStatus.text).jsonObject
+        assertEquals(RlvaPrivacyRedactor.REDACTED_LOCATION, statusJson["regionName"]?.jsonPrimitive?.content)
+        assertFalse("position must be omitted under @showloc=n", statusJson.containsKey("position"))
+        assertFalse(avatarStatus.text.contains(secretRegion))
+
+        // 4. linkpoint://region/current
+        val regionRes = bridge.readResource("linkpoint://region/current")
+        assertFalse(regionRes.isError)
+        val regionJson = Json.parseToJsonElement(regionRes.text).jsonObject
+        assertEquals(RlvaPrivacyRedactor.REDACTED_LOCATION, regionJson["regionName"]?.jsonPrimitive?.content)
+        assertEquals(0L, regionJson["handle"]?.jsonPrimitive?.long)
+        assertEquals(RlvaPrivacyRedactor.REDACTED_LOCATION, regionJson["parcelName"]?.jsonPrimitive?.content)
+        assertEquals("", regionJson["parcelDescription"]?.jsonPrimitive?.content)
+        assertFalse(regionRes.text.contains(secretRegion))
+        assertFalse(regionRes.text.contains(secretParcel))
+        assertFalse(regionRes.text.contains(secretParcelDesc))
+
+        // 5. get_nearby_avatars
+        val nearbyRes = bridge.executeTool("get_nearby_avatars", buildJsonObject {})
+        assertFalse(nearbyRes.isError)
+        val nearbyJson = Json.parseToJsonElement(nearbyRes.text).jsonObject
+        assertEquals(2, nearbyJson["count"]?.jsonPrimitive?.int)
+        val nearbyAvatars = nearbyJson["avatars"]?.jsonArray ?: error("Expected avatars array")
+        assertEquals(2, nearbyAvatars.size)
+        for (elem in nearbyAvatars) {
+            val avObj = elem.jsonObject
+            assertEquals(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME, avObj["name"]?.jsonPrimitive?.content)
+            assertFalse("Raw avatar UUID must be omitted under @shownames=n", avObj.containsKey("id"))
+            assertFalse("distanceMeters must be omitted under @showloc=n", avObj.containsKey("distanceMeters"))
+            assertFalse("x must be omitted under @showloc=n", avObj.containsKey("x"))
+            assertFalse("y must be omitted under @showloc=n", avObj.containsKey("y"))
+            assertFalse("z must be omitted under @showloc=n", avObj.containsKey("z"))
+            assertFalse("altitudeDelta must be omitted under @showloc=n", avObj.containsKey("altitudeDelta"))
+        }
+        assertFalse(nearbyRes.text.contains("Alice Secret"))
+        assertFalse(nearbyRes.text.contains("Bob Secret"))
+        assertFalse(nearbyRes.text.contains(aliceId.toString()))
+        assertFalse(nearbyRes.text.contains(bobId.toString()))
+
+        // 6. search_scene_objects ignores maxDistanceMeters, distance sorting, and omits coordinates/distance
+        val searchRes = bridge.executeTool(
+            "search_scene_objects",
+            buildJsonObject { put("maxDistanceMeters", 5.0) },
+        )
+        assertFalse(searchRes.isError)
+        val searchJson = Json.parseToJsonElement(searchRes.text).jsonObject
+        assertEquals(2, searchJson["count"]?.jsonPrimitive?.int)
+        assertFalse(searchJson["distanceLimitApplied"]?.jsonPrimitive?.boolean ?: true)
+        val objs = searchJson["objects"]?.jsonArray ?: error("Expected objects array")
+        // Sorted deterministically by localId (101 before 202), not distance (202 is closer).
+        assertEquals(101L, objs[0].jsonObject["localId"]?.jsonPrimitive?.long)
+        assertEquals(202L, objs[1].jsonObject["localId"]?.jsonPrimitive?.long)
+        for (elem in objs) {
+            val objJson = elem.jsonObject
+            assertFalse(objJson.containsKey("distanceMeters"))
+            assertFalse(objJson.containsKey("x"))
+            assertFalse(objJson.containsKey("y"))
+            assertFalse(objJson.containsKey("z"))
+        }
+
+        // 7. linkpoint://app/render-stats
+        val renderStatsRes = bridge.readResource("linkpoint://app/render-stats")
+        assertFalse(renderStatsRes.isError)
+        val renderStatsJson = Json.parseToJsonElement(renderStatsRes.text).jsonObject
+        assertEquals(RlvaPrivacyRedactor.REDACTED_LOCATION, renderStatsJson["regionName"]?.jsonPrimitive?.content)
+        val eye = renderStatsJson["camera"]?.jsonObject?.get("eye")?.jsonObject
+            ?: error("Expected camera.eye in render-stats")
+        assertEquals(0.0, eye["x"]?.jsonPrimitive?.double ?: -1.0, 1e-4)
+        assertEquals(0.0, eye["y"]?.jsonPrimitive?.double ?: -1.0, 1e-4)
+        assertEquals(0.0, eye["z"]?.jsonPrimitive?.double ?: -1.0, 1e-4)
+        assertFalse(renderStatsRes.text.contains(secretRegion))
+
+        // 8. teleport_history_action("list") redacts region/coordinates and disables location query matching
+        val tpListRes = bridge.executeTool(
+            "teleport_history_action",
+            buildJsonObject {
+                put("action", "list")
+                put("query", "Vault")
+            },
+        )
+        assertFalse(tpListRes.isError)
+        val tpListJson = Json.parseToJsonElement(tpListRes.text).jsonObject
+        assertEquals(2, tpListJson["count"]?.jsonPrimitive?.int)
+        val tpEntries = tpListJson["entries"]?.jsonArray ?: error("Expected entries array")
+        for (elem in tpEntries) {
+            val entryObj = elem.jsonObject
+            assertEquals(RlvaPrivacyRedactor.REDACTED_LOCATION, entryObj["regionName"]?.jsonPrimitive?.content)
+            assertFalse(entryObj.containsKey("x"))
+            assertFalse(entryObj.containsKey("y"))
+            assertFalse(entryObj.containsKey("z"))
+        }
+        assertFalse(tpListRes.text.contains(secretRegion))
+        assertFalse(tpListRes.text.contains("Vault Island"))
+
+        // 9. buildRlvaJson accurately reports active restrictions
+        val rlvaRes = bridge.readResource("linkpoint://rlva/restrictions")
+        assertFalse(rlvaRes.isError)
+        val rlvaJson = Json.parseToJsonElement(rlvaRes.text).jsonObject
+        assertFalse(rlvaJson["canShowLocation"]?.jsonPrimitive?.boolean ?: true)
+        assertFalse(rlvaJson["canShowNames"]?.jsonPrimitive?.boolean ?: true)
+
+        // Raw session state remains untouched for protocol sync & rendering.
+        assertEquals(secretRegion, host.session.region.value?.name)
+        assertEquals(secretParcel, host.session.parcel.value?.name)
+        assertEquals(agentPos, host.session.agentPosition.value)
+        assertEquals(2, host.session.nearby.value.size)
+
+        // 10. Lifting @showloc=y and @shownames=y immediately restores full unredacted responses.
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@showloc=y,shownames=y")
+        setSessionStateFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+
+        val restoredAppState = Json.parseToJsonElement(
+            bridge.executeTool("get_app_state", buildJsonObject {}).text,
+        ).jsonObject
+        assertEquals(secretRegion, restoredAppState["regionName"]?.jsonPrimitive?.content)
+
+        val restoredStatus = Json.parseToJsonElement(
+            bridge.executeTool("get_avatar_status", buildJsonObject {}).text,
+        ).jsonObject
+        assertEquals(secretRegion, restoredStatus["regionName"]?.jsonPrimitive?.content)
+        assertEquals(142.0, restoredStatus["position"]?.jsonObject?.get("x")?.jsonPrimitive?.double ?: -1.0, 1e-4)
+
+        val restoredRegion = Json.parseToJsonElement(
+            bridge.readResource("linkpoint://region/current").text,
+        ).jsonObject
+        assertEquals(secretRegion, restoredRegion["regionName"]?.jsonPrimitive?.content)
+        assertEquals(secretHandle, restoredRegion["handle"]?.jsonPrimitive?.long)
+        assertEquals(secretParcel, restoredRegion["parcelName"]?.jsonPrimitive?.content)
+        assertEquals(secretParcelDesc, restoredRegion["parcelDescription"]?.jsonPrimitive?.content)
+
+        val restoredNearby = Json.parseToJsonElement(
+            bridge.executeTool("get_nearby_avatars", buildJsonObject {}).text,
+        ).jsonObject
+        val firstNearby = restoredNearby["avatars"]?.jsonArray?.first()?.jsonObject
+            ?: error("Expected first nearby avatar")
+        assertEquals(aliceId.toString(), firstNearby["id"]?.jsonPrimitive?.content)
+        assertEquals("Alice Secret", firstNearby["name"]?.jsonPrimitive?.content)
+        assertEquals(146.0, firstNearby["x"]?.jsonPrimitive?.double ?: -1.0, 1e-4)
+
+        val restoredSearch = Json.parseToJsonElement(
+            bridge.executeTool("search_scene_objects", buildJsonObject { put("maxDistanceMeters", 5.0) }).text,
+        ).jsonObject
+        assertEquals(1, restoredSearch["count"]?.jsonPrimitive?.int)
+        assertTrue(restoredSearch["distanceLimitApplied"]?.jsonPrimitive?.boolean ?: false)
+        val nearObj = restoredSearch["objects"]?.jsonArray?.single()?.jsonObject
+            ?: error("Expected single nearby object")
+        assertEquals(202L, nearObj["localId"]?.jsonPrimitive?.long)
+        assertTrue(nearObj.containsKey("distanceMeters"))
+        assertEquals(143.0, nearObj["x"]?.jsonPrimitive?.double ?: -1.0, 1e-4)
+
+        val restoredRenderStats = Json.parseToJsonElement(
+            bridge.readResource("linkpoint://app/render-stats").text,
+        ).jsonObject
+        assertEquals(secretRegion, restoredRenderStats["regionName"]?.jsonPrimitive?.content)
+
+        val restoredTpList = Json.parseToJsonElement(
+            bridge.executeTool(
+                "teleport_history_action",
+                buildJsonObject {
+                    put("action", "list")
+                    put("query", "Vault")
+                },
+            ).text,
+        ).jsonObject
+        assertEquals(1, restoredTpList["count"]?.jsonPrimitive?.int)
+        val vaultEntry = restoredTpList["entries"]?.jsonArray?.single()?.jsonObject
+            ?: error("Expected Vault Island entry")
+        assertEquals("Vault Island", vaultEntry["regionName"]?.jsonPrimitive?.content)
+        assertEquals(64, vaultEntry["x"]?.jsonPrimitive?.int)
+    }
+
+    @Test
+    fun mcpEditObjectDeleteTakeAndReturnEnforceRlvaEditRestriction() = runTest {
+        val host = newHost("mcp_edit_object_actions")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@edit=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        for (action in listOf("delete", "take", "return")) {
+            val blocked = bridge.executeTool(
+                "edit_object",
+                buildJsonObject {
+                    put("action", action)
+                    put("localId", 101L)
+                },
+            )
+            assertTrue("Expected isError=true for edit_object($action) under @edit=n, got ${blocked.text}", blocked.isError)
+        }
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        for (action in listOf("delete", "take", "return")) {
+            val allowed = bridge.executeTool(
+                "edit_object",
+                buildJsonObject {
+                    put("action", action)
+                    put("localId", 101L)
+                },
+            )
+            assertFalse("Expected edit_object($action) to succeed after @clear, got ${allowed.text}", allowed.isError)
+        }
+    }
+
+    @Test
+    fun mcpSendLocalChatEnforcesSecondaryRlvaChatRestrictions() = runTest {
+        val host = newHost("mcp_send_local_chat_rlva")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val bridge = McpSessionBridgeImpl(host)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@sendchannel=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "ping")
+                    put("channel", 99)
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,chatshout=n,chatnormal=n,chatwhisper=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "loud")
+                    put("range", "shout")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,chatnormal=n,chatwhisper=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "normal")
+                    put("range", "say")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,chatwhisper=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "quiet")
+                    put("range", "whisper")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,emote=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "/me waves")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertFalse(
+            bridge.executeTool(
+                "send_local_chat",
+                buildJsonObject {
+                    put("message", "hello world")
+                },
+            ).isError,
+        )
+    }
+
+    @Test
+    fun mcpGroupChatEnforcesStartImAndRecvImRestrictions() = runTest {
+        val host = newHost("mcp_group_chat_rlva")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val bridge = McpSessionBridgeImpl(host)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@startim=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_social_message",
+                buildJsonObject {
+                    put("mode", "group_chat")
+                    put("targetUuid", groupId.toString())
+                    put("message", "Blocked startim")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,recvim=n")
+        assertTrue(
+            bridge.executeTool(
+                "send_social_message",
+                buildJsonObject {
+                    put("mode", "group_chat")
+                    put("targetUuid", groupId.toString())
+                    put("message", "Blocked recvim")
+                },
+            ).isError,
+        )
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertFalse(
+            bridge.executeTool(
+                "send_social_message",
+                buildJsonObject {
+                    put("mode", "group_chat")
+                    put("targetUuid", groupId.toString())
+                    put("message", "Allowed group message")
+                },
+            ).isError,
+        )
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun mcpTeleportHistoryActionEnforcesSeatedUnsitAndDistinguishesEmptyHistory() = runTest {
+        val host = newHost("mcp_tp_history_rlva")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val bridge = McpSessionBridgeImpl(host)
+
+        // Empty history reports empty-history error.
+        val emptyBack = bridge.executeTool("teleport_history_action", buildJsonObject { put("action", "back") })
+        assertTrue(emptyBack.isError)
+        assertTrue("Expected empty history message, got ${emptyBack.text}", emptyBack.text.contains("No earlier teleport history"))
+
+        val entry = TeleportHistoryEntry(
+            regionName = "Ahern",
+            regionHandle = ((1000L * 256L) shl 32) or (1000L * 256L),
+            x = 128f,
+            y = 128f,
+            z = 30f,
+            timestampMs = 1_000L,
+        )
+        val historyField = ViewerSession::class.java.getDeclaredField("_teleportHistory")
+        historyField.isAccessible = true
+        (historyField.get(host.session) as MutableStateFlow<TeleportHistoryState>).value = TeleportHistoryState(
+            backStack = listOf(entry),
+            forwardStack = listOf(entry),
+            recentLocations = listOf(entry),
+        )
+        host.recentTeleportLocations.value = listOf(entry)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@unsit=n")
+        val seatedField = ViewerSession::class.java.getDeclaredField("_isSeated")
+        seatedField.isAccessible = true
+        (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = true
+
+        for (action in listOf("home", "back", "forward", "teleport_recent")) {
+            val blocked = bridge.executeTool("teleport_history_action", buildJsonObject { put("action", action) })
+            assertTrue("Expected isError=true for $action while seated under @unsit=n", blocked.isError)
+            assertTrue(
+                "Expected RLVa error text for $action, got: ${blocked.text}",
+                blocked.text.contains("RLVa", ignoreCase = true),
+            )
+        }
+
+        // Clearing restrictions allows all four actions.
+        (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = false
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        for (action in listOf("home", "back", "forward", "teleport_recent")) {
+            val allowed = bridge.executeTool("teleport_history_action", buildJsonObject { put("action", action) })
+            assertFalse("Expected $action to succeed after @clear, got: ${allowed.text}", allowed.isError)
+        }
+    }
+
+    @Test
+    fun mcpSetCameraPresetEnforcesForcedMouselookRestriction() = runTest {
+        val host = newHost("mcp_camera_preset_mouselook")
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@camdistmax:0=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        val blocked = bridge.executeTool(
+            "set_camera_preset",
+            buildJsonObject { put("preset", "behind") },
+        )
+        assertTrue("Expected isError=true for set_camera_preset under @camdistmax:0=n", blocked.isError)
+        assertNull("Forced mouselook must not queue pendingCameraPreset", host.pendingCameraPreset.value)
+
+        // Also verify direct host.requestCameraPreset respects forced mouselook.
+        host.requestCameraPreset("overhead")
+        assertNull("Direct requestCameraPreset must not queue while mouselook is forced", host.pendingCameraPreset.value)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        val allowed = bridge.executeTool(
+            "set_camera_preset",
+            buildJsonObject { put("preset", "behind") },
+        )
+        assertFalse("Expected set_camera_preset to succeed after @clear, got ${allowed.text}", allowed.isError)
+        assertNotNull(host.pendingCameraPreset.value)
+        assertEquals("behind", host.pendingCameraPreset.value?.second)
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun wearImReplyRespondToOfferAndTeleportHomeReturnFalseWhenRlvaBlocks() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = newHost("wear_rlva_action_results")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+
+        // 1. handleWearImReply under @startim=n (no active IM thread) returns false; allowed after @clear.
+        val peerId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@startim=n")
+        assertFalse(
+            "Wear IM reply starting a new thread under @startim=n must return false",
+            handleWearImReply(host, peerId.toString(), "Hello from watch", "Bob Resident"),
+        )
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertTrue(
+            "Wear IM reply must return true when RLVa permits it",
+            handleWearImReply(host, peerId.toString(), "Hello from watch", "Bob Resident"),
+        )
+
+        // 2. handleWearRespondToOffer under @tplure=n returns false; allowed after @clear.
+        val lure = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Bob Resident",
+            text = "TP here",
+            fromAgentId = UUID.randomUUID(),
+        )
+        val offersField = ViewerSession::class.java.getDeclaredField("_offers")
+        offersField.isAccessible = true
+        (offersField.get(host.session) as MutableStateFlow<List<PendingOffer>>).value = listOf(lure)
+
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@tplure=n")
+        assertFalse(
+            "Wear offer accept for restricted lure must return false",
+            handleWearRespondToOffer(app, host, lure.id.toString(), accept = true),
+        )
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertTrue(
+            "Wear offer accept must return true when RLVa permits it",
+            handleWearRespondToOffer(app, host, lure.id.toString(), accept = true),
+        )
+
+        // 3. handleWearTeleportHome while seated under @unsit=n returns false; allowed when unseated/cleared.
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@unsit=n")
+        val seatedField = ViewerSession::class.java.getDeclaredField("_isSeated")
+        seatedField.isAccessible = true
+        (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = true
+        assertFalse(
+            "Wear teleport home while seated under @unsit=n must return false",
+            handleWearTeleportHome(host),
+        )
+
+        (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = false
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
+        assertTrue(
+            "Wear teleport home must return true when RLVa permits it",
+            handleWearTeleportHome(host),
+        )
     }
 }

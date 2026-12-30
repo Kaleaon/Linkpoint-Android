@@ -225,6 +225,7 @@ internal fun attachInventoryItemForMcpWearInternal(
 internal suspend fun executeMcpWearOrDetachInventory(
     arguments: JsonObject,
     isConnected: () -> Boolean,
+    canOpenInventory: () -> Boolean = { true },
     inventory: () -> InventoryState,
     myOutfitsFolderId: () -> UUID?,
     wornItemIds: () -> Set<UUID>,
@@ -237,6 +238,12 @@ internal suspend fun executeMcpWearOrDetachInventory(
 ): McpExecutionResult {
     if (!isConnected()) {
         return McpExecutionResult(isError = true, text = "Not connected to a region.")
+    }
+    if (!canOpenInventory()) {
+        return McpExecutionResult(
+            isError = true,
+            text = "Inventory access is blocked by active RLVa @showinv restriction.",
+        )
     }
     val action = arguments.argLower("action")
     val itemUuid = arguments.argTrimmedOrNull("itemUuid")?.let { runCatching { UUID.fromString(it) }.getOrNull() }

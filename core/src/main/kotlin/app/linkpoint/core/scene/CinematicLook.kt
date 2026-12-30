@@ -581,7 +581,6 @@ object CinematicLook {
         val colorGradingActive =
             safe.lookFilter != PhotoLookFilter.NEUTRAL ||
                 safe.toneMapper != ToneMapperCurve.NEUTRAL ||
-                safe.vignetteEnabled ||
                 abs(exposure) > 0.02f ||
                 abs(contrast - 1f) > 0.02f ||
                 abs(saturation - 1f) > 0.02f ||
@@ -590,7 +589,7 @@ object CinematicLook {
                 abs(shadows) > 0.02f ||
                 abs(midtones) > 0.02f ||
                 abs(highlights) > 0.02f
-        val needsPost = safe.dofEnabled || colorGradingActive
+        val needsPost = safe.dofEnabled || safe.vignetteEnabled || colorGradingActive
 
         return ResolvedCinematicGrade(
             active = needsPost,

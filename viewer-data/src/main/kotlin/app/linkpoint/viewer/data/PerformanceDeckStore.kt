@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.content.Context
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -307,7 +308,13 @@ object PerformanceDeckCodec {
  */
 class PerformanceDeckStore(
     private val rootDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
     /**
      * Snapshot of clear-epoch counters and the account's latest reserved write revision.
      * Passing this token back to [save] ensures a queued write never recreates directories
@@ -392,7 +399,7 @@ class PerformanceDeckStore(
             if (!isWriteEpochCurrentLocked(scope, expectedEpoch)) return@synchronized false
             val accDir = File(rootDir, scope)
             val target = File(accDir, CONFIG_FILE_NAME)
-            runCatching {
+            val wrote = runCatching {
                 if (!accDir.isDirectory && !accDir.mkdirs()) return@runCatching false
                 val tmp = File(accDir, CONFIG_FILE_NAME + TMP_SUFFIX)
                 val encoded = PerformanceDeckCodec.encode(config)
@@ -406,6 +413,18 @@ class PerformanceDeckStore(
                 }
                 true
             }.getOrDefault(false)
+            if (wrote) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = rootDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = accDir,
+                    allowProtectedEviction = false,
+                    onBeforeDeleteAccountDir = { victim ->
+                        accountClearEpochs[victim.dir.name] = (accountClearEpochs[victim.dir.name] ?: 0L) + 1L
+                    },
+                )
+            }
+            wrote
         }
     }
 
@@ -452,6 +471,34 @@ class PerformanceDeckStore(
         AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = CONFIG_FILE_NAME)
     }
 
+    /** Total bytes currently occupied by all persisted performance deck configs. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        AccountGridStorageHelper.collectAccountDirs(rootDir).sumOf { it.bytes }
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account configs first, advancing clear epochs so queued writes cannot resurrect
+     * reclaimed directories, and protecting [activeAccountScope] until inactive scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDirectory),
+                allowProtectedFallback = true,
+                onBeforeDeleteAccountDir = { victim ->
+                    accountClearEpochs[victim.dir.name] = (accountClearEpochs[victim.dir.name] ?: 0L) + 1L
+                },
+            )
+        }
+    }
+
     private fun effectiveGridEpochLocked(scope: String): Long {
         var total = 0L
         for ((clearedGridKey, count) in gridClearEpochs) {
@@ -474,6 +521,7 @@ class PerformanceDeckStore(
     companion object {
         const val ROOT_DIR_NAME: String = "performance_deck"
         const val CONFIG_FILE_NAME: String = "performance_deck.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 1L * 1024L * 1024L
         private const val TMP_SUFFIX = ".tmp"
 
         fun defaultRootDir(context: Context): File = File(context.applicationContext.filesDir, ROOT_DIR_NAME)

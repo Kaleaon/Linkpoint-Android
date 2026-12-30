@@ -9,6 +9,8 @@ import app.linkpoint.viewer.data.resetChatTextColors
 import app.linkpoint.viewer.data.setChatTextColor
 import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
+import app.linkpoint.viewer.data.showGroupChatInLocalChat
+import app.linkpoint.viewer.data.showImsInLocalChat
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.WeakHashMap
 
@@ -29,6 +31,12 @@ class ViewerHostChatDisplayPrefs(
     /** Whether chat timestamps include seconds when timestamps are visible (default off). */
     val showChatTimestampSeconds = MutableStateFlow(prefs.showChatTimestampSeconds)
 
+    /** Whether live 1:1 and conference IMs are mirrored into Local Chat (default off). */
+    val showImsInLocalChat = MutableStateFlow(prefs.showImsInLocalChat)
+
+    /** Whether live group chat is mirrored into Local Chat (default off). */
+    val showGroupChatInLocalChat = MutableStateFlow(prefs.showGroupChatInLocalChat)
+
     /** Per-source custom chat text color overrides (`0xFFRRGGBB`); absent entries use theme defaults. */
     val chatTextColors = MutableStateFlow(prefs.chatTextColors)
 
@@ -45,6 +53,16 @@ class ViewerHostChatDisplayPrefs(
     fun setShowChatTimestampSeconds(enabled: Boolean) {
         prefs.showChatTimestampSeconds = enabled
         showChatTimestampSeconds.value = enabled
+    }
+
+    fun setShowImsInLocalChat(enabled: Boolean) {
+        prefs.showImsInLocalChat = enabled
+        showImsInLocalChat.value = enabled
+    }
+
+    fun setShowGroupChatInLocalChat(enabled: Boolean) {
+        prefs.showGroupChatInLocalChat = enabled
+        showGroupChatInLocalChat.value = enabled
     }
 
     fun setChatTextColor(source: ChatColorSource, colorArgb: Long?) {
@@ -74,6 +92,12 @@ val ViewerHost.showChatTimestamps: MutableStateFlow<Boolean>
 val ViewerHost.showChatTimestampSeconds: MutableStateFlow<Boolean>
     get() = chatDisplayPrefs.showChatTimestampSeconds
 
+val ViewerHost.showImsInLocalChat: MutableStateFlow<Boolean>
+    get() = chatDisplayPrefs.showImsInLocalChat
+
+val ViewerHost.showGroupChatInLocalChat: MutableStateFlow<Boolean>
+    get() = chatDisplayPrefs.showGroupChatInLocalChat
+
 val ViewerHost.chatTextColors: MutableStateFlow<Map<ChatColorSource, Long>>
     get() = chatDisplayPrefs.chatTextColors
 
@@ -87,6 +111,14 @@ fun ViewerHost.setShowChatTimestamps(enabled: Boolean) {
 
 fun ViewerHost.setShowChatTimestampSeconds(enabled: Boolean) {
     chatDisplayPrefs.setShowChatTimestampSeconds(enabled)
+}
+
+fun ViewerHost.setShowImsInLocalChat(enabled: Boolean) {
+    chatDisplayPrefs.setShowImsInLocalChat(enabled)
+}
+
+fun ViewerHost.setShowGroupChatInLocalChat(enabled: Boolean) {
+    chatDisplayPrefs.setShowGroupChatInLocalChat(enabled)
 }
 
 fun ViewerHost.setChatTextColor(source: ChatColorSource, colorArgb: Long?) {

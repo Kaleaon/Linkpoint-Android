@@ -5,7 +5,6 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.shared.OrmRepackKey
 import app.linkpoint.viewer.world.shared.ProgressiveOrmSelection
-import app.linkpoint.viewer.world.shared.canRepackOrm
 import app.linkpoint.viewer.world.shared.resolveProgressiveOrm
 import java.util.UUID
 
@@ -14,14 +13,15 @@ private fun ResolvedPbr.mrTransform(): TextureTransform = transforms[TextureSlot
 private fun ResolvedPbr.occlusionTransform(): TextureTransform = transforms[TextureSlot.OCCLUSION] ?: TextureTransform()
 
 /**
- * Resolves progressive ORM repacking for an extended PBR face that specifies a separate
- * `occlusionTexture` alongside `metallicRoughnessTexture` with a matching UV transform.
+ * Resolves progressive ORM repacking for an extended PBR face that specifies an `occlusionTexture`
+ * (either standalone with `mrId == null`, alongside a distinct `metallicRoughnessTexture`, or sharing
+ * the same texture UUID with a different `KHR_texture_transform`).
  *
- * When eligible, enqueues background CPU repacking (`R = occlusion.r`, `G = mr.g`, `B = mr.b`)
- * and uploads the cached linear `RGBA8` ORM texture on the render thread once ready. Returning
- * the repacked texture for both `mrTexture` and `occlusionTexture` causes
- * [LitMaterial.resolveOcclusionMode] to select [LitMaterial.OCCLUSION_MODE_PACKED_MR_R] with zero
- * extra fragment samplers.
+ * When eligible, enqueues background CPU repacking (`R = occlusion.r`, `G = mr.g` or `255`,
+ * `B = mr.b` or `255`) and uploads the cached linear `RGBA8` ORM texture on the render thread once
+ * ready. Returning the repacked texture for both `mrTexture` and `occlusionTexture` with matching
+ * `occlusionTransform` causes [LitMaterial.resolveOcclusionMode] to select
+ * [LitMaterial.OCCLUSION_MODE_PACKED_ORM] with zero extra fragment samplers.
  */
 internal fun WorldRenderer.resolveOrmRepackForFace(
     pbr: ResolvedPbr?,
@@ -34,10 +34,7 @@ internal fun WorldRenderer.resolveOrmRepackForFace(
 ): ProgressiveOrmSelection<GpuTexture> {
     val mrXform = pbr?.mrTransform() ?: TextureTransform()
     val occXform = pbr?.occlusionTransform() ?: TextureTransform()
-    if (!wantsExtendedPbr || pbr == null || mrId == null || occlusionId == null || mrId == occlusionId ||
-        pbr.occlusionStrength <= 0f ||
-        !canRepackOrm(mrXform, occXform)
-    ) {
+    if (!isOrmRepackEligible(pbr, wantsExtendedPbr, mrId, occlusionId) || pbr == null || occlusionId == null) {
         return ProgressiveOrmSelection(
             mrTexture = mrTex,
             occlusionTexture = occlusionTex,
@@ -50,10 +47,11 @@ internal fun WorldRenderer.resolveOrmRepackForFace(
         mrTextureId = mrId,
         occlusionTextureId = occlusionId,
         targetMaxDimension = secondaryTargetDim,
+        mrTransform = if (mrId != null) mrXform else TextureTransform(),
+        occlusionTransform = occXform,
     )
     val packedCpu = ormRepackPackCache.getOrEnqueue(
         key = key,
-        sharedTransform = mrXform,
         fetchUncompressed = { id, dim -> textureFetcherRef.awaitTexture(id, dim) },
         onReady = { forceSync = true },
     )
@@ -91,13 +89,42 @@ internal fun WorldRenderer.peekOrmRepackForFace(
     mrTex: GpuTexture?,
     occlusionTex: GpuTexture?,
     secondaryTargetDim: Int,
-): ProgressiveOrmSelection<GpuTexture> {
+): ProgressiveOrmSelection<GpuTexture> = peekOrmRepackSelection(
+    pbr = pbr,
+    wantsExtendedPbr = wantsExtendedPbr,
+    mrId = mrId,
+    occlusionId = occlusionId,
+    mrTex = mrTex,
+    occlusionTex = occlusionTex,
+    secondaryTargetDim = secondaryTargetDim,
+) { key ->
+    if (!ormRepackGpuCacheLazy.isInitialized()) return@peekOrmRepackSelection null
+    val packedGpu = ormRepackGpuCache.peek(key) ?: return@peekOrmRepackSelection null
+    GpuTexture(
+        texture = packedGpu.texture,
+        hasAlpha = false,
+        width = packedGpu.width,
+        height = packedGpu.height,
+    ) to packedGpu.outputTransform
+}
+
+/**
+ * Pure-Kotlin seam for [peekOrmRepackForFace]: resolves a resident ORM repack selection without
+ * enqueuing work or falling back to evicted GPU handles.
+ */
+internal fun <T> peekOrmRepackSelection(
+    pbr: ResolvedPbr?,
+    wantsExtendedPbr: Boolean,
+    mrId: UUID?,
+    occlusionId: UUID?,
+    mrTex: T?,
+    occlusionTex: T?,
+    secondaryTargetDim: Int,
+    peekPackedOrm: (OrmRepackKey) -> Pair<T, TextureTransform>?,
+): ProgressiveOrmSelection<T> {
     val mrXform = pbr?.mrTransform() ?: TextureTransform()
     val occXform = pbr?.occlusionTransform() ?: TextureTransform()
-    if (!wantsExtendedPbr || pbr == null || mrId == null || occlusionId == null || mrId == occlusionId ||
-        pbr.occlusionStrength <= 0f ||
-        !canRepackOrm(mrXform, occXform)
-    ) {
+    if (!isOrmRepackEligible(pbr, wantsExtendedPbr, mrId, occlusionId) || pbr == null || occlusionId == null) {
         return ProgressiveOrmSelection(
             mrTexture = mrTex,
             occlusionTexture = occlusionTex,
@@ -110,16 +137,10 @@ internal fun WorldRenderer.peekOrmRepackForFace(
         mrTextureId = mrId,
         occlusionTextureId = occlusionId,
         targetMaxDimension = secondaryTargetDim,
+        mrTransform = if (mrId != null) mrXform else TextureTransform(),
+        occlusionTransform = occXform,
     )
-    val packedGpu = if (ormRepackGpuCacheLazy.isInitialized()) ormRepackGpuCache.peek(key) else null
-    val packedGpuTex = packedGpu?.let {
-        GpuTexture(
-            texture = it.texture,
-            hasAlpha = false,
-            width = it.width,
-            height = it.height,
-        )
-    }
+    val packedGpu = peekPackedOrm(key)
     return resolveProgressiveOrm(
         mrTextureId = mrId,
         mrTransform = mrXform,
@@ -128,24 +149,24 @@ internal fun WorldRenderer.peekOrmRepackForFace(
         occlusionStrength = pbr.occlusionStrength,
         mrTexture = mrTex,
         occlusionTexture = occlusionTex,
-        packedOrmTexture = packedGpuTex,
-        packedTransform = packedGpu?.outputTransform,
+        packedOrmTexture = packedGpu?.first,
+        packedTransform = packedGpu?.second,
     )
 }
 
 /**
- * True when an extended PBR face is eligible for ORM repacking (`mrId != occlusionId` with matching
- * UV transform and positive occlusion strength).
+ * True when an extended PBR face is eligible for ORM repacking: positive occlusion strength,
+ * non-null [occlusionId], and not already sharing the exact same texture UUID and UV transform
+ * with `metallicRoughnessTexture`.
  */
 internal fun isOrmRepackEligible(
     pbr: ResolvedPbr?,
     wantsExtendedPbr: Boolean,
     mrId: UUID?,
     occlusionId: UUID?,
-): Boolean = wantsExtendedPbr &&
-    pbr != null &&
-    mrId != null &&
-    occlusionId != null &&
-    mrId != occlusionId &&
-    pbr.occlusionStrength > 0f &&
-    canRepackOrm(pbr.mrTransform(), pbr.occlusionTransform())
+): Boolean {
+    if (!wantsExtendedPbr || pbr == null || occlusionId == null || pbr.occlusionStrength <= 0f) {
+        return false
+    }
+    return !(mrId == occlusionId && pbr.mrTransform() == pbr.occlusionTransform())
+}

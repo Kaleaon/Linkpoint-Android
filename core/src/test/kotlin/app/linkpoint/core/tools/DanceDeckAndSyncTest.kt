@@ -191,4 +191,41 @@ class DanceDeckAndSyncTest {
         val secondInvite = coordinator.invitePeer(peerId, "Aria", hostId, 0, null, "Groove", nowMs)
         assertTrue(secondInvite.outboundMessages.isEmpty())
     }
+
+    @Test
+    fun danceDeckResetClearsQueueFlagsIntervalBeatsAndEmitsStopDeltaWhenPlaying() {
+        val deck = DanceDeckController()
+        val dance1 = DanceQueueItem(UUID.randomUUID(), UUID.randomUUID(), "Grid A Groove")
+        val dance2 = DanceQueueItem(UUID.randomUUID(), UUID.randomUUID(), "Grid A Bounce")
+
+        val _ = deck.addDance(dance1)
+        val _ = deck.addDance(dance2)
+        val _ = deck.setBarInterval(DanceBarInterval.BEATS_16)
+        val _ = deck.start()
+        val _ = deck.onBeatTick()
+        val _ = deck.onBeatTick()
+        val _ = deck.pause()
+
+        val resetWhileActive = deck.reset()
+        assertTrue(resetWhileActive.switchedDance)
+        assertEquals(listOf(dance1.assetId to false), resetWhileActive.animationUpdates)
+        assertEquals(DanceDeckState(), resetWhileActive.state)
+        assertEquals(DanceDeckState(), deck.currentState())
+        assertTrue(resetWhileActive.state.queue.isEmpty())
+        assertEquals(-1, resetWhileActive.state.activeIndex)
+        assertFalse(resetWhileActive.state.isPlaying)
+        assertFalse(resetWhileActive.state.isPaused)
+        assertEquals(DanceBarInterval.BEATS_8, resetWhileActive.state.barInterval)
+        assertEquals(0, resetWhileActive.state.beatsElapsedInCycle)
+        assertNull(resetWhileActive.state.activePlayingAssetId)
+        assertNull(resetWhileActive.state.activePlayingName)
+
+        // Resetting an idle deck with queued items clears the queue with no stop delta.
+        val _ = deck.addDance(dance2)
+        val _ = deck.setBarInterval(DanceBarInterval.BEATS_32)
+        val resetWhileIdle = deck.reset()
+        assertFalse(resetWhileIdle.switchedDance)
+        assertTrue(resetWhileIdle.animationUpdates.isEmpty())
+        assertEquals(DanceDeckState(), resetWhileIdle.state)
+    }
 }

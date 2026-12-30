@@ -10,26 +10,12 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.data.avatarDrawDistanceMeters
-import app.linkpoint.viewer.data.avatarLodFactor
-import app.linkpoint.viewer.data.avatarPbrMaterialsMode
-import app.linkpoint.viewer.data.avatarPhysicsDetail
-import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
-import app.linkpoint.viewer.data.frameRateCapKey
-import app.linkpoint.viewer.data.lodFactor
-import app.linkpoint.viewer.data.maxAttachmentsPerAvatar
-import app.linkpoint.viewer.data.maxAvatarComplexity
-import app.linkpoint.viewer.data.maxDrawnObjects
-import app.linkpoint.viewer.data.maxNonImpostorAvatars
 import app.linkpoint.viewer.data.maxTextureDimension
-import app.linkpoint.viewer.data.predictiveTexturePreloading
 import app.linkpoint.viewer.data.saveSavedGraphicsPresets
-import app.linkpoint.viewer.data.shadowResolutionScale
 import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.net.OkHttpViewerHttp
-import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -143,24 +129,6 @@ internal fun ViewerHost.applyRuntimeDeviceTierReclassificationImpl(
     DynamicCubemap.trimForMaxCubemapSize(RenderTierPolicy.forTier(newTier).skyCubemapSize)
     val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
 
-    if (!prefs.hasPersistedKey("shadow_detail")) {
-        shadowDetail.value = prefs.shadowDetail
-    }
-    if (!prefs.hasPersistedKey("ssao_quality")) {
-        ssaoQuality.value = prefs.ssaoQuality
-    }
-    if (!prefs.hasPersistedKey("glow_on")) {
-        glowOn.value = prefs.glowOn
-    }
-    if (!prefs.hasPersistedKey("dynamic_sky_ibl")) {
-        dynamicSkyIbl.value = prefs.dynamicSkyIbl
-    }
-    if (!prefs.hasPersistedKey("draw_distance_meters")) {
-        drawDistanceMeters.value = prefs.drawDistanceMeters
-    }
-    if (!prefs.hasPersistedKey("max_drawn_objects")) {
-        maxDrawnObjects.value = prefs.maxDrawnObjects
-    }
     val resolvedVramMb = prefs.vramBudgetMb
     if (!prefs.hasPersistedKey("vram_budget_mb")) {
         vramBudgetMb.value = resolvedVramMb
@@ -196,39 +164,8 @@ internal fun ViewerHost.applyRuntimeDeviceTierReclassificationImpl(
             flushGeometry = false,
         )
     }
-    if (!prefs.hasPersistedKey("mesh_lod_factor")) {
-        lodFactor.value = prefs.lodFactor
-    }
-    if (!prefs.hasPersistedKey("max_avatar_complexity")) {
-        maxAvatarComplexity.value = prefs.maxAvatarComplexity
-    }
-    if (!prefs.hasPersistedKey("max_non_impostor_avatars")) {
-        maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
-    }
-    if (!prefs.hasPersistedKey("avatar_lod_factor")) {
-        avatarLodFactor.value = prefs.avatarLodFactor
-    }
-    if (!prefs.hasPersistedKey("avatar_pbr_materials_mode")) {
-        avatarPbrMaterialsMode.value = prefs.avatarPbrMaterialsMode
-    }
-    if (!prefs.hasPersistedKey("avatar_draw_distance_meters")) {
-        avatarDrawDistanceMeters.value = prefs.avatarDrawDistanceMeters
-    }
-    if (!prefs.hasPersistedKey("max_attachments_per_avatar")) {
-        maxAttachmentsPerAvatar.value = prefs.maxAttachmentsPerAvatar
-    }
-    if (!prefs.hasPersistedKey("avatar_physics_detail")) {
-        avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
-    }
-    if (!prefs.hasPersistedKey("shadow_resolution_scale")) {
-        shadowResolutionScale.value = prefs.shadowResolutionScale
-    }
-    if (!prefs.hasPersistedKey("anti_aliasing_mode")) {
-        antiAliasingMode.value = prefs.antiAliasingMode
-    }
-    if (!prefs.hasPersistedKey("frame_rate_cap")) {
-        _frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
-    }
+    val updatePredictivePreloading = !prefs.hasPersistedKey("predictive_texture_preloading")
+    RenderingPrefBindings.rehydrateTierDependentUnset(this, prefs)
     // Aurora propagation stays with the other unset-key StateFlow updates, ahead of the
     // cellular/cache side effects below, so a failure there cannot leave it stale.
     val updateGodRays = !prefs.hasPersistedKey("aurora_god_rays_enabled")
@@ -243,16 +180,6 @@ internal fun ViewerHost.applyRuntimeDeviceTierReclassificationImpl(
     }
     // Every unset-key StateFlow update lands before the cellular/cache side
     // effects below, so a failure there cannot leave trailing flows stale.
-    val updatePredictivePreloading = !prefs.hasPersistedKey("predictive_texture_preloading")
-    if (updatePredictivePreloading) {
-        predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
-    }
-    if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
-        keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
-    }
-    if (!prefs.hasPersistedKey("pbr_materials_enabled")) {
-        pbrMaterialsEnabled.value = prefs.pbrMaterialsEnabled
-    }
     if (!prefs.hasPersistedKey("crt_effects_enabled")) {
         crtEffectsEnabled.value = prefs.crtEffectsEnabled
     }

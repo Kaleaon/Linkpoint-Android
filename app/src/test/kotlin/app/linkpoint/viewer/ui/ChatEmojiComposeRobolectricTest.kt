@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.EmojiEntry
 import app.linkpoint.viewer.ChatDraftKey
@@ -40,6 +42,7 @@ import app.linkpoint.viewer.data.saveChatRecentEmojis
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -51,6 +54,8 @@ import org.robolectric.RuntimeEnvironment
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ChatEmojiComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -301,5 +306,52 @@ class ChatEmojiComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals("heart", selectedEmoji?.shortcode)
+    }
+
+    @Test
+    fun emojiPickerPreservesSearchFocusAndTextAcrossUnifiedScrollToggle() {
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
+        var unifiedScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides unifiedScroll) {
+                    ChatEmojiPickerSheet(
+                        recentShortcodes = listOf("heart"),
+                        onSelectEmoji = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val search = composeRule.onNodeWithTag("chat_emoji_picker_search")
+        val _ = search.requestFocus()
+        composeRule.waitForIdle()
+        val _ = search.assertIsFocused()
+
+        search.performTextInput("dragon")
+        composeRule.waitForIdle()
+        val _ = search.assertIsFocused().assertTextContains("dragon")
+        val _ = composeRule.onNodeWithTag("chat_emoji_cell_dragon").assertIsDisplayed()
+
+        // Toggle LocalCompactChromeUnifiedScroll from false -> true (simulating IME/compact-height unpinning)
+        composeRule.runOnIdle { unifiedScroll = true }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chat_emoji_picker_search")
+            .assertIsFocused()
+            .assertTextContains("dragon")
+        val _ = composeRule.onNodeWithTag("chat_emoji_cell_dragon").assertIsDisplayed()
+
+        // Toggle back true -> false and confirm focus and query remain intact
+        composeRule.runOnIdle { unifiedScroll = false }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chat_emoji_picker_search")
+            .assertIsFocused()
+            .assertTextContains("dragon")
+        val _ = composeRule.onNodeWithTag("chat_emoji_cell_dragon").assertIsDisplayed()
     }
 }

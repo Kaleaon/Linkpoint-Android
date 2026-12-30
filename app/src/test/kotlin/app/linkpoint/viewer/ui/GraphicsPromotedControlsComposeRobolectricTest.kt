@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -31,6 +32,8 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class GraphicsPromotedControlsComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -107,6 +110,46 @@ class GraphicsPromotedControlsComposeRobolectricTest {
             composeRule.onNodeWithTag("settings_soft_shadow_pcss_toggle").performScrollTo().assertIsEnabled()
             composeRule.onNodeWithTag("settings_volumetric_clouds_toggle").performScrollTo().assertIsEnabled()
         } finally {
+            app.host.applyRuntimeDeviceTierReclassification(prevTier)
+        }
+    }
+
+    @Test
+    fun softShadowPcssShowsHighEndTierBadgeOnStandardDeviceRunningFilament() {
+        val app = appWithSettledRenderProbe()
+        val prevTier = app.host.deviceTierState.value
+        val prevBattery = app.host.batterySaverEnabled.value
+        app.host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+        app.host.setBatterySaverEnabled(false)
+        try {
+            app.host.setShadowDetail(2)
+            app.host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+            app.host.renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
+                requested = RenderEngineBackend.FILAMENT,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.OPENGL_ES,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        GraphicsSettingsPanel(host = app.host, presetGroup = PaletteFamily.DAYLIGHT)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Custom Graphics Settings").performScrollTo()
+            composeRule.onNodeWithTag("settings_graphics_tab_lighting").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            val pcssNode = composeRule.onNodeWithTag("settings_soft_shadow_pcss_toggle").performScrollTo()
+            pcssNode.assertIsDisplayed()
+            pcssNode.assertIsNotEnabled()
+            pcssNode.assertTextContains("High-End tier", substring = true)
+        } finally {
+            app.host.setBatterySaverEnabled(prevBattery)
             app.host.applyRuntimeDeviceTierReclassification(prevTier)
         }
     }

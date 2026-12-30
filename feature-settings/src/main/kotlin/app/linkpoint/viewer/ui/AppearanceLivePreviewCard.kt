@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -19,9 +20,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -37,7 +40,6 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 fun previewCardUsesShaderBackdrop(
@@ -168,9 +170,11 @@ fun previewCardInnerContainerColor(
     useEditorialInkRules: Boolean,
     colorScheme: ColorScheme,
     previewCardChrome: PreviewCardChrome = PreviewCardChrome.STANDARD,
+    highContrast: Boolean = false,
 ): Color = when {
     useEditorialInkRules -> Color.Transparent
     previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> colorScheme.surfaceContainer
+    highContrast -> colorScheme.surfaceBright
     else -> colorScheme.surfaceBright.copy(alpha = 0.85f)
 }
 
@@ -178,8 +182,13 @@ fun previewCardInnerBorder(
     useEditorialInkRules: Boolean,
     previewLook: ResolvedLook,
     colorScheme: ColorScheme,
+    glassEnabled: Boolean = true,
 ): BorderStroke? = when {
     useEditorialInkRules -> null
+
+    previewLook.previewCardChrome == PreviewCardChrome.LIQUID_GLASS &&
+        glassEnabled &&
+        !previewLook.highContrast -> null
 
     previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke(
         color = colorScheme.outlineVariant,
@@ -188,7 +197,18 @@ fun previewCardInnerBorder(
         enforceMinWidth = true,
     )
 
-    else -> previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)
+    else -> {
+        val innerContainerColor = previewCardInnerContainerColor(
+            useEditorialInkRules = false,
+            colorScheme = colorScheme,
+            previewCardChrome = previewLook.previewCardChrome,
+            highContrast = previewLook.highContrast,
+        )
+        previewLook.borderStroke(
+            color = colorScheme.outlineVariant,
+            containerColor = innerContainerColor,
+        )
+    }
 }
 
 fun previewCardTitleStyle(
@@ -302,7 +322,7 @@ fun LiveDesignPreviewCard(
                 .stargateTacticalFrame(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
-                    chamferSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
+                    chamferSize = resolveChamferCutSize(activeLayout, ChamferSurfaceRole.CARD),
                 )
         }
 
@@ -313,8 +333,8 @@ fun LiveDesignPreviewCard(
                     accentColor = cs.primary,
                     containerColor = cardColor,
                     colorScheme = cs,
-                    cutSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
-                    highContrast = LocalLinkpointLook.current.highContrast,
+                    cutSize = resolveChamferCutSize(activeLayout, ChamferSurfaceRole.CARD),
+                    highContrast = previewLook.highContrast,
                 )
         }
 
@@ -432,17 +452,29 @@ fun LiveDesignPreviewCard(
                                     .padding(previewPad),
                                 verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 16.dp)),
                             ) {
+                                val innerContainerColor = previewCardInnerContainerColor(
+                                    useEditorialInkRules = useHairlineInnerFrame,
+                                    colorScheme = cs,
+                                    previewCardChrome = previewLook.previewCardChrome,
+                                    highContrast = previewLook.highContrast,
+                                )
+                                val opaqueInnerContainerColor = if (innerContainerColor.alpha < 1f) {
+                                    innerContainerColor.compositeOver(cardColor.takeIf { it.alpha > 0f } ?: cs.surface)
+                                } else {
+                                    innerContainerColor
+                                }.copy(alpha = 1f)
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.CARD,
                                     shape = previewLook.cardShape,
-                                    containerColor = previewCardInnerContainerColor(
-                                        useEditorialInkRules = useHairlineInnerFrame,
-                                        colorScheme = cs,
-                                        previewCardChrome = previewLook.previewCardChrome,
-                                    ),
+                                    containerColor = innerContainerColor,
                                     contentColor = if (isFrostedPreview && !outerCardIsFrostedHost) previewLook.liquidGlassForeground else null,
-                                    border = previewCardInnerBorder(useHairlineInnerFrame, previewLook, cs),
-                                    useDefaultBorder = false,
+                                    border = previewCardInnerBorder(
+                                        useEditorialInkRules = useHairlineInnerFrame,
+                                        previewLook = previewLook,
+                                        colorScheme = cs,
+                                        glassEnabled = effectiveGlassEnabled,
+                                    ),
+                                    useDefaultBorder = outerCardIsFrostedHost && !useHairlineInnerFrame,
                                     applySurfaceTreatment = !useHairlineInnerFrame,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -538,6 +570,17 @@ fun LiveDesignPreviewCard(
                                                     bars = 12,
                                                 )
                                             }
+                                            if (chrome == NavChrome.STARGATE_COMMAND) {
+                                                StargateChevronTelemetryAccent(
+                                                    activeIndex = 2,
+                                                    accentColor = contentCs.primary,
+                                                    surfaceBackground = opaqueInnerContainerColor,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(6.dp)
+                                                        .testTag("appearance_live_preview_stargate_chevron_accent"),
+                                                )
+                                            }
                                             FlowRow(
                                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -553,24 +596,27 @@ fun LiveDesignPreviewCard(
                                                     )
                                                 }
                                                 when {
-                                                    isPipBoy -> SettingsAccentBadge(
-                                                        text = stringResource(
-                                                            when {
-                                                                crtPausedByPowerPolicy ->
-                                                                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
+                                                    isPipBoy -> {
+                                                        val crtPaused = crtPausedByPowerPolicy || (crtEffectsEnabled && (highContrast || reducedMotion))
+                                                        SettingsAccentBadge(
+                                                            text = stringResource(
+                                                                when {
+                                                                    crtPaused ->
+                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
 
-                                                                effectiveCrtEnabled ->
-                                                                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
+                                                                    effectiveCrtEnabled ->
+                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
 
-                                                                else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+                                                                    else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+                                                                },
+                                                            ),
+                                                            accent = when {
+                                                                crtPaused -> lp.warn
+                                                                effectiveCrtEnabled -> lp.ok
+                                                                else -> contentCs.onSurfaceVariant
                                                             },
-                                                        ),
-                                                        accent = when {
-                                                            crtPausedByPowerPolicy -> lp.warn
-                                                            effectiveCrtEnabled -> lp.ok
-                                                            else -> contentCs.onSurfaceVariant
-                                                        },
-                                                    )
+                                                        )
+                                                    }
 
                                                     supportsGlass -> {
                                                         val glassPaused = glassPausedByPowerPolicy || (glassEffectsEnabled && highContrast)

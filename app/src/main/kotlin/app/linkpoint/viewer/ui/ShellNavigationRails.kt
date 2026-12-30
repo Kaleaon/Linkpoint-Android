@@ -90,6 +90,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ThemedNavigationRailItem
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -299,6 +300,10 @@ private fun AdaptiveRailOverflowButton(
                 interactionSource = interactionSource,
                 shape = look.navIndicatorShape,
             )
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                shape = look.navIndicatorShape,
+            )
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -319,7 +324,11 @@ private fun AdaptiveRailOverflowButton(
                     isFrosted = isFrosted,
                     glassEnabled = glassEnabled,
                     useFlatWireframeChrome = useFlatWireframeChrome,
-                    dividerColor = cs.outline,
+                    dividerColor = resolveFlatWireframeOverflowDividerColor(
+                        look = look,
+                        colorScheme = cs,
+                        containerColor = resolvedFadeBase,
+                    ),
                     dividerWidth = look.controlBorderWidth,
                 ),
             contentAlignment = alignment,

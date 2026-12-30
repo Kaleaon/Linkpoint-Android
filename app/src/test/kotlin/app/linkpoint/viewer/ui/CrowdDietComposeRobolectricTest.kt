@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.CrowdDietCandidate
 import app.linkpoint.viewer.CrowdDietPlan
@@ -37,6 +38,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class CrowdDietComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private companion object {
         const val POINT_SKULL = 2

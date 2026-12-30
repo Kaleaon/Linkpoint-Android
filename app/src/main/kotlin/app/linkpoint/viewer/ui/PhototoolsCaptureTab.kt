@@ -163,13 +163,11 @@ internal fun PhototoolsCaptureTabContent(
                 } else {
                     cs.themedSurfaceTint(cs.surfaceVariant, alpha = 0.7f)
                 },
-                border = LocalLinkpointLook.current.borderStroke(
-                    if (offscreenPostEnabled) {
-                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-                    } else {
-                        cs.outlineVariant
-                    },
-                ),
+                borderColor = if (offscreenPostEnabled) {
+                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                } else {
+                    null
+                },
                 modifier = Modifier.testTag("phototools_backend_capability_chip"),
             ) {
                 Text(

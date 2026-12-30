@@ -245,7 +245,7 @@ internal fun WorldCaptureStatusBanner(
     val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
         modifier = modifier
@@ -294,7 +294,6 @@ internal fun WorldQuickTouchBanner(
     val look = LocalLinkpointLook.current
     val bannerSurface = cs.hudOverlaySurface(look)
     ThemedViewportOverlay(
-        shape = MaterialTheme.shapes.small,
         containerColor = bannerSurface,
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(

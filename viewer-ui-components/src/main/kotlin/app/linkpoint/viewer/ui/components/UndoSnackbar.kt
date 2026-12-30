@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -75,7 +76,6 @@ import kotlinx.coroutines.launch
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.AccessibilityManager as ComposeAccessibilityManager
-import app.linkpoint.viewer.host.ViewerHostStringKey
 
 /** Default 5-second Undo window for local state resets and reversible removals. */
 const val UNDO_SNACKBAR_TIMEOUT_MS: Long = 5_000L
@@ -109,7 +109,7 @@ val LocalWorldSnackbarBottomClearanceState =
  * `WorldChatBar`. Returns `0.dp` whenever the IME is open (`imeBottomInsetPx > 0`) or the host is
  * constrained to the upper tabletop pane so bottom clearance is never double-counted.
  */
-internal fun resolveLinkpointSnackbarWorldBottomClearanceDp(
+fun resolveLinkpointSnackbarWorldBottomClearanceDp(
     reportedWorldBottomClearanceDp: Dp,
     imeBottomInsetPx: Int,
     isTabletopConstrained: Boolean = false,

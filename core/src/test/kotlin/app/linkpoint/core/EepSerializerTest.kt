@@ -18,11 +18,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import kotlin.math.abs
 
 class EepSerializerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test fun skyRoundTripsThroughLlsdAndNormalizeSky() {
         val customSky = EnvironmentSerializer.withSunAngles(

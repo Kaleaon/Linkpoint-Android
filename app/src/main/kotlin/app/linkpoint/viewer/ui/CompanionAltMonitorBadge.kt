@@ -48,15 +48,15 @@ internal fun CompanionAltMonitorBadge(
     ThemedSurface(
         onClick = onOpen,
         role = ThemedSurfaceRole.BADGE,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = LocalLinkpointLook.current.cardShape,
         containerColor = if (unreadCount > 0) cs.primaryContainer else lp.hudScrim,
-        borderColor = if (unreadCount > 0) cs.primary else cs.outlineVariant,
+        borderColor = if (unreadCount > 0) cs.primary else null,
         playInteractionSound = playInteractionSound,
         modifier = Modifier
             .padding(end = 2.dp)
             .defaultMinSize(minHeight = 48.dp)
             .minimumInteractiveComponentSize()
-            .clip(MaterialTheme.shapes.extraLarge)
+            .clip(LocalLinkpointLook.current.cardShape)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 onClick(label = openLabel, action = null)
