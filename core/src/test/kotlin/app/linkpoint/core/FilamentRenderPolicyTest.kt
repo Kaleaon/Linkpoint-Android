@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.FilamentSsrQualityPlan
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
+import app.linkpoint.core.scene.OffscreenPassBudgetTier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -3294,6 +3295,73 @@ class FilamentRenderPolicyTest {
             FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
                 shadowDetail = 3,
                 deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveGodRaysSampleCount scales taps across DeviceTier, thermal pressure, and budget tier`() {
+        assertEquals(
+            12,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            8,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.STANDARD,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            8,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = true,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            8,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.BALANCED,
+            ),
+        )
+        assertEquals(
+            6,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = true,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            6,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.CONSERVE,
+            ),
+        )
+        assertEquals(
+            6,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
             ),
         )
     }

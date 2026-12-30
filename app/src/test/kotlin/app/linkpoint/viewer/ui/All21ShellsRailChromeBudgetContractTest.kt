@@ -5,12 +5,14 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+import kotlin.math.ceil
 
 /**
  * Parameterized rail chrome budget contract suite covering all 21 [NavChrome] shells across
@@ -107,9 +109,10 @@ class All21ShellsRailChromeBudgetContractTest(
                 )
                 val minHeader = if (mergeHeaderIntoRail) baseHeader else SHELL_FIT_RAIL_MIN_HEADER_HEIGHT
                 val safeScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+                val cappedScale = safeScale.coerceAtMost(LCARS_ELBOW_LABEL_MAX_FONT_SCALE)
                 val expectedBadgeHeight = maxOf(
                     LCARS_RAIL_MERGED_BADGE_HEIGHT,
-                    (LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP * safeScale).dp +
+                    ceil(LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP * cappedScale).dp +
                         (LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING * 2),
                 )
                 ShellRailBudgetSpec(
@@ -1271,12 +1274,12 @@ class All21ShellsRailChromeBudgetContractTest(
                 val merged20 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 2.0f)
                 assertEquals(72.dp, merged10.baseHeaderHeight)
                 assertEquals(72.dp, merged10.minHeaderHeight)
-                assertEquals(80.dp, merged15.baseHeaderHeight)
-                assertEquals(80.dp, merged15.minHeaderHeight)
-                assertEquals(88.dp, merged20.baseHeaderHeight)
-                assertEquals(88.dp, merged20.minHeaderHeight)
+                assertEquals(78.dp, merged15.baseHeaderHeight)
+                assertEquals(78.dp, merged15.minHeaderHeight)
+                assertEquals(78.dp, merged20.baseHeaderHeight)
+                assertEquals(78.dp, merged20.minHeaderHeight)
 
-                // Large Type (22.sp labelSmall line height): 26/37/48dp badge + 4dp gap + 48dp trigger.
+                // Large Type (22.sp labelSmall line height), capped at 1.35x: 26/34/34dp badge + 4dp gap + 48dp trigger.
                 assertEquals(
                     78.dp,
                     resolveLcarsRailBaseHeaderHeight(
@@ -1286,7 +1289,7 @@ class All21ShellsRailChromeBudgetContractTest(
                     ),
                 )
                 assertEquals(
-                    89.dp,
+                    86.dp,
                     resolveLcarsRailBaseHeaderHeight(
                         mergeHeaderIntoRail = true,
                         effectiveFontScale = 1.5f,
@@ -1294,7 +1297,7 @@ class All21ShellsRailChromeBudgetContractTest(
                     ),
                 )
                 assertEquals(
-                    100.dp,
+                    86.dp,
                     resolveLcarsRailBaseHeaderHeight(
                         mergeHeaderIntoRail = true,
                         effectiveFontScale = 2.0f,
@@ -1314,7 +1317,7 @@ class All21ShellsRailChromeBudgetContractTest(
                 }
                 for (invalidLineHeight in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0f, -12f)) {
                     assertEquals(
-                        80.dp,
+                        78.dp,
                         resolveLcarsRailBaseHeaderHeight(
                             mergeHeaderIntoRail = true,
                             effectiveFontScale = 1.5f,
