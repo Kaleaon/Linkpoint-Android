@@ -436,7 +436,12 @@ class NavigationAndSplitCockpitTest {
         assertTrue(destSrc.contains("fun OfflineGridScreen("))
         assertTrue(destSrc.contains("fun GridConsoleScreen("))
 
-        val moreSrc = uiSource("MoreScreens.kt")
+        val moreSrc = listOf(
+            "MoreScreens.kt",
+            "MoreHubTileGrid.kt",
+            "MetroMoreTileGrid.kt",
+            "MoreUtilityRoutes.kt",
+        ).joinToString("\n") { uiSource(it) }
         assertTrue(moreSrc.contains("MoreScreen.TRANSACTIONS"))
         assertTrue(moreSrc.contains("MoreScreen.PLACES"))
         assertTrue(moreSrc.contains("MoreScreen.OFFLINE_GRID"))

@@ -111,7 +111,12 @@ class PeopleHubAndBadgesTest {
         assertEquals(listOf("FRIENDS", "NEARBY", "GROUPS", "RECENT", "CONTACTS"), PeopleHubTab.entries.map { it.name })
         assertTrue(SplitCockpitPane.entries.any { it.name == "PEOPLE" })
         assertFalse(SplitCockpitPane.entries.any { it.name == "RADAR" })
-        val moreSrc = File(uiDir(), "ui/MoreScreens.kt").readText()
+        val moreSrc = listOf(
+            "ui/MoreScreens.kt",
+            "ui/MoreHubTileGrid.kt",
+            "ui/MetroMoreTileGrid.kt",
+            "ui/MoreUtilityRoutes.kt",
+        ).joinToString("\n") { File(uiDir(), it).readText() }
         assertTrue("MoreScreen.GROUPS" in moreSrc)
         assertFalse("MoreScreen.CONTACTS" in moreSrc)
     }

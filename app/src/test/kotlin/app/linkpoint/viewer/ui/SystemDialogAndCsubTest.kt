@@ -1054,8 +1054,8 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_MUTE_LIST to "app/linkpoint/viewer/ui/BlockedListScreen.kt",
             ScreenSubViewRegistry.SCREEN_SEARCH to "app/linkpoint/viewer/ui/GridSearchScreen.kt",
             ScreenSubViewRegistry.SCREEN_SETTINGS to "app/linkpoint/viewer/ui/SettingsScreen.kt",
-            ScreenSubViewRegistry.SCREEN_CACHE to "app/linkpoint/viewer/ui/MoreScreens.kt",
-            ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreScreens.kt",
+            ScreenSubViewRegistry.SCREEN_CACHE to "app/linkpoint/viewer/ui/MoreUtilityRoutes.kt",
+            ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreUtilityRoutes.kt",
             ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/OfflineGridScreen.kt",
             ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/GridConsoleScreen.kt",
         )

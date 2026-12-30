@@ -284,6 +284,9 @@ class DeveloperSettingsTest {
         val perfOverlaySrc = readAppSources("src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt")
         val moreSrc = readAppSources(
             "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreHubTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MetroMoreTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreUtilityRoutes.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt",
         )
