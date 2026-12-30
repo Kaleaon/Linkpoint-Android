@@ -1854,6 +1854,11 @@
     <string name="settings_graphics_preset_ultra">最高</string>
     <string name="settings_graphics_progressive_avatar_summary">自分のアバター、近くの住民、装着品を周囲の風景より優先して読み込みます</string>
     <string name="settings_graphics_progressive_avatar_title">アバターの段階的読み込み</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">ステップ間隔</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">描画距離を2倍にする各ステップの間隔（5秒〜30秒）</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d秒</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">ログインやテレポート時に32mから開始し、目標の描画距離まで段階的に2倍にします</string>
+    <string name="settings_graphics_progressive_draw_distance_title">段階的な描画距離の拡大</string>
     <string name="settings_graphics_section_aurora_shaders">オーロラ大気とシェーダー</string>
     <string name="settings_graphics_section_custom">カスタムグラフィック設定</string>
     <string name="settings_graphics_section_quality_speed">品質と速度 (低〜ウルトラ)</string>

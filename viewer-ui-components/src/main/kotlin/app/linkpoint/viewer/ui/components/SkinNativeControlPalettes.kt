@@ -122,10 +122,38 @@ fun resolveOrbitalRadioColors(
 fun resolveOrbitalSliderThumbColors(
     resolved: ResolvedLook,
     specularHighlight: Color,
-): OrbitalSliderThumbColors = OrbitalSliderThumbColors(
-    fill = resolved.controlTrackOn,
-    border = specularHighlight.copy(alpha = 0.85f),
-)
+    activeTrack: Color = resolved.controlTrackOn,
+): OrbitalSliderThumbColors {
+    val preferred = specularHighlight.copy(alpha = 1f)
+    val backgrounds = listOf(resolved.controlTrackOn, activeTrack)
+        .map { it.copy(alpha = 1f) }
+        .distinct()
+    val border = if (backgrounds.size == 1) {
+        ColorContrast.bestOnColor(
+            container = backgrounds.first(),
+            preferred = preferred,
+            alternate = resolved.controlThumbOn,
+            minRatio = resolved.chromeFloor,
+        )
+    } else {
+        val alternate = resolved.controlThumbOn.copy(alpha = 1f)
+        when {
+            backgrounds.all { bg -> ColorContrast.contrastRatio(preferred, bg) >= resolved.chromeFloor } -> preferred
+
+            backgrounds.all { bg -> ColorContrast.contrastRatio(alternate, bg) >= resolved.chromeFloor } -> alternate
+
+            else -> ColorContrast.ensureMinContrastAgainstAll(
+                fg = preferred,
+                backgrounds = backgrounds,
+                minRatio = resolved.chromeFloor,
+            )
+        }
+    }
+    return OrbitalSliderThumbColors(
+        fill = resolved.controlTrackOn,
+        border = border,
+    )
+}
 
 fun resolveStargateSwitchColors(
     colorScheme: ColorScheme,
@@ -374,18 +402,18 @@ private fun resolveLcarsDisabledFill(
     val minRatio = ColorContrast.chromeFloor(highContrast)
     fun borderFeasible(candidateFill: Color): Boolean {
         val backgrounds = listOf(candidateFill) + parentSurfaceEnvelope
-        return backgrounds.all { ColorContrast.contrastRatio(Color.White, it) >= minRatio } ||
-            backgrounds.all { ColorContrast.contrastRatio(Color.Black, it) >= minRatio }
+        return backgrounds.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= minRatio } ||
+            backgrounds.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= minRatio }
     }
     if (borderFeasible(baseMutedFill)) {
         return baseMutedFill
     }
-    val whiteClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(Color.White, it) >= minRatio }
-    val blackClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(Color.Black, it) >= minRatio }
+    val whiteClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= minRatio }
+    val blackClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= minRatio }
     val fallbackAnchor = when {
-        whiteClearsParents -> Color.Black
-        blackClearsParents -> Color.White
-        else -> Color.Black
+        whiteClearsParents -> ColorContrast.BLACK
+        blackClearsParents -> ColorContrast.WHITE
+        else -> ColorContrast.BLACK
     }
     val clampTarget = if (borderFeasible(cardSurfaceOpaque)) cardSurfaceOpaque else fallbackAnchor
     if (!borderFeasible(clampTarget)) {

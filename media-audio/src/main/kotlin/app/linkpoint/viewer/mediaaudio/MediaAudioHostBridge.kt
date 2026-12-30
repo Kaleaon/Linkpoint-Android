@@ -56,6 +56,8 @@ enum class MediaAudioStringKey(
     NOTIF_CHANNEL_PRIVATE_IM_NAME("Private IMs"),
     NOTIF_CHANNEL_RADAR_ALERTS_DESC("Avatar arrivals and departures detected by Radar while Linkpoint is in the background"),
     NOTIF_CHANNEL_RADAR_ALERTS_NAME("Radar Presence"),
+    NOTIF_CHANNEL_SCHEDULED_GROUP_NOTICES_DESC("Offline reminders for scheduled group notices ready to send after reconnecting"),
+    NOTIF_CHANNEL_SCHEDULED_GROUP_NOTICES_NAME("Scheduled Group Notices"),
     NOTIF_CHANNEL_VIP_FRIEND_IM_DESC("Direct instant messages from starred VIP friends that can break through Do Not Disturb"),
     NOTIF_CHANNEL_VIP_FRIEND_IM_NAME("VIP Friend IMs"),
     NOTIF_CHANNEL_WORLD_ALERTS_DESC("Teleport lures, friend requests, group invites, script dialogs, and simulator alerts while Linkpoint is in the background"),

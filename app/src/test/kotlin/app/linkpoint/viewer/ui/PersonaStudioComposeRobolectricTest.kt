@@ -48,7 +48,20 @@ class PersonaStudioComposeRobolectricTest {
     private fun prepareConnectedHost(): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        // Roleplay personas are account-scoped: save/activate/delete only
+        // take effect inside a connected scope for the current avatar on
+        // the active grid. Setting CONNECTED alone left these tests
+        // depending on whatever scope a previous suite established on the
+        // shared host. Establish a fresh scope the way production does
+        // (selfId + CONNECTED, then explicit load); a new avatar id per
+        // test also guarantees an empty persona list, which every test
+        // here asserts exactly.
+        val avatarId = UUID.randomUUID()
+        val selfIdField = host.session.javaClass.getDeclaredField("agentIdBacking")
+        selfIdField.isAccessible = true
+        selfIdField.set(host.session, avatarId)
         setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+        host.loadRoleplayPersonasForAvatar(avatarId)
         return host
     }
 

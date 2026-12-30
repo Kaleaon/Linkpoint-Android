@@ -120,6 +120,30 @@ internal fun resolveProjectedWorldLabelFrameStyle(
             )
         }
 
+        look.isCommandPromptChrome -> {
+            val nameplateFill = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha)
+            val hoverFill = colorScheme.surfaceContainer.copy(alpha = hoverAlpha)
+            val rawBorder = (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+            val borderAlpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f
+            val borderColor = resolveProjectedOverlayBorderColor(
+                rawBorder = rawBorder,
+                backgrounds = resolveProjectedOverlayBackdropEnvelope(nameplateFill) +
+                    resolveProjectedOverlayBackdropEnvelope(hoverFill),
+                minRatio = look.chromeFloor,
+            ).copy(alpha = borderAlpha)
+            ProjectedWorldLabelFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.ROUNDED,
+                nameplateFill = nameplateFill,
+                hoverFill = hoverFill,
+                borderColor = borderColor,
+                borderWidthDp = look.viewportOverlayBorder?.width ?: look.controlBorderWidth,
+                chamferCutDp = 0.dp,
+                bubbleCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp),
+                nameplateCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 18.dp),
+                hoverCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 16.dp),
+            )
+        }
+
         layout.isSharpCorners -> {
             val nameplateFill = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha)
             val hoverFill = colorScheme.surfaceContainer.copy(alpha = hoverAlpha)

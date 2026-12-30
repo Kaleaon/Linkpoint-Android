@@ -41,6 +41,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -1913,8 +1915,8 @@ class RlvaSharedFolderAndVisionTest {
                 assertFalse("firstDetachAll must be false", firstDetachAll)
                 assertEquals(
                     listOf(
-                        prop1Id to 0,
-                        prop2Id to 0,
+                        prop1Id to Messages.ATTACHMENT_ADD_FLAG,
+                        prop2Id to Messages.ATTACHMENT_ADD_FLAG,
                     ),
                     items,
                 )
@@ -1942,6 +1944,481 @@ class RlvaSharedFolderAndVisionTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun `shared attach multi-item unknown-point batch keeps both items on shared default point and detaches pre-existing unlocked items on confirm`(): Unit = runBlocking {
+        val cofId = UUID(0, 165)
+        val rlvRootId = UUID(0, 166)
+        val outfitsId = UUID(0, 167)
+        val propsId = UUID(0, 168)
+
+        val oldPropId = UUID(77, 1)
+        val tempPropId = UUID(77, 2)
+        val prop1Id = UUID(77, 3)
+        val prop2Id = UUID(77, 4)
+        val sharedDefaultPoint = 6 // Right Hand
+
+        val multiRezzed = java.util.concurrent.CopyOnWriteArrayList<Pair<Boolean, List<Pair<UUID, Int>>>>()
+        val detachedLocalIds = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val grid = MockGrid().apply {
+            onUdpPacket = { pkt ->
+                when (pkt.messageId) {
+                    Msg.RezMultipleAttachmentsFromInv -> multiRezzed += decodeRezMultipleAttachmentsFromInv(pkt.body)
+
+                    Msg.ObjectDetach -> {
+                        val reader = app.linkpoint.core.net.WireReader(pkt.body)
+                        val _ = reader.uuid() // AgentID
+                        val _ = reader.uuid() // SessionID
+                        val count = reader.u8()
+                        repeat(count) {
+                            detachedLocalIds += reader.u32()
+                        }
+                    }
+                }
+            }
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(propsId, outfitsId, "Props", typeDefault = -1),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(78, 1), cofId, "Old Prop", assetType = 24, invType = 6, assetId = oldPropId),
+            )
+            extraFolderItems[propsId] = listOf(
+                MockGrid.MockInventoryItemSpec(prop1Id, propsId, "Prop One", assetType = 6, invType = 6, assetId = UUID(78, 3)),
+                MockGrid.MockInventoryItemSpec(prop2Id, propsId, "Prop Two", assetType = 6, invType = 6, assetId = UUID(78, 4)),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-multi-unknown-confirm-detach-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                session.setRlvaEnabled(true)
+
+                val selfId = session.selfId!!
+                val selfLocalId = kotlinx.coroutines.withTimeout(5_000L) {
+                    session.scene.revision
+                        .map { session.scene.findByFullId(selfId)?.localId }
+                        .first { it != null }!!
+                }
+                // Pre-existing non-temporary attachment and temporary attachment on the same point.
+                val oldPropLocalId = 501L
+                val tempPropLocalId = 502L
+                session.scene.putForTest(
+                    app.linkpoint.core.scene.SimObject(
+                        localId = oldPropLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = sharedDefaultPoint,
+                        attachItemId = oldPropId,
+                    ),
+                )
+                session.scene.putForTest(
+                    app.linkpoint.core.scene.SimObject(
+                        localId = tempPropLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = sharedDefaultPoint,
+                        attachItemId = tempPropId,
+                        updateFlags = app.linkpoint.core.scene.SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                session.reconcileAttachmentLifecycle()
+
+                val relayId = UUID.randomUUID()
+                grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Props=force,getinvworn:Outfits=126")
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 126") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == 126 }?.second
+                }
+
+                assertEquals(1, multiRezzed.size)
+                val (firstDetachAll, items) = multiRezzed.single()
+                assertFalse("firstDetachAll must be false", firstDetachAll)
+                assertEquals(
+                    listOf(
+                        prop1Id to Messages.ATTACHMENT_ADD_FLAG,
+                        prop2Id to Messages.ATTACHMENT_ADD_FLAG,
+                    ),
+                    items,
+                )
+                assertTrue("Pre-existing attachment must not detach before simulator confirms discovered point", detachedLocalIds.isEmpty())
+
+                // Simulator confirms prop1 on sharedDefaultPoint via real ObjectUpdate -> oldProp detaches; tempProp is untouched.
+                session.scene.process(
+                    app.linkpoint.core.net.Received(
+                        Msg.ObjectUpdate,
+                        encodeTestAttachmentObjectUpdate(
+                            localId = 503L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = sharedDefaultPoint,
+                            attachItemId = prop1Id,
+                        ),
+                    ),
+                )
+                session.reconcileAttachmentLifecycle()
+
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "ObjectDetach for oldProp") {
+                    detachedLocalIds.takeIf { oldPropLocalId in it }
+                }
+                assertEquals(listOf(oldPropLocalId), detachedLocalIds.toList())
+
+                // Simulator confirms prop2 on the same sharedDefaultPoint -> point already cleared, prop1 stays attached.
+                session.scene.process(
+                    app.linkpoint.core.net.Received(
+                        Msg.ObjectUpdate,
+                        encodeTestAttachmentObjectUpdate(
+                            localId = 504L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = sharedDefaultPoint,
+                            attachItemId = prop2Id,
+                        ),
+                    ),
+                )
+                session.reconcileAttachmentLifecycle()
+                assertEquals("Second batch item on same point must not trigger additional detach", listOf(oldPropLocalId), detachedLocalIds.toList())
+
+                val cofTargets = kotlinx.coroutines.withTimeout(5_000L) {
+                    session.inventory
+                        .map { inv -> inv.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet() }
+                        .first { oldPropId !in it && prop1Id in it && prop2Id in it }
+                }
+                assertEquals(setOf(prop1Id, prop2Id), cofTargets)
+
+                val worn = session.wornItemIdsSnapshot()
+                assertTrue("First batch item must remain worn", prop1Id in worn)
+                assertTrue("Second batch item must remain worn", prop2Id in worn)
+                assertFalse("Pre-existing unlocked item must be removed from worn set", oldPropId in worn)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `shared attach multi-item unknown-point batch preserves RLVa-locked pre-existing attachment on discovered point`(): Unit = runBlocking {
+        val cofId = UUID(0, 175)
+        val rlvRootId = UUID(0, 176)
+        val outfitsId = UUID(0, 177)
+        val propsId = UUID(0, 178)
+
+        val lockedPropId = UUID(79, 1)
+        val lockedFullId = UUID(79, 10)
+        val prop1Id = UUID(79, 2)
+        val prop2Id = UUID(79, 3)
+        val sharedDefaultPoint = 6 // Right Hand
+
+        val multiRezzed = java.util.concurrent.CopyOnWriteArrayList<Pair<Boolean, List<Pair<UUID, Int>>>>()
+        val detachedLocalIds = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val detachedInvIds = java.util.concurrent.CopyOnWriteArrayList<UUID>()
+        val grid = MockGrid().apply {
+            onUdpPacket = { pkt ->
+                when (pkt.messageId) {
+                    Msg.RezMultipleAttachmentsFromInv -> multiRezzed += decodeRezMultipleAttachmentsFromInv(pkt.body)
+
+                    Msg.ObjectDetach -> {
+                        val reader = app.linkpoint.core.net.WireReader(pkt.body)
+                        val _ = reader.uuid()
+                        val _ = reader.uuid()
+                        val count = reader.u8()
+                        repeat(count) { detachedLocalIds += reader.u32() }
+                    }
+
+                    Msg.DetachAttachmentIntoInv -> {
+                        val reader = app.linkpoint.core.net.WireReader(pkt.body)
+                        val _ = reader.uuid()
+                        detachedInvIds += reader.uuid()
+                    }
+                }
+            }
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(propsId, outfitsId, "Props", typeDefault = -1),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(80, 10), cofId, "Locked Cuff", assetType = 24, invType = 6, assetId = lockedPropId),
+            )
+            extraFolderItems[propsId] = listOf(
+                MockGrid.MockInventoryItemSpec(prop1Id, propsId, "Prop One", assetType = 6, invType = 6, assetId = UUID(80, 11)),
+                MockGrid.MockInventoryItemSpec(prop2Id, propsId, "Prop Two", assetType = 6, invType = 6, assetId = UUID(80, 12)),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-multi-unknown-locked-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                session.setRlvaEnabled(true)
+
+                val selfId = session.selfId!!
+                val selfLocalId = kotlinx.coroutines.withTimeout(5_000L) {
+                    session.scene.revision
+                        .map { session.scene.findByFullId(selfId)?.localId }
+                        .first { it != null }!!
+                }
+                session.scene.putForTest(
+                    app.linkpoint.core.scene.SimObject(
+                        localId = 601L,
+                        fullId = lockedFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = sharedDefaultPoint,
+                        attachItemId = lockedPropId,
+                    ),
+                )
+                session.reconcileAttachmentLifecycle()
+                val _ = session.rlva.processCommand(lockedFullId, "Locked Cuff", "@detach=n")
+
+                val relayId = UUID.randomUUID()
+                grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Props=force,getinvworn:Outfits=127")
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 127") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == 127 }?.second
+                }
+
+                assertEquals(1, multiRezzed.size)
+                val (firstDetachAll, items) = multiRezzed.single()
+                assertFalse("firstDetachAll must be false", firstDetachAll)
+                assertEquals(
+                    listOf(
+                        prop1Id to Messages.ATTACHMENT_ADD_FLAG,
+                        prop2Id to Messages.ATTACHMENT_ADD_FLAG,
+                    ),
+                    items,
+                )
+
+                // Simulator confirms both batch items on the locked item's point via real ObjectUpdate packets.
+                session.scene.process(
+                    app.linkpoint.core.net.Received(
+                        Msg.ObjectUpdate,
+                        encodeTestAttachmentObjectUpdate(
+                            localId = 602L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = sharedDefaultPoint,
+                            attachItemId = prop1Id,
+                        ),
+                    ),
+                )
+                session.scene.process(
+                    app.linkpoint.core.net.Received(
+                        Msg.ObjectUpdate,
+                        encodeTestAttachmentObjectUpdate(
+                            localId = 603L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = sharedDefaultPoint,
+                            attachItemId = prop2Id,
+                        ),
+                    ),
+                )
+                session.reconcileAttachmentLifecycle()
+
+                assertTrue("Locked pre-existing attachment must not be detached via ObjectDetach", detachedLocalIds.isEmpty())
+                assertTrue("Locked pre-existing attachment must not be detached via DetachAttachmentIntoInv", detachedInvIds.isEmpty())
+
+                val worn = session.wornItemIdsSnapshot()
+                assertTrue("Locked pre-existing attachment must remain worn", lockedPropId in worn)
+                assertTrue("First batch item must remain worn", prop1Id in worn)
+                assertTrue("Second batch item must remain worn", prop2Id in worn)
+
+                val cofTargets = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertEquals(setOf(lockedPropId, prop1Id, prop2Id), cofTargets)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `simulator detach during active pendingOptimisticCofAdds removes stale COF link`(): Unit = runBlocking {
+        val cofId = UUID(0, 185)
+        val rlvRootId = UUID(0, 186)
+        val outfitsId = UUID(0, 187)
+        val propsId = UUID(0, 188)
+
+        val prop1Id = UUID(85, 1)
+        val prop2Id = UUID(85, 2)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(propsId, outfitsId, "Props", typeDefault = -1),
+            )
+            extraFolderItems[propsId] = listOf(
+                MockGrid.MockInventoryItemSpec(prop1Id, propsId, "Prop One", assetType = 6, invType = 6, assetId = UUID(86, 1)),
+                MockGrid.MockInventoryItemSpec(prop2Id, propsId, "Prop Two", assetType = 6, invType = 6, assetId = UUID(86, 2)),
+            )
+        }
+
+        val enteredSync = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseSync = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val deletedLinkIds = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun purgeFolder(folderId: String): Boolean = true
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean {
+                val _ = deletedLinkIds.add(itemId)
+                return true
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(
+                folderId: String,
+                targetId: String,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String = UUID.randomUUID().toString()
+
+            override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
+                val _ = enteredSync.complete(Unit)
+                releaseSync.await()
+                return links.map { UUID.randomUUID().toString() }
+            }
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-early-detach-cof-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.regionTransitionAttachmentGraceMs = 50L
+                session.connect(login)
+                session.setRlvaEnabled(true)
+                kotlinx.coroutines.withTimeout(5_000L) {
+                    while (session.attachmentStateReconciler.hasActiveRegionTransition()) {
+                        delay(10L)
+                    }
+                }
+
+                val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource())
+                ViewerSession::class.java.getDeclaredField("inventoryRepoOverrideForTest").apply { isAccessible = true }.set(session, repo)
+
+                val selfId = session.selfId!!
+                val selfLocalId = kotlinx.coroutines.withTimeout(5_000L) {
+                    session.scene.revision
+                        .map { session.scene.findByFullId(selfId)?.localId }
+                        .first { it != null }!!
+                }
+
+                session.rlvaCofSyncTimeoutMs = 5_000L
+                val relayId = UUID.randomUUID()
+                grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Props=force,getinvworn:Outfits=128")
+                kotlinx.coroutines.withTimeout(5_000L) { enteredSync.await() }
+
+                assertTrue("prop1Id must be in pendingOptimisticCofAdds while COF sync is in flight", session.attachmentStateReconciler.isPendingOptimisticCofAdd(prop1Id))
+
+                // Simulator attaches prop1 then immediately detaches it before createLinks writes the COF link.
+                val prop1LocalId = 701L
+                session.scene.process(
+                    app.linkpoint.core.net.Received(
+                        Msg.ObjectUpdate,
+                        encodeTestAttachmentObjectUpdate(
+                            localId = prop1LocalId,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = prop1Id,
+                        ),
+                    ),
+                )
+                session.scene.process(
+                    app.linkpoint.core.net.Received(
+                        Msg.KillObject,
+                        app.linkpoint.core.net.WireWriter().u8(1).u32(prop1LocalId).toByteArray(),
+                    ),
+                )
+                session.reconcileAttachmentLifecycle()
+
+                // Release the in-flight COF add; the enqueued COF removal must clean up prop1Id.
+                val _ = releaseSync.complete(Unit)
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel 128") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == 128 }?.second
+                }
+                val cofTargets = kotlinx.coroutines.withTimeout(5_000L) {
+                    session.inventory
+                        .map { inv -> inv.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet() }
+                        .first { prop1Id !in it && prop2Id in it }
+                }
+                assertEquals(setOf(prop2Id), cofTargets)
+                assertTrue("Early simulator detach must delete the stale COF link", deletedLinkIds.isNotEmpty())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun encodeTestAttachmentObjectUpdate(
+        localId: Long,
+        fullId: UUID,
+        parentId: Long,
+        attachmentPoint: Int,
+        attachItemId: UUID,
+    ): ByteArray {
+        val p = attachmentPoint and 0x7F
+        val stateByte = ((p and 0x0F) shl 4) or ((p and 0xF0) shr 4)
+        return app.linkpoint.core.net.WireWriter()
+            .u64(0L).u16(0)
+            .u8(1)
+            .u32(localId).u8(stateByte)
+            .uuid(fullId).u32(0L)
+            .u8(app.linkpoint.core.scene.PCode.PRIM).u8(3).u8(0)
+            .vec3(0.5f, 0.5f, 0.5f)
+            .bin1(ByteArray(0))
+            .u32(parentId)
+            .u32(0L)
+            .u8(0x10).u8(1)
+            .u16(0).u16(0)
+            .u8(100).u8(100)
+            .u8(0).u8(0)
+            .u8(0).u8(0).u8(0)
+            .u8(0).u8(0)
+            .u8(0).u8(0)
+            .u16(0).u16(0).u16(0)
+            .bin2(ByteArray(0)).bin1(ByteArray(0))
+            .str2("AttachItemID STRING RW DS $attachItemId").bin2(ByteArray(0))
+            .str1("").bytes(ByteArray(4)).str1("")
+            .bin1(ByteArray(0))
+            .bin1(ByteArray(0))
+            .uuid(Messages.NULL_UUID).uuid(Messages.NULL_UUID).f32(0f).u8(0).f32(0f)
+            .u8(0).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+            .toByteArray()
     }
 
     @Test

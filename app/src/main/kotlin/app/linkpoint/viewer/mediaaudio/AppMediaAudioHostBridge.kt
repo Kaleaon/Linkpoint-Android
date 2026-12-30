@@ -69,6 +69,8 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.NOTIF_CHANNEL_PRIVATE_IM_NAME -> R.string.notif_channel_private_im_name
             MediaAudioStringKey.NOTIF_CHANNEL_RADAR_ALERTS_DESC -> R.string.notif_channel_radar_alerts_desc
             MediaAudioStringKey.NOTIF_CHANNEL_RADAR_ALERTS_NAME -> R.string.notif_channel_radar_alerts_name
+            MediaAudioStringKey.NOTIF_CHANNEL_SCHEDULED_GROUP_NOTICES_DESC -> R.string.notif_channel_scheduled_group_notices_desc
+            MediaAudioStringKey.NOTIF_CHANNEL_SCHEDULED_GROUP_NOTICES_NAME -> R.string.notif_channel_scheduled_group_notices_name
             MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_DESC -> R.string.notif_channel_vip_friend_im_desc
             MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_NAME -> R.string.notif_channel_vip_friend_im_name
             MediaAudioStringKey.NOTIF_CHANNEL_WORLD_ALERTS_DESC -> R.string.notif_channel_world_alerts_desc
