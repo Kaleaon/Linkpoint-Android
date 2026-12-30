@@ -768,7 +768,6 @@
     <string name="radar_action_derender">临时隐藏</string>
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>
-    <string name="radar_action_moderation">管理</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
     <string name="radar_always_render_toggle_enable">始终渲染</string>
     <string name="radar_always_render_toggle_enable_cd">始终以完整细节渲染 %1$s</string>
@@ -843,7 +842,6 @@
     <string name="region_restart_from_my_landmarks">来自我的地标</string>
     <string name="region_restart_landmark_fallback_name">地标</string>
     <string name="region_restart_landmark_selector_cd">选择已保存的地标目的地</string>
-    <string name="region_restart_remaining">剩余</string>
     <string name="region_restart_stay">留下来</string>
     <string name="region_restart_teleport_home">托运回家</string>
     <string name="region_restart_teleport_landmark">传送至地标</string>
