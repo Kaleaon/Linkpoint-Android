@@ -130,7 +130,9 @@ fun LoginCardShell(
 
         CardStyle.RULE -> {
             Column(modifier = modifier) {
-                if (look.loginHeaderStyle != LoginHeaderStyle.ART_DECO_RULE) {
+                if (look.loginHeaderStyle != LoginHeaderStyle.ART_DECO_RULE &&
+                    look.loginHeaderStyle != LoginHeaderStyle.SWISS_GRID_RULE
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
