@@ -1506,7 +1506,7 @@ internal class MeshSliceDownloader(
             throw e
         } catch (e: Throwable) {
             telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
-            telemetry.recordHttpError()
+            telemetry.recordHttpTransportError(e)
             throw e
         } finally {
             telemetry.endHttpRequest()
@@ -1523,7 +1523,7 @@ internal class MeshSliceDownloader(
 
     private fun ensureOkOrThrow(id: UUID, response: HttpResponse) {
         if (response.ok) return
-        telemetry.recordHttpError()
+        telemetry.recordHttpStatusError(response.status)
         val statusEx = HttpStatusException(response.status, "Mesh $id: HTTP ${response.status}")
         if (response.status == 503 || response.status == 429) {
             val retryDelay = parseRetryAfterMs(response.header("Retry-After"), clock())

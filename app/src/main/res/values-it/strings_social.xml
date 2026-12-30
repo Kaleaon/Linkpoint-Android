@@ -846,7 +846,6 @@
     <string name="radar_action_derender">Nascondi</string>
     <string name="radar_action_estate_ban">Escludi dalla tenuta</string>
     <string name="radar_action_freeze">Blocca</string>
-    <string name="radar_action_moderation">Moderazione</string>
     <string name="radar_action_mute_owner">Silenzia proprietario</string>
     <string name="radar_always_render_toggle_enable">Renderizza sempre</string>
     <string name="radar_always_render_toggle_enable_cd">Renderizza sempre %1$s con tutti i dettagli</string>
@@ -929,7 +928,6 @@
     <string name="region_restart_from_my_landmarks">Dai Miei Segnaposto</string>
     <string name="region_restart_landmark_fallback_name">Segnaposto</string>
     <string name="region_restart_landmark_selector_cd">Seleziona destinazione segnaposto salvato</string>
-    <string name="region_restart_remaining">rimanenti</string>
     <string name="region_restart_stay">RESTA</string>
     <string name="region_restart_teleport_home">TELETRASPORTO A CASA</string>
     <string name="region_restart_teleport_landmark">Teletrasporta al segnaposto</string>

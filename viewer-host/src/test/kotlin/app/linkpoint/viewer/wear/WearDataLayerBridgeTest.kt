@@ -1519,7 +1519,7 @@ class WearDataLayerBridgeTest {
         assertEquals("Resident", hideNamesSnap.offers[3].detailLabel)
         assertEquals("Resident", hideNamesSnap.offers[4].fromName)
         assertEquals("Teleport me to Morris (42, 99, 22)", hideNamesSnap.offers[4].messagePreview)
-        assertEquals("Squad Chat", hideNamesSnap.offers[5].fromName)
+        assertEquals("Conference", hideNamesSnap.offers[5].fromName)
         assertEquals("Resident", hideNamesSnap.offers[5].detailLabel)
 
         // RLVa @showloc redacts location details in lure and teleport request previews.

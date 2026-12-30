@@ -275,10 +275,11 @@ class RecursiveOutfitSyncRobolectricTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun drainPendingLookbookJobs(host: ViewerHost) {
-        val lockField = ViewerHost::class.java.getDeclaredField("lookbookWriteJobsLock").apply { isAccessible = true }
-        val jobsField = ViewerHost::class.java.getDeclaredField("pendingLookbookWriteJobsByAccount").apply { isAccessible = true }
-        val lock = lockField.get(host)!!
-        val map = jobsField.get(host) as Map<String, Set<Job>>
+        val domain = ViewerHost::class.java.getDeclaredField("inventoryAppearanceDomain").apply { isAccessible = true }.get(host)
+        val lockField = domain.javaClass.getDeclaredField("lookbookWriteJobsLock").apply { isAccessible = true }
+        val jobsField = domain.javaClass.getDeclaredField("pendingLookbookWriteJobsByAccount").apply { isAccessible = true }
+        val lock = lockField.get(domain)!!
+        val map = jobsField.get(domain) as Map<String, Set<Job>>
         val snapshot = synchronized(lock) { map.values.flatten() }
         runBlocking {
             for (job in snapshot) {
@@ -594,7 +595,9 @@ class RecursiveOutfitSyncRobolectricTest {
         searchBackend.signal.awaitCondition(timeoutMs = 5_000L, what = "AppSearch outfit index sync") {
             val docs = searchBackend.outfitDocsFor(agniScope.accountKey)
             val names = docs.mapNotNull { it.getPropertyString("name") }.toSet()
-            names == setOf("Daily Casual", "Evening Gown")
+            // Partial and full loads have the same names but different item counts.
+            names == setOf("Daily Casual", "Evening Gown") &&
+                docs.singleOrNull { it.getPropertyString("name") == "Evening Gown" }?.getPropertyLong("itemCount") == 3L
         }
 
         val indexedOutfits = searchBackend.outfitDocsFor(agniScope.accountKey)
