@@ -518,7 +518,6 @@ internal fun ChangeThumbnailSheet(
     onConfirmUpload: (suspend (quote: AssetUploadQuote, j2cBytes: ByteArray) -> AssetUploadResult)? = null,
     onUpdateThumbnail: (suspend (UUID?) -> Boolean)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val connState by host.session.state.collectAsStateWithLifecycle()
@@ -741,6 +740,7 @@ internal fun ChangeThumbnailSheet(
         modifier = Modifier.testTag("change_thumbnail_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
@@ -760,7 +760,7 @@ internal fun ChangeThumbnailSheet(
                 Text(
                     text = stringResource(R.string.thumbnail_sheet_title, target.name),
                     style = MaterialTheme.typography.titleLarge,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -781,7 +781,7 @@ internal fun ChangeThumbnailSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.thumbnail_sheet_close_cd),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -820,7 +820,7 @@ internal fun ChangeThumbnailSheet(
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (inlineIsError) cs.error else cs.primary,
+                        color = if (inlineIsError) contentCs.error else contentCs.primary,
                     )
                 }
             }
@@ -925,7 +925,7 @@ internal fun ChangeThumbnailSheet(
                     Text(
                         text = stringResource(R.string.thumbnail_sheet_clear_action),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (clearEnabled) cs.error else cs.onSurfaceVariant,
+                        color = if (clearEnabled) contentCs.error else contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -1118,6 +1118,7 @@ private fun ChangeThumbnailPreviewHeader(
                 .aspectRatio(4f / 3f)
                 .testTag("change_thumbnail_preview"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             val bmp = previewBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
             if (bmp != null) {
                 Image(
@@ -1138,7 +1139,7 @@ private fun ChangeThumbnailPreviewHeader(
                             is ChangeThumbnailTarget.Item -> LinkpointIcons.Inventory.Object
                         },
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(36.dp),
                     )
                 }
@@ -1208,7 +1209,6 @@ private fun ChangeThumbnailFeeConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val fee = upload.quote.uploadPrice
     val shortfall = AssetUploadLogic.balanceShortfall(balanceLinden, upload.quote)
     val remaining = AssetUploadLogic.remainingBalance(balanceLinden, upload.quote)
@@ -1218,6 +1218,7 @@ private fun ChangeThumbnailFeeConfirmDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("change_thumbnail_fee_confirm_dialog"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1246,7 +1247,7 @@ private fun ChangeThumbnailFeeConfirmDialog(
                     stringResource(R.string.thumbnail_upload_confirm_body_free)
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             if (balanceLinden != null && remaining != null) {
                 Text(
@@ -1256,7 +1257,7 @@ private fun ChangeThumbnailFeeConfirmDialog(
                         stringResource(R.string.thumbnail_upload_confirm_balance, balanceLinden, remaining)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (shortfall > 0) cs.error else cs.onSurfaceVariant,
+                    color = if (shortfall > 0) contentCs.error else contentCs.onSurfaceVariant,
                 )
             }
             ThemedFlowActionRow(
@@ -1321,11 +1322,12 @@ internal fun ChangeThumbnailActionRow(
             containerColor = cs.surfaceContainer,
             modifier = Modifier.size(40.dp),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(22.dp),
                 )
             }

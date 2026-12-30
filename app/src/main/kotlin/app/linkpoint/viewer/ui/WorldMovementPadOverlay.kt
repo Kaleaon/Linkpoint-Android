@@ -744,11 +744,12 @@ internal fun AlwaysRunToggleButton(
                     .size(16.dp)
                     .testTag("world_always_run_rlva_lock_badge"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = LinkpointIcons.System.Locked,
                         contentDescription = null,
-                        tint = cs.tertiary,
+                        tint = contentCs.tertiary,
                         modifier = Modifier.size(10.dp),
                     )
                 }

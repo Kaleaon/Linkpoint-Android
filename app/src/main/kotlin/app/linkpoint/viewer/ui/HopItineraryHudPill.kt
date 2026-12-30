@@ -1,12 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,7 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 
 /**
  * Collapsible floating HUD pill rendered inside `WorldScreen`'s Top-Center banner slot when a
@@ -83,7 +77,7 @@ fun HopItineraryHudPill(
     val clampedScale = scaleTokens.clampedScale
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val reducedMotion = reducedMotionOverride ?: rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion(reducedMotionOverride = reducedMotionOverride == true)
     val nextStop = itinerary.nextActionableStop()
     val isDeferredRetry = nextStop?.status == HopStopStatus.DEFERRED
     val progressLabel = "${itinerary.visitedCount}/${itinerary.stops.size}"
@@ -131,6 +125,7 @@ fun HopItineraryHudPill(
             )
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -155,7 +150,7 @@ fun HopItineraryHudPill(
                         contentDescription = stringResource(
                             if (collapsed) R.string.hop_itinerary_hud_expand_cd else R.string.hop_itinerary_hud_collapse_cd,
                         ),
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier
                             .size(collapseIconSize)
                             .testTag("hop_hud_collapse_icon"),
@@ -171,13 +166,13 @@ fun HopItineraryHudPill(
                             text = progressLabel,
                             style = labelMediumStyle,
                             fontWeight = FontWeight.Bold,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             modifier = Modifier.testTag("hop_hud_progress_count"),
                         )
                         Text(
                             text = itinerary.name,
                             style = labelSmallStyle,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -187,7 +182,7 @@ fun HopItineraryHudPill(
                                 text = stringResource(R.string.hop_itinerary_hud_paused_badge),
                                 style = labelSmallStyle,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.tertiary,
+                                color = contentCs.tertiary,
                                 modifier = Modifier.testTag("hop_hud_paused_badge"),
                             )
                         }
@@ -196,7 +191,7 @@ fun HopItineraryHudPill(
                         text = stopHeadline,
                         style = bodySmallStyle,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -236,8 +231,8 @@ fun HopItineraryHudPill(
 
             AnimatedVisibility(
                 visible = !collapsed,
-                enter = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
-                exit = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                enter = motion.expandEnterTransition(),
+                exit = motion.shrinkExitTransition(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     if (itinerary.deferredCount > 0) {
@@ -245,7 +240,7 @@ fun HopItineraryHudPill(
                         Text(
                             text = stringResource(R.string.hop_itinerary_hud_deferred_summary, itinerary.deferredCount),
                             style = labelSmallStyle,
-                            color = cs.secondary,
+                            color = contentCs.secondary,
                             modifier = Modifier
                                 .padding(horizontal = 6.dp)
                                 .testTag("hop_hud_deferred_summary"),

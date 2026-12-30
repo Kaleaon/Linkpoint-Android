@@ -347,20 +347,16 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     hudContainerOriginInWindow: IntOffset,
 ): WorldHudBaseMetrics {
     val windowPosture = LocalWindowPosture.current
-    val hudWindowClass = classifyLinkpointWindowClass(
-        widthDp = maxWidth.value,
-        heightDp = maxHeight.value,
-        posture = windowPosture,
-    )
+    val windowClass = currentLinkpointWindowClass()
     val foldableSafePanes = rememberWorldHudFoldableSafePanes(
         windowPosture = windowPosture,
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         hudContainerOriginInWindow = hudContainerOriginInWindow,
     )
-    val isCompactPhone = hudWindowClass.isCompactPhone
+    val isCompactPane = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
     val isCompactHeight = maxHeight > 0.dp && maxHeight < HUD_SHORT_VIEWPORT_MAX_HEIGHT
-    val isTabletViewport = hudWindowClass.useTabletHud
+    val isTabletViewport = windowClass.useTabletHud
     val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
     val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
     val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
@@ -370,7 +366,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     val extraHudEndClearance = LocalWorldHudExtraEndClearance.current
     val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
         requestedMode = hudOverlayLayout.oneHandedMode,
-        windowClass = hudWindowClass,
+        windowClass = windowClass,
         hud2dEditLayoutMode = hud2dEditLayoutMode,
     )
     val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement, effectiveOneHandedMode)
@@ -581,8 +577,9 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     return WorldHudBaseMetrics(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
+        windowClass = windowClass,
         foldableSafePanes = foldableSafePanes,
-        isCompactPhone = isCompactPhone,
+        isCompactPane = isCompactPane,
         isCompactHeight = isCompactHeight,
         isTabletViewport = isTabletViewport,
         isNarrowActionStack = isNarrowActionStack,
@@ -704,7 +701,7 @@ private fun WorldScreenState.rememberWorldHudMacroAndDesktopState(
         joystickDiameter = base.joystickDiameter,
         viewportWidthDp = base.maxWidth,
         viewportHeightDp = base.maxHeight,
-        isCompactPhone = base.isCompactPhone,
+        isCompactPhone = base.isCompactPane,
         imeVisible = imeVisible,
         isSeated = isSeated,
         isGroundSitting = isGroundSitting,
@@ -722,6 +719,7 @@ private fun WorldScreenState.rememberWorldHudMacroAndDesktopState(
         centerBandWidth = bottomCenterBandWidth,
         isOneHandedActive = base.effectiveOneHandedMode.isActive,
         measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
+        isTabletViewport = base.isTabletViewport,
     )
     val macroStripBottomPadding = resolveHudMacroStripBottomPadding(
         bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,
@@ -805,7 +803,7 @@ private fun WorldScreenState.rememberWorldHudMacroAndDesktopState(
         maxHeight = base.maxHeight,
         viewportMaxHeight = base.viewportMaxHeight,
         isDesktopViewport = isDesktopHudViewport(viewportWidthDp = base.maxWidth, viewportHeightDp = base.maxHeight),
-        isCompactPhone = base.isCompactPhone,
+        isCompactPane = base.isCompactPane,
         isTabletViewport = base.isTabletViewport,
         isNarrowActionStack = base.isNarrowActionStack,
         joystickDiameter = base.joystickDiameter,
@@ -912,7 +910,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         hudTopClearance = hudTopClearance,
         hudBottomClearance = base.hudBottomClearance,
         measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
-        isCompactPhone = base.isCompactPhone,
+        isCompactPhone = base.isCompactPane,
         bannerActive = topBannerActiveInDefaultSlot,
         camFlyOnTrailingEdge = camFlyOnTrailingEdge,
         measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
@@ -959,6 +957,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         isFlying = isFlying,
         hasWornHud = hasWornHud,
         hudAdjustActive = hudEditLayoutMode,
+        isTabletViewport = base.isTabletViewport,
     )
     val perfLagTopOffsetDp = if (base.effectiveOneHandedMode.isActive) {
         8.dp + base.extraHudPadTop
@@ -1115,6 +1114,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
             releaseKeysVisible = shouldShowReleaseKeysChip(scriptControls),
             systemTopInsetDp = hudTopClearance.value,
             systemBottomInsetDp = 0f,
+            windowClass = base.windowClass,
         )
     } else {
         null
@@ -1122,7 +1122,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
     return WorldHudLayoutMetrics(
         maxWidth = base.maxWidth,
         maxHeight = base.maxHeight,
-        isCompactPhone = base.isCompactPhone,
+        isCompactPane = base.isCompactPane,
         isCompactHeight = base.isCompactHeight,
         isTabletViewport = base.isTabletViewport,
         isNarrowActionStack = base.isNarrowActionStack,
@@ -1196,7 +1196,7 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
         joystickDiameter = base.joystickDiameter,
         viewportWidthDp = base.maxWidth,
         viewportHeightDp = base.maxHeight,
-        isCompactPhone = base.isCompactPhone,
+        isCompactPhone = base.isCompactPane,
         imeVisible = imeVisible,
         isSeated = isSeated,
         isGroundSitting = isGroundSitting,
@@ -1214,6 +1214,7 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
         centerBandWidth = resolveWorldInlineStripMaxWidthDp(hudOverlayLayout.actionClusterScale),
         isOneHandedActive = base.effectiveOneHandedMode.isActive,
         measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
+        isTabletViewport = base.isTabletViewport,
     )
     val inlineHudScale = hudOverlayLayout.actionClusterScale
     val inlineFontScale = macroDesktop.minimapFontScale

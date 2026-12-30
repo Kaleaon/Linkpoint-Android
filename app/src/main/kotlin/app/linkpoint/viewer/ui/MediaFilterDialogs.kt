@@ -59,7 +59,6 @@ fun MediaFilterConsentDialog(
     prompt: MediaFilterPromptRequest,
     onDecision: (MediaDomainDecision) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val (sourceLabelRes, sourceIcon) = when (prompt.source) {
         MediaFilterSource.PARCEL_MUSIC -> R.string.world_media_filter_source_parcel_music to LinkpointIcons.Media.AudioStream
@@ -74,6 +73,7 @@ fun MediaFilterConsentDialog(
         closeTestTag = "media_filter_consent_close",
         modifier = Modifier.testTag("media_filter_consent_dialog"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -83,20 +83,20 @@ fun MediaFilterConsentDialog(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
                 modifier = Modifier
                     .clip(LocalLinkpointLook.current.tileShape)
-                    .background(cs.surfaceContainerHighest)
+                    .background(contentCs.surfaceContainerHighest)
                     .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
                     .testTag("media_filter_source_badge"),
             ) {
                 Icon(
                     imageVector = sourceIcon,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = stringResource(sourceLabelRes),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    color = contentCs.primary,
                 )
             }
 
@@ -104,7 +104,7 @@ fun MediaFilterConsentDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(LocalLinkpointLook.current.cardShape)
-                    .background(cs.surfaceContainerLowest)
+                    .background(contentCs.surfaceContainerLowest)
                     .padding(densityTokens.cardContentPadding)
                     .testTag("media_filter_domain_card"),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
@@ -112,13 +112,13 @@ fun MediaFilterConsentDialog(
                 Text(
                     text = prompt.domain,
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     modifier = Modifier.testTag("media_filter_prompt_domain"),
                 )
                 Text(
                     text = stringResource(R.string.world_media_filter_ip_warning),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -161,7 +161,7 @@ fun MediaFilterConsentDialog(
                 ThemedButton(
                     onClick = { onDecision(MediaDomainDecision.ALWAYS_BLOCK) },
                     variant = ThemedButtonVariant.OUTLINED,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

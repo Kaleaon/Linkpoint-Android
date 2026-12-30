@@ -438,6 +438,7 @@ internal fun CustomSnapshotDimensionsRow(
                 borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else null,
                 modifier = Modifier.size(48.dp),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 ThemedIconButton(
                     onClick = {
                         onCustomSizeChange(clamped.copy(lockAspectRatio = !clamped.lockAspectRatio))
@@ -451,7 +452,7 @@ internal fun CustomSnapshotDimensionsRow(
                     Icon(
                         imageVector = if (clamped.lockAspectRatio) LinkpointIcons.System.Locked else LinkpointIcons.System.Unlocked,
                         contentDescription = lockCd,
-                        tint = if (clamped.lockAspectRatio) cs.primary else cs.onSurfaceVariant,
+                        tint = if (clamped.lockAspectRatio) contentCs.primary else contentCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -464,6 +465,7 @@ internal fun CustomSnapshotDimensionsRow(
                 containerColor = cs.surfaceContainerLow,
                 modifier = Modifier.size(48.dp),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 ThemedIconButton(
                     onClick = {
                         val swapped = SnapshotCapture.swapCustomOrientation(clamped, deviceTier)
@@ -479,7 +481,7 @@ internal fun CustomSnapshotDimensionsRow(
                     Icon(
                         imageVector = Icons.Filled.SwapHoriz,
                         contentDescription = swapCd,
-                        tint = cs.onSurfaceVariant,
+                        tint = frostedCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }

@@ -202,6 +202,7 @@ fun ChatTranslationSettingsPanel(
 
         if (downloadedModels.isNotEmpty()) {
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -210,7 +211,7 @@ fun ChatTranslationSettingsPanel(
                         text = viewerStringResource("settings_chat_translation_downloaded_packs_header", "Downloaded offline packs"),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -452,7 +453,6 @@ fun OfflineLanguagePacksSheet(
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     var query by remember { mutableStateOf("") }
@@ -475,6 +475,7 @@ fun OfflineLanguagePacksSheet(
         modifier = Modifier.testTag("offline_language_packs_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedTextField(
             value = query,
             onValueChange = { query = it },
@@ -512,7 +513,7 @@ fun OfflineLanguagePacksSheet(
                                     text = "${lang.localizedDisplayName(activeLocale)} (${lang.code.uppercase(activeLocale)})",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isDownloaded) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -525,7 +526,7 @@ fun OfflineLanguagePacksSheet(
                                 Text(
                                     text = statusText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (failureMessage != null) cs.error else cs.onSurfaceVariant,
+                                    color = if (failureMessage != null) contentCs.error else contentCs.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )

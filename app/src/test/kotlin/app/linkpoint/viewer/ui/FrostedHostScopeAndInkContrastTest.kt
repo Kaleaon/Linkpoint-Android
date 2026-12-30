@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,11 +25,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -50,6 +53,7 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
@@ -59,6 +63,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -67,6 +72,7 @@ import app.linkpoint.viewer.theme.resolveFrostedAccentInk
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
+import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.FrostedSurfaceContentTheme
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
@@ -89,12 +95,14 @@ import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.calibrateNestedFrostedForeground
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldCompositeEnvelope
 import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldRimColor
 import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -2541,6 +2549,243 @@ class FrostedHostScopeAndInkContrastTest {
             "DesktopWindowGeometryPopover section labels must read calibrated onSurfaceVariant under POLISHED",
             rawScheme.onSurfaceVariant,
             composeRule.onNodeWithText("Move").readRenderedTextColor(),
+        )
+    }
+
+    @Test
+    fun loginStartLocationDropdownReadsCalibratedContrastUnderLiquidGlassPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = LayoutPacks.LIQUID_GLASS
+        var activePaletteKey by mutableStateOf("liquid_glass")
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            val palette = Palettes.byKey(activePaletteKey)
+            LinkpointTheme(palette = palette, layout = pack, highContrastOverride = activeHighContrast) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Column(Modifier.fillMaxSize()) {
+                        LoginStartLocationSection(
+                            host = app.host,
+                            start = "last",
+                            customStartMode = false,
+                            customStartInput = "",
+                            selectedDest = null,
+                            selectedFavoriteName = null,
+                            favoriteOptions = emptyList(),
+                            recentOptions = emptyList(),
+                            startMenu = true,
+                            working = false,
+                            onStartMenuChange = {},
+                            onSelectPresetStart = {},
+                            onSelectFavorite = {},
+                            onSelectRecent = {},
+                            onSelectCustomMode = {},
+                            onCustomStartInputChange = {},
+                            onApplyScannedSlurl = { _, _ -> },
+                            onConfirmScannedLocalRegion = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in listOf("liquid_glass", "liquid_glass_dark")) {
+            for (highContrast in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    activePaletteKey = paletteKey
+                    activeHighContrast = highContrast
+                }
+                composeRule.waitForIdle()
+                val renderedColor = composeRule.onNodeWithTag("login_start_option_last").readRenderedTextColor()
+                assertFrostedRenderedContrast(
+                    label = "LoginStartLocationSection/$paletteKey/hc=$highContrast",
+                    renderedColor = renderedColor,
+                    palette = Palettes.byKey(paletteKey),
+                    pack = pack,
+                    highContrast = highContrast,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refraction = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    isChromeHost = true,
+                    useDropdownContainer = true,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun proxySettingsSheetReadsCalibratedContrastUnderLiquidGlassPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = LayoutPacks.LIQUID_GLASS
+        var activePaletteKey by mutableStateOf("liquid_glass")
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            val palette = Palettes.byKey(activePaletteKey)
+            LinkpointTheme(palette = palette, layout = pack, highContrastOverride = activeHighContrast) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    ProxySettingsSheet(
+                        host = app.host,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        val summaryLabel = app.getString(R.string.settings_proxy_other_summary)
+        for (paletteKey in listOf("liquid_glass", "liquid_glass_dark")) {
+            for (highContrast in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    activePaletteKey = paletteKey
+                    activeHighContrast = highContrast
+                }
+                composeRule.waitForIdle()
+                val renderedColor = composeRule.onNodeWithText(summaryLabel).performScrollTo().readRenderedTextColor()
+                assertFrostedRenderedContrast(
+                    label = "ProxySettingsSheet/$paletteKey/hc=$highContrast",
+                    renderedColor = renderedColor,
+                    palette = Palettes.byKey(paletteKey),
+                    pack = pack,
+                    highContrast = highContrast,
+                    alpha = 0.88f,
+                    refraction = 0.95f,
+                    isChromeHost = true,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun mcpControlCenterScreenReadsCalibratedContrastUnderLiquidGlassPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = LayoutPacks.LIQUID_GLASS
+        var activePaletteKey by mutableStateOf("liquid_glass")
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            val palette = Palettes.byKey(activePaletteKey)
+            LinkpointTheme(palette = palette, layout = pack, highContrastOverride = activeHighContrast) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.fillMaxSize()) {
+                        McpControlCenterScreen(host = app.host)
+                    }
+                }
+            }
+        }
+
+        val stoppedLabel = app.getString(R.string.settings_mcp_control_center_status_stopped)
+        for (paletteKey in listOf("liquid_glass", "liquid_glass_dark")) {
+            for (highContrast in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    activePaletteKey = paletteKey
+                    activeHighContrast = highContrast
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("mcp_control_center_list")
+                    .performScrollToNode(hasText(stoppedLabel))
+                val renderedColor = composeRule.onNodeWithText(stoppedLabel).readRenderedTextColor()
+                assertFrostedRenderedContrast(
+                    label = "McpControlCenterScreen/$paletteKey/hc=$highContrast",
+                    renderedColor = renderedColor,
+                    palette = Palettes.byKey(paletteKey),
+                    pack = pack,
+                    highContrast = highContrast,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refraction = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    isChromeHost = true,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun oxpImportWizardDialogReadsCalibratedContrastUnderLiquidGlassPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = LayoutPacks.LIQUID_GLASS
+        var activePaletteKey by mutableStateOf("liquid_glass")
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            val palette = Palettes.byKey(activePaletteKey)
+            LinkpointTheme(palette = palette, layout = pack, highContrastOverride = activeHighContrast) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    OxpImportWizardDialog(
+                        session = app.host.session,
+                        rlvaAllowsRez = true,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        val emptyHint = app.getString(R.string.world_oxp_import_empty_hint)
+        for (paletteKey in listOf("liquid_glass", "liquid_glass_dark")) {
+            for (highContrast in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    activePaletteKey = paletteKey
+                    activeHighContrast = highContrast
+                }
+                composeRule.waitForIdle()
+                val renderedColor = composeRule.onNodeWithText(emptyHint).readRenderedTextColor()
+                assertFrostedRenderedContrast(
+                    label = "OxpImportWizardDialog/$paletteKey/hc=$highContrast",
+                    renderedColor = renderedColor,
+                    palette = Palettes.byKey(paletteKey),
+                    pack = pack,
+                    highContrast = highContrast,
+                    alpha = 0.88f,
+                    refraction = 0.95f,
+                    isChromeHost = true,
+                )
+            }
+        }
+    }
+
+    private fun assertFrostedRenderedContrast(
+        label: String,
+        renderedColor: Color,
+        palette: PaletteDef,
+        pack: LayoutPack,
+        highContrast: Boolean,
+        alpha: Float,
+        refraction: Float,
+        isChromeHost: Boolean = false,
+        useDropdownContainer: Boolean = false,
+    ) {
+        val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+        val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+        val look = LookResolver.resolve(pack, scheme, extra, palette.effects, highContrast = highContrast)
+        val containerTint = if (useDropdownContainer) {
+            resolveThemedDropdownContainerStyle(look).containerColor
+        } else {
+            scheme.surfaceContainerHigh
+        }
+        val isFrostedSurface = !isChromeHost || resolveChromeSurfaceDecorationKind(
+            pack = pack,
+            glassEnabled = true,
+            highContrast = highContrast,
+        ) == ChromeSurfaceDecorationKind.FROSTED
+        val backgrounds = if (isFrostedSurface) {
+            resolveFrostedSurfaceTreatment(
+                resolvedContainer = containerTint,
+                isLight = extra.isLight,
+                colorScheme = scheme,
+                rawContentColor = scheme.onSurface,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+                alpha = alpha,
+                refractionStrength = refraction,
+                minTextContrast = look.textFloor,
+                minChromeContrast = look.chromeFloor,
+            ).compositeEnvelope
+        } else {
+            listOf(containerTint)
+        }
+        val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else ColorContrast.WCAG_AA_TEXT
+        val worst = backgrounds.minOf { ColorContrast.contrastRatio(renderedColor, it) }
+        assertTrue(
+            "$label contrast must be >= $expectedFloor across all envelope corners (worst=%.2f)".format(worst),
+            worst >= expectedFloor - 0.01,
         )
     }
 

@@ -10113,6 +10113,175 @@ class StudioPlanRezzerTest {
         assertEquals(victimManifestBefore.prims, victimManifestAfter.prims)
     }
 
+    @Test
+    fun preflightAllowsRezWithinSimWidePoolOrBonusCapacity() {
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "PoolTest"),
+            prims = List(10) { idx ->
+                LocalScenePrim(
+                    localId = idx.toLong() + 1L,
+                    name = "Block $idx",
+                    x = idx.toFloat(),
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                )
+            },
+        )
+        // Base parcel is over its own maxPrims (120 > 100), but sim-wide pool has 50 remaining.
+        val simWideParcel = defaultParcel(
+            ownerId = SELF_ID,
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            maxPrims = 100,
+            totalPrims = 120,
+        ).copy(
+            simWideMaxPrims = 500,
+            simWideTotalPrims = 450,
+        )
+        val pooledResult = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = simWideParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
+            project = project,
+        )
+        assertTrue(pooledResult.canRez)
+        assertEquals(50, pooledResult.remainingPrims)
+        assertFalse(pooledResult.exceedsConnectedRemainingCapacity)
+
+        // Bonus-prim region (2.0x) without sim-wide fields yields 100 * 2.0 - 120 = 80 remaining.
+        val bonusParcel = defaultParcel(
+            ownerId = SELF_ID,
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            maxPrims = 100,
+            totalPrims = 120,
+        ).copy(parcelPrimBonus = 2.0f)
+        val bonusResult = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = bonusParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
+            project = project,
+        )
+        assertTrue(bonusResult.canRez)
+        assertEquals(80, bonusResult.remainingPrims)
+        assertFalse(bonusResult.exceedsConnectedRemainingCapacity)
+    }
+
+    @Test
+    fun preflightReconciliationUsesDeltaLandImpactForInPlaceUpdates() {
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "ExistingBuild"),
+            prims = List(10) { idx ->
+                LocalScenePrim(
+                    localId = idx.toLong() + 1L,
+                    name = "Wall $idx",
+                    x = idx.toFloat(),
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                )
+            },
+        )
+        val nearlyFullParcel = defaultParcel(
+            ownerId = SELF_ID,
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            maxPrims = 100,
+            totalPrims = 99, // Only 1 remaining prim
+        )
+        // Reconciling with 0 new prims must not trigger exceedsConnectedRemainingCapacity from already-live prims.
+        val zeroNewPrimsResult = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = nearlyFullParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
+            project = project,
+            requiredNewPrims = 0,
+        )
+        assertTrue(zeroNewPrimsResult.canRez)
+        assertEquals(10, zeroNewPrimsResult.advisoryLandImpact.landImpact)
+        assertEquals(0, zeroNewPrimsResult.deltaAdvisoryLandImpact)
+        assertFalse(zeroNewPrimsResult.exceedsConnectedRemainingCapacity)
+
+        // When an in-place edit increases project LI above existing live LI by more than remaining capacity, warn.
+        val increasedLiResult = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = nearlyFullParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
+            project = project,
+            requiredNewPrims = 0,
+            existingLiveLandImpact = 6,
+        )
+        assertTrue(increasedLiResult.canRez)
+        assertEquals(4, increasedLiResult.deltaAdvisoryLandImpact)
+        assertTrue(increasedLiResult.exceedsConnectedRemainingCapacity)
+    }
+
+    @Test
+    fun coordinatorPreflightComputesDeltaLandImpactAgainstLiveReconciledScene() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "tester@grid",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "LiveBuild"),
+            prims = List(4) { idx ->
+                LocalScenePrim(
+                    localId = idx.toLong() + 1L,
+                    name = "Post $idx",
+                    x = idx.toFloat(),
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                )
+            },
+        )
+        val rezOutcome = coordinator.rezOrReconcileTrustedProject(project = project)
+        assertTrue(rezOutcome is StudioPlanRezOutcome.Completed)
+
+        // Tighten parcel so only 1 prim remains (less than full 4-prim build LI, but >= 0 net delta).
+        session.parcel.value = defaultParcel(
+            ownerId = SELF_ID,
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            maxPrims = 100,
+            totalPrims = 99,
+        )
+        val manifest = coordinator.findMatchingManifest(project)!!
+        val provenance = StudioBuildManifestProvenance.VerifiedToken(manifest.provenanceToken)
+        val preflight = coordinator.evaluatePreflight(project = project, manifest = manifest, provenance = provenance)
+        assertTrue(preflight.canRez)
+        assertEquals(0, preflight.requiredPrims)
+        assertEquals(4, preflight.advisoryLandImpact.landImpact)
+        assertEquals(0, preflight.deltaAdvisoryLandImpact)
+        assertFalse(preflight.exceedsConnectedRemainingCapacity)
+    }
+
     companion object {
         private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
         private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")

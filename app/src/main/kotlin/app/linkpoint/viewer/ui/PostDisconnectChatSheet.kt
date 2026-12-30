@@ -172,7 +172,6 @@ internal fun PostDisconnectChatSheet(
     onReconnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val chat by host.session.chat.collectAsStateWithLifecycle()
     val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
     val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
@@ -231,6 +230,7 @@ internal fun PostDisconnectChatSheet(
         modifier = modifier.testTag("post_disconnect_chat_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val isUnifiedChromeScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(
             modifier = Modifier
@@ -472,7 +472,7 @@ internal fun PostDisconnectChatSheet(
                                 stringResource(R.string.login_disconnect_chat_copy_hint)
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (copiedConfirmation) cs.primary else cs.onSurfaceVariant,
+                            color = if (copiedConfirmation) contentCs.primary else contentCs.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()

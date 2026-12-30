@@ -252,6 +252,7 @@ internal fun ScriptAutocompleteStrip(
                     }
                     .testTag("lsl_completion_${item.displayName}"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
@@ -262,7 +263,7 @@ internal fun ScriptAutocompleteStrip(
                             fontFamily = monoFont,
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

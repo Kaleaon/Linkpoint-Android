@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
@@ -14,6 +15,7 @@ import app.linkpoint.core.parcel.ParcelPropertiesProtocol
 import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import app.linkpoint.core.parcel.ParcelPropertiesRoute
 import app.linkpoint.core.parcel.ParcelPropertiesSessionState
+import app.linkpoint.core.parcel.parseParcelPropertiesEvent
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -637,5 +639,60 @@ class ParcelPropertiesRoutingTest {
                 sc.cancel()
             }
         }
+    }
+
+    @Test
+    fun parseParcelPropertiesEventPopulatesSimWideAndBonusCapacity() {
+        val body = mapOf(
+            "ParcelData" to listOf(
+                mapOf(
+                    "LocalID" to 42,
+                    "Name" to "Multi-Parcel Estate",
+                    "Area" to 512,
+                    "MaxPrims" to 117,
+                    "TotalPrims" to 150,
+                    "SimWideMaxPrims" to 500,
+                    "SimWideTotalPrims" to 350,
+                    "ParcelPrimBonus" to 2.0,
+                    "ParcelFlags" to ParcelFlags.CREATE_OBJECTS,
+                ),
+            ),
+        )
+        val parsed = parseParcelPropertiesEvent(
+            eventBody = body,
+            parseVec3 = { null },
+            mediaParser = { _, _ -> null },
+        )
+        assertNotNull(parsed)
+        val info = parsed!!.info
+        assertEquals(117, info.maxPrims)
+        assertEquals(150, info.totalPrims)
+        assertEquals(500, info.simWideMaxPrims)
+        assertEquals(350, info.simWideTotalPrims)
+        assertEquals(2.0f, info.parcelPrimBonus)
+        // Sim-wide pool takes precedence even though per-parcel totalPrims > maxPrims.
+        assertEquals(150, info.effectiveRemainingPrims())
+
+        // Without sim-wide pool, bonus multiplier scales base maxPrims (117 * 2.0 = 234; 234 - 150 = 84).
+        val bonusOnly = info.copy(simWideMaxPrims = null, simWideTotalPrims = null)
+        assertEquals(84, bonusOnly.effectiveRemainingPrims())
+
+        // Without sim-wide pool or bonus (legacy/OpenSim), falls back to raw maxPrims - totalPrims.
+        val legacyParcel = ParcelInfo(
+            localId = 43,
+            name = "Legacy OpenSim",
+            description = "",
+            areaSqm = 512,
+            ownerId = null,
+            maxPrims = 117,
+            totalPrims = 40,
+            musicUrl = "",
+            mediaUrl = "",
+        )
+        assertEquals(77, legacyParcel.effectiveRemainingPrims())
+
+        // OpenSim placeholder zero sim-wide fields degrade cleanly to per-parcel capacity.
+        val zeroSimWidePlaceholder = legacyParcel.copy(simWideMaxPrims = 0, simWideTotalPrims = 0)
+        assertEquals(77, zeroSimWidePlaceholder.effectiveRemainingPrims())
     }
 }

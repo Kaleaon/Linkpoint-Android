@@ -524,6 +524,7 @@ fun BedtimeWindDownSheetContent(
                     .semantics(mergeDescendants = true) {}
                     .testTag("bedtime_notification_preview"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 MovableReflowRowOrColumn(
                     useRow = !compactPreviewControls,
                     horizontalSpacing = density.compactSpacing,
@@ -541,7 +542,7 @@ fun BedtimeWindDownSheetContent(
                             Icon(
                                 imageVector = LinkpointIcons.System.DarkMode,
                                 contentDescription = null,
-                                tint = cs.tertiary,
+                                tint = contentCs.tertiary,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
@@ -560,7 +561,7 @@ fun BedtimeWindDownSheetContent(
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFeatureSettings = "tnum",
                                 ),
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -574,29 +575,29 @@ fun BedtimeWindDownSheetContent(
                             Text(
                                 text = viewerStringResource(ViewerHostStringKey.MEDIA_ACTION_PAUSE),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             Text(
                                 text = "·",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.outlineVariant,
+                                color = contentCs.outlineVariant,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             Text(
                                 text = viewerStringResource(ViewerHostStringKey.MEDIA_ACTION_STOP),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             Text(
                                 text = "·",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.outlineVariant,
+                                color = contentCs.outlineVariant,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             Text(
                                 text = viewerStringResource("bedtime_wind_down_extend_15m", "+15m"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                     },

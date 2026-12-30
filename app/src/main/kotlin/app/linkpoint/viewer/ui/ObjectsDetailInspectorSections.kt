@@ -73,7 +73,6 @@ internal fun ObjectsDetailActionRow(
     actionCoordinator: DetailInspectorActionCoordinator,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val scope = rememberCoroutineScope()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -384,6 +383,7 @@ internal fun ObjectsDetailActionRow(
                     expanded = derenderMenuExpanded,
                     onDismissRequest = { derenderMenuExpanded = false },
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.world_action_derender_temp)) },
                         onClick = {
@@ -406,7 +406,7 @@ internal fun ObjectsDetailActionRow(
                             .testTag("detail_object_action_derender_temp"),
                     )
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.world_action_derender_perm), color = cs.error) },
+                        text = { Text(stringResource(R.string.world_action_derender_perm), color = contentCs.error) },
                         onClick = {
                             derenderMenuExpanded = false
                             actionCoordinator.requestConfirmation(
@@ -554,7 +554,6 @@ internal fun ObjectsDetailTaskInventoryCard(
     actionCoordinator: DetailInspectorActionCoordinator,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
 
     ThemedCard(
@@ -562,6 +561,7 @@ internal fun ObjectsDetailTaskInventoryCard(
             .fillMaxWidth()
             .testTag("detail_object_task_inventory_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -602,7 +602,7 @@ internal fun ObjectsDetailTaskInventoryCard(
                     Text(
                         text = stringResource(R.string.split_detail_object_task_inventory_loading),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
 
@@ -610,7 +610,7 @@ internal fun ObjectsDetailTaskInventoryCard(
                     Text(
                         text = taskInventoryState.reason,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                        color = contentCs.error,
                     )
                 }
 
@@ -620,7 +620,7 @@ internal fun ObjectsDetailTaskInventoryCard(
                         Text(
                             text = stringResource(R.string.split_detail_object_task_inventory_empty),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     } else {
                         DetailMetadataRow(
@@ -636,7 +636,7 @@ internal fun ObjectsDetailTaskInventoryCard(
                             Text(
                                 text = taskItem.name.ifBlank { "—" },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -648,7 +648,7 @@ internal fun ObjectsDetailTaskInventoryCard(
                     Text(
                         text = stringResource(R.string.split_detail_object_task_inventory_empty),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
