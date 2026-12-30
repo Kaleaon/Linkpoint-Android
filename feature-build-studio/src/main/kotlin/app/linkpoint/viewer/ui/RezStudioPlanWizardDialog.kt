@@ -1171,7 +1171,10 @@ private fun RezStudioPlanPickerSection(
                     modifier = Modifier.testTag("rez_studio_plan_name"),
                 )
                 Text(
-                    text = viewerPluralStringResource("world_build_rez_studio_plan_prim_count", "%1\$d prim", "%1\$d prims",
+                    text = viewerPluralStringResource(
+                        "world_build_rez_studio_plan_prim_count",
+                        "%1\$d prim",
+                        "%1\$d prims",
                         project.prims.size,
                         project.prims.size,
                     ),
@@ -1181,7 +1184,10 @@ private fun RezStudioPlanPickerSection(
                 )
                 if (project.pbrMaterials.isNotEmpty()) {
                     Text(
-                        text = viewerPluralStringResource("world_build_rez_studio_plan_pbr_material_count", "%1\$d PBR material", "%1\$d PBR materials",
+                        text = viewerPluralStringResource(
+                            "world_build_rez_studio_plan_pbr_material_count",
+                            "%1\$d PBR material",
+                            "%1\$d PBR materials",
                             project.pbrMaterials.size,
                             project.pbrMaterials.size,
                         ),
@@ -1265,12 +1271,16 @@ private fun RezStudioPlanPreflightSection(
             )
             Text(
                 text = if (preflight.remainingPrims != null) {
-                    viewerStringResource("world_build_rez_studio_plan_capacity_label", "Prim capacity: %1\$d required / %2\$d remaining",
+                    viewerStringResource(
+                        "world_build_rez_studio_plan_capacity_label",
+                        "Prim capacity: %1\$d required / %2\$d remaining",
                         preflight.requiredPrims,
                         preflight.remainingPrims!!,
                     )
                 } else {
-                    viewerStringResource("world_build_rez_studio_plan_capacity_unknown", "Prim capacity: %1\$d required / — remaining",
+                    viewerStringResource(
+                        "world_build_rez_studio_plan_capacity_unknown",
+                        "Prim capacity: %1\$d required / — remaining",
                         preflight.requiredPrims,
                     )
                 },
@@ -1279,7 +1289,9 @@ private fun RezStudioPlanPreflightSection(
                 modifier = Modifier.testTag("rez_studio_plan_capacity_status"),
             )
             Text(
-                text = viewerStringResource("world_build_rez_studio_plan_advisory_li_label", "Advisory est. Land Impact: ~%1\$d LI",
+                text = viewerStringResource(
+                    "world_build_rez_studio_plan_advisory_li_label",
+                    "Advisory est. Land Impact: ~%1\$d LI",
                     preflight.advisoryLandImpact.landImpact,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1288,7 +1300,9 @@ private fun RezStudioPlanPreflightSection(
                 modifier = Modifier.testTag("rez_studio_plan_advisory_li"),
             )
             Text(
-                text = viewerStringResource("world_build_rez_studio_plan_advisory_weights_label", "Advisory weights — Download: %1\$s · Physics: %2\$s · Server: %3\$s",
+                text = viewerStringResource(
+                    "world_build_rez_studio_plan_advisory_weights_label",
+                    "Advisory weights — Download: %1\$s · Physics: %2\$s · Server: %3\$s",
                     LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.downloadWeight, decimals = 1),
                     LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.physicsWeight, decimals = 1),
                     LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.serverWeight, decimals = 1),
@@ -1299,7 +1313,9 @@ private fun RezStudioPlanPreflightSection(
             )
             preflight.offlineBudgetEvaluation?.let { budget ->
                 Text(
-                    text = viewerStringResource("world_build_rez_studio_plan_budget_label", "Target budget: %1\$d LI (remaining: %2\$d LI)",
+                    text = viewerStringResource(
+                        "world_build_rez_studio_plan_budget_label",
+                        "Target budget: %1\$d LI (remaining: %2\$d LI)",
                         budget.targetBudget,
                         budget.remainingBudget,
                     ),
@@ -1318,7 +1334,9 @@ private fun RezStudioPlanPreflightSection(
     }
     if (preflight.exceedsConnectedRemainingCapacity) {
         ThemedInlineStatusBanner(
-            message = viewerStringResource("world_build_rez_studio_plan_connected_li_warning", "Advisory estimate (~%1\$d LI) exceeds remaining parcel capacity (%2\$d). Verify authoritative GetObjectCost after rezzing.",
+            message = viewerStringResource(
+                "world_build_rez_studio_plan_connected_li_warning",
+                "Advisory estimate (~%1\$d LI) exceeds remaining parcel capacity (%2\$d). Verify authoritative GetObjectCost after rezzing.",
                 preflight.advisoryLandImpact.landImpact,
                 preflight.remainingPrims!!,
             ),
@@ -1328,7 +1346,9 @@ private fun RezStudioPlanPreflightSection(
     } else if (preflight.offlineBudgetEvaluation?.isOverBudget == true) {
         val budget = preflight.offlineBudgetEvaluation!!
         ThemedInlineStatusBanner(
-            message = viewerStringResource("world_build_rez_studio_plan_budget_over_warning", "Advisory estimate (~%1\$d LI) exceeds target budget (%2\$d LI) by %3\$d LI.",
+            message = viewerStringResource(
+                "world_build_rez_studio_plan_budget_over_warning",
+                "Advisory estimate (~%1\$d LI) exceeds target budget (%2\$d LI) by %3\$d LI.",
                 budget.estimatedLandImpact,
                 budget.targetBudget,
                 budget.overBudgetBy,
@@ -1377,37 +1397,51 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
         viewerStringResource("world_build_rez_studio_plan_blocker_create_denied", "This parcel does not allow you to create objects here.")
 
     is StudioPlanPreflightBlocker.InsufficientPrimCapacity ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_capacity", "Not enough prim capacity: plan needs %1\$d, parcel has %2\$d remaining.",
+        viewerStringResource(
+            "world_build_rez_studio_plan_blocker_capacity",
+            "Not enough prim capacity: plan needs %1\$d, parcel has %2\$d remaining.",
             blocker.required,
             blocker.available,
         )
 
     is StudioPlanPreflightBlocker.LinksetLimitExceeded ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_linkset_limit", "Linkset prim count (%1\$d) exceeds the maximum allowed (%2\$d).",
+        viewerStringResource(
+            "world_build_rez_studio_plan_blocker_linkset_limit",
+            "Linkset prim count (%1\$d) exceeds the maximum allowed (%2\$d).",
             blocker.primCount,
             blocker.maxPrims,
         )
 
     is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_linkset_distance", "Linkset span (%1\$.1f m) exceeds the maximum allowed (%2\$.0f m).",
+        viewerStringResource(
+            "world_build_rez_studio_plan_blocker_linkset_distance",
+            "Linkset span (%1\$.1f m) exceeds the maximum allowed (%2\$.0f m).",
             blocker.maxDistanceMeters,
             blocker.maxAllowedMeters,
         )
 
     is StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired ->
-        viewerPluralStringResource("world_build_rez_studio_plan_blocker_in_place_update_approval", "Confirm updating %1\$d live in-world prim before continuing.", "Confirm updating %1\$d live in-world prims before continuing.",
+        viewerPluralStringResource(
+            "world_build_rez_studio_plan_blocker_in_place_update_approval",
+            "Confirm updating %1\$d live in-world prim before continuing.",
+            "Confirm updating %1\$d live in-world prims before continuing.",
             blocker.updateCount,
             blocker.updateCount,
         )
 
     is StudioPlanPreflightBlocker.UploadFeeQuoteRequired ->
-        viewerPluralStringResource("world_build_rez_studio_plan_blocker_upload_fee_quote", "Quote upload fees for %1\$d local asset before rezzing.", "Quote upload fees for %1\$d local assets before rezzing.",
+        viewerPluralStringResource(
+            "world_build_rez_studio_plan_blocker_upload_fee_quote",
+            "Quote upload fees for %1\$d local asset before rezzing.",
+            "Quote upload fees for %1\$d local assets before rezzing.",
             blocker.unquotedAssetCount,
             blocker.unquotedAssetCount,
         )
 
     is StudioPlanPreflightBlocker.UploadFeeApprovalRequired ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_upload_fee_approval", "Approve the L\$%1\$d upload fee before rezzing.",
+        viewerStringResource(
+            "world_build_rez_studio_plan_blocker_upload_fee_approval",
+            "Approve the L\$%1\$d upload fee before rezzing.",
             blocker.quotedUploadFeeLinden,
         )
 }
@@ -1438,7 +1472,9 @@ private fun RezStudioPlanExternalImportSection(
             )
             ThemedSwitchRow(
                 title = viewerStringResource("world_build_rez_studio_plan_bind_external_manifest_toggle", "Reconcile against matching local build"),
-                summary = viewerStringResource("world_build_rez_studio_plan_bind_external_manifest_toggle_summary", "Bind this imported file to existing build \"%1\$s\" on this region instead of rezzing a new copy.",
+                summary = viewerStringResource(
+                    "world_build_rez_studio_plan_bind_external_manifest_toggle_summary",
+                    "Bind this imported file to existing build \"%1\$s\" on this region instead of rezzing a new copy.",
                     existingBuildName,
                 ),
                 checked = bindToExistingEnabled,
@@ -1468,7 +1504,10 @@ private fun RezStudioPlanUpdateInPlaceSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = viewerPluralStringResource("world_build_rez_studio_plan_update_in_place_count", "%1\$d live in-world prim will be updated in place.", "%1\$d live in-world prims will be updated in place.",
+                text = viewerPluralStringResource(
+                    "world_build_rez_studio_plan_update_in_place_count",
+                    "%1\$d live in-world prim will be updated in place.",
+                    "%1\$d live in-world prims will be updated in place.",
                     updateCount,
                     updateCount,
                 ),
@@ -1506,7 +1545,10 @@ private fun RezStudioPlanRemovedPrimsSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = viewerPluralStringResource("world_build_rez_studio_plan_removed_prims_count", "%1\$d prim was removed from this plan since the last sync.", "%1\$d prims were removed from this plan since the last sync.",
+                text = viewerPluralStringResource(
+                    "world_build_rez_studio_plan_removed_prims_count",
+                    "%1\$d prim was removed from this plan since the last sync.",
+                    "%1\$d prims were removed from this plan since the last sync.",
                     removedCount,
                     removedCount,
                 ),
@@ -1547,7 +1589,10 @@ private fun RezStudioPlanTexturesSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = viewerPluralStringResource("world_build_rez_studio_plan_local_texture_count", "%1\$d local texture referenced", "%1\$d local textures referenced",
+                text = viewerPluralStringResource(
+                    "world_build_rez_studio_plan_local_texture_count",
+                    "%1\$d local texture referenced",
+                    "%1\$d local textures referenced",
                     referencedCount,
                     referencedCount,
                 ),
@@ -1589,7 +1634,9 @@ private fun RezStudioPlanTexturesSection(
                         )
                     } else if (quoteSummary != null) {
                         Text(
-                            text = viewerStringResource("world_build_rez_studio_plan_quote_total", "Estimated upload fee: L\$%1\$d",
+                            text = viewerStringResource(
+                                "world_build_rez_studio_plan_quote_total",
+                                "Estimated upload fee: L\$%1\$d",
                                 quoteSummary.totalUploadPrice,
                             ),
                             style = MaterialTheme.typography.bodyMedium,
@@ -1607,10 +1654,14 @@ private fun RezStudioPlanTexturesSection(
                     quoteSummary.totalUploadPrice > 0
                 ) {
                     ThemedSwitchRow(
-                        title = viewerStringResource("world_build_rez_studio_plan_approve_upload_fee_toggle", "Approve L\$%1\$d upload fee",
+                        title = viewerStringResource(
+                            "world_build_rez_studio_plan_approve_upload_fee_toggle",
+                            "Approve L\$%1\$d upload fee",
                             quoteSummary.totalUploadPrice,
                         ),
-                        summary = viewerStringResource("world_build_rez_studio_plan_approve_upload_fee_toggle_summary", "Confirm spending L\$%1\$d to upload local textures and PBR materials before rezzing.",
+                        summary = viewerStringResource(
+                            "world_build_rez_studio_plan_approve_upload_fee_toggle_summary",
+                            "Confirm spending L\$%1\$d to upload local textures and PBR materials before rezzing.",
                             quoteSummary.totalUploadPrice,
                         ),
                         checked = uploadFeeApproved,
@@ -1647,35 +1698,45 @@ fun RezStudioPlanProgressSection(
             viewerStringResource("world_build_rez_studio_plan_section_preflight", "Parcel Preflight")
 
         StudioPlanRezPhase.UPLOADING_TEXTURES ->
-            viewerStringResource("world_build_rez_studio_plan_phase_uploading", "Uploading texture %1\$d of %2\$d: %3\$s",
+            viewerStringResource(
+                "world_build_rez_studio_plan_phase_uploading",
+                "Uploading texture %1\$d of %2\$d: %3\$s",
                 (progress.uploadedTexturesCount + 1).coerceAtMost(progress.totalTexturesCount.coerceAtLeast(1)),
                 progress.totalTexturesCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         StudioPlanRezPhase.UPLOADING_MATERIALS ->
-            viewerStringResource("world_build_rez_studio_plan_phase_uploading_materials", "Uploading PBR material %1\$d of %2\$d: %3\$s",
+            viewerStringResource(
+                "world_build_rez_studio_plan_phase_uploading_materials",
+                "Uploading PBR material %1\$d of %2\$d: %3\$s",
                 (progress.uploadedMaterialsCount + 1).coerceAtMost(progress.totalMaterialsCount.coerceAtLeast(1)),
                 progress.totalMaterialsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         StudioPlanRezPhase.REZZING_PRIMS ->
-            viewerStringResource("world_build_rez_studio_plan_phase_rezzing", "Rezzing prim %1\$d of %2\$d: %3\$s",
+            viewerStringResource(
+                "world_build_rez_studio_plan_phase_rezzing",
+                "Rezzing prim %1\$d of %2\$d: %3\$s",
                 (progress.rezzedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
                 progress.totalPrimsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         StudioPlanRezPhase.UPDATING_PRIMS ->
-            viewerStringResource("world_build_rez_studio_plan_phase_updating", "Updating prim %1\$d of %2\$d: %3\$s",
+            viewerStringResource(
+                "world_build_rez_studio_plan_phase_updating",
+                "Updating prim %1\$d of %2\$d: %3\$s",
                 (progress.updatedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
                 progress.totalPrimsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         StudioPlanRezPhase.LINKING ->
-            viewerStringResource("world_build_rez_studio_plan_phase_linking", "Linking linkset: %1\$s",
+            viewerStringResource(
+                "world_build_rez_studio_plan_phase_linking",
+                "Linking linkset: %1\$s",
                 progress.activeLabel,
             )
     }
@@ -1726,7 +1787,9 @@ fun RezStudioPlanProgressSection(
                 )
             }
             Text(
-                text = viewerStringResource("world_build_rez_studio_plan_progress_step", "Step %1\$d of %2\$d",
+                text = viewerStringResource(
+                    "world_build_rez_studio_plan_progress_step",
+                    "Step %1\$d of %2\$d",
                     progress.currentStep.coerceAtLeast(1),
                     progress.totalSteps.coerceAtLeast(1),
                 ),
@@ -1754,19 +1817,28 @@ private fun RezStudioPlanOutcomeSection(
             is StudioPlanRezOutcome.Completed -> {
                 val primaryMsg = if (outcome.updatedCount > 0 || outcome.skippedCount > 0) {
                     val totalSynced = outcome.rezzedCount + outcome.updatedCount + outcome.skippedCount
-                    viewerPluralStringResource("world_build_rez_studio_plan_reconciled_summary", "Synced %1\$d prim (%2\$d updated, %3\$d skipped).", "Synced %1\$d prims (%2\$d updated, %3\$d skipped).",
+                    viewerPluralStringResource(
+                        "world_build_rez_studio_plan_reconciled_summary",
+                        "Synced %1\$d prim (%2\$d updated, %3\$d skipped).",
+                        "Synced %1\$d prims (%2\$d updated, %3\$d skipped).",
                         totalSynced,
                         totalSynced,
                         outcome.updatedCount,
                         outcome.skippedCount,
                     )
                 } else if (outcome.linked) {
-                    viewerPluralStringResource("world_build_rez_studio_plan_completed_linked", "Rezzed and linked %1\$d prim.", "Rezzed and linked %1\$d prims.",
+                    viewerPluralStringResource(
+                        "world_build_rez_studio_plan_completed_linked",
+                        "Rezzed and linked %1\$d prim.",
+                        "Rezzed and linked %1\$d prims.",
                         outcome.rezzedCount,
                         outcome.rezzedCount,
                     )
                 } else {
-                    viewerPluralStringResource("world_build_rez_studio_plan_completed_unlinked", "Rezzed %1\$d prim.", "Rezzed %1\$d prims.",
+                    viewerPluralStringResource(
+                        "world_build_rez_studio_plan_completed_unlinked",
+                        "Rezzed %1\$d prim.",
+                        "Rezzed %1\$d prims.",
                         outcome.rezzedCount,
                         outcome.rezzedCount,
                     )
@@ -1779,19 +1851,28 @@ private fun RezStudioPlanOutcomeSection(
                 if (outcome.hasLinksetWarnings) {
                     val warningParts = ArrayList<String>(3)
                     if (outcome.unconfirmedLinksetCount > 0) {
-                        warningParts += viewerPluralStringResource("world_build_rez_studio_plan_warning_unconfirmed_linksets", "%1\$d linkset was not confirmed linked by the simulator.", "%1\$d linksets were not confirmed linked by the simulator.",
+                        warningParts += viewerPluralStringResource(
+                            "world_build_rez_studio_plan_warning_unconfirmed_linksets",
+                            "%1\$d linkset was not confirmed linked by the simulator.",
+                            "%1\$d linksets were not confirmed linked by the simulator.",
                             outcome.unconfirmedLinksetCount,
                             outcome.unconfirmedLinksetCount,
                         )
                     }
                     if (outcome.skippedLinksetCount > 0) {
-                        warningParts += viewerPluralStringResource("world_build_rez_studio_plan_warning_skipped_linksets", "%1\$d linkset was skipped because a prim is still linked to another root.", "%1\$d linksets were skipped because a prim is still linked to another root.",
+                        warningParts += viewerPluralStringResource(
+                            "world_build_rez_studio_plan_warning_skipped_linksets",
+                            "%1\$d linkset was skipped because a prim is still linked to another root.",
+                            "%1\$d linksets were skipped because a prim is still linked to another root.",
                             outcome.skippedLinksetCount,
                             outcome.skippedLinksetCount,
                         )
                     }
                     if (outcome.unconfirmedDelinkCount > 0) {
-                        warningParts += viewerPluralStringResource("world_build_rez_studio_plan_warning_unconfirmed_delinks", "%1\$d prim could not be confirmed delinked.", "%1\$d prims could not be confirmed delinked.",
+                        warningParts += viewerPluralStringResource(
+                            "world_build_rez_studio_plan_warning_unconfirmed_delinks",
+                            "%1\$d prim could not be confirmed delinked.",
+                            "%1\$d prims could not be confirmed delinked.",
                             outcome.unconfirmedDelinkCount,
                             outcome.unconfirmedDelinkCount,
                         )
@@ -1805,13 +1886,19 @@ private fun RezStudioPlanOutcomeSection(
                 if (outcome.hasMaterialOrMediaWarnings) {
                     val warningParts = ArrayList<String>(3)
                     if (outcome.failedMaterialPrimCount > 0) {
-                        warningParts += viewerPluralStringResource("world_build_rez_studio_plan_warning_failed_materials", "Material updates failed on %1\$d prim.", "Material updates failed on %1\$d prims.",
+                        warningParts += viewerPluralStringResource(
+                            "world_build_rez_studio_plan_warning_failed_materials",
+                            "Material updates failed on %1\$d prim.",
+                            "Material updates failed on %1\$d prims.",
                             outcome.failedMaterialPrimCount,
                             outcome.failedMaterialPrimCount,
                         )
                     }
                     if (outcome.failedMediaPrimCount > 0) {
-                        warningParts += viewerPluralStringResource("world_build_rez_studio_plan_warning_failed_media", "Media updates failed on %1\$d prim.", "Media updates failed on %1\$d prims.",
+                        warningParts += viewerPluralStringResource(
+                            "world_build_rez_studio_plan_warning_failed_media",
+                            "Media updates failed on %1\$d prim.",
+                            "Media updates failed on %1\$d prims.",
                             outcome.failedMediaPrimCount,
                             outcome.failedMediaPrimCount,
                         )
@@ -1825,7 +1912,10 @@ private fun RezStudioPlanOutcomeSection(
                 }
                 if (outcome.deletedCount > 0) {
                     ThemedInlineStatusBanner(
-                        message = viewerPluralStringResource("world_build_rez_studio_plan_completed_deleted", "Deleted %1\$d removed prim in-world.", "Deleted %1\$d removed prims in-world.",
+                        message = viewerPluralStringResource(
+                            "world_build_rez_studio_plan_completed_deleted",
+                            "Deleted %1\$d removed prim in-world.",
+                            "Deleted %1\$d removed prims in-world.",
                             outcome.deletedCount,
                             outcome.deletedCount,
                         ),
@@ -1835,7 +1925,10 @@ private fun RezStudioPlanOutcomeSection(
                 }
                 if (outcome.untrackedCount > 0) {
                     ThemedInlineStatusBanner(
-                        message = viewerPluralStringResource("world_build_rez_studio_plan_completed_untracked", "Untracked %1\$d removed prim from the sync manifest.", "Untracked %1\$d removed prims from the sync manifest.",
+                        message = viewerPluralStringResource(
+                            "world_build_rez_studio_plan_completed_untracked",
+                            "Untracked %1\$d removed prim from the sync manifest.",
+                            "Untracked %1\$d removed prims from the sync manifest.",
                             outcome.untrackedCount,
                             outcome.untrackedCount,
                         ),
@@ -1845,7 +1938,10 @@ private fun RezStudioPlanOutcomeSection(
                 }
                 if (outcome.uploadedTexturesCount > 0) {
                     ThemedInlineStatusBanner(
-                        message = viewerPluralStringResource("world_build_rez_studio_plan_completed_textures", "Uploaded %1\$d local texture.", "Uploaded %1\$d local textures.",
+                        message = viewerPluralStringResource(
+                            "world_build_rez_studio_plan_completed_textures",
+                            "Uploaded %1\$d local texture.",
+                            "Uploaded %1\$d local textures.",
                             outcome.uploadedTexturesCount,
                             outcome.uploadedTexturesCount,
                         ),
@@ -1857,7 +1953,10 @@ private fun RezStudioPlanOutcomeSection(
             is StudioPlanRezOutcome.ConflictDetected -> {
                 val conflictCount = outcome.conflicts.size
                 ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource("world_build_rez_studio_plan_conflict_summary", "%1\$d prim was edited in-world since the last sync. Choose how to proceed.", "%1\$d prims were edited in-world since the last sync. Choose how to proceed.",
+                    message = viewerPluralStringResource(
+                        "world_build_rez_studio_plan_conflict_summary",
+                        "%1\$d prim was edited in-world since the last sync. Choose how to proceed.",
+                        "%1\$d prims were edited in-world since the last sync. Choose how to proceed.",
                         conflictCount,
                         conflictCount,
                     ),
@@ -1891,7 +1990,10 @@ private fun RezStudioPlanOutcomeSection(
 
             is StudioPlanRezOutcome.Cancelled -> {
                 ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource("world_build_rez_studio_plan_cancelled_summary", "Rezzing canceled. %1\$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.", "Rezzing canceled. %1\$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.",
+                    message = viewerPluralStringResource(
+                        "world_build_rez_studio_plan_cancelled_summary",
+                        "Rezzing canceled. %1\$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.",
+                        "Rezzing canceled. %1\$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.",
                         outcome.rezzedCount,
                         outcome.rezzedCount,
                     ),
@@ -1902,7 +2004,10 @@ private fun RezStudioPlanOutcomeSection(
 
             is StudioPlanRezOutcome.Interrupted -> {
                 ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource("world_build_rez_studio_plan_interrupted_summary", "Connection lost (%2\$s). %1\$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.", "Connection lost (%2\$s). %1\$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.",
+                    message = viewerPluralStringResource(
+                        "world_build_rez_studio_plan_interrupted_summary",
+                        "Connection lost (%2\$s). %1\$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.",
+                        "Connection lost (%2\$s). %1\$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.",
                         outcome.rezzedCount,
                         outcome.rezzedCount,
                         outcome.formatLocalized(),
@@ -1928,7 +2033,10 @@ private fun RezStudioPlanOutcomeSection(
 
             is StudioPlanRezOutcome.Failed -> {
                 ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource("world_build_rez_studio_plan_failed_summary", "Rez failed (%2\$s). %1\$d prim was already rezzed in-world.", "Rez failed (%2\$s). %1\$d prims were already rezzed in-world.",
+                    message = viewerPluralStringResource(
+                        "world_build_rez_studio_plan_failed_summary",
+                        "Rez failed (%2\$s). %1\$d prim was already rezzed in-world.",
+                        "Rez failed (%2\$s). %1\$d prims were already rezzed in-world.",
                         outcome.rezzedCount,
                         outcome.rezzedCount,
                         outcome.formatLocalized(),

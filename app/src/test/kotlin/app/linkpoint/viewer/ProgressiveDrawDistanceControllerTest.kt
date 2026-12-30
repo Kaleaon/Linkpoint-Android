@@ -17,9 +17,6 @@ class ProgressiveDrawDistanceControllerTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    @get:Rule
-    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
-
     @Test
     fun doublesDrawDistanceEachIntervalUntilTargetIsReached() = runTest {
         val observed = mutableListOf<ProgressiveDrawDistanceState>()

@@ -10,6 +10,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitFirst
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Circuit
@@ -37,8 +38,6 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.merge
@@ -275,7 +274,7 @@ class ViewerHostExternalAoDetectionTest {
             yieldToHudAo = true,
         )
         host.updateAoProfile { AoProfile(enabled = true, activeSetId = "main", sets = listOf(set)) }
-        val testScope = CoroutineScope(Dispatchers.IO + SupervisorJob()).also { createdScopes += it }
+        val testScope = liveIoTestScope().also { createdScopes += it }
 
         CapturingUdpSim().use { sim ->
             val (circuit, agentId) = attachConnectedSession(host, sim, testScope)
@@ -369,7 +368,7 @@ class ViewerHostExternalAoDetectionTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0), emptyMap())
         }
 
-        val testScope = CoroutineScope(Dispatchers.IO + SupervisorJob()).also { createdScopes += it }
+        val testScope = liveIoTestScope().also { createdScopes += it }
         val testFetcher = AnimFetcher(
             http = fakeHttp,
             scope = testScope,

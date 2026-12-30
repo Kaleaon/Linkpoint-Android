@@ -431,4 +431,3 @@ data class ShellCompactHeightPolicy(
     val collapseHeaderToSingleLine: Boolean,
     val mergeHeaderIntoRail: Boolean,
 )
-

@@ -9,10 +9,8 @@
 # Format: <repo-relative-path> <max_violations>
 core/src/test/kotlin/app/linkpoint/core/BuildStudioScriptActionsProtocolTest.kt 1
 media-audio/src/test/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackendReclaimTest.kt 4
-viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionProxyWiringTest.kt 2
-viewer-host/src/test/kotlin/app/linkpoint/viewer/ViewerHostExternalAoDetectionTest.kt 2
+viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionProxyWiringTest.kt 1
 viewer-host/src/test/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttpDeadlineTest.kt 4
-viewer-host/src/test/kotlin/app/linkpoint/viewer/ui/AssetUploadMeshFaceBindingTest.kt 1
 world/src/test/kotlin/app/linkpoint/viewer/world/AdaptiveOptimizationPipelineTest.kt 2
 world/src/test/kotlin/app/linkpoint/viewer/world/AsyncMaterialPreloadAndStagedInitTest.kt 3
 world/src/test/kotlin/app/linkpoint/viewer/world/FilamentSharedCoreTest.kt 1

@@ -17,9 +17,6 @@ class PrefsProgressiveDrawDistanceTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    @get:Rule
-    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
-
     @Test
     fun defaultsToDisabledAndTwentySecondInterval() {
         val prefs = Prefs(ApplicationProvider.getApplicationContext<Context>())

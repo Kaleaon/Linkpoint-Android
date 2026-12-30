@@ -183,7 +183,10 @@ fun BuildStudioMaterialSwatchTray(
                         trailingSpacing = densityTokens.microSpacing,
                         title = {
                             Text(
-                                text = viewerPluralStringResource("world_build_studio_swatch_count_format", "%1\$d / %2\$d swatch", "%1\$d / %2\$d swatches",
+                                text = viewerPluralStringResource(
+                                    "world_build_studio_swatch_count_format",
+                                    "%1\$d / %2\$d swatch",
+                                    "%1\$d / %2\$d swatches",
                                     swatches.size,
                                     swatches.size,
                                     BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
@@ -353,11 +356,14 @@ private fun MaterialSwatchTile(
         },
     )
     val displayLabel = swatch.label.ifBlank {
-        viewerStringResource(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL,
+        viewerStringResource(
+            ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL,
             (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
         )
     }
-    val tileCd = viewerStringResource("world_build_studio_swatch_tile_cd", "%1\$s (%2\$s)",
+    val tileCd = viewerStringResource(
+        "world_build_studio_swatch_tile_cd",
+        "%1\$s (%2\$s)",
         displayLabel,
         modeBadgeText,
     )
