@@ -79,6 +79,39 @@ class GraphicsPromotedCapabilitiesTest {
     }
 
     @Test
+    fun softShadowPcssBadgeKeyReturnsHighEndTierOnStandardAndConstrainedTierOnConstrained() {
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+            requestedFilamentApi = FilamentGraphicsApi.OPENGL_ES,
+            activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+        )
+
+        val standard = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(standard.softShadowPcssEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.HIGH_END_TIER, standard.softShadowPcssBadgeKey)
+
+        val constrained = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(constrained.softShadowPcssEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrained.softShadowPcssBadgeKey)
+
+        val highEnd = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(highEnd.softShadowPcssEnabled)
+        assertNull(highEnd.softShadowPcssBadgeKey)
+    }
+
+    @Test
     fun dynamicSkyIblGatingFollowsOpenGlEs3AndUnlocksSsr() {
         val gles3Status = RenderBackendStatus(
             requestedBackend = RenderEngineBackend.OPENGL_ES,

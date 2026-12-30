@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
@@ -499,6 +500,7 @@ internal fun ParcelBoundsSelectorSection(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
+                        .edgeDragGestureExclusion()
                         .testTag("parcel_grid_canvas")
                         .linkpointDpadCapture(
                             shape = MaterialTheme.shapes.medium,

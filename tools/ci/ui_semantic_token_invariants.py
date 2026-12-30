@@ -1174,7 +1174,11 @@ def find_themed_button_or_surface_circle_shape_violations(source: str, display_p
 
 
 _THEMED_SURFACE_OR_CLICKABLE_CALL_RE = re.compile(
-    r"(?<![A-Za-z0-9_])(ThemedSurface|ThemedClickableSurface)\s*\("
+    r"(?<![A-Za-z0-9_])"
+    r"(ThemedSurface|ThemedClickableSurface|ThemedStatusCard|ThemedViewportOverlay|themedBorder)\s*\("
+)
+_LOCAL_VAL_DECL_RE = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=\n]+)?=[ \t]*(\n[ \t]*[^\n]+|[^\n]+)"
 )
 _THEMED_SURFACE_BORDER_GUARDED_CALL_RE = re.compile(
     r"(?<![A-Za-z0-9_])(ThemedSurface|ThemedClickableSurface|ThemedCard)\s*\("
@@ -1215,29 +1219,79 @@ def _extract_named_arg_from_call(args_masked: str, param_name: str) -> str:
 
 
 def find_themed_surface_material_shapes_violations(source: str, display_path: str) -> list[str]:
-    """Flag ThemedSurface/ThemedClickableSurface calls passing shape = MaterialTheme.shapes.*."""
+    """Flag themed container/border calls passing shape = MaterialTheme.shapes.* (directly or via local val)."""
     if "MaterialTheme.shapes" not in source and "shapes." not in source:
         return []
-    if "ThemedSurface" not in source and "ThemedClickableSurface" not in source:
+    if (
+        "ThemedSurface" not in source
+        and "ThemedClickableSurface" not in source
+        and "ThemedStatusCard" not in source
+        and "ThemedViewportOverlay" not in source
+        and "themedBorder" not in source
+    ):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     raw_lines = _get_raw_lines(source)
     line_starts = _get_line_starts(source)
     violations: list[str] = []
-    for match in _THEMED_SURFACE_OR_CLICKABLE_CALL_RE.finditer(masked):
-        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
-        if close_idx == -1:
-            continue
-        shape_arg = _extract_named_arg_from_call(masked[match.end() : close_idx], "shape")
-        if _MATERIAL_THEME_SHAPES_REF_RE.search(shape_arg) is not None:
-            line_idx = _line_index_for_offset(line_starts, match.start())
-            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
-            control = match.group(1)
-            violations.append(
-                f"{display_path}:{line_idx + 1}: {control} overrides layout-pack shape with "
-                f"MaterialTheme.shapes.* (omit shape to inherit ThemedSurfaceRole defaults or "
-                f"use look.*Shape): {trimmed}"
-            )
+
+    events: list[tuple[int, int, object, object]] = []
+    for idx, ch in enumerate(masked):
+        if ch == "{":
+            events.append((idx, 0, "{", None))
+        elif ch == "}":
+            events.append((idx, 0, "}", None))
+    for vm in _LOCAL_VAL_DECL_RE.finditer(masked):
+        is_material_shape = _MATERIAL_THEME_SHAPES_REF_RE.search(vm.group(2)) is not None
+        events.append((vm.start(), 1, vm.group(1), is_material_shape))
+    for cm in _THEMED_SURFACE_OR_CLICKABLE_CALL_RE.finditer(masked):
+        events.append((cm.start(), 2, cm, None))
+    events.sort(key=lambda item: (item[0], item[1]))
+
+    scopes: list[dict[str, bool]] = [{}]
+    for _, kind, payload, extra in events:
+        if kind == 0:
+            if payload == "{":
+                scopes.append({})
+            elif len(scopes) > 1:
+                scopes.pop()
+        elif kind == 1:
+            scopes[-1][str(payload)] = bool(extra)
+        else:
+            match = payload
+            assert isinstance(match, re.Match)
+            close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+            if close_idx == -1:
+                continue
+            shape_arg = _extract_named_arg_from_call(masked[match.end() : close_idx], "shape")
+            if not shape_arg.strip():
+                continue
+            matched_material_shape = _MATERIAL_THEME_SHAPES_REF_RE.search(shape_arg) is not None
+            if not matched_material_shape:
+                resolved_vars: dict[str, bool] = {}
+                for scope in scopes:
+                    resolved_vars.update(scope)
+                for var_name, is_mat in resolved_vars.items():
+                    if not is_mat:
+                        continue
+                    if (
+                        re.search(
+                            rf"(?<![A-Za-z0-9_.]){re.escape(var_name)}(?![A-Za-z0-9_])",
+                            shape_arg,
+                        )
+                        is not None
+                    ):
+                        matched_material_shape = True
+                        break
+            if matched_material_shape:
+                line_idx = _line_index_for_offset(line_starts, match.start())
+                trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                control = match.group(1)
+                violations.append(
+                    f"{display_path}:{line_idx + 1}: {control} overrides layout-pack shape with "
+                    f"MaterialTheme.shapes.* (omit shape to inherit ThemedSurfaceRole defaults or "
+                    f"use look.*Shape): {trimmed}"
+                )
     return violations
 
 

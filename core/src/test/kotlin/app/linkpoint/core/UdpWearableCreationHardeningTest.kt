@@ -576,6 +576,9 @@ class UdpWearableCreationHardeningTest {
                     )
                     assertNull(skinOutcome.item)
 
+                    val _ = sim.awaitState(what = "initial and retry CreateInventoryItem packets") { s ->
+                        s.packets.filter { it.first == Msg.CreateInventoryItem }.takeIf { it.size >= 2 }
+                    }
                     val wearableCreates = sim.packets
                         .filter { it.first == Msg.CreateInventoryItem }
                         .map { parseCreateInventoryItem(it.second) }

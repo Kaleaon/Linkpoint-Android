@@ -909,7 +909,7 @@ class StudioPlanCollaboratorsTest {
         }
 
         val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val viewerSession = ViewerSession(fakeHttp, fetchScope)
+        val viewerSession = ViewerSession(fakeHttp, fetchScope, logoutTimeoutMs = 100L)
         try {
             val fetcher = MaterialFetcher(
                 http = fakeHttp,

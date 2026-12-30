@@ -211,6 +211,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            timeout_rule_allowlist_path = root / "tools/ci/test_timeout_rule_allowlist.txt"
+            timeout_rule_allowlist_path.write_text(
+                "# Stub test timeout rule allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
             if raw_icons_allowlist_dir.exists():
                 shutil.rmtree(raw_icons_allowlist_dir)
@@ -8524,6 +8530,81 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"publish.yml (job {job_id})", result.stderr)
                 self.assertIn("must not reference DEBUG_KEYSTORE_* secrets or invoke setup-debug-keystore", result.stderr)
+
+    def test_rejects_piped_tee_subshell_exit_code_leak_in_workflows_and_actions(self) -> None:
+        with self.subTest(case="workflow PR #6761 subshell pattern fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/pss-soak-baseline-refresh.yml"
+            content = workflow.read_text(encoding="utf-8")
+            fixed_open = "          {\n            OVERALL_RC=0\n"
+            fixed_close = '            exit "$OVERALL_RC"\n          } 2>&1 | tee build/reports/pss-soak-gradle.log\n'
+            self.assertIn(fixed_open, content)
+            self.assertIn(fixed_close, content)
+            regressed = content.replace(fixed_open, "          OVERALL_RC=0\n          {\n", 1).replace(
+                fixed_close,
+                '          } 2>&1 | tee build/reports/pss-soak-gradle.log\n\n          exit "$OVERALL_RC"\n',
+                1,
+            )
+            workflow.write_text(regressed, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/workflows/pss-soak-baseline-refresh.yml (job refresh-pss-soak-baseline, "Run canonical multi-teleport PSS soak instrumentation suite"): `{ ... } | tee` piped subshell assigns OVERALL_RC inside the subshell and references it in the parent shell after the pipe',
+                result.stderr,
+            )
+
+        with self.subTest(case="composite action piped subshell variable leak fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            action = fixture / ".github/actions/setup-filament-matc/action.yml"
+            content = action.read_text(encoding="utf-8")
+            bad_step = (
+                "\n    - name: Bad piped subshell step\n"
+                "      shell: bash\n"
+                "      run: |\n"
+                "        set -euo pipefail\n"
+                "        STEP_RC=0\n"
+                "        {\n"
+                "          false || STEP_RC=$?\n"
+                "        } 2>&1 | tee /tmp/step.log\n"
+                '        if [ "$STEP_RC" -ne 0 ]; then\n'
+                '          exit "$STEP_RC"\n'
+                "        fi\n"
+            )
+            action.write_text(content + bad_step, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/actions/setup-filament-matc/action.yml (composite, "Bad piped subshell step"): `{ ... } | tee` piped subshell assigns STEP_RC inside the subshell and references it in the parent shell after the pipe',
+                result.stderr,
+            )
+
+        with self.subTest(case="exit inside piped subshell and parent reassignment pass"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            content = workflow.read_text(encoding="utf-8")
+            good_step = (
+                "\n      - name: Safe piped subshell step\n"
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                "          {\n"
+                "            SLICE_RC=0\n"
+                "            true || SLICE_RC=$?\n"
+                '            exit "$SLICE_RC"\n'
+                "          } 2>&1 | tee /tmp/safe.log\n"
+                "          # Comment mentioning $SLICE_RC is ignored\n"
+                "          SLICE_RC=0\n"
+                '          echo "$SLICE_RC"\n'
+            )
+            workflow.write_text(content + good_step, encoding="utf-8")
+
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected exit code 0 for safe piped subshell.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
 
 
 def load_tests(
