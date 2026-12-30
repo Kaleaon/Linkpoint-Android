@@ -257,4 +257,34 @@ class CanonicalLoopbackEngineTest {
             )
         }
     }
+
+    @Test
+    fun textureDimensionsOverrideCapsServedTexturesAndUncompressedFootprint() {
+        val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+        val canonicalEngine = CanonicalLoopbackEngine(tierSpec = tier, regionCount = 2)
+        val cappedEngine = CanonicalLoopbackEngine(
+            tierSpec = tier,
+            regionCount = 2,
+            textureDimensionsOverride = listOf(128),
+        )
+
+        assertEquals(listOf(256, 512), canonicalEngine.effectiveTextureDimensions)
+        assertEquals(listOf(128), cappedEngine.effectiveTextureDimensions)
+
+        val canonicalRegion = canonicalEngine.regions.first()
+        val cappedRegion = cappedEngine.regions.first()
+
+        assertTrue(cappedRegion.primTextureDimensions.all { it == 128 })
+        assertEquals(128, cappedRegion.terrainTextureDimension)
+        for (texId in cappedRegion.primTextureIds) {
+            assertEquals(128, cappedEngine.textureDimensionFor(texId))
+        }
+        val decodedPrim = J2kDecoder.decode(cappedEngine.resolveTexturePayload(cappedRegion.primTextureIds.first())!!)
+        assertEquals(128, decodedPrim.width)
+        assertEquals(128, decodedPrim.height)
+
+        assertEquals(19_398_656L, canonicalRegion.uncompressedTotalTextureBytes)
+        assertEquals(2_097_152L, cappedRegion.uncompressedTotalTextureBytes)
+        assertTrue(cappedRegion.uncompressedTotalTextureBytes < canonicalRegion.uncompressedTotalTextureBytes)
+    }
 }

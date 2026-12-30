@@ -2482,6 +2482,116 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
             verifier.validate_baseline_document(redundant_pending, "redundant_pending.json")
 
+    def test_texture_dimensions_px_validation_for_stability_and_live_soak_reports(self) -> None:
+        # 1. Omitting textureDimensionsPx remains valid for older baseline reports.
+        legacy_report = _valid_report("filament")
+        legacy_report.pop("textureDimensionsPx", None)
+        _, legacy_errors = verifier.validate_report_payload(legacy_report, "legacy.json")
+        self.assertEqual(legacy_errors, [])
+
+        # 2. Emulator report with constrained 128px override passes when hardware soak is not required.
+        emu_capped = _valid_report("filament")
+        emu_capped["textureSizePx"] = 128
+        emu_capped["textureDimensionsPx"] = [128]
+        _, emu_capped_errors = verifier.validate_report_payload(emu_capped, "emu_capped.json")
+        self.assertEqual(emu_capped_errors, [])
+
+        # 3. Canonical [256, 512] report passes both standard and hardware-soak validation.
+        hw_canonical = _valid_report("filament-vulkan")
+        hw_canonical.update(
+            {
+                "soakClassification": "hardware_soak",
+                "usedSoftwareGlFallback": False,
+                "isSoftwareEmulator": False,
+                "enforceStrictHardwarePacingGate": True,
+                "viewportWidthPx": 1080,
+                "viewportHeightPx": 2400,
+                "phaseSampleCount": 24,
+                "phaseSampleIntervalMs": 500,
+                "phaseSamplingWindowMs": 11500,
+                "textureSizePx": 256,
+                "textureDimensionsPx": [256, 512],
+            }
+        )
+        _, hw_ok_errors = verifier.validate_report_payload(
+            hw_canonical,
+            "hw_ok.json",
+            require_hardware_soak=True,
+        )
+        self.assertEqual(hw_ok_errors, [])
+
+        # 4. Hardware soak rejects constrained [128] textureDimensionsPx.
+        hw_capped = json.loads(json.dumps(hw_canonical))
+        hw_capped["textureSizePx"] = 128
+        hw_capped["textureDimensionsPx"] = [128]
+        _, hw_capped_errors = verifier.validate_report_payload(
+            hw_capped,
+            "hw_capped.json",
+            require_hardware_soak=True,
+        )
+        self.assertTrue(
+            any("does not match canonical tier 'teleport-churn'" in e for e in hw_capped_errors),
+            hw_capped_errors,
+        )
+
+        # 5. Invalid textureDimensionsPx shapes/values and textureSizePx mismatch fail.
+        for bad_dims in ([], [0], [-128], [True], ["256"], 256):
+            bad_report = _valid_report("filament")
+            bad_report["textureSizePx"] = 256
+            bad_report["textureDimensionsPx"] = bad_dims
+            _, bad_errors = verifier.validate_report_payload(bad_report, "bad_dims.json")
+            self.assertTrue(
+                any("invalid 'textureDimensionsPx'" in e for e in bad_errors),
+                (bad_dims, bad_errors),
+            )
+
+        mismatch_report = _valid_report("filament")
+        mismatch_report["textureSizePx"] = 128
+        mismatch_report["textureDimensionsPx"] = [256, 512]
+        _, mismatch_errors = verifier.validate_report_payload(mismatch_report, "mismatch.json")
+        self.assertTrue(
+            any("textureSizePx 128 is not contained in textureDimensionsPx" in e for e in mismatch_errors),
+            mismatch_errors,
+        )
+
+        # 6. Live soak workload.textureDimensionsPx validation (optional, canonical, mismatch, hardware soak).
+        live_ok = self._valid_live_soak_report("filament-vulkan")
+        live_ok["soakClassification"] = "hardware_soak"
+        live_ok["usedSoftwareGlFallback"] = False
+        live_ok["workload"]["textureSizePx"] = 256
+        live_ok["workload"]["textureDimensionsPx"] = [256, 512]
+        _, live_ok_errors = verifier.validate_live_soak_report_payload(
+            live_ok,
+            "live_ok.json",
+            require_hardware_soak=True,
+        )
+        self.assertEqual(live_ok_errors, [])
+
+        live_capped = json.loads(json.dumps(live_ok))
+        live_capped["workload"]["textureSizePx"] = 128
+        live_capped["workload"]["textureDimensionsPx"] = [128]
+        _, live_capped_errors = verifier.validate_live_soak_report_payload(
+            live_capped,
+            "live_capped.json",
+            require_hardware_soak=True,
+        )
+        self.assertTrue(
+            any("does not match canonical tier 'dense-pbr'" in e for e in live_capped_errors),
+            live_capped_errors,
+        )
+
+        live_mismatch = json.loads(json.dumps(live_ok))
+        live_mismatch["workload"]["textureSizePx"] = 128
+        live_mismatch["workload"]["textureDimensionsPx"] = [256, 512]
+        _, live_mismatch_errors = verifier.validate_live_soak_report_payload(
+            live_mismatch,
+            "live_mismatch.json",
+        )
+        self.assertTrue(
+            any("textureSizePx 128 is not contained in textureDimensionsPx" in e for e in live_mismatch_errors),
+            live_mismatch_errors,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,6 +28,7 @@ _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
 from baseline_common import (
+    CANONICAL_WORKLOADS_PATH,
     DEFAULT_DEVICE_PROFILE,
     DEFAULT_GPU_MODE,
     EMULATOR_FUNCTIONAL_CLASSIFICATION,
@@ -141,6 +142,70 @@ def _discover_files(results_dir: str, pattern: str) -> list[str]:
         return [results_dir]
     matches = glob.glob(os.path.join(results_dir, "**", pattern), recursive=True)
     return sorted({os.path.normpath(p) for p in matches if os.path.isfile(p)})
+
+
+def _load_canonical_tier_texture_dimensions(
+    tier_id: str,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
+) -> list[int]:
+    data = load_json_strict(manifest_path)
+    if not isinstance(data, dict) or not isinstance(data.get("tiers"), list):
+        raise ValueError(f"Canonical workload manifest {manifest_path!r} must define a 'tiers' list")
+    for tier in data["tiers"]:
+        if isinstance(tier, dict) and str(tier.get("id") or "").strip() == tier_id:
+            dims = tier.get("textureDimensions")
+            if (
+                not isinstance(dims, list)
+                or not dims
+                or any(not _is_non_negative_int(d) or int(d) <= 0 for d in dims)
+            ):
+                raise ValueError(
+                    f"Canonical workload tier {tier_id!r} in {manifest_path!r} has invalid textureDimensions {dims!r}"
+                )
+            return [int(d) for d in dims]
+    raise ValueError(f"Unknown canonical workload tier {tier_id!r} in {manifest_path!r}")
+
+
+def _validate_texture_dimensions_px(
+    container: dict[str, Any],
+    context: str,
+    *,
+    expected_tier_id: str,
+    require_hardware_soak: bool,
+    validate_scalar_type: bool = True,
+) -> list[str]:
+    if "textureDimensionsPx" not in container:
+        return []
+    raw_dims = container.get("textureDimensionsPx")
+    if (
+        not isinstance(raw_dims, list)
+        or not raw_dims
+        or any(not _is_non_negative_int(d) or int(d) <= 0 for d in raw_dims)
+    ):
+        return [
+            f"{context}: invalid 'textureDimensionsPx' {raw_dims!r}; "
+            "expected a non-empty list of positive integers"
+        ]
+    dims = [int(d) for d in raw_dims]
+    errors: list[str] = []
+    if "textureSizePx" in container:
+        tex_size = container.get("textureSizePx")
+        if _is_non_negative_int(tex_size) and int(tex_size) > 0:
+            if int(tex_size) not in dims:
+                errors.append(
+                    f"{context}: textureSizePx {int(tex_size)} is not contained in "
+                    f"textureDimensionsPx {dims!r}"
+                )
+        elif validate_scalar_type:
+            errors.append(f"{context}: invalid 'textureSizePx' {tex_size!r}")
+    if require_hardware_soak:
+        canonical_dims = _load_canonical_tier_texture_dimensions(expected_tier_id)
+        if dims != canonical_dims:
+            errors.append(
+                f"{context}: hardware soak required, textureDimensionsPx={dims!r} "
+                f"does not match canonical tier '{expected_tier_id}' textureDimensions {canonical_dims!r}"
+            )
+    return errors
 
 
 def _require_finite_number(mapping: dict[str, Any], key: str, context: str) -> float:
@@ -342,6 +407,14 @@ def validate_report_payload(
             payload,
             f"{path} ({backend})",
             expected_tier_id=EXPECTED_STABILITY_WORKLOAD_TIER_ID,
+        )
+    )
+    errors.extend(
+        _validate_texture_dimensions_px(
+            payload,
+            f"{path} ({backend})",
+            expected_tier_id=EXPECTED_STABILITY_WORKLOAD_TIER_ID,
+            require_hardware_soak=require_hardware_soak,
         )
     )
 
@@ -677,6 +750,15 @@ def validate_live_soak_report_payload(
                 f"{path} ({backend}).workload: invalid 'extraAvatarsPerRegion' "
                 f"{workload.get('extraAvatarsPerRegion')!r}"
             )
+        errors.extend(
+            _validate_texture_dimensions_px(
+                workload,
+                f"{path} ({backend}).workload",
+                expected_tier_id=EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID,
+                require_hardware_soak=require_hardware_soak,
+                validate_scalar_type=False,
+            )
+        )
 
     thermal = payload.get("thermalTelemetry")
     initial_headroom: float | None = None
