@@ -191,7 +191,7 @@ internal fun PolishedGlassShell(
                 }
                 val activeRailTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val pillBg = if (active) activeRailTabColors.container else Color.Transparent
                     val pillFg = if (active) activeRailTabColors.content else chromeSecondaryFg
@@ -529,7 +529,7 @@ internal fun TerminalWireframeShell(
                 )
                 val isCompressed = fitMetrics.compressionPass > 0
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
                     Row(
@@ -770,7 +770,7 @@ internal fun MetroPivotShell(
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Row(
                         modifier =
@@ -1159,7 +1159,7 @@ internal fun RuleAndRailShell(
                     minRatio = ColorContrast.WCAG_AA_TEXT,
                 )
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Row(
                         modifier =
@@ -1538,7 +1538,7 @@ internal fun PressEditorialShell(
                     )
                 }
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -1782,7 +1782,7 @@ internal fun CompactDockShell(
                     )
                 }
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val itemModifier = Modifier
                         .fillMaxWidth()

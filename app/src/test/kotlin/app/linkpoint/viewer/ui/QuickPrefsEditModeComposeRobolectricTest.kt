@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.os.PowerManager
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,6 +13,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -21,7 +23,10 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,6 +38,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.GovernorDegradationPriority
@@ -56,9 +62,12 @@ import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastCol
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
+import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FilamentBackendApi
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -73,6 +82,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.Locale
 
@@ -929,6 +939,128 @@ class QuickPrefsEditModeComposeRobolectricTest {
         } finally {
             host.setBatterySaverEnabled(false)
             host.renderBackendStatus.value = initialBackend
+            host.resetQuickPrefsLayoutSettings()
+        }
+    }
+
+    @Test
+    fun quickPrefsAndPinnedControlsReflectConstrainedArcSystemBatterySaverAndThermalVSyncLimits() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val powerManager = app.getSystemService(PowerManager::class.java)!!
+        val initialTier = host.deviceTierState.value
+        val initialProfile = host.deviceHardwareProfile.value
+        val initialArc = host.maxAvatarComplexity.value
+        val initialCap = host.frameRateCap.value
+        try {
+            host.applyRuntimeDeviceTierReclassification(
+                DeviceTier.CONSTRAINED,
+                DeviceHardwareProfile(isLowRamDevice = true),
+            )
+            host.setMaxAvatarComplexity(120_000)
+            host.setBatterySaverEnabled(false)
+            host.setFrameRateCap(FrameRateCap.AUTO)
+            host.updateQuickPrefsLayoutSettings {
+                QuickPrefsLayoutSettings.DEFAULT.copy(
+                    pinnedControls = listOf(
+                        QuickPrefsPinnedControl(id = "pin_arc", prefKey = "max_avatar_complexity"),
+                        QuickPrefsPinnedControl(id = "pin_battery", prefKey = "battery_saver_enabled"),
+                        QuickPrefsPinnedControl(id = "pin_fps", prefKey = "frame_rate_cap"),
+                    ),
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    QuickPrefsDrawer(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expand Graphics & Performance accordion.
+            val _ = composeRule.onNodeWithTag("quick_prefs_accordion_graphics_advanced")
+                .performScrollTo()
+                .assertTextContains("35k ARC", substring = true)
+                .assertTextContains("30 FPS", substring = true)
+                .performClick()
+            composeRule.waitForIdle()
+
+            // Both built-in and pinned ARC sliders surface 35k ARC active ceiling and Constrained tier badge.
+            assertTrue(
+                "Expected Constrained tier badges for built-in and pinned ARC controls",
+                composeRule.onAllNodesWithText("Constrained tier", substring = true).fetchSemanticsNodes().size >= 2,
+            )
+            assertTrue(
+                "Expected active 35k ARC readouts for built-in and pinned ARC sliders",
+                composeRule.onAllNodesWithText("35k ARC", substring = true).fetchSemanticsNodes().size >= 2,
+            )
+            assertEquals(120_000, host.maxAvatarComplexity.value)
+
+            // Activate OS Power Saver -> built-in & pinned Battery Saver reflect ON + disabled + OS Power Saver summary without mutating pref.
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(true)
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.refresh()
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_battery_saver")
+                .performScrollTo()
+                .assertIsOn()
+                .assertIsNotEnabled()
+                .assertTextContains("OS Power Saver", substring = true)
+                .assertTextContains("Managed by system power saver", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_battery_saver_enabled")
+                .performScrollTo()
+                .assertIsOn()
+                .assertIsNotEnabled()
+                .assertTextContains("OS Power Saver", substring = true)
+                .assertTextContains("Managed by system power saver", substring = true)
+            assertFalse(host.batterySaverEnabled.value)
+
+            // Switch to Android Game Mode Battery + proactive thermal headroom protection (thermalThrottling = false).
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setGameModeOverrideForTesting(AndroidGameMode.BATTERY)
+                host.displayPowerMonitor.setThermalOverrideForTesting(
+                    DevicePowerDisplayMonitor.ThermalSensorOverride(
+                        thermalThrottling = false,
+                        thermalHeadroom = 0.92f,
+                    ),
+                )
+                host.displayPowerMonitor.refresh()
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_battery_saver")
+                .performScrollTo()
+                .assertIsOn()
+                .assertIsNotEnabled()
+                .assertTextContains("Game Mode: Battery", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_battery_saver_enabled")
+                .performScrollTo()
+                .assertIsOn()
+                .assertIsNotEnabled()
+                .assertTextContains("Game Mode: Battery", substring = true)
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_frame_rate_cap_live_summary")
+                .performScrollTo()
+                .assertTextContains("Thermal limit", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_frame_rate_cap")
+                .performScrollTo()
+                .assert(hasAnyDescendant(hasText("Thermal limit", substring = true)))
+            assertFalse(host.batterySaverEnabled.value)
+        } finally {
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+            host.displayPowerMonitor.setGameModeOverrideForTesting(null)
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.displayPowerMonitor.refresh()
+            host.applyRuntimeDeviceTierReclassification(initialTier, initialProfile)
+            host.setMaxAvatarComplexity(initialArc)
+            host.setBatterySaverEnabled(false)
+            host.setFrameRateCap(initialCap)
             host.resetQuickPrefsLayoutSettings()
         }
     }

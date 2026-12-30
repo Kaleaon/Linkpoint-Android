@@ -886,6 +886,39 @@ class LocaleFormattersTest {
         assertEquals("—", formatPipBoyBalanceValue("   "))
         assertEquals("—", formatPipBoyBalanceValue("\u2066L$\u2069"))
     }
+
+    @Test
+    fun formatPipBoyBalanceLabelIsolatesLindenPrefixInRtlLocaleOrForceRtlLayout() {
+        val enUs = Locale.forLanguageTag("en-US")
+        val ar = Locale.forLanguageTag("ar")
+        val arEg = Locale.forLanguageTag("ar-EG")
+        val he = Locale.forLanguageTag("he")
+
+        // LTR layout + LTR locale leaves raw "L$" unchanged for TalkBack and display.
+        assertEquals("L$", formatPipBoyBalanceLabel(isRtlLayout = false, locale = enUs))
+        assertEquals("L$", formatPipBoyBalanceLabel(isRtlLayout = false, locale = Locale.GERMANY))
+
+        // RTL locales isolate L$ with LRI..PDI even if layout flag is false.
+        assertEquals("\u2066L$\u2069", formatPipBoyBalanceLabel(isRtlLayout = false, locale = ar))
+        assertEquals("\u2066L$\u2069", formatPipBoyBalanceLabel(isRtlLayout = false, locale = arEg))
+        assertEquals("\u2066L$\u2069", formatPipBoyBalanceLabel(isRtlLayout = false, locale = he))
+
+        // Force-RTL (ldrtl with LTR locale) isolates L$ with LRI..PDI.
+        assertEquals("\u2066L$\u2069", formatPipBoyBalanceLabel(isRtlLayout = true, locale = enUs))
+        assertEquals("\u2066L$\u2069", formatPipBoyBalanceLabel(isRtlLayout = true, locale = ar))
+
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(enUs)
+            assertEquals("L$", formatPipBoyBalanceLabel())
+            assertEquals("\u2066L$\u2069", formatPipBoyBalanceLabel(isRtlLayout = true))
+
+            Locale.setDefault(ar)
+            assertEquals("\u2066L$\u2069", formatPipBoyBalanceLabel())
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)

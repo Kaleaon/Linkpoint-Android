@@ -55,8 +55,10 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
+import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -71,13 +73,13 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import java.net.URI
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 private const val PARCEL_AUDIO_BAR_FROSTED_ALPHA = 0.86f
 private const val PARCEL_AUDIO_BAR_FROSTED_REFRACTION = 0.65f
@@ -293,17 +295,23 @@ fun resolveParcelAudioBarHorizontalPadding(
  * Resolves the surface clip [Shape] for [ParcelAudioBar]. Preserves [RoundedCornerShape] when
  * [barCornerRadius] is positive (floating frosted capsule pill), uses [CutCornerShape] matching
  * [chamferSize] when Stargate tactical framing is active so the background does not bleed past
- * diagonal corner brackets, and falls back to [RectangleShape] otherwise.
+ * diagonal corner brackets, uses [cyberpunkChamferShape] matching [cyberpunkCutSize] when
+ * Cyberpunk corner ticks are active so the background does not bleed past the 8dp neon corner
+ * ticks, and falls back to [RectangleShape] otherwise.
  */
 fun resolveParcelAudioBarShape(
     barCornerRadius: Dp,
     layout: LayoutPack,
     chamferSize: Dp,
+    cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
 ): Shape = when {
     barCornerRadius > 0.dp -> RoundedCornerShape(barCornerRadius)
 
     LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ->
         CutCornerShape(chamferSize)
+
+    LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS ->
+        cyberpunkChamferShape(cyberpunkCutSize)
 
     else -> RectangleShape
 }

@@ -45,8 +45,13 @@ internal class RlvaRestrictionStore {
     }
 
     fun clearObject(objectId: UUID) {
-        val _ = restrictionsByObject.remove(objectId)
-        val _ = exceptionsByObject.remove(objectId)
+        val _ = clearObjectAndReport(objectId)
+    }
+
+    fun clearObjectAndReport(objectId: UUID): Boolean {
+        val removedRestrictions = restrictionsByObject.remove(objectId) != null
+        val removedExceptions = exceptionsByObject.remove(objectId) != null
+        return removedRestrictions || removedExceptions
     }
 
     fun trackedObjectIds(): Set<UUID> {
