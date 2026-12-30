@@ -1123,6 +1123,10 @@
         <item quantity="many">%1$,d mensagens</item>
         <item quantity="other">%1$,d mensagens</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Não foi possível limpar o histórico: %1$s</string>
+    <string name="settings_clear_history_error_load">Não foi possível carregar as contagens do histórico: %1$s</string>
+    <string name="settings_clear_history_error_partial">Não foi possível limpar %1$s; tente novamente.</string>
+    <string name="settings_clear_history_retry">Tentar novamente</string>
     <string name="settings_clear_history_scope_active">Grid ativa (%1$s)</string>
     <string name="settings_clear_history_scope_all">Todas as grids</string>
     <string name="settings_clear_history_sheet_subtitle">Os caches de texturas e malhas 3D permanecem intactos.</string>
