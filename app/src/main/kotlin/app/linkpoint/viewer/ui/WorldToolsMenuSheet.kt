@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 
 private data class WorldToolChipSpec(
     val label: String,
@@ -685,12 +685,8 @@ internal fun WorldToolsMenuSheetContent(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 modifier = Modifier.testTag("world_tools_quick_tools"),
             ) {
-                Text(
-                    text = stringResource(R.string.world_tools_section_quick_tools),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.semantics { heading() },
+                ThemedSectionTitle(
+                    title = stringResource(R.string.world_tools_section_quick_tools),
                 )
                 WorldToolChipGrid(chips = quickToolsChips, columns = gridColumns)
             }
@@ -701,12 +697,8 @@ internal fun WorldToolsMenuSheetContent(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     modifier = Modifier.testTag("world_tools_section_safety"),
                 ) {
-                    Text(
-                        text = stringResource(R.string.world_tools_section_safety),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.semantics { heading() },
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.world_tools_section_safety),
                     )
                     FocusableHorizontalStrip(
                         modifier = Modifier.fillMaxWidth(),
