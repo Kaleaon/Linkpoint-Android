@@ -127,7 +127,7 @@ internal fun rememberPlacesTileViewState(
     val isEffectiveTileViewActive = when (effectiveTab) {
         PlacesTab.FAVORITES -> placesTileView && !favoritesReorderMode
         PlacesTab.LANDMARKS -> placesTileView
-        PlacesTab.HISTORY, PlacesTab.DESTINATIONS, PlacesTab.ITINERARIES -> false
+        PlacesTab.HISTORY, PlacesTab.DESTINATIONS, PlacesTab.ITINERARIES, PlacesTab.TRACKER -> false
     }
     val isWideTileViewActive = resolvePlacesWideTileViewActive(
         isEffectiveTileViewActive = isEffectiveTileViewActive,

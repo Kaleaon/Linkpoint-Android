@@ -132,7 +132,10 @@ fun OfflineStudioOutboxQueueDialog(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = viewerPluralStringResource("world_build_rez_studio_plan_prim_count", "%1\$d prim", "%1\$d prims",
+                text = viewerPluralStringResource(
+                    "world_build_rez_studio_plan_prim_count",
+                    "%1\$d prim",
+                    "%1\$d prims",
                     primCount,
                     primCount,
                 ),

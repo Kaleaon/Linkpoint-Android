@@ -38,6 +38,9 @@ object LookResolver {
 
     const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
 
+    /** Default modal backdrop blur radius (dp) for [SurfaceTreatment.FROSTED] layouts when a palette omits [BlurEffect]. */
+    const val DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP = 16f
+
     /**
      * Constructs a semantic [BorderStroke] from non-composable style resolvers, avoiding raw
      * `BorderStroke(...)` calls in UI helper code.
@@ -1416,6 +1419,12 @@ object LookResolver {
         val rawBlur = paletteEffects?.blur
         val paletteBlurEnabled = !highContrast && rawBlur != null && rawBlur.enabled && rawBlur.radius > 0f
         val paletteBlurRadius = if (paletteBlurEnabled) rawBlur.radius.coerceAtLeast(0f) else 0f
+        val backdropBlurRadiusDp = when {
+            highContrast -> 0f
+            rawBlur != null -> if (rawBlur.enabled) rawBlur.radius.coerceAtLeast(0f) else 0f
+            surfaceTreatment == SurfaceTreatment.FROSTED -> DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+            else -> 0f
+        }
 
         val controlBorderWidth = layout.borderWidth.coerceAtLeast(if (highContrast) 2.dp else 1.dp)
         val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
@@ -1601,6 +1610,7 @@ object LookResolver {
             measure = look.measure,
             paletteBlurEnabled = paletteBlurEnabled,
             paletteBlurRadius = paletteBlurRadius,
+            backdropBlurRadiusDp = backdropBlurRadiusDp,
             paletteOverlayEnabled = paletteOverlayEnabled,
             paletteOverlayColor = paletteOverlayColor,
             paletteOverlayOpacity = paletteOverlayOpacity,

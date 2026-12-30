@@ -1227,6 +1227,7 @@ internal fun SubViewBarHost(
     screenKey: String?,
     modifier: Modifier = Modifier,
     hideOnLcars: Boolean = true,
+    compact: Boolean = false,
     bookMaxWidthDp: Dp? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -1304,6 +1305,7 @@ internal fun SubViewBarHost(
                 selectedId = resolved.selectedId,
                 onSelect = resolved.onSelect,
                 hideOnLcars = hideOnLcars && isHostedByLcarsRail,
+                compact = compact,
                 labelProvider = { entry ->
                     entry.labelRes?.let { stringResource(it) } ?: entry.label
                 },
