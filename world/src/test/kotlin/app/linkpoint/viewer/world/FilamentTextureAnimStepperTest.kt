@@ -942,4 +942,163 @@ class FilamentTextureAnimStepperTest {
         assertTrue(store.state.value.isTemporary(obj.fullId!!))
         assertEquals(GriefGuardAnomalyKind.VISUAL_STROBE, guard.state.value.incidents.single().reason)
     }
+
+    @Test
+    fun `distance cutoff skips far prims while keeping large bounding-radius prims active`() {
+        val scene = SceneStore()
+        val smoothAnim = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+            face = TextureAnimParams.ALL_SIDES,
+            sizeX = 1,
+            sizeY = 1,
+            start = 0f,
+            length = 1f,
+            rate = 1f,
+        )
+        val nearObj = makeAnimatedPrim(localId = 10L, pos = Vec3(20f, 0f, 0f), anim = smoothAnim)
+        val farSmallObj = makeAnimatedPrim(localId = 11L, pos = Vec3(60f, 0f, 0f), anim = smoothAnim)
+        val farLargeWaterObj = makeAnimatedPrim(localId = 12L, pos = Vec3(60f, 0f, 0f), anim = smoothAnim)
+        scene.putForTest(nearObj)
+        scene.putForTest(farSmallObj)
+        scene.putForTest(farLargeWaterObj)
+
+        val baseApp = makeAppearance()
+        val drawn = mapOf(
+            10L to FakeDrawn(10L, intArrayOf(0), listOf(baseApp), nearObj.position, worldHalfExtents = Vec3(1f, 1f, 1f)),
+            11L to FakeDrawn(11L, intArrayOf(0), listOf(baseApp), farSmallObj.position, worldHalfExtents = Vec3(1f, 1f, 1f)),
+            12L to FakeDrawn(12L, intArrayOf(0), listOf(baseApp), farLargeWaterObj.position, worldHalfExtents = Vec3(25f, 25f, 1f)),
+        )
+        val ids = listOf(10L, 11L, 12L)
+        val scratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+        val camPos = floatArrayOf(0f, 0f, 0f)
+        val updatedIds = ArrayList<Long>()
+
+        val count = FilamentTextureAnimStepper.step(
+            texAnimDrawnIds = ids,
+            drawn = drawn,
+            scene = scene,
+            elapsedSeconds = 0.5f,
+            frustumCuller = null,
+            uvScratch = scratch,
+            defaultAppearance = baseApp,
+            faceCountOf = { it.faceIndices.size },
+            faceIndexOf = { d, slot -> d.faceIndices[slot] },
+            appearanceOf = { d, slot -> d.apps.getOrNull(slot) },
+            worldCenterPosOf = { it.worldCenterPos },
+            worldHalfExtentsOf = { it.worldHalfExtents },
+            ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+            applyFaceUv = { d, _, _, _, _, _, _ ->
+                updatedIds += d.localId
+                true
+            },
+            camPos = camPos,
+            frameIndex = 0L,
+            stepDivisor = 1,
+            maxDistanceMeters = 40f,
+        )
+
+        assertEquals(2, count)
+        assertEquals(listOf(10L, 12L), updatedIds)
+    }
+
+    @Test
+    fun `stepDivisor deterministically staggers updates across frames with zero steady-state allocations`() {
+        val scene = SceneStore()
+        val smoothAnim = TextureAnimParams(
+            mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+            face = TextureAnimParams.ALL_SIDES,
+            sizeX = 1,
+            sizeY = 1,
+            start = 0f,
+            length = 1f,
+            rate = 1f,
+        )
+        val baseApp = makeAppearance()
+        val drawn = HashMap<Long, FakeDrawn>()
+        val ids = ArrayList<Long>()
+        for (i in 0 until 12) {
+            val localId = 1000L + i
+            val obj = makeAnimatedPrim(localId = localId, pos = Vec3(5f + i, 0f, 0f), anim = smoothAnim)
+            scene.putForTest(obj)
+            drawn[localId] = FakeDrawn(localId, intArrayOf(0), listOf(baseApp), obj.position)
+            ids += localId
+        }
+        val scratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+        val camPos = floatArrayOf(0f, 0f, 0f)
+        val stepDivisor = 3
+
+        val perFrameIds = Array(stepDivisor) { ArrayList<Long>() }
+        for (frame in 0 until stepDivisor) {
+            val _ = FilamentTextureAnimStepper.step(
+                texAnimDrawnIds = ids,
+                drawn = drawn,
+                scene = scene,
+                elapsedSeconds = (frame + 1) * 0.1f,
+                frustumCuller = null,
+                uvScratch = scratch,
+                defaultAppearance = baseApp,
+                faceCountOf = { it.faceIndices.size },
+                faceIndexOf = { d, slot -> d.faceIndices[slot] },
+                appearanceOf = { d, slot -> d.apps.getOrNull(slot) },
+                worldCenterPosOf = { it.worldCenterPos },
+                worldHalfExtentsOf = { it.worldHalfExtents },
+                ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+                applyFaceUv = { d, _, _, _, _, _, _ ->
+                    perFrameIds[frame] += d.localId
+                    true
+                },
+                camPos = camPos,
+                frameIndex = frame.toLong(),
+                stepDivisor = stepDivisor,
+                maxDistanceMeters = 48f,
+            )
+            assertEquals("Expected 1/3 of prims on frame $frame", 4, perFrameIds[frame].size)
+        }
+        val union = perFrameIds.flatMap { it }.toSet()
+        assertEquals("Every prim must be stepped exactly once per divisor cycle", ids.toSet(), union)
+
+        // Verify zero steady-state allocations when distance + staggering are active.
+        val threadBean = java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+        val canMeasureAlloc = threadBean != null && threadBean.isThreadAllocatedMemorySupported && threadBean.isThreadAllocatedMemoryEnabled
+        if (canMeasureAlloc) {
+            var sink = 0f
+            fun runFrame(frame: Int): Int = FilamentTextureAnimStepper.step(
+                texAnimDrawnIds = ids,
+                drawn = drawn,
+                scene = scene,
+                elapsedSeconds = frame * 0.016f,
+                frustumCuller = null,
+                uvScratch = scratch,
+                defaultAppearance = baseApp,
+                faceCountOf = { it.faceIndices.size },
+                faceIndexOf = { d, slot -> d.faceIndices[slot] },
+                appearanceOf = { d, slot -> d.apps.getOrNull(slot) },
+                worldCenterPosOf = { it.worldCenterPos },
+                worldHalfExtentsOf = { it.worldHalfExtents },
+                ensureAppliedUvCacheOf = { it.ensureAppliedTexAnimUv() },
+                applyFaceUv = { _, _, _, _, ou, _, rot ->
+                    sink += ou + rot
+                    true
+                },
+                camPos = camPos,
+                frameIndex = frame.toLong(),
+                stepDivisor = stepDivisor,
+                maxDistanceMeters = 48f,
+            )
+            for (w in 0 until 60) {
+                val _ = runFrame(w)
+            }
+            var minAlloc = Long.MAX_VALUE
+            for (pass in 0 until 3) {
+                val start = threadBean.currentThreadAllocatedBytes
+                for (f in 0 until 60) {
+                    val _ = runFrame(60 + f)
+                }
+                val delta = threadBean.currentThreadAllocatedBytes - start
+                if (delta < minAlloc) minAlloc = delta
+            }
+            assertTrue(sink.isFinite())
+            assertEquals("Expected zero steady-state allocations with distance+staggering", 0L, minAlloc)
+        }
+    }
 }

@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.ProceduralArraySolver
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.util.UUID
 
 /**
@@ -138,7 +139,10 @@ internal fun OfflineBuildStudioState.commitProceduralArray(
     } else {
         ProceduralArrayCreateResult(
             createdLocalIds = emptyList(),
-            errorMessage = "Failed to commit generated array.",
+            errorMessageRes = ViewerResourceBridge.stringResByName(
+                "world_build_array_status_commit_failed",
+                "Failed to commit generated array.",
+            ),
         )
     }
 }
