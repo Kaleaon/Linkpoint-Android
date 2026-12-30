@@ -835,7 +835,7 @@ class FilamentSharedCoreTest {
         val geometry = loadPackage("world", "app.linkpoint.viewer.world")
         val materials = loadPackage("world", "app.linkpoint.viewer.world")
         val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
-        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
+        val graphics = loadPackage("feature-settings", "app.linkpoint.viewer.ui")
 
         assertTrue("WorldRenderer must use SharedSceneCuller", worldRenderer.contains("SharedSceneCuller.collectCandidates("))
         assertTrue("WorldRenderer must use LocalLightBudgeter", worldRenderer.contains("LocalLightBudgeter.selectTopLightsInto("))
