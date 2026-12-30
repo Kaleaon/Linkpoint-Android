@@ -14,15 +14,20 @@ from __future__ import annotations
 import argparse
 import ast
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import fnmatch
+import json
+import math
 import os
 from pathlib import Path
 import re
+import statistics
 import subprocess
 import sys
+import tempfile
+import threading
 import time
-from typing import Sequence
+from typing import Mapping, Sequence
 import unittest
 
 DEFAULT_SUITES: tuple[str, ...] = ("tools/ci", "tools/opensim")
@@ -30,6 +35,11 @@ DEFAULT_PATTERN = "test*.py"
 DEFAULT_TIMEOUT_SECONDS = 780.0
 DEFAULT_SPLIT_MIN_BYTES = 120_000
 DEFAULT_SPLIT_MIN_TESTS = 50
+DEFAULT_TIMINGS_MANIFEST_REL = "tools/ci/helper_test_shard_timings.json"
+TIMINGS_MANIFEST_SCHEMA_VERSION = 1
+DEFAULT_FALLBACK_CASE_SECONDS = 0.25
+DEFAULT_FALLBACK_MODULE_SECONDS = 1.0
+_MIN_WEIGHT_SECONDS = 0.001
 WORKERS_ENV_VAR = "LINKPOINT_HELPER_TEST_WORKERS"
 INNER_WORKERS_ENV_VAR = "LINKPOINT_HELPER_TEST_INNER_WORKERS"
 
@@ -50,6 +60,12 @@ _BOILERPLATE_LINE_RES: tuple[re.Pattern[str], ...] = (
 
 
 @dataclass(frozen=True)
+class TimingManifest:
+    module_timings_seconds: dict[str, float]
+    test_case_timings_seconds: dict[str, dict[str, float]]
+
+
+@dataclass(frozen=True)
 class DiscoveredModule:
     suite_dir: Path
     file_path: Path
@@ -59,6 +75,7 @@ class DiscoveredModule:
     test_method_count: int = 0
     slice_index: int | None = None
     slice_count: int = 1
+    estimated_seconds: float | None = None
 
     @property
     def display_name(self) -> str:
@@ -76,10 +93,197 @@ class ModuleResult:
     stdout: str
     stderr: str
     timed_out: bool = False
+    case_timings: dict[str, float] = field(default_factory=dict)
 
     @property
     def passed(self) -> bool:
         return not self.timed_out and self.returncode == 0
+
+
+def _is_valid_duration(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+        and float(value) >= 0.0
+    )
+
+
+def _seconds_to_weight_ms(seconds: float) -> int:
+    return max(1, round(max(_MIN_WEIGHT_SECONDS, float(seconds)) * 1000.0))
+
+
+def load_timing_manifest(manifest_path: Path | None) -> TimingManifest | None:
+    """Load a helper test timing manifest JSON file, returning None if absent."""
+    if manifest_path is None or not manifest_path.is_file():
+        return None
+
+    try:
+        raw_text = manifest_path.read_text(encoding="utf-8")
+        doc = json.loads(raw_text)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+
+    if not isinstance(doc, dict):
+        return None
+    schema_version = doc.get("schemaVersion")
+    if (
+        not isinstance(schema_version, int)
+        or isinstance(schema_version, bool)
+        or schema_version != TIMINGS_MANIFEST_SCHEMA_VERSION
+    ):
+        return None
+
+    module_timings: dict[str, float] = {}
+    raw_modules = doc.get("moduleTimingsSeconds")
+    if isinstance(raw_modules, dict):
+        for rel_path, duration in raw_modules.items():
+            if isinstance(rel_path, str) and rel_path.strip() and _is_valid_duration(duration):
+                module_timings[rel_path] = float(duration)
+
+    test_case_timings: dict[str, dict[str, float]] = {}
+    raw_cases = doc.get("testCaseTimingsSeconds")
+    if isinstance(raw_cases, dict):
+        for rel_path, case_map in raw_cases.items():
+            if not isinstance(rel_path, str) or not rel_path.strip() or not isinstance(case_map, dict):
+                continue
+            cleaned_cases: dict[str, float] = {}
+            for case_id, duration in case_map.items():
+                if isinstance(case_id, str) and case_id.strip() and _is_valid_duration(duration):
+                    cleaned_cases[case_id] = float(duration)
+            if cleaned_cases:
+                test_case_timings[rel_path] = cleaned_cases
+
+    return TimingManifest(
+        module_timings_seconds=module_timings,
+        test_case_timings_seconds=test_case_timings,
+    )
+
+
+def write_timing_manifest(
+    manifest_path: Path,
+    *,
+    module_timings: Mapping[str, float],
+    test_case_timings: Mapping[str, Mapping[str, float]],
+    source: str = "tools/ci/run_helper_tests.py",
+) -> None:
+    """Write a deterministic, sorted JSON timing manifest."""
+    sorted_modules: dict[str, float] = {
+        rel_path: round(max(0.0, float(duration)), 3)
+        for rel_path, duration in sorted(module_timings.items())
+        if isinstance(rel_path, str) and rel_path.strip() and _is_valid_duration(duration)
+    }
+    sorted_cases: dict[str, dict[str, float]] = {}
+    total_case_count = 0
+    total_case_seconds = 0.0
+    for rel_path in sorted(test_case_timings.keys()):
+        if not isinstance(rel_path, str) or not rel_path.strip():
+            continue
+        raw_case_map = test_case_timings[rel_path]
+        cleaned = {
+            case_id: round(max(0.0, float(duration)), 3)
+            for case_id, duration in sorted(raw_case_map.items())
+            if isinstance(case_id, str) and case_id.strip() and _is_valid_duration(duration)
+        }
+        if cleaned:
+            sorted_cases[rel_path] = cleaned
+            total_case_count += len(cleaned)
+            total_case_seconds += sum(cleaned.values())
+
+    payload = {
+        "schemaVersion": TIMINGS_MANIFEST_SCHEMA_VERSION,
+        "source": source,
+        "moduleCount": len(sorted_modules),
+        "testCaseCount": total_case_count,
+        "totalModuleSeconds": round(sum(sorted_modules.values()), 3),
+        "totalTestCaseSeconds": round(total_case_seconds, 3),
+        "moduleTimingsSeconds": sorted_modules,
+        "testCaseTimingsSeconds": sorted_cases,
+    }
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def compute_fallback_case_weight(case_timings: Mapping[str, float] | None) -> float:
+    """Return a deterministic fallback duration for unlisted test cases."""
+    if not case_timings:
+        return DEFAULT_FALLBACK_CASE_SECONDS
+    positive = [
+        float(val)
+        for val in case_timings.values()
+        if _is_valid_duration(val) and float(val) > 0.0
+    ]
+    if not positive:
+        return DEFAULT_FALLBACK_CASE_SECONDS
+    return max(_MIN_WEIGHT_SECONDS, float(statistics.median(positive)))
+
+
+def compute_fallback_module_weight(module_timings: Mapping[str, float] | None) -> float:
+    """Return a deterministic fallback duration for unlisted modules."""
+    if not module_timings:
+        return DEFAULT_FALLBACK_MODULE_SECONDS
+    positive = [
+        float(val)
+        for val in module_timings.values()
+        if _is_valid_duration(val) and float(val) > 0.0
+    ]
+    if not positive:
+        return DEFAULT_FALLBACK_MODULE_SECONDS
+    return max(_MIN_WEIGHT_SECONDS, float(statistics.median(positive)))
+
+
+def assign_cases_to_slices(
+    cases: Sequence[unittest.TestCase],
+    *,
+    slice_count: int,
+    case_timings: Mapping[str, float] | None = None,
+) -> tuple[list[list[unittest.TestCase]], list[float]]:
+    """Assign discovered TestCase objects to ``slice_count`` disjoint buckets via deterministic LPT.
+
+    Cases are ordered by manifest duration descending, then ``(case.id(), index)`` ascending,
+    and greedily placed into the lowest-load bucket (tie-breaking by lowest bucket index).
+    """
+    if slice_count < 1:
+        raise ValueError(f"slice_count must be >= 1, got {slice_count}")
+    fallback_weight = compute_fallback_case_weight(case_timings)
+    weighted: list[tuple[int, str, int, unittest.TestCase]] = []
+    for index, case in enumerate(cases):
+        case_id = case.id()
+        raw_weight = case_timings.get(case_id) if case_timings else None
+        weight_sec = float(raw_weight) if _is_valid_duration(raw_weight) else fallback_weight
+        weighted.append((_seconds_to_weight_ms(weight_sec), case_id, index, case))
+
+    weighted.sort(key=lambda item: (-item[0], item[1], item[2]))
+
+    buckets: list[list[unittest.TestCase]] = [[] for _ in range(slice_count)]
+    bucket_loads_ms: list[int] = [0] * slice_count
+    for weight_ms, _, _, case in weighted:
+        target = min(range(slice_count), key=lambda idx: (bucket_loads_ms[idx], idx))
+        buckets[target].append(case)
+        bucket_loads_ms[target] += weight_ms
+    return buckets, [load_ms / 1000.0 for load_ms in bucket_loads_ms]
+
+
+def predict_slice_loads(
+    case_timings: Mapping[str, float],
+    *,
+    slice_count: int,
+) -> list[float]:
+    """Predict LPT slice loads in seconds from known manifest test-case durations."""
+    if slice_count < 1:
+        raise ValueError(f"slice_count must be >= 1, got {slice_count}")
+    fallback_weight = compute_fallback_case_weight(case_timings)
+    weighted: list[tuple[int, str]] = []
+    for case_id, raw_weight in case_timings.items():
+        weight_sec = float(raw_weight) if _is_valid_duration(raw_weight) else fallback_weight
+        weighted.append((_seconds_to_weight_ms(weight_sec), case_id))
+    weighted.sort(key=lambda item: (-item[0], item[1]))
+
+    bucket_loads_ms: list[int] = [0] * slice_count
+    for weight_ms, _ in weighted:
+        target = min(range(slice_count), key=lambda idx: (bucket_loads_ms[idx], idx))
+        bucket_loads_ms[target] += weight_ms
+    return [load_ms / 1000.0 for load_ms in bucket_loads_ms]
 
 
 def _parse_positive_int(raw: str | None) -> int | None:
@@ -234,6 +438,48 @@ def discover_test_modules(
     return discovered
 
 
+def _resolve_module_estimated_seconds(
+    mod: DiscoveredModule,
+    timing_manifest: TimingManifest,
+    fallback_module_seconds: float,
+) -> float:
+    known_mod = timing_manifest.module_timings_seconds.get(mod.rel_path)
+    if known_mod is not None and _is_valid_duration(known_mod):
+        return max(_MIN_WEIGHT_SECONDS, float(known_mod))
+    case_map = timing_manifest.test_case_timings_seconds.get(mod.rel_path)
+    if case_map:
+        return max(_MIN_WEIGHT_SECONDS, sum(float(v) for v in case_map.values()))
+    return fallback_module_seconds
+
+
+def _resolve_slice_estimated_seconds(
+    mod: DiscoveredModule,
+    *,
+    shard_count: int,
+    timing_manifest: TimingManifest,
+    fallback_module_seconds: float,
+) -> list[float]:
+    case_map = timing_manifest.test_case_timings_seconds.get(mod.rel_path)
+    if case_map:
+        slice_loads = predict_slice_loads(case_map, slice_count=shard_count)
+        total_case_load = sum(slice_loads)
+        known_mod = timing_manifest.module_timings_seconds.get(mod.rel_path)
+        if (
+            mod.self_parallel
+            and known_mod is not None
+            and _is_valid_duration(known_mod)
+            and total_case_load > 0.0
+        ):
+            # Scale CPU-sum slice weights to wall-time scale for self-parallel modules.
+            scale = min(1.0, max(_MIN_WEIGHT_SECONDS, float(known_mod)) / total_case_load)
+            return [max(_MIN_WEIGHT_SECONDS, load * scale) for load in slice_loads]
+        return [max(_MIN_WEIGHT_SECONDS, load) for load in slice_loads]
+
+    mod_seconds = _resolve_module_estimated_seconds(mod, timing_manifest, fallback_module_seconds)
+    per_slice = max(_MIN_WEIGHT_SECONDS, mod_seconds / shard_count)
+    return [per_slice] * shard_count
+
+
 def partition_modules_for_shard(
     modules: Sequence[DiscoveredModule],
     *,
@@ -241,14 +487,16 @@ def partition_modules_for_shard(
     shard_count: int,
     split_min_bytes: int = DEFAULT_SPLIT_MIN_BYTES,
     split_min_tests: int = DEFAULT_SPLIT_MIN_TESTS,
+    timing_manifest: TimingManifest | None = None,
 ) -> list[DiscoveredModule]:
     """Deterministically partition discovered modules for one CI shard.
 
     Large single-class, multi-class, and self-parallel modules are sliced across
     all ``shard_count`` shards (one disjoint slice per shard) so no single shard
-    carries a disproportionate tail. Remaining whole modules are distributed
-    across shards using deterministic greedy LPT bin-packing by descending file
-    size.
+    carries a disproportionate tail. When a ``timing_manifest`` is provided, both
+    whole modules and module slices are weighted using manifest durations via
+    deterministic greedy LPT bin-packing; otherwise file size is used as a
+    deterministic fallback.
     """
     if shard_count < 1:
         raise ValueError(f"shard_count must be >= 1, got {shard_count}")
@@ -257,11 +505,51 @@ def partition_modules_for_shard(
             f"shard_index must be in [0, {shard_count - 1}], got {shard_index}"
         )
     if shard_count == 1:
-        return list(modules)
+        if timing_manifest is None:
+            return list(modules)
+        fallback_mod = compute_fallback_module_weight(timing_manifest.module_timings_seconds)
+        weighted_all = [
+            replace(
+                mod,
+                estimated_seconds=_resolve_module_estimated_seconds(
+                    mod, timing_manifest, fallback_mod
+                ),
+            )
+            for mod in modules
+        ]
+        weighted_all.sort(
+            key=lambda mod: (
+                -(mod.estimated_seconds if mod.estimated_seconds is not None else 0.0),
+                mod.rel_path,
+            )
+        )
+        return weighted_all
 
-    ordered = sorted(modules, key=lambda mod: (-mod.size_bytes, mod.rel_path))
+    use_manifest = timing_manifest is not None and (
+        bool(timing_manifest.module_timings_seconds)
+        or bool(timing_manifest.test_case_timings_seconds)
+    )
+    fallback_mod = (
+        compute_fallback_module_weight(timing_manifest.module_timings_seconds)
+        if use_manifest and timing_manifest is not None
+        else DEFAULT_FALLBACK_MODULE_SECONDS
+    )
+
+    if use_manifest and timing_manifest is not None:
+        ordered = sorted(
+            modules,
+            key=lambda mod: (
+                -_seconds_to_weight_ms(
+                    _resolve_module_estimated_seconds(mod, timing_manifest, fallback_mod)
+                ),
+                mod.rel_path,
+            ),
+        )
+    else:
+        ordered = sorted(modules, key=lambda mod: (-mod.size_bytes, mod.rel_path))
+
     shard_buckets: list[list[DiscoveredModule]] = [[] for _ in range(shard_count)]
-    shard_loads = [0] * shard_count
+    shard_loads: list[int] = [0] * shard_count
 
     for mod in ordered:
         should_split = mod.test_method_count >= shard_count and (
@@ -270,30 +558,76 @@ def partition_modules_for_shard(
             or mod.test_method_count >= split_min_tests
         )
         if should_split:
-            slice_weight = max(1, mod.size_bytes // shard_count)
-            for idx in range(shard_count):
-                shard_buckets[idx].append(
-                    replace(
-                        mod,
-                        size_bytes=slice_weight,
-                        slice_index=idx,
-                        slice_count=shard_count,
-                    )
+            if use_manifest and timing_manifest is not None:
+                slice_seconds = _resolve_slice_estimated_seconds(
+                    mod,
+                    shard_count=shard_count,
+                    timing_manifest=timing_manifest,
+                    fallback_module_seconds=fallback_mod,
                 )
-                shard_loads[idx] += slice_weight
+                slice_order = sorted(
+                    range(shard_count),
+                    key=lambda s_idx: (-_seconds_to_weight_ms(slice_seconds[s_idx]), s_idx),
+                )
+                shard_order = sorted(
+                    range(shard_count),
+                    key=lambda sh_idx: (shard_loads[sh_idx], sh_idx),
+                )
+                for s_idx, sh_idx in zip(slice_order, shard_order):
+                    est = slice_seconds[s_idx]
+                    shard_buckets[sh_idx].append(
+                        replace(
+                            mod,
+                            size_bytes=max(1, mod.size_bytes // shard_count),
+                            slice_index=s_idx,
+                            slice_count=shard_count,
+                            estimated_seconds=est,
+                        )
+                    )
+                    shard_loads[sh_idx] += _seconds_to_weight_ms(est)
+            else:
+                slice_weight = max(1, mod.size_bytes // shard_count)
+                for idx in range(shard_count):
+                    shard_buckets[idx].append(
+                        replace(
+                            mod,
+                            size_bytes=slice_weight,
+                            slice_index=idx,
+                            slice_count=shard_count,
+                        )
+                    )
+                    shard_loads[idx] += slice_weight
         else:
             target = min(range(shard_count), key=lambda idx: (shard_loads[idx], idx))
-            shard_buckets[target].append(mod)
-            shard_loads[target] += mod.size_bytes
+            if use_manifest and timing_manifest is not None:
+                est = _resolve_module_estimated_seconds(mod, timing_manifest, fallback_mod)
+                shard_buckets[target].append(replace(mod, estimated_seconds=est))
+                shard_loads[target] += _seconds_to_weight_ms(est)
+            else:
+                shard_buckets[target].append(mod)
+                shard_loads[target] += mod.size_bytes
 
     selected = shard_buckets[shard_index]
-    selected.sort(
-        key=lambda mod: (
-            -mod.size_bytes,
-            mod.rel_path,
-            mod.slice_index if mod.slice_index is not None else -1,
+    if use_manifest:
+        selected.sort(
+            key=lambda mod: (
+                -_seconds_to_weight_ms(
+                    mod.estimated_seconds
+                    if mod.estimated_seconds is not None
+                    else fallback_mod
+                ),
+                mod.rel_path,
+                mod.slice_index if mod.slice_index is not None else -1,
+            )
         )
-    )
+    else:
+        selected.sort(
+            key=lambda mod: (
+                -mod.size_bytes,
+                mod.rel_path,
+                mod.slice_index if mod.slice_index is not None else -1,
+            )
+        )
     return selected
 
 
@@ -329,6 +663,30 @@ def _filter_test_suite(
         return unittest.TestSuite(filtered_children)
 
 
+class _TimingTextTestResult(unittest.TextTestResult):
+    """TextTestResult subclass that records per-TestCase wall-clock durations."""
+
+    def __init__(self, stream, descriptions, verbosity) -> None:
+        super().__init__(stream, descriptions, verbosity)
+        self._timing_lock = threading.Lock()
+        self._started: dict[int, float] = {}
+        self.case_timings: dict[str, float] = {}
+
+    def startTest(self, test: unittest.TestCase) -> None:
+        with self._timing_lock:
+            self._started[id(test)] = time.monotonic()
+        super().startTest(test)
+
+    def stopTest(self, test: unittest.TestCase) -> None:
+        now = time.monotonic()
+        with self._timing_lock:
+            started = self._started.pop(id(test), None)
+            if started is not None:
+                elapsed = max(0.0, now - started)
+                self.case_timings[test.id()] = round(elapsed, 4)
+        super().stopTest(test)
+
+
 def _run_module_slice(
     *,
     suite_dir: Path,
@@ -336,6 +694,9 @@ def _run_module_slice(
     slice_index: int,
     slice_count: int,
     verbose: bool = False,
+    timings_manifest_path: Path | None = None,
+    module_rel_path: str | None = None,
+    timings_out_path: Path | None = None,
 ) -> int:
     """Execute one deterministic test-case slice of a single module."""
     if slice_count < 1 or slice_index < 0 or slice_index >= slice_count:
@@ -358,19 +719,40 @@ def _run_module_slice(
         pattern=resolved_file.name,
         top_level_dir=str(resolved_suite),
     )
-    all_cases = _collect_test_cases(discovered_suite)
-    ranked = sorted(
-        enumerate(all_cases),
-        key=lambda pair: (pair[1].id(), pair[0]),
-    )
-    selected_case_ids = {
-        id(case)
-        for rank, (_, case) in enumerate(ranked)
-        if rank % slice_count == slice_index
-    }
-    filtered_suite = _filter_test_suite(discovered_suite, selected_case_ids)
-    runner = unittest.TextTestRunner(verbosity=2 if verbose else 1)
+    if slice_count == 1:
+        filtered_suite = discovered_suite
+    else:
+        case_timings: Mapping[str, float] | None = None
+        manifest = load_timing_manifest(timings_manifest_path)
+        if manifest is not None:
+            lookup_key = module_rel_path
+            if not lookup_key:
+                try:
+                    lookup_key = resolved_file.relative_to(_default_repo_root()).as_posix()
+                except ValueError:
+                    lookup_key = resolved_file.name
+            case_timings = manifest.test_case_timings_seconds.get(lookup_key)
+
+        all_cases = _collect_test_cases(discovered_suite)
+        buckets, _ = assign_cases_to_slices(
+            all_cases,
+            slice_count=slice_count,
+            case_timings=case_timings,
+        )
+        selected_case_ids = {id(case) for case in buckets[slice_index]}
+        filtered_suite = _filter_test_suite(discovered_suite, selected_case_ids)
+
+    runner_kwargs: dict[str, object] = {"verbosity": 2 if verbose else 1}
+    if timings_out_path is not None:
+        runner_kwargs["resultclass"] = _TimingTextTestResult
+    runner = unittest.TextTestRunner(**runner_kwargs)
     result = runner.run(filtered_suite)
+    if timings_out_path is not None and isinstance(result, _TimingTextTestResult):
+        timings_out_path.parent.mkdir(parents=True, exist_ok=True)
+        timings_out_path.write_text(
+            json.dumps(result.case_timings, sort_keys=True),
+            encoding="utf-8",
+        )
     return 0 if result.wasSuccessful() else 1
 
 
@@ -401,9 +783,20 @@ def run_module(
     timeout_seconds: float | None = DEFAULT_TIMEOUT_SECONDS,
     python_executable: str = sys.executable,
     verbose: bool = False,
+    timings_manifest_path: Path | None = None,
+    record_case_timings: bool = False,
 ) -> ModuleResult:
     """Execute one discovered test module in an isolated unittest subprocess."""
-    if module.slice_index is not None and module.slice_count > 1:
+    timings_out_path: Path | None = None
+    if record_case_timings:
+        fd, raw_tmp = tempfile.mkstemp(prefix="helper_test_timings_", suffix=".json")
+        os.close(fd)
+        timings_out_path = Path(raw_tmp)
+
+    use_slice_runner = (module.slice_index is not None and module.slice_count > 1) or record_case_timings
+    if use_slice_runner:
+        slice_index = module.slice_index if module.slice_index is not None else 0
+        slice_count = module.slice_count if module.slice_count > 1 else 1
         cmd = [
             python_executable,
             str(Path(__file__).resolve()),
@@ -413,10 +806,16 @@ def run_module(
             "--module-file",
             str(module.file_path),
             "--slice-index",
-            str(module.slice_index),
+            str(slice_index),
             "--slice-count",
-            str(module.slice_count),
+            str(slice_count),
+            "--module-rel-path",
+            module.rel_path,
         ]
+        if timings_manifest_path is not None:
+            cmd.extend(["--timings-manifest", str(timings_manifest_path)])
+        if timings_out_path is not None:
+            cmd.extend(["--timings-out", str(timings_out_path)])
     else:
         cmd = [
             python_executable,
@@ -449,6 +848,18 @@ def run_module(
             timeout=timeout,
         )
         duration = time.monotonic() - started
+        recorded_cases: dict[str, float] = {}
+        if timings_out_path is not None and timings_out_path.is_file():
+            try:
+                parsed = json.loads(timings_out_path.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    recorded_cases = {
+                        str(k): float(v)
+                        for k, v in parsed.items()
+                        if _is_valid_duration(v)
+                    }
+            except (OSError, ValueError, json.JSONDecodeError):
+                recorded_cases = {}
         return ModuleResult(
             module=module,
             returncode=completed.returncode,
@@ -457,6 +868,7 @@ def run_module(
             stdout=completed.stdout,
             stderr=completed.stderr,
             timed_out=False,
+            case_timings=recorded_cases,
         )
     except subprocess.TimeoutExpired as exc:
         duration = time.monotonic() - started
@@ -481,6 +893,9 @@ def run_module(
             stderr=combined_stderr,
             timed_out=True,
         )
+    finally:
+        if timings_out_path is not None:
+            timings_out_path.unlink(missing_ok=True)
 
 
 def run_all_modules(
@@ -494,6 +909,8 @@ def run_all_modules(
     timeout_seconds: float | None = DEFAULT_TIMEOUT_SECONDS,
     python_executable: str = sys.executable,
     verbose: bool = False,
+    timings_manifest_path: Path | None = None,
+    record_case_timings: bool = False,
 ) -> list[ModuleResult]:
     """Run all discovered modules concurrently within a single slot-bounded pool.
 
@@ -502,11 +919,11 @@ def run_all_modules(
     ``LINKPOINT_HELPER_TEST_INNER_WORKERS`` or ``parallel_unittest``) start
     immediately alongside standard modules, receive ``self_parallel_inner_workers``
     (or ``inner_workers`` when unset), and reserve up to ``workers`` slots so
-    total concurrent worker slots stay bounded to ``workers``. By default at the
-    CLI level, the largest self-parallel module starts first with the entire
-    outer pool: unlike fixed mixed scheduling, this lets its long-running tail
-    use all slots after short standard modules would otherwise finish. Explicit
-    inner-worker budgets retain the mixed scheduling policy.
+    total concurrent worker slots stay bounded to ``workers``. On unsharded runs,
+    the largest unsliced self-parallel module can optionally reserve the full
+    outer pool; sharded/sliced runs keep self-parallel slices within
+    ``self_parallel_inner_workers`` so standard slices overlap concurrently
+    without oversubscribing CPU cores.
     """
     if not modules:
         return []
@@ -520,8 +937,11 @@ def run_all_modules(
     full_pool_module = None
     if prefer_full_pool_for_largest_self_parallel and slot_budget > 1 and len(modules) > 1:
         full_pool_module = min(
-            (mod for mod in modules if mod.self_parallel),
-            key=lambda mod: (-mod.size_bytes, mod.rel_path),
+            (mod for mod in modules if mod.self_parallel and mod.slice_count <= 1),
+            key=lambda mod: (
+                -(mod.estimated_seconds if mod.estimated_seconds is not None else float(mod.size_bytes)),
+                mod.rel_path,
+            ),
             default=None,
         )
 
@@ -532,6 +952,12 @@ def run_all_modules(
             return min(slot_budget, dedicated_inner), dedicated_inner
         return 1, standard_inner
 
+    extra_run_kwargs: dict[str, object] = {}
+    if timings_manifest_path is not None:
+        extra_run_kwargs["timings_manifest_path"] = timings_manifest_path
+    if record_case_timings:
+        extra_run_kwargs["record_case_timings"] = True
+
     if slot_budget <= 1 or len(modules) == 1:
         results = [
             run_module(
@@ -541,6 +967,7 @@ def run_all_modules(
                 timeout_seconds=timeout_seconds,
                 python_executable=python_executable,
                 verbose=verbose,
+                **extra_run_kwargs,
             )
             for mod in modules
         ]
@@ -578,6 +1005,7 @@ def run_all_modules(
                         timeout_seconds=timeout_seconds,
                         python_executable=python_executable,
                         verbose=verbose,
+                        **extra_run_kwargs,
                     )
                     in_flight[future] = slot_cost
                     dispatched_any = True
@@ -598,6 +1026,7 @@ def run_all_modules(
                         timeout_seconds=timeout_seconds,
                         python_executable=python_executable,
                         verbose=verbose,
+                        **extra_run_kwargs,
                     )
                     in_flight[future] = slot_cost
                 else:
@@ -675,6 +1104,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Total number of CI shards to partition discovered tests across (default: 1, unsharded).",
     )
     parser.add_argument(
+        "--timings-manifest",
+        default=None,
+        help=(
+            "Optional JSON timing manifest path for deterministic LPT sharding "
+            f"(default: <repo-root>/{DEFAULT_TIMINGS_MANIFEST_REL} when present)."
+        ),
+    )
+    parser.add_argument(
+        "--write-timings-manifest",
+        default=None,
+        help="Record measured per-module and per-test-case durations to this JSON manifest path.",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -685,6 +1127,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--module-file", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--slice-index", type=int, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--slice-count", type=int, default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--module-rel-path", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--timings-out", default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
     if args._run_module_slice:
@@ -705,6 +1149,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             slice_index=args.slice_index,
             slice_count=args.slice_count,
             verbose=args.verbose,
+            timings_manifest_path=Path(args.timings_manifest) if args.timings_manifest else None,
+            module_rel_path=args.module_rel_path,
+            timings_out_path=Path(args.timings_out) if args.timings_out else None,
         )
 
     if args.shard_count < 1:
@@ -736,10 +1183,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 1
 
+    if args.timings_manifest:
+        raw_manifest = Path(args.timings_manifest)
+        timings_manifest_path = (
+            raw_manifest if raw_manifest.is_absolute() else (repo_root / raw_manifest)
+        )
+    else:
+        timings_manifest_path = repo_root / DEFAULT_TIMINGS_MANIFEST_REL
+    timing_manifest = load_timing_manifest(timings_manifest_path)
+
     modules = partition_modules_for_shard(
         all_modules,
         shard_index=args.shard_index,
         shard_count=args.shard_count,
+        timing_manifest=timing_manifest,
     )
     shard_suffix = (
         f" (shard {args.shard_index + 1}/{args.shard_count})"
@@ -784,11 +1241,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         workers=workers,
         inner_workers=inner_workers,
         self_parallel_inner_workers=self_parallel_inner,
-        prefer_full_pool_for_largest_self_parallel=explicit_inner is None,
+        prefer_full_pool_for_largest_self_parallel=(explicit_inner is None and args.shard_count == 1),
         timeout_seconds=args.timeout,
         verbose=args.verbose,
+        timings_manifest_path=timings_manifest_path if timing_manifest is not None else None,
+        record_case_timings=bool(args.write_timings_manifest),
     )
     wall_seconds = time.monotonic() - started
+
+    if args.write_timings_manifest:
+        out_path = Path(args.write_timings_manifest)
+        if not out_path.is_absolute():
+            out_path = repo_root / out_path
+        recorded_modules: dict[str, float] = {}
+        recorded_cases: dict[str, dict[str, float]] = {}
+        for res in results:
+            if res.timed_out:
+                continue
+            rel_path = res.module.rel_path
+            recorded_modules[rel_path] = recorded_modules.get(rel_path, 0.0) + res.duration_seconds
+            if res.case_timings:
+                recorded_cases.setdefault(rel_path, {}).update(res.case_timings)
+        write_timing_manifest(
+            out_path,
+            module_timings=recorded_modules,
+            test_case_timings=recorded_cases,
+        )
 
     total_tests = sum(res.tests_run for res in results)
     failed_results = [res for res in results if not res.passed]
