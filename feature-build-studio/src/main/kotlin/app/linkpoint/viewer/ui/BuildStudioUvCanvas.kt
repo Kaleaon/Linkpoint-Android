@@ -6,9 +6,10 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,9 +74,11 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.drop
@@ -1030,6 +1033,8 @@ fun BuildStudioPreciseNumericControlsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
+        val headerShape = LocalLinkpointLook.current.tileShape
+        val headerInteractionSource = remember { MutableInteractionSource() }
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
             containerColor = cs.surfaceContainerHigh,
@@ -1039,9 +1044,18 @@ fun BuildStudioPreciseNumericControlsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clickable(onClick = onToggleExpanded)
+                    .clip(headerShape)
+                    .themedInteractiveState(
+                        interactionSource = headerInteractionSource,
+                        shape = headerShape,
+                    )
+                    .audioClickable(
+                        interactionSource = headerInteractionSource,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = onToggleExpanded,
+                    )
                     .semantics {
-                        role = Role.Button
                         stateDescription = stateText
                     }
                     .padding(horizontal = density.cardPadding, vertical = density.listSpacing)

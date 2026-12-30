@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -650,6 +651,11 @@ private fun BedtimeActionRadioRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = minTouchTarget.coerceAtLeast(52.dp))
             .background(rowBg)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = RectangleShape,
+            )
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,

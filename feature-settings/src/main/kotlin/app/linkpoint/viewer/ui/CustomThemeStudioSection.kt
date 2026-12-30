@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,6 +76,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
 import kotlin.math.abs
@@ -868,17 +871,24 @@ fun TokenColorPickerDialog(
                                     swatch.hex,
                                 )
                                 val isSelected = normalizedCurrentHex.equals(swatch.hex, ignoreCase = true)
+                                val swatchInteractionSource = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .widthIn(min = 48.dp)
                                         .heightIn(min = 48.dp)
                                         .clip(swatchShape)
+                                        .themedInteractiveState(
+                                            interactionSource = swatchInteractionSource,
+                                            shape = swatchShape,
+                                        )
                                         .semantics {
                                             contentDescription = swatchDescription
                                             selected = isSelected
                                         }
                                         .audioClickable(
+                                            interactionSource = swatchInteractionSource,
+                                            indication = LocalIndication.current,
                                             role = Role.Button,
                                             sound = UiInteractionSound.SELECTION_TICK,
                                         ) {

@@ -15,6 +15,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.StringRes
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -85,6 +87,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayInputStream
@@ -733,12 +736,22 @@ fun InfoLinkRow(
     val safeUrl = LoginClient.sanitizeOptionalHttpUrl(url)
     if (safeUrl.isEmpty()) return
     val uriHandler = LocalUriHandler.current
+    val rowInteractionSource = remember { MutableInteractionSource() }
+    val rowShape = LocalLinkpointLook.current.tileShape
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(LocalLinkpointLook.current.tileShape)
-            .audioClickable(role = Role.Button) {
+            .clip(rowShape)
+            .themedInteractiveState(
+                interactionSource = rowInteractionSource,
+                shape = rowShape,
+            )
+            .audioClickable(
+                interactionSource = rowInteractionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+            ) {
                 val _ = runCatching { uriHandler.openUri(safeUrl) }
             }
             .padding(vertical = 6.dp),

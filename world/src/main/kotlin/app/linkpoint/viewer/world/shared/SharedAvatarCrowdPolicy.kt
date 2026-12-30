@@ -25,6 +25,20 @@ internal val CROWD_RANK_COMPARATOR: Comparator<CrowdRankEntry> =
         .thenBy { it.effectiveDistanceMeters }
         .thenBy { it.localId }
 
+internal fun resolveMaxAvatarDistanceSq(maxAvatarDistanceMeters: Float?): Float? = maxAvatarDistanceMeters
+    ?.takeIf { it.isFinite() && it >= 0f }
+    ?.let { it * it }
+
+internal fun resolveEffectiveAvatarMaxSkinDistanceMeters(
+    maxSkinDistanceMeters: Float,
+    maxAvatarDistanceMeters: Float?,
+    isAvatarDistanceExempt: Boolean,
+): Float {
+    if (isAvatarDistanceExempt) return maxSkinDistanceMeters
+    val avatarLimit = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f } ?: return maxSkinDistanceMeters
+    return minOf(maxSkinDistanceMeters, avatarLimit)
+}
+
 internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
     avatars: List<SimObject>,
     scene: SceneStore,
@@ -32,6 +46,8 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
     ownAvatarId: UUID?,
     cameraPos: Vec3?,
     maxNonImpostorAvatars: Int,
+    maxAvatarDistanceMeters: Float? = null,
+    isolatedLocalId: Long? = null,
 ) {
     crowdDemotedAvatarIds.clear()
     if (maxNonImpostorAvatars <= 0 || maxNonImpostorAvatars == RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS) {
@@ -41,6 +57,7 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
 
     avatarRankScratch.clear()
     val guard = griefGuard
+    val maxAvatarDistSq = resolveMaxAvatarDistanceSq(maxAvatarDistanceMeters)
     for (av in avatars) {
         val isSelf = ownAvatarId != null && av.fullId == ownAvatarId
         if (isSelf) continue
@@ -49,14 +66,19 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
         if (alreadyQuarantined || override == AvatarRenderOverride.ALWAYS_JELLYDOLL) continue
         val existing = states[av.localId]
         if (existing?.baseJellyDolled == true) continue
+        val pos = scene.interpolatedWorldTransform(av, nowNanos)?.first ?: av.position
+        val camDistSq = distanceSquared(pos, cameraPos)
+        val isIsolated = isolatedLocalId != null && av.localId == isolatedLocalId
+        if (!isIsolated && cameraPos != null && maxAvatarDistSq != null && camDistSq > maxAvatarDistSq) {
+            continue
+        }
         val isFriendExempt = alwaysShowFriends && av.fullId != null && av.fullId in friendAvatarIds
         val priorityTier = when {
             override == AvatarRenderOverride.ALWAYS_RENDER -> CROWD_PRIORITY_ALWAYS_RENDER
             isFriendExempt -> CROWD_PRIORITY_FRIEND
             else -> CROWD_PRIORITY_STANDARD
         }
-        val pos = scene.interpolatedWorldTransform(av, nowNanos)?.first ?: av.position
-        val dist = sqrt(distanceSquared(pos, cameraPos))
+        val dist = sqrt(camDistSq)
         val hysteresis = if (existing?.crowdCapJellyDolled == true) SharedAvatarPoseCoordinator.CROWD_HYSTERESIS_METERS else 0f
         avatarRankScratch += CrowdRankEntry(
             localId = av.localId,
@@ -82,6 +104,8 @@ internal fun SharedAvatarPoseCoordinator.resolveMorphCapDemotedAvatars(
     maxMorphedRemoteAvatars: Int,
     avatarMorphMaxDistanceMeters: Float,
     gpuMorphTargetsSupported: Boolean = false,
+    maxAvatarDistanceMeters: Float? = null,
+    isolatedLocalId: Long? = null,
 ) {
     morphCapDemotedAvatarIds.clear()
     if (gpuMorphTargetsSupported ||
@@ -103,6 +127,7 @@ internal fun SharedAvatarPoseCoordinator.resolveMorphCapDemotedAvatars(
     morphRankScratch.clear()
     val guard = griefGuard
     val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
+    val maxAvatarDistSq = resolveMaxAvatarDistanceSq(maxAvatarDistanceMeters)
     for (av in avatars) {
         val isSelf = ownAvatarId != null && av.fullId == ownAvatarId
         if (isSelf) continue
@@ -120,7 +145,9 @@ internal fun SharedAvatarPoseCoordinator.resolveMorphCapDemotedAvatars(
             if (!frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, avatarRadius)) continue
         }
         val camDistSq = distanceSquared(pos, cameraPos)
+        val isIsolated = isolatedLocalId != null && av.localId == isolatedLocalId
         if (cameraPos != null && camDistSq > maxSkinDistSq) continue
+        if (!isIsolated && cameraPos != null && maxAvatarDistSq != null && camDistSq > maxAvatarDistSq) continue
         val dist = if (cameraPos != null) sqrt(camDistSq) else 0f
         val currentlyMorphed = existing != null && existing.vertexMorphEligible && !existing.cachedBodyMorphWeights.isNeutral
         if (cameraPos != null && !RenderTierPolicy.allowsAvatarVertexMorphAtDistance(

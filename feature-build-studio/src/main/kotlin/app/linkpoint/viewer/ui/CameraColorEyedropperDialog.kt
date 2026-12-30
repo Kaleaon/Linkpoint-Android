@@ -7,6 +7,8 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import java.util.concurrent.ExecutorService
@@ -524,12 +527,22 @@ fun CameraColorEyedropperDialog(
                                     "Apply color swatch %1\$s",
                                     swatch.toHexString(),
                                 )
+                                val swatchInteractionSource = remember { MutableInteractionSource() }
+                                val swatchShape = LocalLinkpointLook.current.tileShape
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(LocalLinkpointLook.current.tileShape)
-                                        .audioClickable(role = Role.Button) {
+                                        .clip(swatchShape)
+                                        .themedInteractiveState(
+                                            interactionSource = swatchInteractionSource,
+                                            shape = swatchShape,
+                                        )
+                                        .audioClickable(
+                                            interactionSource = swatchInteractionSource,
+                                            indication = LocalIndication.current,
+                                            role = Role.Button,
+                                        ) {
                                             onColorSelected(swatch)
                                         }
                                         .semantics { contentDescription = swatchDesc }

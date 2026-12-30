@@ -574,12 +574,20 @@ fun AppearanceColourPackSection(
                         } else {
                             viewerStringResource("settings_panel_state_minimized", "Minimized")
                         }
+                        val groupInteractionSource = remember { MutableInteractionSource() }
+                        val groupHeaderShape = if (isExpanded) RectangleShape else groupLook.cardShape
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minHeight = 56.dp)
+                                .themedInteractiveState(
+                                    interactionSource = groupInteractionSource,
+                                    shape = groupHeaderShape,
+                                )
                                 .audioClickable(
+                                    interactionSource = groupInteractionSource,
+                                    indication = LocalIndication.current,
                                     role = Role.Button,
                                     onClickLabel = groupClickLabel,
                                     sound = if (!isExpanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,

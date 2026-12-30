@@ -480,12 +480,17 @@ internal fun PersonaStudioSheet(
     val personaScope = host.roleplayPersonaAccountScope.collectAsStateWithLifecycle().value
     val aoProfile by host.aoProfile.collectAsStateWithLifecycle()
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val rlvaInventoryLocked = rememberRlvaInventoryLocked(host)
 
-    val outfitFolders = remember(inventory) {
-        val myOutfitsId = host.session.myOutfitsFolderId()
-        inventory.collectPersonalOutfitsTree(myOutfitsId)
-            .wearableOutfitFolders
-            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
+    val outfitFolders = remember(rlvaInventoryLocked, inventory) {
+        if (rlvaInventoryLocked) {
+            emptyList()
+        } else {
+            val myOutfitsId = host.session.myOutfitsFolderId()
+            inventory.collectPersonalOutfitsTree(myOutfitsId)
+                .wearableOutfitFolders
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
+        }
     }
 
     var editingPersona by remember(personaScope) { mutableStateOf<RoleplayPersona?>(null) }
@@ -600,6 +605,7 @@ internal fun PersonaStudioSheet(
                             host = host,
                             initial = editorTarget,
                             outfitFolders = outfitFolders.map { it.id to it.name },
+                            inventoryLockedByRlva = rlvaInventoryLocked,
                             aoSets = aoProfile.sets.map { it.id to it.name },
                             onCancel = {
                                 isCreatingNew = false
@@ -904,6 +910,7 @@ private fun PersonaEditorForm(
     onCancel: () -> Unit,
     onSave: (RoleplayPersona) -> Unit,
     modifier: Modifier = Modifier,
+    inventoryLockedByRlva: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -966,19 +973,26 @@ private fun PersonaEditorForm(
                 .testTag("persona_editor_name"),
         )
 
-        if (outfitFolders.isNotEmpty() || selectedOutfitId != null) {
-            val outfitSectionLabel = stringResource(R.string.roleplay_persona_outfit_section)
-            PersonaPickerSelectorRow(
-                sectionLabel = outfitSectionLabel,
-                selectedLabel = selectedOutfitLabel,
-                onOpenPicker = { showOutfitPicker = true },
-                onClearSelection = {
-                    selectedOutfitId = null
-                    selectedOutfitName = null
-                },
-                selectorTestTag = "persona_editor_outfit_selector",
-                clearTestTag = "persona_editor_outfit_clear",
-            )
+        RlvaInventoryGate(
+            host = host,
+            title = stringResource(R.string.roleplay_persona_outfit_section),
+            lockedTestTag = "persona_editor_outfit_rlva_locked",
+            inlineBanner = true,
+        ) {
+            if (outfitFolders.isNotEmpty() || selectedOutfitId != null) {
+                val outfitSectionLabel = stringResource(R.string.roleplay_persona_outfit_section)
+                PersonaPickerSelectorRow(
+                    sectionLabel = outfitSectionLabel,
+                    selectedLabel = selectedOutfitLabel,
+                    onOpenPicker = { showOutfitPicker = true },
+                    onClearSelection = {
+                        selectedOutfitId = null
+                        selectedOutfitName = null
+                    },
+                    selectorTestTag = "persona_editor_outfit_selector",
+                    clearTestTag = "persona_editor_outfit_clear",
+                )
+            }
         }
 
         if (aoSets.isNotEmpty() || selectedAoId != null) {
@@ -1174,24 +1188,33 @@ private fun PersonaEditorForm(
     }
 
     if (showOutfitPicker) {
-        PersonaOptionPickerDialog(
-            title = stringResource(R.string.roleplay_persona_outfit_picker_title),
-            options = outfitFolders,
-            selectedId = selectedOutfitId,
-            worldInput = host.worldInput,
-            onSelect = { id, name ->
-                selectedOutfitId = id
-                selectedOutfitName = name
-                showOutfitPicker = false
-            },
-            onDismiss = { showOutfitPicker = false },
-            dialogTestTag = "persona_outfit_picker_dialog",
-            searchTestTag = "persona_outfit_picker_search",
-            listTestTag = "persona_outfit_picker_list",
-            noneOptionTestTag = "persona_outfit_picker_none",
-            optionTestTagPrefix = "persona_outfit_picker_option_",
-            emptySearchTestTag = "persona_outfit_picker_empty",
-        )
+        if (inventoryLockedByRlva) {
+            RlvaInventoryLockedModalDialog(
+                host = host,
+                title = stringResource(R.string.roleplay_persona_outfit_picker_title),
+                testTag = "persona_outfit_picker_rlva_locked",
+                onDismiss = { showOutfitPicker = false },
+            )
+        } else {
+            PersonaOptionPickerDialog(
+                title = stringResource(R.string.roleplay_persona_outfit_picker_title),
+                options = outfitFolders,
+                selectedId = selectedOutfitId,
+                worldInput = host.worldInput,
+                onSelect = { id, name ->
+                    selectedOutfitId = id
+                    selectedOutfitName = name
+                    showOutfitPicker = false
+                },
+                onDismiss = { showOutfitPicker = false },
+                dialogTestTag = "persona_outfit_picker_dialog",
+                searchTestTag = "persona_outfit_picker_search",
+                listTestTag = "persona_outfit_picker_list",
+                noneOptionTestTag = "persona_outfit_picker_none",
+                optionTestTagPrefix = "persona_outfit_picker_option_",
+                emptySearchTestTag = "persona_outfit_picker_empty",
+            )
+        }
     }
 
     if (showAoPicker) {
