@@ -67,6 +67,9 @@ internal fun WorldRenderer.destroyWorldRenderer() {
                 beaconEntity = 0
             }
             destroyCategoryBeaconResources()
+            destroyObjectUpdateBlipResources()
+            objectUpdateBlipFace?.destroy(engine)
+            objectUpdateBlipFace = null
             physicsOverlayRenderer.destroy(engine, scene)
             arrayGhostOverlayRenderer.destroy(engine, scene)
             renderMetadataOverlayRenderer.destroy(engine, scene)
@@ -77,7 +80,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             }
             beaconMaterial = null
             beaconUsesCustomFilamat = false
-            clearParcelOverlayRenderables()
+            clearParcelOverlayRenderables(resetSyncState = true)
             for (avId in avatarSilhouetteOverlays.keys.toList()) destroyAvatarSilhouetteOverlay(avId)
             for (avId in loadingAvatarSilhouetteMaterials.keys.toList()) destroyLoadingAvatarSilhouetteMaterial(avId)
             avatarRevealCoordinator.clear()

@@ -352,9 +352,8 @@ fun SellLandModal(
 
                     if (suggestions.isNotEmpty()) {
                         ThemedSurface(
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.surfaceContainerLow,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(

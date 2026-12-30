@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,13 +17,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -34,10 +38,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -196,6 +204,7 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun lcarsCompactBottomBar_assignsBlockColorsByActiveVisibleIndex() {
         val reorderedCompact = listOf(
             NavDestination.MAP,
@@ -238,6 +247,10 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        // Initial scroll-snap to selected CHAT scrolls slot-0 MAP under the start-edge overflow fade;
+        // scroll MAP back into view before rasterizing its pill interior.
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").performScrollTo()
+        composeRule.waitForIdle()
 
         val view = requireNotNull(rootView)
         val bitmap = createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
@@ -245,15 +258,36 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
 
         val mapNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").fetchSemanticsNode()
         val boundsPx = mapNode.boundsInRoot
-        // Sample inside the left margin of the first pill away from the centered label text.
-        val sampleX = (boundsPx.left + 4f).roundToInt().coerceIn(0, bitmap.width - 1)
-        val sampleY = ((boundsPx.top + boundsPx.bottom) * 0.5f).roundToInt().coerceIn(0, bitmap.height - 1)
-        val actualPixel = bitmap.getPixel(sampleX, sampleY)
-
+        // Scan the pill interior instead of trusting one pixel: a single sample can land on
+        // the centered icon/label, a border, or a decorative overlay and read darkened
+        // (observed 0xff316846 vs the slot-0 0xff6cff9a). The contract under test is which
+        // band color fills the pill, so require the slot-0 color to fill a solid share of
+        // the interior and the old static-slot color to be absent from it.
+        val left = boundsPx.left.roundToInt().coerceIn(0, bitmap.width - 1)
+        val right = boundsPx.right.roundToInt().coerceIn(left + 1, bitmap.width)
+        val top = boundsPx.top.roundToInt().coerceIn(0, bitmap.height - 1)
+        val bottom = boundsPx.bottom.roundToInt().coerceIn(top + 1, bitmap.height)
+        var slot0Pixels = 0
+        var staticPixels = 0
+        var interiorPixels = 0
+        for (y in top until bottom) {
+            for (x in left until right) {
+                interiorPixels++
+                when (bitmap.getPixel(x, y)) {
+                    expectedSlot0InactiveBg -> slot0Pixels++
+                    oldStaticMapBg -> staticPixels++
+                }
+            }
+        }
+        assertTrue(
+            "Reordered MAP at visible compact slot 0 must be filled with primaryBlockFor(0) " +
+                "color (slot0=$slot0Pixels of $interiorPixels interior pixels)",
+            slot0Pixels > interiorPixels / 4,
+        )
         assertEquals(
-            "Reordered MAP at visible compact slot 0 must use primaryBlockFor(0) color rather than static COMPACT_ITEMS index $oldStaticMapIndex",
-            expectedSlot0InactiveBg,
-            actualPixel,
+            "Reordered MAP must not use static COMPACT_ITEMS index $oldStaticMapIndex color",
+            0,
+            staticPixels,
         )
     }
 
@@ -300,7 +334,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.WORLD.testTagKey}").assertExists()
         val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.FRIENDS.testTagKey}").assertExists()
-        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.RADAR.testTagKey}").assertExists()
+        // RADAR lives under People Nearby and is excluded from ALL_ITEMS, so it never enters metro overflow.
+        composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.RADAR.testTagKey}").assertDoesNotExist()
         composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.MAP.testTagKey}").assertDoesNotExist()
         composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.OUTFITS.testTagKey}").assertDoesNotExist()
 
@@ -470,6 +505,7 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun pipBoyCompactDock_dpadAndSwipeStepThroughActiveReorderedCompactItems() {
         val reorderedCompact = listOf(
@@ -520,8 +556,48 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         val worldTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
         val mapTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
         val inventoryTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}")
+        val moreTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}")
 
         val _ = worldTab.requestFocus().assertIsFocused()
+
+        // Horizontal arrow keys must traverse focus between child tabs instead of being swallowed by the dock container.
+        val _ = worldTab.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = mapTab.assertIsFocused()
+        assertEquals("Arrow traversal alone must not change selection before activation", NavDestination.WORLD, selected)
+
+        val _ = mapTab.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertEquals("Enter on focused MAP tab must activate MAP", NavDestination.MAP, selected)
+        val _ = mapTab.assertIsFocused()
+
+        val _ = mapTab.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = inventoryTab.assertIsFocused()
+
+        val _ = inventoryTab.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        val _ = mapTab.assertIsFocused()
+
+        val _ = mapTab.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        val _ = worldTab.assertIsFocused()
+
+        // Leading and trailing dock edges must not hijack selection on outward horizontal arrow keys.
+        val _ = worldTab.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertEquals("DirectionLeft at first dock tab must not alter selection", NavDestination.MAP, selected)
+
+        val _ = moreTab.requestFocus().assertIsFocused()
+        val _ = moreTab.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertEquals("DirectionRight at last dock tab must not alter selection", NavDestination.MAP, selected)
+
+        // Restore WORLD selection and focus before verifying FocusManager and swipe traversal.
+        val _ = worldTab.requestFocus().assertIsFocused()
+        val _ = worldTab.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, selected)
 
         val fm = requireNotNull(focusManager)
         var movedToMap = false
@@ -560,6 +636,133 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals(NavDestination.MAP, selected)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun pipBoyCompactDock_rtlArrowKeysTraverseVisuallyAndDoNotTrapEdges() {
+        val compactOrder = listOf(
+            NavDestination.WORLD,
+            NavDestination.MAP,
+            NavDestination.INVENTORY,
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        PipBoyConsoleShell(
+                            state = makeState(
+                                isWide = false,
+                                selected = selected,
+                                onSelect = { selected = it },
+                                compactItems = compactOrder,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                Text("PipBoy RTL body")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val worldTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+        val mapTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+        val inventoryTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}")
+
+        // In RTL, WORLD is rightmost and INVENTORY is leftmost, so visual DirectionLeft moves WORLD -> MAP -> INVENTORY.
+        val _ = worldTab.requestFocus().assertIsFocused()
+
+        val _ = worldTab.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        val _ = mapTab.assertIsFocused()
+        assertEquals(NavDestination.WORLD, selected)
+
+        val _ = mapTab.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        val _ = inventoryTab.assertIsFocused()
+
+        val _ = inventoryTab.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.INVENTORY, selected)
+
+        // Visual DirectionRight moves back INVENTORY -> MAP -> WORLD.
+        val _ = inventoryTab.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = mapTab.assertIsFocused()
+
+        val _ = mapTab.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = worldTab.assertIsFocused()
+
+        // Pressing outward at the RTL right edge (WORLD) must not alter selection.
+        val _ = worldTab.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.INVENTORY, selected)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun pipBoyCompactDock_scrollableOverflowScrollsFocusedTabsIntoViewOnArrowTraversal() {
+        val compactOrder = listOf(
+            NavDestination.WORLD,
+            NavDestination.MAP,
+            NavDestination.INVENTORY,
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.MORE,
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalCompactNavBarAvailableWidth provides 220.dp) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                    Box(Modifier.size(width = 220.dp, height = 800.dp)) {
+                        PipBoyConsoleShell(
+                            state = makeState(
+                                isWide = false,
+                                selected = selected,
+                                onSelect = { selected = it },
+                                compactItems = compactOrder,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                Text("PipBoy scrollable dock body")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tabs = compactOrder.map { dest ->
+            dest to composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+        }
+        val _ = tabs.first().second.requestFocus().assertIsFocused()
+
+        for (index in 0 until tabs.lastIndex) {
+            val (_, currentNode) = tabs[index]
+            val (nextDest, nextNode) = tabs[index + 1]
+            val _ = currentNode.performKeyInput { pressKey(Key.DirectionRight) }
+            composeRule.waitForIdle()
+            val _ = nextNode.assertIsFocused()
+            val _ = nextNode.assertIsDisplayed()
+            assertEquals(
+                "Arrow traversal to $nextDest must not alter selection before Enter",
+                NavDestination.WORLD,
+                selected,
+            )
+        }
+
+        val (lastDest, lastNode) = tabs.last()
+        val _ = lastNode.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertEquals(lastDest, selected)
     }
 
     @Test

@@ -321,6 +321,7 @@ internal fun ShapeXmlImportPreviewSheet(
         closeTestTag = "shape_import_preview_close",
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_xml_import_close_cd),
         scrollableBody = false,
+        compactBodyHeaderReserve = 220.dp,
         modifier = Modifier.testTag("shape_import_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {
@@ -394,9 +395,7 @@ internal fun ShapeXmlImportPreviewSheet(
                 when (row) {
                     ShapeImportPreviewRow.FileSummary -> {
                         ThemedSurface(
-                            shape = MaterialTheme.shapes.medium,
                             containerColor = cs.surfaceContainer,
-                            borderColor = cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_preview_file_card"),
@@ -410,9 +409,7 @@ internal fun ShapeXmlImportPreviewSheet(
                             ) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.TILE,
-                                    shape = MaterialTheme.shapes.small,
                                     containerColor = cs.surfaceContainerHigh,
-                                    borderColor = cs.outlineVariant,
                                     modifier = Modifier.size(40.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -511,9 +508,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         )
 
                         ThemedSurface(
-                            shape = MaterialTheme.shapes.medium,
                             containerColor = cs.surfaceContainer,
-                            borderColor = cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_cat_card_$category"),

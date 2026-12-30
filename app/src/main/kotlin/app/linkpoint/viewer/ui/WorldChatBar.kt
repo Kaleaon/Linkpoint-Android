@@ -995,7 +995,6 @@ fun WorldChatBar(
                             if (!isCompact && showChannelBadge) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.BADGE,
-                                    shape = MaterialTheme.shapes.extraSmall,
                                     containerColor = resolveWorldChatChannelBadgeContainerColor(cs),
                                     contentColor = cs.onSurfaceVariant,
                                     applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
@@ -1022,8 +1021,8 @@ fun WorldChatBar(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET)
-                                    .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well")
-                                    .linkpointFocusRing(interactionSource = chatInputInteractionSource),
+                                    .linkpointFocusRing(interactionSource = chatInputInteractionSource)
+                                    .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 BasicTextField(
@@ -1249,7 +1248,7 @@ fun WorldChatBar(
                                             Box(
                                                 modifier = Modifier
                                                     .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
-                                                    .clip(MaterialTheme.shapes.small)
+                                                    .clip(LocalLinkpointLook.current.tileShape)
                                                     .audioClickable(role = Role.Button) {
                                                         performHaptic(HapticEffect.CHIP_TAP)
                                                         host.setLocalChatRange(range.next())
@@ -1366,7 +1365,7 @@ fun WorldChatBar(
                                     Box(
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
-                                            .clip(MaterialTheme.shapes.small)
+                                            .clip(LocalLinkpointLook.current.tileShape)
                                             .audioClickable(role = Role.Button) {
                                                 performHaptic(HapticEffect.CHIP_TAP)
                                                 host.setLocalChatRange(range.next())
@@ -1378,7 +1377,7 @@ fun WorldChatBar(
                                     ) {
                                         ThemedSurface(
                                             role = ThemedSurfaceRole.BADGE,
-                                            shape = MaterialTheme.shapes.small,
+                                            shape = LocalLinkpointLook.current.tileShape,
                                             containerColor = rangeAccent,
                                             contentColor = rangeOnAccent,
                                             applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
@@ -1460,7 +1459,7 @@ fun WorldChatBar(
                                 Box(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
-                                        .clip(MaterialTheme.shapes.small)
+                                        .clip(LocalLinkpointLook.current.tileShape)
                                         .audioClickable(role = Role.Button) {
                                             performHaptic(HapticEffect.CHIP_TAP)
                                             host.setLocalChatRange(range.next())
@@ -1474,7 +1473,6 @@ fun WorldChatBar(
                                 ) {
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
-                                        shape = MaterialTheme.shapes.extraSmall,
                                         containerColor = rangeAccent,
                                         contentColor = rangeOnAccent,
                                         applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,

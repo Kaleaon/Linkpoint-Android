@@ -49,7 +49,9 @@ FIXTURE_FILES = (
     "app/src/debug/res/xml/network_security_config.xml",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
@@ -74,8 +76,6 @@ FIXTURE_FILES = (
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
-    "viewer-contracts/src/test/kotlin/app/linkpoint/viewer/contracts/TestViewerContractsApp.kt",
-    "viewer-contracts/src/test/resources/robolectric.properties",
     "viewer-data/build.gradle.kts",
     "viewer-data/src/test/kotlin/app/linkpoint/viewer/data/TestViewerDataApp.kt",
     "viewer-data/src/test/resources/robolectric.properties",
@@ -83,11 +83,7 @@ FIXTURE_FILES = (
     "viewer-host/src/test/kotlin/app/linkpoint/viewer/TestViewerHostApp.kt",
     "viewer-host/src/test/resources/robolectric.properties",
     "viewer-theme/build.gradle.kts",
-    "viewer-theme/src/test/kotlin/app/linkpoint/viewer/theme/TestViewerThemeApp.kt",
-    "viewer-theme/src/test/resources/robolectric.properties",
     "viewer-ui-state/build.gradle.kts",
-    "viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/uistate/TestViewerUiStateApp.kt",
-    "viewer-ui-state/src/test/resources/robolectric.properties",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
     "wear/src/test/kotlin/app/linkpoint/wear/TestWearApp.kt",
@@ -736,7 +732,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_downstream_job_omits_detect_changes_need(self) -> None:
         downstream_jobs = (
-            ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [detect-changes]\n"),
+            ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests (Shard ${{ matrix.shard_index }}/4)\n", "    needs: [detect-changes]\n"),
             ("firestore-rules-tests", "    name: Firestore Rules Tests\n", "    needs: [detect-changes]\n"),
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
             ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes]\n"),
@@ -5362,8 +5358,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
                 self.assertIn('id("linkpoint.android-library")', content)
+                updated = content.replace('id("linkpoint.android-library")', "", 1)
+                updated = updated.replace('id("linkpoint.android-library-robolectric")', "", 1)
                 gradle_path.write_text(
-                    content.replace('id("linkpoint.android-library")', "", 1),
+                    updated,
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -5421,9 +5419,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         for target, replacement, expected_err in (
             ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
             (
-                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
                 "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
-                "1024m",
+                "DEFAULT_OTHER_METASPACE_SIZE",
+                "512m",
             ),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
             (
@@ -5446,6 +5444,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{plugin_rel}:", result.stderr)
+                self.assertIn(expected_err, result.stderr)
+
+        robo_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
+        for target, replacement, expected_err in (
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
+            (
+                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                "1024m",
+            ),
+            (
+                '"linkpoint.${camelModuleName}TestMaxHeapSize"',
+                '"linkpoint.otherProp"',
+                "per-module TestMaxHeapSize support",
+            ),
+        ):
+            with self.subTest(plugin=robo_plugin_rel, case=expected_err):
+                fixture = self._create_repo_fixture()
+                plugin_path = fixture / robo_plugin_rel
+                content = plugin_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                plugin_path.write_text(content.replace(target, replacement), encoding="utf-8")
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{robo_plugin_rel}:", result.stderr)
                 self.assertIn(expected_err, result.stderr)
 
     def test_fails_when_android_module_with_unit_tests_omits_robolectric_test_limiter(self) -> None:
@@ -5492,7 +5515,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             world_gradle = fixture / "world/build.gradle.kts"
             content = world_gradle.read_text(encoding="utf-8")
             target = '    id("linkpoint.android-library")\n'
+            robo_target = '    id("linkpoint.android-library-robolectric")\n'
             self.assertIn(target, content)
+            self.assertIn(robo_target, content)
             inline_worker_tokens = (
                 "\n"
                 '// Inline worker config without linkpoint.robolectric-test-limiter\n'
@@ -5502,7 +5527,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "configureUnitTestMethodTimeoutWatchdog(test)\n"
             )
             world_gradle.write_text(
-                content.replace(target, "", 1) + inline_worker_tokens,
+                content.replace(target, "", 1).replace(robo_target, "", 1) + inline_worker_tokens,
                 encoding="utf-8",
             )
 
@@ -5513,7 +5538,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         with self.subTest(case="convention_plugin_omits_robolectric_test_limiter"):
             fixture = self._create_repo_fixture()
-            plugin_path = fixture / "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+            plugin_path = fixture / "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
             content = plugin_path.read_text(encoding="utf-8")
             target = '        target.pluginManager.apply("linkpoint.robolectric-test-limiter")\n'
             self.assertIn(target, content)
@@ -5521,7 +5546,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("AndroidLibraryConventionPlugin.kt:", result.stderr)
+            self.assertIn("AndroidLibraryRobolectricConventionPlugin.kt:", result.stderr)
             self.assertIn("linkpoint.robolectric-test-limiter", result.stderr)
 
     def test_fails_when_world_main_kotlin_uses_forbidden_android10_version_code(self) -> None:
@@ -6865,21 +6890,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("app-lint-release", result.stderr)
 
     def test_fails_when_gmd_workflow_omits_no_configuration_cache(self) -> None:
-        for wf_name, anchor in (
-            ("pss-soak-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
-            ("thermal-stability-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
-            ("macrobenchmark-baseline-refresh.yml", "            --no-configuration-cache \\\n"),
-            ("baseline-profile-refresh.yml", "            --no-configuration-cache \\\n"),
-            ("reusable-verify.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
-            ("reusable-verify.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
+        for wf_name, anchor, flag_needle in (
+            (
+                "pss-soak-baseline-refresh.yml",
+                ":app:pixel6Api34AtdDebugAndroidTest",
+                "              --no-configuration-cache \\\n",
+            ),
+            (
+                "thermal-stability-baseline-refresh.yml",
+                ":app:pixel6Api34AtdDebugAndroidTest",
+                "              --no-configuration-cache \\\n",
+            ),
+            ("macrobenchmark-baseline-refresh.yml", "            --no-configuration-cache \\\n", None),
+            ("baseline-profile-refresh.yml", "            --no-configuration-cache \\\n", None),
+            (
+                "reusable-verify.yml",
+                ":app:pixel6Api34AtdDebugAndroidTest",
+                "            --no-configuration-cache \\\n",
+            ),
+            (
+                "reusable-verify.yml",
+                ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest",
+                "            --no-configuration-cache \\\n",
+            ),
         ):
             with self.subTest(workflow=wf_name, anchor=anchor.strip()):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 target = fixture / ".github/workflows" / wf_name
                 original = target.read_text(encoding="utf-8")
-                if wf_name == "reusable-verify.yml":
+                if flag_needle is not None:
                     anchor_idx = original.index(anchor)
-                    flag_needle = "            --no-configuration-cache \\\n"
                     flag_idx = original.index(flag_needle, anchor_idx)
                     mutated = original[:flag_idx] + original[flag_idx + len(flag_needle):]
                 else:
@@ -6976,18 +7016,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("must define a non-empty task-signature", missing_sig_result.stderr)
         self.assertIn("app-roborazzi", missing_sig_result.stderr)
 
-        # Restore task-signature, but omit build-logic/build from restore and save paths.
+        # Restore task-signature, but omit build-logic/build or build-logic/.gradle from restore paths.
         target_block = (
             "      - name: Restore Gradle configuration cache (app-roborazzi)\n"
             "        id: restore-config-cache\n"
             "        uses: ./.github/actions/setup-gradle-config-cache\n"
             "        with:\n"
             "          scope: app-roborazzi\n"
-            "          key-version: v4\n"
+            "          key-version: v5\n"
             "          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}\n"
             '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"\n'
             "          path: |\n"
             "            .gradle/configuration-cache\n"
+            "            build-logic/.gradle\n"
             "            build-logic/build\n"
             "            ~/.gradle/caches/*/dependencies-accessors\n"
         )
@@ -7000,6 +7041,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(missing_path_result.returncode, 0)
         self.assertIn("path must include build-logic/build", missing_path_result.stderr)
         self.assertIn("app-roborazzi", missing_path_result.stderr)
+
+        reusable.write_text(
+            original.replace(target_block, target_block.replace("            build-logic/.gradle\n", ""), 1),
+            encoding="utf-8",
+        )
+        missing_gradle_path_result = self._run_guardrails(fixture)
+        self.assertNotEqual(missing_gradle_path_result.returncode, 0)
+        self.assertIn("path must include build-logic/.gradle", missing_gradle_path_result.stderr)
+        self.assertIn("app-roborazzi", missing_gradle_path_result.stderr)
 
     def test_physical_device_lab_guardrails_pass_on_hardened_workflow(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -8235,6 +8285,106 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "WallClockPollingScanner.verifyRealDispatcherBaseline coverage.",
             result.stderr,
         )
+
+    def test_fails_when_reusable_verify_caller_omits_debug_keystore_secrets(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        publish_yml = fixture / ".github/workflows/publish.yml"
+        original = publish_yml.read_text(encoding="utf-8")
+        mutated = original.replace(
+            "      DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}\n",
+            "",
+            1,
+        )
+        self.assertNotEqual(mutated, original)
+        publish_yml.write_text(mutated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture, "--docs-only")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job verify-full)", result.stderr)
+        self.assertIn("DEBUG_KEY_PASSWORD", result.stderr)
+
+    def test_fails_when_debug_or_benchmark_apk_job_omits_setup_debug_keystore(self) -> None:
+        for workflow_name, job_id in (
+            ("pss-soak-baseline-refresh.yml", "refresh-pss-soak-baseline"),
+            ("macrobenchmark-baseline-refresh.yml", "refresh-macrobenchmark-baseline"),
+        ):
+            with self.subTest(workflow=workflow_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows" / workflow_name
+                original = wf_path.read_text(encoding="utf-8")
+                target_block = (
+                    "      - name: Set up external debug signing keystore (optional)\n"
+                    "        uses: ./.github/actions/setup-debug-keystore\n"
+                    "        with:\n"
+                    "          keystore_base64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}\n"
+                    "          store_password: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}\n"
+                    "          key_alias: ${{ secrets.DEBUG_KEY_ALIAS }}\n"
+                    "          key_password: ${{ secrets.DEBUG_KEY_PASSWORD }}\n\n"
+                )
+                self.assertIn(target_block, original)
+                wf_path.write_text(original.replace(target_block, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture, "--docs-only")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{workflow_name} (job {job_id})", result.stderr)
+                self.assertIn("./.github/actions/setup-debug-keystore", result.stderr)
+
+    def test_debug_keystore_guardrail_exempts_dry_run_and_enforces_non_dry_run(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        # Baseline repo (including reusable-verify.yml:app-build --dry-run) must pass.
+        baseline_result = self._run_guardrails(fixture, "--docs-only")
+        self.assertEqual(
+            baseline_result.returncode,
+            0,
+            msg=f"Expected baseline --docs-only to pass.\nstdout:\n{baseline_result.stdout}\nstderr:\n{baseline_result.stderr}",
+        )
+
+        # Removing --dry-run from reusable-verify.yml:app-build must fail the guardrail.
+        reusable_yml = fixture / ".github/workflows/reusable-verify.yml"
+        original = reusable_yml.read_text(encoding="utf-8")
+        mutated = original.replace("            --dry-run\n", "            --stacktrace\n", 1)
+        self.assertNotEqual(mutated, original)
+        reusable_yml.write_text(mutated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture, "--docs-only")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("reusable-verify.yml (job app-build)", result.stderr)
+        self.assertIn("./.github/actions/setup-debug-keystore", result.stderr)
+
+    def test_fails_when_publish_release_jobs_reference_debug_signing(self) -> None:
+        for job_id, needle, replacement in (
+            (
+                "build",
+                "      - name: Check out verified commit\n",
+                "      - name: Leaked debug keystore secret\n"
+                "        env:\n"
+                "          LEAKED: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}\n"
+                "        run: echo leaked\n\n"
+                "      - name: Check out verified commit\n",
+            ),
+            (
+                "build-wear",
+                "      - name: Set up JDK 21\n",
+                "      - name: Leaked setup-debug-keystore\n"
+                "        uses: ./.github/actions/setup-debug-keystore\n\n"
+                "      - name: Set up JDK 21\n",
+            ),
+        ):
+            with self.subTest(job=job_id):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                publish_yml = fixture / ".github/workflows/publish.yml"
+                original = publish_yml.read_text(encoding="utf-8")
+                # Locate the target job section so we mutate only the intended release job.
+                job_header = f"  {job_id}:\n"
+                job_pos = original.index(job_header)
+                needle_pos = original.index(needle, job_pos)
+                mutated = original[:needle_pos] + replacement + original[needle_pos + len(needle):]
+                publish_yml.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture, "--docs-only")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"publish.yml (job {job_id})", result.stderr)
+                self.assertIn("must not reference DEBUG_KEYSTORE_* secrets or invoke setup-debug-keystore", result.stderr)
 
 
 def load_tests(

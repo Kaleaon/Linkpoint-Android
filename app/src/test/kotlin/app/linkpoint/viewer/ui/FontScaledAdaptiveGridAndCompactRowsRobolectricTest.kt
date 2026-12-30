@@ -478,6 +478,33 @@ class FontScaledAdaptiveGridAndCompactRowsRobolectricTest {
             "Custom Start button must stack below minutes input at 320dp/2.0x: input=$inputBounds, start=$startBounds",
             startBounds.top >= inputBounds.bottom,
         )
+
+        val previewBounds = composeRule.onNodeWithTag("bedtime_notification_preview")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Notification preview must stay within 320dp width at 2.0x font scale: $previewBounds",
+            previewBounds.right <= 321.dp,
+        )
+        val previewStatusBounds = composeRule.onNodeWithTag("bedtime_notification_preview_status", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val previewActionsBounds = composeRule.onNodeWithTag("bedtime_notification_preview_actions", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Notification preview actions must stack below status row at 320dp/2.0x: status=$previewStatusBounds, actions=$previewActionsBounds",
+            previewActionsBounds.top >= previewStatusBounds.bottom,
+        )
+        assertTrue(
+            "Notification preview status row must stay within 320dp width: $previewStatusBounds",
+            previewStatusBounds.right <= 321.dp,
+        )
+        assertTrue(
+            "Notification preview actions row must stay within 320dp width: $previewActionsBounds",
+            previewActionsBounds.right <= 321.dp,
+        )
     }
 
     @Test

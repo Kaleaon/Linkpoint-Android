@@ -8,16 +8,23 @@ Enforces across all Gradle modules in the repository:
      `build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt`.
   2. Every JVM and Android unit-test module configures worker recycling through
      `TestConfigHelpers.kt` (either directly or via `linkpoint.android-library`
-     / `AndroidLibraryConventionPlugin.kt`), and Android modules keep a 1024m
-     Metaspace cap.
-  3. Every Android and Wear module with `src/test` declares
+     / `linkpoint.android-library-robolectric`), with pure-JVM Android libraries
+     keeping a 512m Metaspace cap and Robolectric Android modules keeping a
+     1024m Metaspace cap.
+  3. Every Robolectric Android and Wear module (`:app`, `:wear`,
+     `linkpoint.android-library-robolectric`, `linkpoint.android-compose-library`,
+     or raw Android modules with `src/test`) declares
      `src/test/resources/robolectric.properties` with standardized `sdk=35`,
      canonical default `qualifiers`, and a non-empty `application=` teardown
      class backed by a Kotlin source file under `src/test/kotlin` (with `:app`
      pinned to `app.linkpoint.viewer.TestLinkpointApp`).
-  4. Kotlin unit tests across all Android modules obey canonical `@Config`
-     qualifier allowlists and reject empty or redundant default `@Config`
-     annotations. Distinct `@Config` combinations are counted for
+  4. Pure-JVM Android library modules (`linkpoint.android-library` without
+     `linkpoint.android-library-robolectric` or
+     `linkpoint.android-compose-library`) declare zero `libs.robolectric`
+     dependencies and zero `@RunWith` annotations in `src/test/kotlin`.
+  5. Kotlin unit tests across all Robolectric Android modules obey canonical
+     `@Config` qualifier allowlists and reject empty or redundant default
+     `@Config` annotations. Distinct `@Config` combinations are counted for
      information only; there is no combination-count ceiling.
 """
 
@@ -34,7 +41,10 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
-from kotlin_lexing_helpers import strip_kotlin_comments
+from kotlin_lexing_helpers import (
+    strip_kotlin_comments,
+    strip_kotlin_comments_and_strings,
+)
 from kotlin_source_roots import discover_unit_test_module_dirs
 
 TEST_CONFIG_HELPERS_REL = (
@@ -42,6 +52,12 @@ TEST_CONFIG_HELPERS_REL = (
 )
 ANDROID_LIBRARY_PLUGIN_REL = (
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+)
+ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL = (
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
+)
+ANDROID_COMPOSE_LIBRARY_PLUGIN_REL = (
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt"
 )
 ROBOLECTRIC_GUARDRAIL_SELF_REL = (
     "app/src/test/kotlin/app/linkpoint/viewer/RobolectricConfigGuardrailTest.kt"
@@ -86,20 +102,31 @@ WEAR_CANONICAL_QUALIFIERS: frozenset[str] = frozenset(
 )
 
 ANDROID_PLUGIN_RE = re.compile(
-    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library)|linkpoint\.android-library)\"\s*\)"
+    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library)|linkpoint\.android-(?:compose-)?library(?:-robolectric)?)\"\s*\)"
     r"|alias\s*\(\s*libs\.plugins\.android\.(?:application|library)\s*\))"
 )
-ANDROID_LIBRARY_CONVENTION_RE = re.compile(
+ANDROID_LIBRARY_BASE_CONVENTION_RE = re.compile(
     r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)"
+)
+ANDROID_LIBRARY_ROBOLECTRIC_CONVENTION_RE = re.compile(
+    r"\bid\s*\(\s*\"linkpoint\.android-library-robolectric\"\s*\)"
+)
+ANDROID_COMPOSE_LIBRARY_CONVENTION_RE = re.compile(
+    r"\bid\s*\(\s*\"linkpoint\.android-compose-library\"\s*\)"
 )
 CONFIGURE_ISOLATION_CALL_RE = re.compile(r"\bconfigureTestWorkerIsolation\s*\(")
 RESOLVE_FORK_EVERY_CALL_RE = re.compile(r"\bresolveConfiguredTestForkEvery\s*\(")
 ANDROID_METASPACE_TOKEN_RE = re.compile(
     r'(?:DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE|"1024m")'
 )
+JVM_METASPACE_TOKEN_RE = re.compile(
+    r'(?:DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE|"512m")'
+)
 JVM_METASPACE_IN_ANDROID_RE = re.compile(
     r'\bmaxMetaspaceSize\s*=\s*(?:DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE|"512m")'
 )
+ROBOLECTRIC_DEP_RE = re.compile(r"\blibs\.robolectric\b")
+RUN_WITH_ANNOTATION_RE = re.compile(r"@RunWith\b")
 SDK_35_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])35(?![A-Za-z0-9_])")
 KOTLIN_FQN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
 
@@ -392,15 +419,58 @@ def check_android_library_plugin(repo_root: Path) -> list[str]:
         errors.append(
             f"{ANDROID_LIBRARY_PLUGIN_REL}: must configure test worker isolation via configureTestWorkerIsolation(...)."
         )
+    if not JVM_METASPACE_TOKEN_RE.search(stripped):
+        errors.append(
+            f"{ANDROID_LIBRARY_PLUGIN_REL}: pure-JVM Android library base plugin must configure 512m Metaspace cap via DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE."
+        )
+    if '"linkpoint.robolectric-test-limiter"' in stripped:
+        errors.append(
+            f"{ANDROID_LIBRARY_PLUGIN_REL}: pure-JVM Android library base plugin must not apply linkpoint.robolectric-test-limiter."
+        )
+    return errors
+
+
+def check_android_library_robolectric_plugin(repo_root: Path) -> list[str]:
+    plugin_path = repo_root / ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL
+    if not plugin_path.is_file():
+        return [f"missing required convention plugin '{ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL}'."]
+
+    stripped = strip_kotlin_comments(plugin_path.read_text(encoding="utf-8"))
+    errors: list[str] = []
+    if not RESOLVE_FORK_EVERY_CALL_RE.search(stripped):
+        errors.append(
+            f"{ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL}: must resolve forkEvery via resolveConfiguredTestForkEvery(...)."
+        )
+    if not CONFIGURE_ISOLATION_CALL_RE.search(stripped):
+        errors.append(
+            f"{ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL}: must configure test worker isolation via configureTestWorkerIsolation(...)."
+        )
     if not ANDROID_METASPACE_TOKEN_RE.search(stripped):
         errors.append(
-            f"{ANDROID_LIBRARY_PLUGIN_REL}: must configure 1024m Metaspace cap via DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE."
+            f"{ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL}: must configure 1024m Metaspace cap via DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE."
         )
     if JVM_METASPACE_IN_ANDROID_RE.search(stripped):
         errors.append(
-            f"{ANDROID_LIBRARY_PLUGIN_REL}: must not downgrade Android unit test Metaspace to 512m."
+            f"{ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL}: must not downgrade Android unit test Metaspace to 512m."
+        )
+    if '"linkpoint.robolectric-test-limiter"' not in stripped:
+        errors.append(
+            f"{ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL}: must apply linkpoint.robolectric-test-limiter."
         )
     return errors
+
+
+def check_android_compose_library_plugin(repo_root: Path) -> list[str]:
+    plugin_path = repo_root / ANDROID_COMPOSE_LIBRARY_PLUGIN_REL
+    if not plugin_path.is_file():
+        return [f"missing required convention plugin '{ANDROID_COMPOSE_LIBRARY_PLUGIN_REL}'."]
+
+    stripped = strip_kotlin_comments(plugin_path.read_text(encoding="utf-8"))
+    if '"linkpoint.android-library-robolectric"' not in stripped:
+        return [
+            f"{ANDROID_COMPOSE_LIBRARY_PLUGIN_REL}: must apply linkpoint.android-library-robolectric."
+        ]
+    return []
 
 
 def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
@@ -408,6 +478,7 @@ def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
     stats = {
         "modules_checked": 0,
         "android_modules_checked": 0,
+        "pure_jvm_android_modules_checked": 0,
         "test_files_scanned": 0,
         "config_annotations_checked": 0,
     }
@@ -415,6 +486,8 @@ def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
     errors.extend(check_test_config_helpers(repo_root))
 
     android_library_plugin_checked = False
+    android_library_robolectric_plugin_checked = False
+    android_compose_library_plugin_checked = False
     for module_dir in discover_unit_test_module_dirs(repo_root):
         build_file = module_dir / "build.gradle.kts"
         module_name = module_dir.name
@@ -423,13 +496,36 @@ def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
         rel_build = build_file.relative_to(repo_root).as_posix()
         stripped = strip_kotlin_comments(build_file.read_text(encoding="utf-8"))
         is_android = bool(ANDROID_PLUGIN_RE.search(stripped))
-        uses_android_lib_convention = bool(ANDROID_LIBRARY_CONVENTION_RE.search(stripped))
+        uses_base_lib_convention = bool(ANDROID_LIBRARY_BASE_CONVENTION_RE.search(stripped))
+        uses_robolectric_lib_convention = bool(
+            ANDROID_LIBRARY_ROBOLECTRIC_CONVENTION_RE.search(stripped)
+        )
+        uses_compose_lib_convention = bool(ANDROID_COMPOSE_LIBRARY_CONVENTION_RE.search(stripped))
+        uses_any_lib_convention = (
+            uses_base_lib_convention
+            or uses_robolectric_lib_convention
+            or uses_compose_lib_convention
+        )
+        is_pure_jvm_android_library = (
+            is_android
+            and uses_base_lib_convention
+            and not uses_robolectric_lib_convention
+            and not uses_compose_lib_convention
+        )
 
         stats["modules_checked"] += 1
-        if uses_android_lib_convention:
-            if not android_library_plugin_checked:
+        if uses_any_lib_convention:
+            if uses_base_lib_convention and not android_library_plugin_checked:
                 android_library_plugin_checked = True
                 errors.extend(check_android_library_plugin(repo_root))
+            if uses_compose_lib_convention and not android_compose_library_plugin_checked:
+                android_compose_library_plugin_checked = True
+                errors.extend(check_android_compose_library_plugin(repo_root))
+            if (
+                uses_robolectric_lib_convention or uses_compose_lib_convention
+            ) and not android_library_robolectric_plugin_checked:
+                android_library_robolectric_plugin_checked = True
+                errors.extend(check_android_library_robolectric_plugin(repo_root))
         else:
             if not RESOLVE_FORK_EVERY_CALL_RE.search(stripped):
                 errors.append(
@@ -450,6 +546,30 @@ def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
                     )
 
         if not (is_android and has_test_dir):
+            continue
+
+        if is_pure_jvm_android_library:
+            stats["pure_jvm_android_modules_checked"] += 1
+            if ROBOLECTRIC_DEP_RE.search(stripped):
+                errors.append(
+                    f"{rel_build}: pure-JVM Android library :{module_name} declares libs.robolectric "
+                    'without applying id("linkpoint.android-library-robolectric"). '
+                    'Apply id("linkpoint.android-library-robolectric") or remove libs.robolectric.'
+                )
+            kotlin_test_dir = module_dir / "src/test/kotlin"
+            if kotlin_test_dir.is_dir():
+                for kt_file in sorted(kotlin_test_dir.rglob("*.kt")):
+                    rel_kt = kt_file.relative_to(repo_root).as_posix()
+                    stats["test_files_scanned"] += 1
+                    stripped_kt = strip_kotlin_comments_and_strings(
+                        kt_file.read_text(encoding="utf-8")
+                    )
+                    if RUN_WITH_ANNOTATION_RE.search(stripped_kt):
+                        errors.append(
+                            f"{rel_kt}: pure-JVM Android library :{module_name} uses @RunWith "
+                            f'without applying id("linkpoint.android-library-robolectric") in {rel_build}. '
+                            'Apply id("linkpoint.android-library-robolectric") to enable Robolectric.'
+                        )
             continue
 
         stats["android_modules_checked"] += 1
@@ -553,7 +673,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         "[check_test_fork_and_robolectric_guardrails] OK: "
         f"verified fork policy across {stats['modules_checked']} module(s), "
-        f"robolectric.properties across {stats['android_modules_checked']} Android module(s), "
+        f"robolectric.properties across {stats['android_modules_checked']} Robolectric Android module(s), "
+        f"{stats['pure_jvm_android_modules_checked']} pure-JVM Android library module(s), "
         f"and {stats['config_annotations_checked']} @Config annotation(s) across "
         f"{stats['test_files_scanned']} Kotlin test file(s)."
     )

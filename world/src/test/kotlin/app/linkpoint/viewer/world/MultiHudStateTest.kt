@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.KotlinPackageSourceLookup
+import android.view.View
+import app.linkpoint.core.scene.CameraRig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -619,29 +620,55 @@ class MultiHudStateTest {
 
     @Test
     fun worldScreenAndRenderersWireMultiHudControlsAndDragGrabLifecycle() {
-        val worldScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val worldRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
-        val glesRenderer = KotlinPackageSourceLookup.readPackageSources(
-            "world" to "app.linkpoint.viewer.world.gles",
-            "world" to "app.linkpoint.viewer.world",
+        assertEquals(MultiHudState.DEFAULT_HUD_SCALE_MAX, WorldRenderer.HUD_SCALE_MAX, 1e-6f)
+
+        val view = object : View(null) {}
+        var measureMode = false
+        var hudEditActive = false
+        var grabDownCount = 0
+        var grabMoveCount = 0
+        var grabUpCount = 0
+        var grabCancelCount = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = CameraRig(),
+            touchSlopPx = 16f,
+            isHudEditActive = { isHudEditAllowedForTouch(measureMode) { hudEditActive } },
+            onHudGrabDown = { v, x, y ->
+                dispatchGuardedHudGrabDown(measureMode, v, x, y) { _, _, _ ->
+                    grabDownCount++
+                    true
+                }
+            },
+            onHudGrabMove = { _, _, _ -> grabMoveCount++ },
+            onHudGrabUp = { _, _, _ -> grabUpCount++ },
+            onHudGrabCancel = { grabCancelCount++ },
         )
-        val sharedControls = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.shared")
 
-        assertTrue(worldScreen.contains("multiHudState = host.multiHudState"))
-        assertTrue(worldScreen.contains("onHudStateMutated = host::onMultiHudStateMutated"))
+        // When measure mode is off, HUD grab down/move/up delegates to the HUD control callbacks.
+        controller.dispatchDown(view, pointerId = 0, x = 100f, y = 200f, eventTimeMs = 1_000L)
+        controller.dispatchMove(view, viewHeight = 900) { if (it == 0) 120f to 210f else null }
+        controller.dispatchUp(view, pointerId = 0, x = 120f, y = 210f, eventTimeMs = 1_050L)
+        assertEquals(1, grabDownCount)
+        assertEquals(1, grabMoveCount)
+        assertEquals(1, grabUpCount)
+        assertEquals(0, grabCancelCount)
 
-        assertTrue(sharedControls.contains("session.beginTouchObject("))
-        assertTrue(sharedControls.contains("session.updateTouchObject("))
-        assertTrue(sharedControls.contains("session.endTouchObject("))
-        assertTrue(sharedControls.contains("cancelActiveHudGrab()"))
+        // Active HUD grab cancels cleanly on gesture cancel.
+        controller.dispatchDown(view, pointerId = 0, x = 100f, y = 200f, eventTimeMs = 2_000L)
+        controller.dispatchCancel()
+        assertEquals(2, grabDownCount)
+        assertEquals(1, grabCancelCount)
 
-        for (source in listOf(worldRenderer, glesRenderer)) {
-            assertTrue(source.contains("SharedHudControlCoordinator("))
-            assertTrue(source.contains("onHudGrabDown = hudControls::onHudGrabDown"))
-            assertTrue(source.contains("onHudGrabMove = hudControls::onHudGrabMove"))
-            assertTrue(source.contains("onHudGrabUp = hudControls::onHudGrabUp"))
-            assertTrue(source.contains("onHudGrabCancel = hudControls::onHudGrabCancel"))
-        }
-        assertTrue(worldRenderer.contains("const val HUD_SCALE_MAX = MultiHudState.DEFAULT_HUD_SCALE_MAX"))
+        // When measure mode is active, HUD grab-down and HUD edit mode are blocked.
+        measureMode = true
+        hudEditActive = true
+        assertFalse(isHudEditAllowedForTouch(measureMode) { hudEditActive })
+        controller.dispatchDown(view, pointerId = 0, x = 100f, y = 200f, eventTimeMs = 3_000L)
+        controller.dispatchMove(view, viewHeight = 900) { if (it == 0) 130f to 220f else null }
+        controller.dispatchUp(view, pointerId = 0, x = 130f, y = 220f, eventTimeMs = 3_050L)
+        assertEquals(2, grabDownCount)
+        assertEquals(1, grabMoveCount)
+        assertEquals(1, grabUpCount)
     }
 }

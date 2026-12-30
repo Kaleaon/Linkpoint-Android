@@ -373,6 +373,15 @@ internal fun FloaterWindowFrame(
     val resizeOutsetPx = with(density) { resizeOutset.roundToPx() }
     val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
     var focusedByPointer by remember(panelId) { mutableStateOf(false) }
+    val currentFocusRequester by rememberUpdatedState(focusRequester)
+    val focusFromPointer: () -> Unit = {
+        currentOnFocus()
+        if (!hasComposeFocus) {
+            focusedByPointer = true
+            val _ = runCatching { currentFocusRequester.requestFocus() }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
     var activeResizeEdge by remember(panelId) { mutableStateOf<FloaterResizeEdge?>(null) }
     val isGeometricSteppedChrome = chrome.isGeometricStepped &&
         !isSharpBevel &&
@@ -390,7 +399,28 @@ internal fun FloaterWindowFrame(
                 } else {
                     Modifier.height(clampedRect.heightDp.dp + resizeOutset * 2)
                 },
-            ),
+            )
+            .pointerInput(panelId) {
+                awaitEachGesture {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Press) {
+                        val isPrimaryOrTouch = event.changes.any { change ->
+                            change.pressed && isPrimaryOrTouchPointerPress(change, event.buttons)
+                        }
+                        if (isPrimaryOrTouch) {
+                            focusFromPointer()
+                        }
+                    }
+                    // Consume any unconsumed events in Main pass (after children) so drags/scrolls never leak to the 3D world.
+                    while (true) {
+                        val mainEvent = awaitPointerEvent(PointerEventPass.Main)
+                        mainEvent.changes.forEach { change ->
+                            if (!change.isConsumed) change.consume()
+                        }
+                        if (mainEvent.changes.none { it.pressed }) break
+                    }
+                }
+            },
     ) {
         Box(
             modifier = Modifier
@@ -447,32 +477,6 @@ internal fun FloaterWindowFrame(
                             currentOnMinimise()
                         },
                     )
-                }
-                .pointerInput(panelId) {
-                    awaitEachGesture {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.type == PointerEventType.Press) {
-                            val isPrimaryOrTouch = event.changes.any { change ->
-                                change.pressed && isPrimaryOrTouchPointerPress(change, event.buttons)
-                            }
-                            if (isPrimaryOrTouch) {
-                                currentOnFocus()
-                                if (!hasComposeFocus) {
-                                    focusedByPointer = true
-                                    val _ = runCatching { focusRequester.requestFocus() }
-                                        .onFailure { if (it is CancellationException) throw it }
-                                }
-                            }
-                        }
-                        // Consume any unconsumed events in Main pass (after children) so drags/scrolls never leak to the 3D world.
-                        while (true) {
-                            val mainEvent = awaitPointerEvent(PointerEventPass.Main)
-                            mainEvent.changes.forEach { change ->
-                                if (!change.isConsumed) change.consume()
-                            }
-                            if (mainEvent.changes.none { it.pressed }) break
-                        }
-                    }
                 }
                 .testTag("desktop_floater_$panelId"),
         ) {
@@ -914,6 +918,13 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier
                                     .weight(1f)
                                     .linkpointHeading()
+                                    .then(
+                                        if (renderedTitle != displayTitle) {
+                                            Modifier.semantics { contentDescription = displayTitle }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .testTag("floater_title_$panelId"),
                             )
                         }
@@ -1194,7 +1205,7 @@ internal fun FloaterWindowFrame(
                 currentViewport = { currentViewport },
                 currentShaded = { currentShaded },
                 currentHeaderHeightDp = { currentShadedHeaderHeightDp },
-                onFocus = { currentOnFocus() },
+                onFocus = focusFromPointer,
                 onRectChange = { updated -> currentOnRectChange(updated) },
                 onTransientRectChange = { updated -> (currentOnTransientRectChange ?: currentOnRectChange).invoke(updated) },
                 onRectCommit = { currentOnRectCommit?.invoke() },

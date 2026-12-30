@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,12 +59,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -78,10 +81,12 @@ import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
 import app.linkpoint.viewer.ui.components.SplitCockpitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHorizontalSplitWorldPaneBounds
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
 @Composable
 internal fun RootSplitCockpitContent(
@@ -287,6 +292,8 @@ internal fun ShellBodyWithOverlayInsets(
     host: ViewerHost,
     destination: NavDestination,
     shellHeight: Dp,
+    splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
+    isSplitCockpitOpen: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val imeVisible = rememberImeVisible()
@@ -321,35 +328,51 @@ internal fun ShellBodyWithOverlayInsets(
         } else {
             overlayInsets
         }
-        Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalShellOverlayInsets provides worldContentOverlayInsets) {
                 content()
             }
             if (showParcelAudioBar) {
                 val layout = LocalLinkpointLayout.current
+                val look = LocalLinkpointLook.current
+                val highContrast = LocalHighContrastEnabled.current
                 val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
+                val splitDividerThicknessDp = resolveThemedDividerStyle(
+                    look = look,
+                    style = ThemedDividerStyle.SINGLE,
+                    highContrast = highContrast,
+                ).thickness
+                val leadingPaneWidthDp = resolveHorizontalSplitLeadingPaneWidthDp(
+                    splitMode = splitMode,
+                    isSplitCockpitOpen = isSplitCockpitOpen,
+                    containerWidthDp = maxWidth.takeIf { it.isFinite },
+                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                    dividerWidthDp = splitDividerThicknessDp,
+                )
                 val audioBarHorizontalMargin = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
                     LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
                 } else {
                     0.dp
                 }
+                val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
                 val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
-                    (LocalShellCompactHeightPolicy.current.useStartRail || worldOverlayStart > 0.dp)
+                    (useStartRail || worldOverlayStart > 0.dp)
                 Box(
                     modifier = Modifier.bookLeadingPaneOverlayHost(
                         boxScope = this,
-                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        bookLeadingPaneWidthDp = leadingPaneWidthDp,
                         bookAlignment = Alignment.TopStart,
                         defaultAlignment = Alignment.TopStart,
                         startOffsetDp = worldOverlayStart,
                         verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
                         applySafeAreaPadding = true,
+                        startEdgeCovered = worldOverlayStart > 0.dp || useStartRail,
                         endEdgeCovered = worldOverlayEnd > 0.dp,
                         onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
                     )
                         .padding(
                             top = worldOverlayTop,
-                            end = if (bookLeadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
+                            end = if (leadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
                         )
                         .padding(horizontal = audioBarHorizontalMargin)
                         .then(
@@ -620,27 +643,7 @@ internal fun RootDestinationBody(
     }
 }
 
-/**
- * True whenever the on-screen soft keyboard (IME) is open or animating into view.
- * Mobile bottom-bar navigation shells hide their bottom dock while the IME is active so chat
- * composers and text fields sit flush above the keyboard without wasting vertical space.
- */
-@Composable
-internal fun rememberImeVisible(): Boolean {
-    val density = LocalDensity.current
-    return WindowInsets.ime.getBottom(density) > 0
-}
-
-/**
- * Applies a [Scaffold]'s inner padding, consumes those insets so system bars are never
- * double-counted, and applies [imePadding] so chat composers and text boxes ALWAYS remain
- * visibly above the on-screen soft keyboard in edge-to-edge mode.
- */
-internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier = this
-    .padding(scaffoldPadding)
-    .consumeWindowInsets(scaffoldPadding)
-    .imePadding()
-    .fillMaxSize()
+// rememberImeVisible and keyboardSafeScaffoldBody live in :viewer-ui-components.
 
 /**
  * Shared top-center overlay container that applies safe-area and IME inset padding once,
@@ -820,7 +823,47 @@ internal fun ShellScaffoldFrame(
                     (!hideBottomBarOnIme || !imeVisible)
                 val showSoftKeyBar = keypadActive && !imeVisible
                 if (showMiniPlayer || showNavBottomBar || showSoftKeyBar) {
-                    Column(Modifier.fillMaxWidth()) {
+                    val windowWidthDp = rememberWindowWidthDp()
+                    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+                    var bottomChromeLeadingOffsetDp by remember(shouldConsumeStartInset) {
+                        mutableStateOf<Dp?>(null)
+                    }
+                    val fallbackRailWidthDp = if (bookLeadingPaneWidthDp != null && shouldConsumeStartInset) {
+                        rememberAdaptiveRailWidth(
+                            resolvePackRailBaseWidth(state.packGeometry),
+                        ) + resolveShellRuleWidth(state.layout.borderWidth)
+                    } else {
+                        0.dp
+                    }
+                    val bookBottomBarMaxWidthDp = if (bookLeadingPaneWidthDp != null) {
+                        resolveBookLeadingPaneCanopyMaxWidth(
+                            bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                            useStartRail = shouldConsumeStartInset,
+                            startRailWidthDp = bottomChromeLeadingOffsetDp ?: fallbackRailWidthDp,
+                            horizontalPadding = if (!shouldConsumeStartInset) {
+                                bottomChromeLeadingOffsetDp ?: 0.dp
+                            } else {
+                                0.dp
+                            },
+                        )
+                    } else {
+                        null
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (bookLeadingPaneWidthDp != null) {
+                                    Modifier.trackLeadingWindowOffset {
+                                        if (bottomChromeLeadingOffsetDp != it) {
+                                            bottomChromeLeadingOffsetDp = it
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
                         if (showMiniPlayer) {
                             DocumentAudioMiniPlayerBar(
                                 state = docReaderState,
@@ -833,13 +876,17 @@ internal fun ShellScaffoldFrame(
                                 },
                                 onNextParagraph = { state.host.documentAudioReader.nextParagraph() },
                                 onClose = { state.host.documentAudioReader.stop() },
+                                bookLeadingPaneWidthDpOverride = bookBottomBarMaxWidthDp,
                             )
                         }
                         if (showNavBottomBar) {
                             bottomBar()
                         }
                         if (showSoftKeyBar) {
-                            SoftKeyBar()
+                            SoftKeyBar(
+                                bookLeadingPaneWidthDpOverride = bookBottomBarMaxWidthDp,
+                                omitStartSystemBarInset = shouldConsumeStartInset,
+                            )
                         }
                     }
                 }

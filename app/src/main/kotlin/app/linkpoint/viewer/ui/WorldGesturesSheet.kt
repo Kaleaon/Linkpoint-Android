@@ -273,6 +273,7 @@ internal fun WorldGesturesSheetContent(
         accentColor = MaterialTheme.colorScheme.secondary,
         onClose = onClose,
         closeTestTag = "world_gestures_close",
+        compactBodyHeaderReserve = 200.dp,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_gestures_sheet"),
     ) {
@@ -594,7 +595,7 @@ private fun WorldActiveGestureRow(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -665,7 +666,7 @@ private fun WorldInventoryGestureRow(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

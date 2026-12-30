@@ -548,8 +548,6 @@ fun RegionDebugConsoleSheet(
             val transcriptContent: @Composable (Modifier) -> Unit = { surfaceModifier ->
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLowest,
-                    borderColor = cs.outlineVariant,
-                    shape = MaterialTheme.shapes.medium,
                     modifier = surfaceModifier.testTag("region_debug_console_transcript"),
                 ) {
                     SelectionContainer {

@@ -31,6 +31,7 @@ import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
+import app.linkpoint.core.net.ProxyConfig
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetStreamingTier
@@ -92,6 +93,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -117,9 +120,16 @@ interface ViewerHostRuntimeApi {
     val meteredTrafficTracker: MeteredSessionTrafficTracker
     val meteredSessionBytes: StateFlow<Long>
     val sharedHttpConnectionPool: ConnectionPool?
+    val sharedBaseOkHttpClient: OkHttpClient?
     val capabilityHttp: Http
     val eventQueueHttp: Http
     val assetHttp: Http
+    val publicHttp: Http
+    fun createPolicyScopedHttpClient(
+        endpointPolicy: EndpointPolicy,
+        dispatcher: Dispatcher? = null,
+        proxyConfigProvider: (() -> ProxyConfig)? = null,
+    ): OkHttpViewerHttp
     val hasExternalCacheDir: Boolean
     var chatTranslationControllerRef: ChatTranslationController?
     val caches: AssetCacheManager
@@ -276,9 +286,9 @@ internal class ViewerHostRuntime(
     internal val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
 
     /**
-     * Bounded shared [ConnectionPool] reused across the three traffic-class [OkHttpViewerHttp]
-     * dispatchers so single-host grids share keep-alive/HTTP2 sockets without multiplying idle
-     * sockets or background cleanup threads.
+     * Bounded shared [ConnectionPool] reused across all traffic-class, auxiliary, public, and
+     * cross-grid companion [OkHttpViewerHttp] views so single-host grids share keep-alive/HTTP2
+     * sockets without multiplying idle sockets or background cleanup threads.
      */
     override val sharedHttpConnectionPool: ConnectionPool? = if (httpOverride != null) {
         null
@@ -294,8 +304,65 @@ internal class ViewerHostRuntime(
         )
     }
 
+    /**
+     * Shared base [OkHttpClient] backing all derived [OkHttpViewerHttp] views via `newBuilder()`
+     * so startup, grid probes, custom grid resolution, companion alts, and Flickr uploads never
+     * allocate throwaway default [OkHttpClient] or [ConnectionPool] instances.
+     */
+    override val sharedBaseOkHttpClient: OkHttpClient? = sharedHttpConnectionPool?.let { pool ->
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectionPool(pool)
+            .build()
+    }
+
+    private val fallbackBaseOkHttpClientDelegate = lazy {
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
+
+    internal fun evictFallbackHttpPoolIfInitialized() {
+        if (fallbackBaseOkHttpClientDelegate.isInitialized()) {
+            fallbackBaseOkHttpClientDelegate.value.connectionPool.evictAll()
+        }
+    }
+
+    /** Bounded shared [Dispatcher] for grid health probes, custom grid resolution, and public-only requests. */
+    internal val auxiliaryHttpDispatcher: Dispatcher = Dispatcher().apply {
+        maxRequestsPerHost = AUXILIARY_HTTP_MAX_REQUESTS_PER_HOST
+        maxRequests = AUXILIARY_HTTP_MAX_REQUESTS
+    }
+
+    /** Bounded shared [Dispatcher] for cross-grid companion capability RPCs and logins. */
+    internal val companionCapabilityHttpDispatcher: Dispatcher = Dispatcher().apply {
+        maxRequestsPerHost = CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
+        maxRequests = CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED
+    }
+
+    /** Dedicated bounded [Dispatcher] for cross-grid companion `EventQueueGet` 45s long-polls. */
+    internal val companionEventQueueHttpDispatcher: Dispatcher = Dispatcher().apply {
+        maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST
+        maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS
+    }
+
+    override fun createPolicyScopedHttpClient(
+        endpointPolicy: EndpointPolicy,
+        dispatcher: Dispatcher?,
+        proxyConfigProvider: (() -> ProxyConfig)?,
+    ): OkHttpViewerHttp = OkHttpViewerHttp(
+        baseClient = sharedBaseOkHttpClient ?: fallbackBaseOkHttpClientDelegate.value,
+        endpointPolicy = endpointPolicy,
+        connectionPool = sharedHttpConnectionPool,
+        proxyConfigProvider = proxyConfigProvider ?: { with(host) { _proxyConfig.value } },
+        dispatcher = dispatcher ?: auxiliaryHttpDispatcher,
+    )
+
     /** Dedicated HTTP client for simulator capability RPCs, login, and legacy materials. */
     override val capabilityHttp: Http = httpOverride ?: OkHttpViewerHttp(
+        baseClient = checkNotNull(sharedBaseOkHttpClient),
         endpointPolicy = endpointPolicy,
         maxRequestsPerHost = if (deviceTier == DeviceTier.CONSTRAINED) {
             CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -313,6 +380,7 @@ internal class ViewerHostRuntime(
 
     /** Dedicated HTTP client for `EventQueueGet` 45s long-polls so they never occupy capability slots. */
     override val eventQueueHttp: Http = httpOverride ?: OkHttpViewerHttp(
+        baseClient = checkNotNull(sharedBaseOkHttpClient),
         endpointPolicy = endpointPolicy,
         maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
         maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
@@ -322,6 +390,7 @@ internal class ViewerHostRuntime(
 
     /** Dedicated HTTP client for CDN asset streaming (textures, meshes, sculpts, materials, anims, sounds, tiles). */
     override val assetHttp: Http = httpOverride ?: OkHttpViewerHttp(
+        baseClient = checkNotNull(sharedBaseOkHttpClient),
         endpointPolicy = endpointPolicy,
         maxRequestsPerHost = if (deviceTier == DeviceTier.CONSTRAINED) {
             ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -336,6 +405,14 @@ internal class ViewerHostRuntime(
         connectionPool = sharedHttpConnectionPool,
         proxyConfigProvider = { with(host) { _proxyConfig.value } },
     )
+
+    /** Shared [EndpointPolicy.PUBLIC_ONLY] HTTP client (e.g. Flickr OAuth and uploads) sharing [sharedHttpConnectionPool]. */
+    override val publicHttp: Http by lazy {
+        createPolicyScopedHttpClient(
+            endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+            dispatcher = auxiliaryHttpDispatcher,
+        )
+    }
 
     internal val activeHttpClients: List<Http> = buildList {
         for (client in listOf(capabilityHttp, eventQueueHttp, assetHttp)) {
@@ -434,6 +511,9 @@ internal class ViewerHostRuntime(
     internal var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
     @Volatile
+    internal var groupNoticeComposerStoreRef: GroupNoticeComposerStore? = null
+
+    @Volatile
     internal var groupNoticeDigestCacheStoreRef: GroupNoticeDigestCacheStore? = null
 
     @Volatile
@@ -453,6 +533,20 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var shoppingWishlistStoreRef: ShoppingWishlistStore? = null
+
+    @Volatile
+    internal var hypergridPassportStoreRef: HypergridPassportStore? = null
+
+    internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
+
+    internal val inventoryItemTagStore: InventoryItemTagStore = InventoryItemTagStore(app)
+
+    internal val inventoryOrganizationController: InventoryOrganizationController = InventoryOrganizationController(
+        smartCollectionStore = inventorySmartCollectionStore,
+        itemTagStore = inventoryItemTagStore,
+        scope = scope,
+        ioDispatcher = persistenceIoDispatcher,
+    )
 
     internal fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
@@ -1046,6 +1140,7 @@ internal class ViewerHostRuntime(
                     dontSendAnyLookAt = dontSendAnyLookAt.value,
                 ),
             )
+            session.setPrivatePointAtTarget(privatePointAtTarget.value)
         }
     }
 
@@ -1073,5 +1168,10 @@ internal class ViewerHostRuntime(
         val grid = prefs.gridKey.ifBlank { Grid.AGNI.key }
         val name = prefs.rememberedName.ifBlank { "resident" }
         "${grid}_$name"
+    }
+
+    companion object {
+        internal const val AUXILIARY_HTTP_MAX_REQUESTS_PER_HOST: Int = 4
+        internal const val AUXILIARY_HTTP_MAX_REQUESTS: Int = 8
     }
 }

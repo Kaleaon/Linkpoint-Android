@@ -605,6 +605,7 @@ class BackgroundNotificationManager constructor(
      */
     fun cancelPrimaryBackgroundNotifications(clearPendingReplies: Boolean = true) {
         foregroundCleanup.cancel()
+        clearAllPendingGroupDigests()
         val idsToCancel = store.clearConversationsExcludingPrefix(COMPANION_KEY_PREFIX)
             .filter {
                 it != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID &&
@@ -630,6 +631,7 @@ class BackgroundNotificationManager constructor(
     /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
     fun cancelAllBackgroundNotifications(clearPendingReplies: Boolean = true) {
         foregroundCleanup.cancel()
+        clearAllPendingGroupDigests()
         val idsToCancel = store.clearAll()
             .filter { it != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID }
         synchronized(seenWorldAlertKeys) {
@@ -731,10 +733,22 @@ class BackgroundNotificationManager constructor(
     }
 
     internal fun flushPendingGroupDigest(groupId: UUID, nowMs: Long = clock()) {
-        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) {
-            if (appInForeground.value) {
+        when (sessionStateFlow.value) {
+            ConnectionState.DISCONNECTED,
+            ConnectionState.LOGGING_OUT,
+            -> {
                 clearPendingGroupDigest(groupId)
+                return
             }
+
+            ConnectionState.CONNECTING,
+            ConnectionState.RECONNECTING,
+            -> return
+
+            ConnectionState.CONNECTED -> Unit
+        }
+        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) {
+            clearPendingGroupDigest(groupId)
             return
         }
         val rule = groupNotificationRuleProvider(groupId)

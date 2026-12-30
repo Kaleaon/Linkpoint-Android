@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -58,11 +60,14 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -3150,6 +3155,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val snackbarHostState = SnackbarHostState()
         lateinit var hostView: View
         var reportedTopInsetDp by mutableStateOf(0.dp)
+        var expectedMicroSpacingDp by mutableStateOf(0.dp)
 
         composeRule.setContent {
             hostView = LocalView.current
@@ -3158,6 +3164,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
             ) {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    expectedMicroSpacingDp = LocalLinkpointDensity.current.microSpacing
                     Box(Modifier.fillMaxSize()) {
                         CompositionLocalProvider(
                             LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
@@ -3212,9 +3219,14 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
 
         val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner").getUnclippedBoundsInRoot()
         val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val soundButtonBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
         val topOverlayBounds = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
         val parcelAudioBounds = composeRule.onNodeWithTag("parcel_audio_bar").getUnclippedBoundsInRoot()
 
+        assertTrue(
+            "Orbital microSpacing ($expectedMicroSpacingDp) must be positive at fontScale=$fontScale",
+            expectedMicroSpacingDp.value > 0f,
+        )
         assertTrue(
             "ErrorRecoveryBanner ($bannerBounds) must clear status bar ($statusTopDp dp) at fontScale=$fontScale",
             bannerBounds.top.value >= statusTopDp - 1f,
@@ -3224,8 +3236,17 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             intersects(bannerBounds, canopyBounds),
         )
         assertTrue(
-            "ErrorRecoveryBanner ($bannerBounds) must sit strictly above shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
-            bannerBounds.bottom.value <= canopyBounds.top.value + 1f,
+            "shell_orbital_canopy top (${canopyBounds.top}) must sit below ErrorRecoveryBanner bottom (${bannerBounds.bottom}) by at least $expectedMicroSpacingDp at fontScale=$fontScale",
+            canopyBounds.top.value - bannerBounds.bottom.value >= expectedMicroSpacingDp.value - 0.5f,
+        )
+        assertTrue(
+            "topbar_sound_button ($soundButtonBounds) must retain >= 48dp height at fontScale=$fontScale",
+            soundButtonBounds.height.value >= 48f - 0.5f,
+        )
+        assertTrue(
+            "topbar_sound_button ($soundButtonBounds) must clear shell_orbital_canopy ($canopyBounds) top and bottom borders at fontScale=$fontScale",
+            soundButtonBounds.top.value > canopyBounds.top.value + 1f &&
+                soundButtonBounds.bottom.value < canopyBounds.bottom.value - 1f,
         )
         assertTrue(
             "Reported top overlay inset ($reportedTopInsetDp) must cover both banner and canopy bottom (${canopyBounds.bottom}) at fontScale=$fontScale",
@@ -3239,6 +3260,18 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "ParcelAudioBar ($parcelAudioBounds) must clear shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
             !intersects(parcelAudioBounds, canopyBounds) && parcelAudioBounds.top.value >= canopyBounds.bottom.value - 1f,
         )
+
+        // When ErrorRecoveryBanner becomes inactive, ShellTopBarFrame adds 0dp banner gap above shell_orbital_canopy.
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+        val canopyBoundsWhenOnline = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertEquals(
+            "When ErrorRecoveryBanner is inactive, shell_orbital_canopy top must sit where the banner started with 0dp leftover gap at fontScale=$fontScale",
+            bannerBounds.top.value,
+            canopyBoundsWhenOnline.top.value,
+            0.5f,
+        )
     }
 
     @Test
@@ -3249,11 +3282,13 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val snackbarHostState = SnackbarHostState()
         lateinit var hostView: View
         var uppercaseHeaders by mutableStateOf(true)
+        var expectedMicroSpacingDp by mutableStateOf(0.dp)
 
         composeRule.setContent {
             hostView = LocalView.current
             val layout = orbitalLayout().copy(uppercaseHeaders = uppercaseHeaders)
             LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                expectedMicroSpacingDp = LocalLinkpointDensity.current.microSpacing
                 LinkpointNavChromeShell(
                     navChrome = NavChrome.ORBITAL_HUD,
                     state = ShellChromeState(
@@ -3290,7 +3325,12 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         composeRule.onNodeWithText("NEARBY CHAT").assertIsDisplayed()
         val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner").getUnclippedBoundsInRoot()
         val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val soundButtonBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
 
+        assertTrue(
+            "Non-World Orbital microSpacing ($expectedMicroSpacingDp) must be positive",
+            expectedMicroSpacingDp.value > 0f,
+        )
         assertTrue(
             "Non-World ErrorRecoveryBanner ($bannerBounds) must clear status bar ($statusTopDp dp)",
             bannerBounds.top.value >= statusTopDp - 1f,
@@ -3300,8 +3340,17 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             intersects(bannerBounds, canopyBounds),
         )
         assertTrue(
-            "Non-World ErrorRecoveryBanner ($bannerBounds) must sit strictly above shell_orbital_canopy ($canopyBounds)",
-            bannerBounds.bottom.value <= canopyBounds.top.value + 1f,
+            "Non-World shell_orbital_canopy top (${canopyBounds.top}) must sit below ErrorRecoveryBanner bottom (${bannerBounds.bottom}) by at least $expectedMicroSpacingDp",
+            canopyBounds.top.value - bannerBounds.bottom.value >= expectedMicroSpacingDp.value - 0.5f,
+        )
+        assertTrue(
+            "Non-World topbar_sound_button ($soundButtonBounds) must retain >= 48dp height",
+            soundButtonBounds.height.value >= 48f - 0.5f,
+        )
+        assertTrue(
+            "Non-World topbar_sound_button ($soundButtonBounds) must clear shell_orbital_canopy ($canopyBounds) top and bottom borders",
+            soundButtonBounds.top.value > canopyBounds.top.value + 1f &&
+                soundButtonBounds.bottom.value < canopyBounds.bottom.value - 1f,
         )
 
         uppercaseHeaders = false
@@ -3862,6 +3911,434 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 startChevronInset >= expectedClearance - 0.5.dp,
             )
         }
+    }
+
+    @Test
+    fun orbitalHudFloatingInsetsPropagateThroughFoldableTwoPaneScaffoldInWideHorizontalMode() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var outerInsets by mutableStateOf(PaddingValues(0.dp))
+        var primaryInsets by mutableStateOf(PaddingValues(0.dp))
+        var secondaryInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val widthPx = with(density) { 1024.dp.toPx() }
+            val heightPx = with(density) { 768.dp.toPx() }
+            CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        ),
+                    ) {
+                        outerInsets = LocalShellOverlayInsets.current
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                            posture = WindowPostureState.FLAT,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = widthPx,
+                            containerHeightPx = heightPx,
+                            modifier = Modifier.fillMaxSize(),
+                            primaryContent = { paneModifier ->
+                                primaryInsets = LocalShellOverlayInsets.current
+                                Box(modifier = paneModifier.testTag("wide_split_primary"))
+                            },
+                            secondaryContent = { paneModifier ->
+                                secondaryInsets = LocalShellOverlayInsets.current
+                                Box(modifier = paneModifier.testTag("wide_split_secondary"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val outerStart = outerInsets.calculateStartPadding(LayoutDirection.Ltr)
+        val primaryStart = primaryInsets.calculateStartPadding(LayoutDirection.Ltr)
+        val secondaryStart = secondaryInsets.calculateStartPadding(LayoutDirection.Ltr)
+
+        assertTrue(
+            "OrbitalHudShell wide rail must publish positive start overlay inset, got $outerStart",
+            outerStart > 0.dp,
+        )
+        assertEquals(
+            "WIDE_HORIZONTAL primary pane must receive the shell start overlay inset",
+            outerStart.value,
+            primaryStart.value,
+            1f,
+        )
+        assertEquals(
+            "WIDE_HORIZONTAL secondary pane must not receive phantom start overlay inset",
+            0f,
+            secondaryStart.value,
+            0.5f,
+        )
+    }
+
+    @Test
+    fun orbitalHudFloatingInsetsPropagateThroughFoldableTwoPaneScaffoldInBookModeAndLiftToolPanelFooter() {
+        RuntimeEnvironment.setQualifiers("w600dp-h900dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var outerInsets by mutableStateOf(PaddingValues(0.dp))
+        var outerLeadingDockOnly by mutableStateOf(false)
+        var primaryInsets by mutableStateOf(PaddingValues(0.dp))
+        var secondaryInsets by mutableStateOf(PaddingValues(0.dp))
+        var footerInnerBottomInset by mutableStateOf<Dp?>(null)
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val widthPx = with(density) { 600.dp.toPx() }
+            val heightPx = with(density) { 900.dp.toPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = with(density) { 290.dp.roundToPx() },
+                    top = 0,
+                    right = with(density) { 310.dp.roundToPx() },
+                    bottom = with(density) { 900.dp.roundToPx() },
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.BOOK,
+                            viewportWidthDp = 600.dp,
+                        ),
+                    ) {
+                        outerInsets = LocalShellOverlayInsets.current
+                        outerLeadingDockOnly = LocalShellLeadingPaneBottomDock.current
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.BOOK,
+                            posture = bookPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = widthPx,
+                            containerHeightPx = heightPx,
+                            modifier = Modifier.fillMaxSize(),
+                            primaryContent = { paneModifier ->
+                                primaryInsets = LocalShellOverlayInsets.current
+                                ThemedToolPanel(
+                                    title = "Book Leading Tool",
+                                    embeddedInSheet = false,
+                                    fillHeight = true,
+                                    modifier = paneModifier.testTag("book_primary_panel"),
+                                    footer = {
+                                        footerInnerBottomInset = LocalShellOverlayInsets.current.calculateBottomPadding()
+                                        ThemedButton(
+                                            onClick = {},
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("book_primary_footer_btn"),
+                                        ) {
+                                            Text("Primary Action")
+                                        }
+                                    },
+                                ) {
+                                    Text("Leading pane body")
+                                }
+                            },
+                            secondaryContent = { paneModifier ->
+                                secondaryInsets = LocalShellOverlayInsets.current
+                                Box(modifier = paneModifier.testTag("book_secondary_pane"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        val footerBounds = composeRule.onNodeWithTag("book_primary_footer_btn").getUnclippedBoundsInRoot()
+
+        assertTrue("BOOK mode OrbitalHudShell must publish LocalShellLeadingPaneBottomDock = true", outerLeadingDockOnly)
+        assertTrue(
+            "BOOK mode OrbitalHudShell must publish positive bottom overlay inset, got ${outerInsets.calculateBottomPadding()}",
+            outerInsets.calculateBottomPadding() > 0.dp,
+        )
+        assertEquals(
+            "BOOK primary pane must receive the floating bottom dock inset",
+            outerInsets.calculateBottomPadding().value,
+            primaryInsets.calculateBottomPadding().value,
+            1f,
+        )
+        assertEquals(
+            "BOOK trailing pane must not receive bottom dock inset when dock is constrained to leading pane",
+            0f,
+            secondaryInsets.calculateBottomPadding().value,
+            0.5f,
+        )
+        assertEquals(
+            "ThemedToolPanel must zero inner LocalShellOverlayInsets bottom after lifting sticky footer",
+            0.dp,
+            footerInnerBottomInset,
+        )
+        assertTrue(
+            "ThemedToolPanel sticky footer (${footerBounds.bottom}) must clear shell_orbital_dock (${dockBounds.top})",
+            footerBounds.bottom <= dockBounds.top + 1.dp,
+        )
+    }
+
+    @Test
+    fun orbitalHudFloatingInsetsPropagateThroughFoldableTwoPaneScaffoldInTabletopModeAndLiftToolPanelFooter() {
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var outerInsets by mutableStateOf(PaddingValues(0.dp))
+        var primaryInsets by mutableStateOf(PaddingValues(0.dp))
+        var secondaryInsets by mutableStateOf(PaddingValues(0.dp))
+        var footerInnerBottomInset by mutableStateOf<Dp?>(null)
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val widthPx = with(density) { 600.dp.toPx() }
+            val heightPx = with(density) { 800.dp.toPx() }
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = 0,
+                    top = with(density) { 390.dp.roundToPx() },
+                    right = with(density) { 600.dp.roundToPx() },
+                    bottom = with(density) { 410.dp.roundToPx() },
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.TABLETOP,
+                        ),
+                    ) {
+                        outerInsets = LocalShellOverlayInsets.current
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = widthPx,
+                            containerHeightPx = heightPx,
+                            modifier = Modifier.fillMaxSize(),
+                            primaryContent = { paneModifier ->
+                                primaryInsets = LocalShellOverlayInsets.current
+                                Box(modifier = paneModifier.testTag("tabletop_primary_pane"))
+                            },
+                            secondaryContent = { paneModifier ->
+                                secondaryInsets = LocalShellOverlayInsets.current
+                                ThemedToolPanel(
+                                    title = "Tabletop Bottom Tool",
+                                    embeddedInSheet = false,
+                                    fillHeight = true,
+                                    modifier = paneModifier.testTag("tabletop_secondary_panel"),
+                                    footer = {
+                                        footerInnerBottomInset = LocalShellOverlayInsets.current.calculateBottomPadding()
+                                        ThemedButton(
+                                            onClick = {},
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("tabletop_secondary_footer_btn"),
+                                        ) {
+                                            Text("Bottom Action")
+                                        }
+                                    },
+                                ) {
+                                    Text("Tabletop bottom body")
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        val footerBounds = composeRule.onNodeWithTag("tabletop_secondary_footer_btn").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "TABLETOP OrbitalHudShell must publish positive top and bottom overlay insets",
+            outerInsets.calculateTopPadding() > 0.dp && outerInsets.calculateBottomPadding() > 0.dp,
+        )
+        assertEquals(
+            "TABLETOP top pane must receive top overlay inset",
+            outerInsets.calculateTopPadding().value,
+            primaryInsets.calculateTopPadding().value,
+            1f,
+        )
+        assertEquals(
+            "TABLETOP top pane must not receive bottom dock overlay inset",
+            0f,
+            primaryInsets.calculateBottomPadding().value,
+            0.5f,
+        )
+        assertEquals(
+            "TABLETOP bottom pane must not receive top canopy overlay inset",
+            0f,
+            secondaryInsets.calculateTopPadding().value,
+            0.5f,
+        )
+        assertEquals(
+            "TABLETOP bottom pane must receive bottom dock overlay inset",
+            outerInsets.calculateBottomPadding().value,
+            secondaryInsets.calculateBottomPadding().value,
+            1f,
+        )
+        assertEquals(
+            "ThemedToolPanel must zero inner LocalShellOverlayInsets bottom in TABLETOP bottom pane",
+            0.dp,
+            footerInnerBottomInset,
+        )
+        assertTrue(
+            "TABLETOP bottom ThemedToolPanel sticky footer (${footerBounds.bottom}) must clear shell_orbital_dock (${dockBounds.top})",
+            footerBounds.bottom <= dockBounds.top + 1.dp,
+        )
+    }
+
+    @Test
+    fun shellBottomBarContainerWidthAndForceScrollPropagateCrossModuleToNavBarAndTabLabels() {
+        RuntimeEnvironment.setQualifiers("de-rDE-w600dp-h900dp-port")
+        var availableWidthOverride by mutableStateOf(320.dp)
+        var forceScroll by mutableStateOf(false)
+        var forceNonScroll by mutableStateOf(false)
+        var observedScrollable by mutableStateOf<Boolean?>(null)
+        var observedAvailableWidth by mutableStateOf<Dp?>(null)
+        var observedPeopleLabel by mutableStateOf("")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                ShellBottomBarContainer(
+                    minHeight = 64.dp,
+                    color = MaterialTheme.colorScheme.surface,
+                    applySystemBarPadding = false,
+                    clampToBookLeadingPane = false,
+                    availableWidthDpOverride = availableWidthOverride,
+                ) {
+                    AdaptiveCompactNavBar(
+                        items = NavDestination.COMPACT_ITEMS,
+                        selectedItem = NavDestination.WORLD,
+                        forceScroll = forceScroll,
+                        forceNonScroll = forceNonScroll,
+                    ) { dest, itemModifier, isScrollable ->
+                        if (dest == NavDestination.FRIENDS) {
+                            observedScrollable = isScrollable
+                            observedAvailableWidth = LocalCompactNavBarAvailableWidth.current
+                            observedPeopleLabel = localizedTabLabel(dest)
+                        }
+                        Box(
+                            modifier = itemModifier.testTag("cross_module_tab_${dest.testTagKey}"),
+                        ) {
+                            Text(text = localizedTabLabel(dest))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 320dp override from ShellBottomBarContainer (:viewer-ui-components) must reach
+        // AdaptiveCompactNavBar (:app), enabling horizontal scroll even on a 600dp window.
+        assertEquals(320.dp, observedAvailableWidth)
+        assertEquals(true, observedScrollable)
+        assertEquals("Personen", observedPeopleLabel)
+        val scrollableSemantics = composeRule
+            .onNodeWithTag("cross_module_tab_${NavDestination.FRIENDS.testTagKey}")
+            .fetchSemanticsNode()
+            .config
+        assertFalse(
+            "Scrollable tab shows full label and must not attach redundant compactTabFullLabelSemantics",
+            SemanticsProperties.ContentDescription in scrollableSemantics,
+        )
+
+        // At 380dp (< 400dp) non-scrollable, localizedTabLabel and compactTabFullLabelSemantics
+        // (:viewer-ui-components) must read LocalCompactNavBarAvailableWidth=380dp and
+        // LocalCompactNavBarScrollable=false -> abbreviated label + full TalkBack contentDescription.
+        composeRule.runOnIdle {
+            availableWidthOverride = 380.dp
+            forceScroll = false
+            forceNonScroll = true
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(380.dp, observedAvailableWidth)
+        assertEquals(false, observedScrollable)
+        assertEquals("Leute", observedPeopleLabel)
+        val shortLabelSemantics = composeRule
+            .onNodeWithTag("cross_module_tab_${NavDestination.FRIENDS.testTagKey}")
+            .fetchSemanticsNode()
+            .config
+        assertEquals(
+            "Non-scrollable narrow tab must preserve full label in TalkBack contentDescription",
+            listOf("Personen"),
+            shortLabelSemantics[SemanticsProperties.ContentDescription],
+        )
+
+        // Enabling forceScroll at 380dp must propagate LocalCompactNavBarScrollable=true back into
+        // :viewer-ui-components so localizedTabLabel switches to the full label and drops redundant semantics.
+        composeRule.runOnIdle {
+            forceNonScroll = false
+            forceScroll = true
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(true, observedScrollable)
+        assertEquals("Personen", observedPeopleLabel)
+        val forceScrollSemantics = composeRule
+            .onNodeWithTag("cross_module_tab_${NavDestination.FRIENDS.testTagKey}")
+            .fetchSemanticsNode()
+            .config
+        assertFalse(
+            "forceScroll tab must read LocalCompactNavBarScrollable=true and omit redundant contentDescription",
+            SemanticsProperties.ContentDescription in forceScrollSemantics,
+        )
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,8 +26,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -84,6 +88,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
 
 /**
@@ -247,8 +252,8 @@ fun OverlayMatrixHost(
     val cutoutEndPx = with(baseDensity) { config.displayCutoutEndDp.dp.roundToPx() }
     val imeBottomPx = with(baseDensity) { config.imeBottomDp.dp.roundToPx() }
     val hasInsets = config.hasDispatchedWindowInsets
-    DisposableEffect(
-        hostView,
+    val syntheticInsets = remember(
+        hasInsets,
         statusBarTopPx,
         navBarBottomPx,
         cutoutTopPx,
@@ -257,10 +262,12 @@ fun OverlayMatrixHost(
         imeBottomPx,
         config.layoutDirection,
     ) {
-        if (hasInsets) {
+        if (!hasInsets) {
+            null
+        } else {
             val cutoutLeftPx = if (config.layoutDirection == LayoutDirection.Rtl) cutoutEndPx else cutoutStartPx
             val cutoutRightPx = if (config.layoutDirection == LayoutDirection.Rtl) cutoutStartPx else cutoutEndPx
-            val insets = WindowInsetsCompat.Builder()
+            WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarTopPx, 0, 0))
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBarBottomPx))
                 .setInsets(
@@ -269,10 +276,31 @@ fun OverlayMatrixHost(
                 )
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
                 .build()
-            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+    }
+    DisposableEffect(hostView, syntheticInsets) {
+        var applyObserverHandle: androidx.compose.runtime.snapshots.ObserverHandle? = null
+        if (syntheticInsets != null) {
+            var dispatchScheduled = false
+            val scheduleDialogDispatch = {
+                if (!dispatchScheduled) {
+                    dispatchScheduled = true
+                    val _ = hostView.post {
+                        dispatchScheduled = false
+                        dispatchOverlayWindowInsetsToShownDialogs(syntheticInsets)
+                    }
+                }
+            }
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, syntheticInsets)
+            dispatchOverlayWindowInsetsToShownDialogs(syntheticInsets)
+            scheduleDialogDispatch()
+            applyObserverHandle = Snapshot.registerApplyObserver { _, _ ->
+                scheduleDialogDispatch()
+            }
         }
         onDispose {
-            if (hasInsets) {
+            applyObserverHandle?.dispose()
+            if (syntheticInsets != null) {
                 val cleared = WindowInsetsCompat.Builder()
                     .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.NONE)
                     .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.NONE)
@@ -280,6 +308,14 @@ fun OverlayMatrixHost(
                     .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
                     .build()
                 val _ = ViewCompat.dispatchApplyWindowInsets(hostView, cleared)
+                dispatchOverlayWindowInsetsToShownDialogs(cleared)
+            }
+        }
+    }
+    if (syntheticInsets != null) {
+        SideEffect {
+            val _ = hostView.post {
+                dispatchOverlayWindowInsetsToShownDialogs(syntheticInsets)
             }
         }
     }
@@ -302,7 +338,15 @@ fun OverlayMatrixHost(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .let { if (config.imeBottomDp > 0f) it.padding(bottom = config.imeBottomDp.dp) else it },
+                            .let {
+                                if (config.imeBottomDp > 0f) {
+                                    it
+                                        .padding(bottom = config.imeBottomDp.dp)
+                                        .consumeWindowInsets(PaddingValues(bottom = config.imeBottomDp.dp))
+                                } else {
+                                    it
+                                }
+                            },
                     ) {
                         content()
                     }
@@ -336,6 +380,16 @@ fun OverlayMatrixHost(
             }
         } else {
             hostBody()
+        }
+    }
+}
+
+internal fun dispatchOverlayWindowInsetsToShownDialogs(insets: WindowInsetsCompat) {
+    for (dialog in ShadowDialog.getShownDialogs()) {
+        if (dialog.isShowing) {
+            dialog.window?.decorView?.let { decor ->
+                val _ = ViewCompat.dispatchApplyWindowInsets(decor, insets)
+            }
         }
     }
 }
@@ -887,7 +941,7 @@ object OverlayRegistry {
         surfaceId = "themed_commerce_confirmation_dialog",
         displayName = "Commerce Confirmation Shell",
         archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
-        sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedCommerceConfirmationDialog.kt",
+        sourceFile = "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedCommerceConfirmationDialog.kt",
         rootTag = "overlay_themed_commerce_confirmation_dialog",
         rendersAsDialog = true,
         content = { _ ->
@@ -1013,7 +1067,7 @@ object OverlayRegistry {
             surfaceId = "build_studio_sheet",
             displayName = "Build Studio Sheet",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+            sourceFile = "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
             rootTag = "build_studio_sheet",
             content = { host ->
                 BuildStudioSheet(
@@ -1098,7 +1152,7 @@ object OverlayRegistry {
             surfaceId = "custom_theme_studio",
             displayName = "Custom Theme Studio",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
+            sourceFile = "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             rootTag = "custom_theme_studio",
             rendersAsDialog = true,
             content = { _ ->

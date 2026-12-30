@@ -1,9 +1,14 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.core.KotlinPackageSourceLookup
+import android.app.Application
+import android.content.Context
+import android.os.SystemClock
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,11 +17,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 /**
- * Integration and lifecycle contract tests verifying that MainActivity.onStart / onStop
- * propagate foreground transitions through ViewerHost to ViewerSession, and that ViewerHost
- * injects SystemClock::elapsedRealtime as ViewerSession's monotonic clock.
+ * Integration and lifecycle contract tests verifying that foreground transitions propagate
+ * through [ViewerHost] / [ViewerHostRuntime.onAppForegroundChanged] to [ViewerSession], and
+ * that [ViewerHost] injects [SystemClock.elapsedRealtime] as [ViewerSession]'s monotonic clock.
  */
 class ForegroundLifecycleWiringTest {
     private val stubHttp = object : Http {
@@ -51,32 +59,50 @@ class ForegroundLifecycleWiringTest {
             scope.cancel()
         }
     }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class ViewerHostForegroundLifecycleTest {
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readSessionMonotonicClock(session: ViewerSession): () -> Long {
+        val field = session.javaClass.getDeclaredField("monotonicClock").apply { isAccessible = true }
+        return checkNotNull(field.get(session)) as () -> Long
+    }
 
     @Test
-    fun mainActivityAndViewerHostWireForegroundTransitionsAndElapsedRealtimeClock() {
-        val mainActivitySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
-        val viewerHostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+    fun viewerHostForegroundTransitionsPropagateToSessionAndInjectElapsedRealtimeClock() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("foreground_lifecycle_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+        try {
+            // Activity start/stop drive appInForeground and ViewerHostRuntime.onAppForegroundChanged.
+            host.onActivityStarted()
+            assertTrue("onActivityStarted must mark appInForeground true", host.appInForeground.value)
+            assertTrue("onActivityStarted must propagate foreground true to session", host.session.inForeground.value)
 
-        assertTrue(
-            "MainActivity.onStart must propagate foreground start through ViewerHost",
-            mainActivitySrc.contains("host.onActivityStarted()"),
-        )
-        assertTrue(
-            "MainActivity.onStop must propagate foreground stop through ViewerHost",
-            mainActivitySrc.contains("host.onActivityStopped()"),
-        )
-        assertTrue(
-            "ViewerHost must inject SystemClock::elapsedRealtime into ViewerSession",
-            viewerHostSrc.contains("monotonicClock = SystemClock::elapsedRealtime"),
-        )
-        assertTrue(
-            "ViewerHost.onAppForegroundChanged must forward to session.setForeground",
-            viewerHostSrc.contains("private fun onAppForegroundChanged(inForeground: Boolean)") &&
-                viewerHostSrc.contains("session.setForeground(inForeground)"),
-        )
-        assertTrue(
-            "ViewerHost.init must bind appInForeground flow to session",
-            viewerHostSrc.contains("bindForegroundLifecycle(scope, appInForeground, session)"),
-        )
+            host.onActivityStopped()
+            assertFalse("onActivityStopped must mark appInForeground false", host.appInForeground.value)
+            assertFalse("onActivityStopped must propagate foreground false to session", host.session.inForeground.value)
+
+            // Re-entering foreground propagates back to ViewerSession.
+            host.onActivityStarted()
+            assertTrue("second onActivityStarted must forward foreground true to session", host.session.inForeground.value)
+            host.onActivityStopped()
+            assertFalse("second onActivityStopped must forward foreground false to session", host.session.inForeground.value)
+
+            // ViewerHost injects SystemClock::elapsedRealtime as ViewerSession's monotonic clock.
+            val clock = readSessionMonotonicClock(host.session)
+            val before = SystemClock.elapsedRealtime()
+            val sample = clock()
+            val after = SystemClock.elapsedRealtime()
+            assertTrue(
+                "ViewerSession monotonicClock ($sample) must track SystemClock.elapsedRealtime() [$before..$after]",
+                sample in before..after,
+            )
+        } finally {
+            host.close()
+        }
     }
 }

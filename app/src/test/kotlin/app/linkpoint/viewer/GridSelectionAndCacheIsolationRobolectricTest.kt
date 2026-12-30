@@ -17,6 +17,9 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.HypergridPassportEntry
+import app.linkpoint.core.model.HypergridPassportReducer
+import app.linkpoint.core.model.HypergridPassportSnapshot
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentStatus
@@ -77,6 +80,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -166,17 +170,17 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         flow.value = value
     }
 
+    @Suppress("UNCHECKED_CAST")
     private fun awaitConnectedPersistenceScope(host: ViewerHost) {
         val trackerField = ViewerHost::class.java.getDeclaredField("sessionPersistenceScopeTracker")
         trackerField.isAccessible = true
         val tracker = trackerField.get(host)
-        val currentOrNull = tracker.javaClass.getDeclaredMethod("currentOrNull")
-        currentOrNull.isAccessible = true
+        val getScopeFlow = tracker.javaClass.getDeclaredMethod("getScopeFlow")
+        getScopeFlow.isAccessible = true
+        val scopeFlow = getScopeFlow.invoke(tracker) as StateFlow<*>
         runBlocking {
-            withTimeout(10_000L) {
-                while (currentOrNull.invoke(tracker) == null) {
-                    kotlinx.coroutines.delay(10L)
-                }
+            val _ = withTimeout(10_000L) {
+                scopeFlow.first { it != null }
             }
         }
     }
@@ -1128,6 +1132,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             val legacyBytes = legacyFile.length()
             assertTrue("Legacy flat file bytes should be positive", legacyBytes > 0L)
             host.hopItineraryController.bindAccount(customScope)
+            host.hopItineraryController.ensureHydrated()
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.hopItineraryController.state.first { it.itineraries.size == 1 }
+                }
+            }
             assertEquals(1, host.hopItineraryController.state.value.itineraries.size)
 
             val overviewBefore = host.caches.overview()
@@ -2505,6 +2515,126 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             )
         } finally {
             host.shoppingWishlistStore.clearAllGrids()
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun hypergridPassportStorageContributorReportsColdStartPreservesOnManualClearAndPurgesOnCustomGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Passport Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        var customGridKey = ""
+        val agniGridKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val fallbackScope = "legacy-passport-fallback-scope"
+        try {
+            val added = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Passport Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            customGridKey = GridCacheKey.fromGrid(added)
+            val customScope = host.prefs.canonicalAccountScope(added.key, "Alice Passport")
+            val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Passport")
+
+            val customStamp = HypergridPassportEntry(
+                id = HypergridPassportReducer.canonicalEntryId("hg.osgrid.org:80", "Wright Plaza"),
+                gridHost = "hg.osgrid.org:80",
+                regionName = "Wright Plaza",
+                x = 128,
+                y = 128,
+                z = 25,
+                visitCount = 3,
+                firstVisitedAtMs = 1_000L,
+                lastVisitedAtMs = 3_000L,
+                pinned = true,
+            )
+            val agniStamp = HypergridPassportEntry(
+                id = HypergridPassportReducer.canonicalEntryId("grid.kitely.com:8002", "Kitely Welcome Center"),
+                gridHost = "grid.kitely.com:8002",
+                regionName = "Kitely Welcome Center",
+                x = 128,
+                y = 128,
+                z = 25,
+                visitCount = 1,
+                firstVisitedAtMs = 2_000L,
+                lastVisitedAtMs = 2_000L,
+                pinned = false,
+            )
+            host.hypergridPassportStore.save(customScope, HypergridPassportSnapshot(entries = listOf(customStamp)))
+            host.hypergridPassportStore.save(agniScope, HypergridPassportSnapshot(entries = listOf(agniStamp)))
+            host.hypergridPassportStore.save(fallbackScope, HypergridPassportSnapshot(entries = listOf(agniStamp)))
+
+            val expectedPerGrid = host.hypergridPassportStore.perGridBytesOnDisk()
+            val customBytes = expectedPerGrid[customGridKey] ?: 0L
+            val agniBytes = expectedPerGrid[agniGridKey] ?: 0L
+            val fallbackBytes = host.hypergridPassportStore.sharedLegacyBytesOnDisk()
+            assertTrue("Custom grid passport bytes should be positive", customBytes > 0L)
+            assertTrue("Agni passport bytes should be positive", agniBytes > 0L)
+            assertTrue("Fallback passport bytes should be positive", fallbackBytes > 0L)
+
+            val overviewBefore = host.caches.overview()
+            assertEquals(
+                customBytes + agniBytes + fallbackBytes,
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT],
+            )
+            assertEquals(
+                fallbackBytes,
+                overviewBefore.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT],
+            )
+            assertTrue(
+                "Shared external bytes must include non-canonical fallback passport bytes",
+                overviewBefore.sharedExternalBytesUsed >= fallbackBytes,
+            )
+            val byGrid = overviewBefore.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[customGridKey])
+            val agniSummary = requireNotNull(byGrid[agniGridKey])
+            assertTrue("Active custom grid preserved bytes must include passport bytes", customSummary.preservedBytes >= customBytes)
+            assertTrue("Inactive Agni grid preserved bytes must include passport bytes", agniSummary.preservedBytes >= agniBytes)
+
+            // Manual grid cache clear must preserve Hypergrid Passport stamps.
+            host.clearGridCache(customGridKey)
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(1, host.hypergridPassportStore.load(customScope).entries.size)
+            assertEquals(1, host.hypergridPassportStore.load(agniScope).entries.size)
+            assertEquals(1, host.hypergridPassportStore.load(fallbackScope).entries.size)
+
+            // Deleting the custom grid purges only custom-grid passports and removes its bytes from overview.
+            host.deleteCustomGrid(added.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(host.hypergridPassportStore.load(customScope).entries.isEmpty())
+            assertEquals(1, host.hypergridPassportStore.load(agniScope).entries.size)
+            assertEquals(1, host.hypergridPassportStore.load(fallbackScope).entries.size)
+            assertFalse(host.hypergridPassportStore.perGridBytesOnDisk().containsKey(customGridKey))
+
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes + fallbackBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT],
+            )
+            assertEquals(
+                fallbackBytes,
+                overviewAfter.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT],
+            )
+        } finally {
+            if (customGridKey.isNotBlank()) {
+                host.hypergridPassportStore.clearGrid(customGridKey)
+            }
+            host.hypergridPassportStore.clearGrid(agniGridKey)
+            host.hypergridPassportStore.clearAccount(fallbackScope)
             server.stop(0)
             host.webViewStorage.backend = originalBackend
         }

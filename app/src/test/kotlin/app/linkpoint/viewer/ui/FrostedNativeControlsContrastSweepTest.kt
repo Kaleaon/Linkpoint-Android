@@ -1,10 +1,15 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.RadioControlStyle
+import app.linkpoint.viewer.theme.SliderThumbStyle
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.FROSTED_NATIVE_CHECKBOX_CHECKED_ALPHA
@@ -15,6 +20,7 @@ import app.linkpoint.viewer.ui.components.FROSTED_NATIVE_RADIO_UNSELECTED_ALPHA
 import app.linkpoint.viewer.ui.components.FROSTED_NATIVE_SLIDER_THUMB_ALPHA
 import app.linkpoint.viewer.ui.components.FROSTED_NATIVE_SWITCH_CHECKED_ALPHA
 import app.linkpoint.viewer.ui.components.FROSTED_NATIVE_SWITCH_UNCHECKED_ALPHA
+import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveFrostedNativeCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveFrostedNativeRadioColors
 import app.linkpoint.viewer.ui.components.resolveFrostedNativeSliderThumbColors
@@ -430,6 +436,123 @@ class FrostedNativeControlsContrastSweepTest {
             assertFalse(thumb.useLiquidGlassSurface)
             assertEquals(1f, thumb.thumbTint.alpha, 0.0001f)
             assertEnvelopeContrast("$paletteKey solid sliderThumb border", thumb.thumbBorder, listOf(thumb.thumbTint), ColorContrast.WCAG_AA_CHROME)
+        }
+    }
+
+    @Test
+    fun highContrastFrostedControlsAndSurfaces_downgradeToOpaqueAndMeetFloorsAcrossAll64CanonicalPalettes() {
+        val canonicalKeys = loadCanonicalPaletteKeys()
+        assertEquals(64, canonicalKeys.size)
+
+        val stdProfile = LookResolver.controlProfileFor(LayoutPacks.LIQUID_GLASS, highContrast = false)
+        assertEquals(SwitchControlStyle.FROSTED_GLASS, stdProfile.switchStyle)
+        assertEquals(CheckboxControlStyle.FROSTED_GLASS, stdProfile.checkboxStyle)
+        assertEquals(RadioControlStyle.FROSTED_GLASS, stdProfile.radioStyle)
+        assertEquals(SliderThumbStyle.FROSTED_GLASS, stdProfile.sliderThumbStyle)
+
+        val hcProfile = LookResolver.controlProfileFor(LayoutPacks.LIQUID_GLASS, highContrast = true)
+        assertEquals(SwitchControlStyle.DOCK_PILL, hcProfile.switchStyle)
+        assertEquals(CheckboxControlStyle.DOCK_ROUNDED, hcProfile.checkboxStyle)
+        assertEquals(RadioControlStyle.DOCK_RING, hcProfile.radioStyle)
+        assertEquals(SliderThumbStyle.DOCK_ORB, hcProfile.sliderThumbStyle)
+
+        for (paletteKey in canonicalKeys) {
+            val palette = Palettes.byKey(paletteKey)
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS, scheme, highContrast = true)
+            val look = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, scheme, extra, highContrast = true)
+
+            assertEquals("$paletteKey HC Liquid Glass must downgrade surfaceTreatment", SurfaceTreatment.STANDARD, look.surfaceTreatment)
+            assertEquals("$paletteKey HC Liquid Glass must downgrade controlProfile", hcProfile, look.controlProfile)
+            assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_TEXT, look.textFloor, 0.0001)
+            assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_CHROME, look.chromeFloor, 0.0001)
+
+            for (inFrostedHost in listOf(false, true)) {
+                for (checked in listOf(true, false)) {
+                    val sw = resolveFrostedNativeSwitchColors(
+                        look = look,
+                        colorScheme = scheme,
+                        highlight = extra.specularHighlight,
+                        themeIsLight = extra.isLight,
+                        checked = checked,
+                        glassEnabled = true,
+                        inFrostedHost = inFrostedHost,
+                    )
+                    assertFalse("$paletteKey HC switch(checked=$checked, host=$inFrostedHost) must be opaque", sw.useLiquidGlassSurface)
+                    assertEquals(1f, sw.trackTint.alpha, 0.0001f)
+                    assertEnvelopeContrast("$paletteKey HC switch trackBorder", sw.trackBorderColor, sw.trackCompositeEnvelope, look.chromeFloor)
+                    assertEnvelopeContrast("$paletteKey HC switch thumbFill", sw.thumbFillColor, sw.trackCompositeEnvelope, look.chromeFloor)
+                    assertEnvelopeContrast("$paletteKey HC switch thumbBorder", sw.thumbBorderColor, sw.trackCompositeEnvelope, look.chromeFloor)
+
+                    val cb = resolveFrostedNativeCheckboxColors(
+                        look = look,
+                        colorScheme = scheme,
+                        highlight = extra.specularHighlight,
+                        themeIsLight = extra.isLight,
+                        checked = checked,
+                        glassEnabled = true,
+                        inFrostedHost = inFrostedHost,
+                    )
+                    assertFalse("$paletteKey HC checkbox(checked=$checked, host=$inFrostedHost) must be opaque", cb.useLiquidGlassSurface)
+                    assertEquals(1f, cb.boxTint.alpha, 0.0001f)
+                    assertEnvelopeContrast("$paletteKey HC checkbox border", cb.borderColor, cb.compositeEnvelope, look.chromeFloor)
+                    if (checked) {
+                        assertEnvelopeContrast("$paletteKey HC checkbox checkTint", cb.checkTint, cb.compositeEnvelope, look.textFloor)
+                    }
+
+                    val radio = resolveFrostedNativeRadioColors(
+                        look = look,
+                        colorScheme = scheme,
+                        highlight = extra.specularHighlight,
+                        themeIsLight = extra.isLight,
+                        selected = checked,
+                        glassEnabled = true,
+                        inFrostedHost = inFrostedHost,
+                    )
+                    assertFalse("$paletteKey HC radio(selected=$checked, host=$inFrostedHost) must be opaque", radio.useLiquidGlassSurface)
+                    assertEquals(1f, radio.ringTint.alpha, 0.0001f)
+                    assertEnvelopeContrast("$paletteKey HC radio ringBorder", radio.ringBorder, radio.compositeEnvelope, look.chromeFloor)
+                    if (checked) {
+                        assertEnvelopeContrast("$paletteKey HC radio dotColor", radio.dotColor, radio.compositeEnvelope, look.chromeFloor)
+                    }
+                }
+
+                val thumb = resolveFrostedNativeSliderThumbColors(
+                    look = look,
+                    colorScheme = scheme,
+                    highlight = extra.specularHighlight,
+                    themeIsLight = extra.isLight,
+                    glassEnabled = true,
+                    inFrostedHost = inFrostedHost,
+                )
+                assertFalse("$paletteKey HC sliderThumb(host=$inFrostedHost) must be opaque", thumb.useLiquidGlassSurface)
+                assertEquals(1f, thumb.thumbTint.alpha, 0.0001f)
+                assertEnvelopeContrast("$paletteKey HC sliderThumb border", thumb.thumbBorder, thumb.compositeEnvelope, look.chromeFloor)
+            }
+
+            // FrostedControlSurface tint calibration must honor look.textFloor (7.0:1) in High-Contrast mode.
+            val frostedCardSpec = resolveFrostedControlSurface(
+                baseContainer = scheme.surfaceContainerHigh,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                rawBorderColor = scheme.outlineVariant,
+                look = look,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
+            val anchorInk = if (frostedCardSpec.isLight) ColorContrast.BLACK else ColorContrast.WHITE
+            assertEnvelopeContrast(
+                "$paletteKey HC FrostedControlSurface anchor ink",
+                anchorInk,
+                frostedCardSpec.compositeEnvelope,
+                look.textFloor,
+            )
+            assertEnvelopeContrast(
+                "$paletteKey HC FrostedControlSurface rimBorder",
+                frostedCardSpec.rimBorderColor,
+                frostedCardSpec.compositeEnvelope,
+                look.chromeFloor,
+            )
         }
     }
 }

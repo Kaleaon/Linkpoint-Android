@@ -6,13 +6,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -50,9 +54,11 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
@@ -80,6 +86,7 @@ import kotlin.math.roundToInt
 internal const val CROP_NUDGE_STEP: Float = 0.04f
 internal const val CROP_RESIZE_STEP: Float = 0.04f
 internal val CROP_CORNER_EXCLUSION_MAX_HALF_HEIGHT = 48.dp
+private val CROP_OVERLAY_COMPACT_STACK_HEIGHT_THRESHOLD = 340.dp
 
 internal enum class CropDragHandle {
     NONE,
@@ -110,7 +117,13 @@ fun VisualLensCropOverlay(
     playCancelInteractionSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val cropStrokeColors = cs.viewportDualToneStrokeColors(
+        strokeColor = cs.primary,
+        look = look,
+        extra = lp,
+    )
     val cropTitle = stringResource(R.string.visual_lens_crop_title)
     val cropSurfaceDesc = stringResource(R.string.visual_lens_crop_surface_desc)
     val moveLeftLabel = stringResource(R.string.visual_lens_crop_action_move_left)
@@ -446,40 +459,54 @@ fun VisualLensCropOverlay(
                 size = Size((w - rightPx).coerceAtLeast(0f), (bottomPx - topPx).coerceAtLeast(0f)),
             )
 
-            // Frame outline and corner reticles.
+            // Frame outline and corner reticles with luminance-opposing halo.
+            val frameWidth = (rightPx - leftPx).coerceAtLeast(1f)
+            val frameHeight = (bottomPx - topPx).coerceAtLeast(1f)
+            val haloPadPx = 2.dp.toPx()
+            val frameStrokePx = 2.5.dp.toPx()
             drawRect(
-                color = cs.primary,
+                color = cropStrokeColors.halo,
                 topLeft = Offset(leftPx, topPx),
-                size = Size((rightPx - leftPx).coerceAtLeast(1f), (bottomPx - topPx).coerceAtLeast(1f)),
-                style = Stroke(width = 2.5.dp.toPx()),
+                size = Size(frameWidth, frameHeight),
+                style = Stroke(width = frameStrokePx + haloPadPx),
+            )
+            drawRect(
+                color = cropStrokeColors.stroke,
+                topLeft = Offset(leftPx, topPx),
+                size = Size(frameWidth, frameHeight),
+                style = Stroke(width = frameStrokePx),
             )
             val cornerLen = 20.dp.toPx()
             val cornerStroke = 4.dp.toPx()
-            val accent = cs.primary
-            drawLine(accent, Offset(leftPx, topPx), Offset(leftPx + cornerLen, topPx), cornerStroke)
-            drawLine(accent, Offset(leftPx, topPx), Offset(leftPx, topPx + cornerLen), cornerStroke)
-            drawLine(accent, Offset(rightPx, topPx), Offset(rightPx - cornerLen, topPx), cornerStroke)
-            drawLine(accent, Offset(rightPx, topPx), Offset(rightPx, topPx + cornerLen), cornerStroke)
-            drawLine(accent, Offset(leftPx, bottomPx), Offset(leftPx + cornerLen, bottomPx), cornerStroke)
-            drawLine(accent, Offset(leftPx, bottomPx), Offset(leftPx, bottomPx - cornerLen), cornerStroke)
-            drawLine(accent, Offset(rightPx, bottomPx), Offset(rightPx - cornerLen, bottomPx), cornerStroke)
-            drawLine(accent, Offset(rightPx, bottomPx), Offset(rightPx, bottomPx - cornerLen), cornerStroke)
+            val cornerHaloStroke = cornerStroke + haloPadPx
+            val cornerHalo = cropStrokeColors.halo
+            val accent = cropStrokeColors.stroke
+            drawLine(cornerHalo, Offset(leftPx, topPx), Offset(leftPx + cornerLen, topPx), cornerHaloStroke, StrokeCap.Square)
+            drawLine(cornerHalo, Offset(leftPx, topPx), Offset(leftPx, topPx + cornerLen), cornerHaloStroke, StrokeCap.Square)
+            drawLine(cornerHalo, Offset(rightPx, topPx), Offset(rightPx - cornerLen, topPx), cornerHaloStroke, StrokeCap.Square)
+            drawLine(cornerHalo, Offset(rightPx, topPx), Offset(rightPx, topPx + cornerLen), cornerHaloStroke, StrokeCap.Square)
+            drawLine(cornerHalo, Offset(leftPx, bottomPx), Offset(leftPx + cornerLen, bottomPx), cornerHaloStroke, StrokeCap.Square)
+            drawLine(cornerHalo, Offset(leftPx, bottomPx), Offset(leftPx, bottomPx - cornerLen), cornerHaloStroke, StrokeCap.Square)
+            drawLine(cornerHalo, Offset(rightPx, bottomPx), Offset(rightPx - cornerLen, bottomPx), cornerHaloStroke, StrokeCap.Square)
+            drawLine(cornerHalo, Offset(rightPx, bottomPx), Offset(rightPx, bottomPx - cornerLen), cornerHaloStroke, StrokeCap.Square)
+            drawLine(accent, Offset(leftPx, topPx), Offset(leftPx + cornerLen, topPx), cornerStroke, StrokeCap.Square)
+            drawLine(accent, Offset(leftPx, topPx), Offset(leftPx, topPx + cornerLen), cornerStroke, StrokeCap.Square)
+            drawLine(accent, Offset(rightPx, topPx), Offset(rightPx - cornerLen, topPx), cornerStroke, StrokeCap.Square)
+            drawLine(accent, Offset(rightPx, topPx), Offset(rightPx, topPx + cornerLen), cornerStroke, StrokeCap.Square)
+            drawLine(accent, Offset(leftPx, bottomPx), Offset(leftPx + cornerLen, bottomPx), cornerStroke, StrokeCap.Square)
+            drawLine(accent, Offset(leftPx, bottomPx), Offset(leftPx, bottomPx - cornerLen), cornerStroke, StrokeCap.Square)
+            drawLine(accent, Offset(rightPx, bottomPx), Offset(rightPx - cornerLen, bottomPx), cornerStroke, StrokeCap.Square)
+            drawLine(accent, Offset(rightPx, bottomPx), Offset(rightPx, bottomPx - cornerLen), cornerStroke, StrokeCap.Square)
         }
 
-        // Top instructional header.
+        // Top instructional header & bottom single-pointer adjustment and action bar.
         val density = look.densityTokens
-        HingeSafeOverlayFrame(
-            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
-            paneContentAlignment = Alignment.TopCenter,
-            paneTestTag = "visual_lens_crop_top_hinge_pane",
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        val headerCard: @Composable (Modifier) -> Unit = { surfaceModifier ->
             ThemedSurface(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
+                modifier = surfaceModifier
                     .viewportOverlayTopSafeAreaPadding()
                     .padding(density.screenPadding)
                     .fillMaxWidth()
@@ -505,20 +532,12 @@ fun VisualLensCropOverlay(
                 }
             }
         }
-
-        // Bottom single-pointer adjustment and action bar.
-        HingeSafeOverlayFrame(
-            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
-            paneContentAlignment = Alignment.BottomCenter,
-            paneTestTag = "visual_lens_crop_bottom_hinge_pane",
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        val actionBarCard: @Composable (Modifier) -> Unit = { surfaceModifier ->
             ThemedSurface(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                modifier = surfaceModifier
                     .viewportOverlayBottomSafeAreaPadding()
                     .padding(density.screenPadding)
                     .fillMaxWidth()
@@ -630,6 +649,38 @@ fun VisualLensCropOverlay(
                                 .testTag("visual_lens_crop_scan"),
                         )
                     }
+                }
+            }
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            if (maxHeight < CROP_OVERLAY_COMPACT_STACK_HEIGHT_THRESHOLD) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    headerCard(Modifier)
+                    actionBarCard(Modifier)
+                }
+            } else {
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopCenter,
+                    paneTestTag = "visual_lens_crop_top_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    headerCard(Modifier.align(Alignment.TopCenter))
+                }
+
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    paneContentAlignment = Alignment.BottomCenter,
+                    paneTestTag = "visual_lens_crop_bottom_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    actionBarCard(Modifier.align(Alignment.BottomCenter))
                 }
             }
         }

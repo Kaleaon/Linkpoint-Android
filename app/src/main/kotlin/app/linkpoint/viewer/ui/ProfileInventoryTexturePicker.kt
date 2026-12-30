@@ -318,6 +318,7 @@ internal fun InventoryTexturePickerDialog(
         maxWidth = 520.dp,
         maxHeight = 600.dp,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         modifier = Modifier.testTag("profile_texture_picker_dialog"),
         dismissButton = {
             ThemedButton(
@@ -449,9 +450,8 @@ internal fun InventoryTexturePickerDialog(
                     items(currentFilteredTextures, key = { it.item.id }) { entry ->
                         ThemedSurface(
                             onClick = { onSelectTexture(entry.assetId) },
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.surfaceContainerLow,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 56.dp)

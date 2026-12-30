@@ -536,7 +536,7 @@ fun IncomingVoiceCallBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         borderColor = cs.primary,
         modifier = modifier
             .fillMaxWidth()
@@ -818,7 +818,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         borderColor = cs.tertiary,
         modifier = modifier
             .fillMaxWidth()

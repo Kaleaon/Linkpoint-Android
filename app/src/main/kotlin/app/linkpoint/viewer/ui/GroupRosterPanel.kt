@@ -46,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -419,7 +420,7 @@ internal fun GroupRosterPanel(
                                                 enabled = !isPending,
                                                 colors = if (effectiveTextMuted) {
                                                     IconButtonDefaults.iconButtonColors(
-                                                        containerColor = warnColor.copy(alpha = 0.16f),
+                                                        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(warnColor, alpha = 0.16f),
                                                         contentColor = warnColor,
                                                     )
                                                 } else {
@@ -463,7 +464,7 @@ internal fun GroupRosterPanel(
                                                 enabled = !isPending,
                                                 colors = if (effectiveVoiceMuted) {
                                                     IconButtonDefaults.iconButtonColors(
-                                                        containerColor = warnColor.copy(alpha = 0.16f),
+                                                        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(warnColor, alpha = 0.16f),
                                                         contentColor = warnColor,
                                                     )
                                                 } else {

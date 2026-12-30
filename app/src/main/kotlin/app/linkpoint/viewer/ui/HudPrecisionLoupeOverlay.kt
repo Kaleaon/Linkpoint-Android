@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -291,12 +292,16 @@ internal fun HudPrecisionLoupeOverlay(
     ) {
         val viewportWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val viewportHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val loupeDiameterPx = with(density) { HUD_LOUPE_DIAMETER_DP.toPx() }
-        val loupeRadiusPx = loupeDiameterPx * 0.5f
         val offsetAbovePx = with(density) { HUD_LOUPE_OFFSET_ABOVE_FINGER_DP.toPx() }
         val edgeMarginPx = with(density) { HUD_LOUPE_EDGE_MARGIN_DP.toPx() }
         val defaultPillClearancePx = with(density) { 56.dp.toPx() }
         val pillClearancePx = maxOf(defaultPillClearancePx, measuredActionPillHeightPx.toFloat())
+        val pillClearanceDp = with(density) { pillClearancePx.toDp() }
+        val availableForLoupeDp = (maxHeight - HUD_LOUPE_EDGE_MARGIN_DP * 2 - pillClearanceDp - 8.dp)
+            .coerceAtLeast(72.dp)
+        val effectiveLoupeDiameterDp = HUD_LOUPE_DIAMETER_DP.coerceAtMost(availableForLoupeDp)
+        val loupeDiameterPx = with(density) { effectiveLoupeDiameterDp.toPx() }
+        val loupeRadiusPx = loupeDiameterPx * 0.5f
         val horizontalHalfExtentPx = maxOf(loupeRadiusPx, measuredGroupWidthPx * 0.5f)
 
         val (centerX, centerY) = computeHudLoupeCenterPx(
@@ -434,7 +439,10 @@ internal fun HudPrecisionLoupeOverlay(
                 .align(AbsoluteAlignment.TopLeft)
                 .absoluteOffset {
                     val left = (centerX - horizontalHalfExtentPx).roundToInt()
-                    val top = (centerY - loupeRadiusPx).roundToInt()
+                    val maxTop = (viewportHeightPx - loupeDiameterPx - pillClearancePx)
+                        .roundToInt()
+                        .coerceAtLeast(0)
+                    val top = (centerY - loupeRadiusPx).roundToInt().coerceIn(0, maxTop)
                     IntOffset(left, top)
                 }
                 .onSizeChanged { size ->
@@ -447,7 +455,7 @@ internal fun HudPrecisionLoupeOverlay(
             Box(
                 contentAlignment = Alignment.TopCenter,
                 modifier = Modifier
-                    .size(HUD_LOUPE_DIAMETER_DP)
+                    .size(effectiveLoupeDiameterDp)
                     .testTag("world_hud_loupe_circle"),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -544,11 +552,19 @@ internal fun HudPrecisionLoupeOverlay(
                 }
 
                 // 4x magnification badge anchored near top of lens.
+                val zoomBadgeColors = resolveHudOverlayBadgeColors(
+                    look = look,
+                    colorScheme = cs,
+                    extra = lp,
+                    preferredContentColor = cs.primary,
+                    glassEnabled = glassEnabled,
+                )
                 ThemedSurface(
                     role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                    containerColor = cs.hudOverlaySurface(look),
+                    containerColor = zoomBadgeColors.containerColor,
+                    contentColor = zoomBadgeColors.contentColor,
                     shape = look.badgeShape,
-                    borderColor = cs.hudOverlayBorderColor(look),
+                    borderColor = zoomBadgeColors.borderColor,
                     modifier = Modifier
                         .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("world_hud_loupe_zoom_badge"),
@@ -557,7 +573,6 @@ internal fun HudPrecisionLoupeOverlay(
                         text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -565,11 +580,19 @@ internal fun HudPrecisionLoupeOverlay(
 
             // Slim translucent pill attached directly below the circular loupe.
             val densityTokens = look.densityTokens
+            val actionPillColors = resolveHudOverlayBadgeColors(
+                look = look,
+                colorScheme = cs,
+                extra = lp,
+                preferredContentColor = cs.onSurface,
+                glassEnabled = glassEnabled,
+            )
             ThemedSurface(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                containerColor = cs.hudOverlaySurface(look),
+                containerColor = actionPillColors.containerColor,
+                contentColor = actionPillColors.contentColor,
                 shape = look.chipShape,
-                borderColor = cs.hudOverlayBorderColor(look),
+                borderColor = actionPillColors.borderColor,
                 modifier = Modifier
                     .onSizeChanged { size ->
                         if (size.height != measuredActionPillHeightPx) {
@@ -587,7 +610,6 @@ internal fun HudPrecisionLoupeOverlay(
                     Text(
                         text = stringResource(R.string.world_hud_loupe_release_to_tap),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

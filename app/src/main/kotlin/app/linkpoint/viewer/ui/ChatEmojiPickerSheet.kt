@@ -36,6 +36,7 @@ import app.linkpoint.core.chat.EmojiEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGrid
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGridSection
@@ -115,7 +116,7 @@ internal fun ChatEmojiPickerSheet(
         title = stringResource(R.string.social_chat_emoji_picker_title),
         closeTestTag = "chat_emoji_picker_close",
         scrollableBody = false,
-        compactBodyHeaderReserve = EMOJI_PICKER_HEADER_RESERVE,
+        compactBodyHeaderReserve = EMOJI_PICKER_HEADER_RESERVE * currentEffectiveFontScale().coerceAtLeast(1f),
         archetype = archetype,
         modifier = Modifier.testTag("chat_emoji_picker_sheet"),
     ) {
@@ -331,7 +332,7 @@ private fun EmojiGridCell(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(LocalLinkpointLook.current.tileShape)
             .audioClickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = cellDescription

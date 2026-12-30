@@ -5,15 +5,8 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.core.content.FileProvider
-import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.ChatLogStore
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import java.io.File
 import java.time.format.DateTimeFormatter
@@ -21,13 +14,6 @@ import java.time.format.FormatStyle
 
 internal val chatLogTimeFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
-
-/** Returns the Material icon representing [PresenceStatus]. */
-internal fun PresenceStatus.icon(): ImageVector = when (this) {
-    PresenceStatus.ONLINE -> LinkpointIcons.Status.CheckCircle
-    PresenceStatus.AWAY -> LinkpointIcons.Status.PresenceAway
-    PresenceStatus.BUSY -> LinkpointIcons.Status.DoNotDisturb
-}
 
 /**
  * Searchable, per-account app-private Chat & IM log history sheet with channel filters,

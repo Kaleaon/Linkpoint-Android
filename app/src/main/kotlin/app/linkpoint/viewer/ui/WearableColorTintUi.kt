@@ -173,7 +173,6 @@ internal fun WearableColorTintCard(
     ThemedSurface(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("appearance_tint_card"),
@@ -210,10 +209,6 @@ internal fun WearableColorTintCard(
                         role = ThemedSurfaceRole.BADGE,
                         shape = swatchShape,
                         containerColor = previewColor,
-                        border = look.borderStroke(
-                            color = cs.outlineVariant,
-                            containerColor = previewColor,
-                        ),
                         applySurfaceTreatment = false,
                         modifier = Modifier.size(40.dp),
                     ) {}
@@ -348,10 +343,6 @@ internal fun WearableColorTintPickerDialog(
                     role = ThemedSurfaceRole.BADGE,
                     shape = swatchShape,
                     containerColor = previewColor,
-                    border = look.borderStroke(
-                        color = cs.outlineVariant,
-                        containerColor = previewColor,
-                    ),
                     applySurfaceTreatment = false,
                     modifier = Modifier
                         .size(44.dp)

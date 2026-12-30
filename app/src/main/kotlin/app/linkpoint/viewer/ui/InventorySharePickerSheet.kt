@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -384,6 +385,7 @@ internal fun InventorySharePickerSheet(
         onClose = onDismiss,
         closeTestTag = "inventory_share_picker_close",
         closeContentDescription = closeCd,
+        compactBodyHeaderReserve = 180.dp,
         scrollableBody = false,
         modifier = modifier.testTag("inventory_share_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -458,6 +460,7 @@ internal fun GroupNoticeAttachmentPickerSheet(
         onClose = onDismiss,
         closeTestTag = "group_notice_attachment_picker_close",
         closeContentDescription = closeCd,
+        compactBodyHeaderReserve = 180.dp,
         scrollableBody = false,
         modifier = modifier.testTag("group_notice_attachment_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -1445,8 +1448,7 @@ internal fun InventoryPickerBrowserContent(
         if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder && !searchPending && activeFolderLoadError == null) {
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.small,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -1477,8 +1479,7 @@ internal fun InventoryPickerBrowserContent(
                     }
                     ThemedSurface(
                         containerColor = cs.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                        shape = LocalLinkpointLook.current.tileShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1566,7 +1567,7 @@ internal fun InventoryPickerBrowserContent(
                     val surfaceColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow
                     val surfaceShape = MaterialTheme.shapes.small
                     val surfaceBorder = LocalLinkpointLook.current.borderStroke(
-                        color = if (itemEval.isEligible) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.25f),
+                        color = if (itemEval.isEligible) cs.outlineVariant else cs.themedBorderTint(cs.outlineVariant, alpha = 0.25f),
                         enforceContrast = itemEval.isEligible,
                     )
                     val rowModifier = Modifier

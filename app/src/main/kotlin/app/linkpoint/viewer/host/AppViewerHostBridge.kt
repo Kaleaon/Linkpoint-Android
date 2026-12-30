@@ -76,6 +76,15 @@ object AppViewerHostBridge {
                 processDueScheduledGroupNotices = { context: Context ->
                     val _ = ScheduledGroupNoticeCoordinator.processDueNotices(context)
                 },
+                registerScheduledGroupNoticeHost = { host ->
+                    ScheduledGroupNoticeCoordinator.registerActiveHost(host)
+                },
+                unregisterScheduledGroupNoticeHost = { host ->
+                    ScheduledGroupNoticeCoordinator.unregisterActiveHost(host)
+                },
+                clearScheduledGroupNoticeSession = {
+                    ScheduledGroupNoticeCoordinator.clearActiveHost()
+                },
                 resolvePaletteKey = { key -> Palettes.byKey(key).key },
                 isKnownPaletteKey = { key -> key == Palettes.MATERIAL_YOU_KEY || Palettes.ALL.any { it.key == key } },
                 resolveLayoutPackKey = { key -> LayoutPacks.byKey(key).key },
@@ -115,6 +124,14 @@ object AppViewerHostBridge {
                 },
                 mcpUiInteract = { request -> McpUiAutomation.interact(request) },
             )
+            ViewerResourceBridge.installNamedProviders(
+                stringProvider = AppViewerUiNamedResources::resolveStringRes,
+                pluralProvider = AppViewerUiNamedResources::resolvePluralRes,
+                drawableProvider = AppViewerUiNamedResources::resolveDrawableRes,
+                mipmapProvider = AppViewerUiNamedResources::resolveMipmapRes,
+            )
+            AppFeatureBuildStudioHostBridge.install()
+            AppFeatureSettingsHostBridge.install()
             installed = true
         }
     }

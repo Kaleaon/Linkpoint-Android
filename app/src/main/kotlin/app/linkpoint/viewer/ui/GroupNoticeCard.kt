@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,14 +37,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.CoroutineScope
@@ -176,7 +177,7 @@ internal fun GroupNoticeCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     useDefaultBorder = false,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.fillMaxWidth(),
@@ -297,13 +298,12 @@ internal fun GroupNoticeCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Text(
-                        text = feedback,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("notice_reminder_feedback_${notice.id}"),
+                    ThemedInlineStatusBanner(
+                        message = feedback,
+                        tone = StatusBadgeTone.PRIMARY,
+                        textStyle = MaterialTheme.typography.labelSmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("notice_reminder_feedback_${notice.id}"),
                     )
                     if (showExactAlarmSettingsAction) {
                         ThemedButton(
@@ -326,28 +326,14 @@ internal fun GroupNoticeCard(
                 } else {
                     stringResource(R.string.document_audio_paused_status, paragraphNum, readerState.paragraphCount)
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("notice_audio_status_${notice.id}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Media.VolumeOn,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .weight(1f)
-                            .linkpointPoliteStatus(),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = statusText,
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = LinkpointIcons.Media.VolumeOn,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("notice_audio_status_${notice.id}"),
+                )
             }
             if (isThisNoticeActive || (readerState.documentId == noticeDocId && readerState.status == DocumentAudioPlaybackStatus.ERROR)) {
                 DocumentAudioDegradedEngineNotice(
@@ -504,11 +490,12 @@ internal fun GroupNoticeCard(
                 }
             }
             exportError?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.linkpointAssertiveAlert().testTag("notice_export_ics_error_${notice.id}"),
+                ThemedInlineStatusBanner(
+                    message = err,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("notice_export_ics_error_${notice.id}"),
                 )
             }
 
