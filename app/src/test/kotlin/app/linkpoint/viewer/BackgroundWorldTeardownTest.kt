@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierThresholds
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.viewer.ui.shouldMountWorldViewport
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
@@ -56,6 +57,8 @@ private class RecordingTrimmableEngine : RenderMemoryTrimmable {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = ConstrainedTestLinkpointApp::class)
 class BackgroundWorldTeardownConstrainedTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -364,6 +367,8 @@ class BackgroundWorldTeardownConstrainedTest {
 
 @RunWith(RobolectricTestRunner::class)
 class BackgroundWorldTeardownHighEndTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun highEndDevicePreservesNormalTierOnUiHiddenTrim() {

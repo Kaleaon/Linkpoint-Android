@@ -42,6 +42,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
@@ -57,6 +58,9 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLException
 
 class CapabilityAssetCacheTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private data class RecordedGet(
         val url: String,
         val headers: Map<String, String>,

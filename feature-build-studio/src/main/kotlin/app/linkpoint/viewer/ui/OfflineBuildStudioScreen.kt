@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,12 +73,14 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerHostLocalTextureController
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 import app.linkpoint.viewer.world.BuildStudioAsyncAssetResolver
@@ -107,8 +108,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 private enum class PendingPfsOverwriteAction {
     OPEN,
@@ -526,6 +525,8 @@ fun OfflineBuildStudioScreen(
             subObjectMode = subObjectActive,
             subObjectLocalId = if (subObjectActive) state.subObjectEditLocalId else null,
             subObjectPivotWorld = if (subObjectActive) state.activeSubObjectCentroidWorld() else null,
+            showLightRadius = state.gridSettings.showLightRadius,
+            showHiddenSelection = state.gridSettings.showHiddenSelection,
         )
     }
 
@@ -899,11 +900,21 @@ fun OfflineBuildStudioScreen(
             } else if (force2DFallback) {
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 96.dp, max = 160.dp)
+                    .adaptiveViewportMaxHeight(
+                        viewportFraction = 0.28f,
+                        minHeight = 96.dp,
+                        minCapFloor = 120.dp,
+                        fallbackMaxHeight = 160.dp,
+                    )
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 188.dp, max = 220.dp)
+                    .adaptiveViewportMaxHeight(
+                        viewportFraction = 0.34f,
+                        minHeight = 188.dp,
+                        minCapFloor = 140.dp,
+                        fallbackMaxHeight = 220.dp,
+                    )
             }
             Box(modifier = viewportModifier) {
                 OfflineBuildStudioViewport(

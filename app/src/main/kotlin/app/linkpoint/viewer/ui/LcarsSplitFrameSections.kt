@@ -459,7 +459,7 @@ internal fun LcarsStartRailSpine(
         if (compactPolicy.useStartRail) {
             val activeSubEntries = resolvedRailSubViews?.entries.orEmpty()
             val hasInlineSubViews = activeSubEntries.isNotEmpty()
-            val activePrimaryCount = state.navLayout.wideItems.count { state.isDestinationActive(it) }
+            val activePrimaryCount = state.navLayout.wideItems.count { state.isWideDestinationActive(it) }
             val fontScale = currentEffectiveFontScale()
             val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
                 .takeIf { it.isSp }
@@ -627,7 +627,7 @@ private fun LcarsRailDestinationItem(
 ) {
     with(ctx) {
         with(railScope) {
-            val active = state.isDestinationActive(dest)
+            val active = state.isWideDestinationActive(dest)
             val badgeCount = state.badgeCount(dest)
             val blockColors = lcarsColors.primaryBlockFor(idx, active)
             val bg = blockColors.background

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.audio
 
 import android.content.SharedPreferences
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.PendingOffer
@@ -18,10 +19,14 @@ import app.linkpoint.viewer.data.uiSoundMutedEventNames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class FriendAndRadarChimeAudioSettingsTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun radarAlertEffectUsesWorldEventsRadarChannelAndCooldownAndSynthesizesAudio() {

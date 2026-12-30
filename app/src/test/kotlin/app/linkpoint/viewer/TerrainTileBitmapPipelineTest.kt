@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainPatch
@@ -20,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,6 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class TerrainTileBitmapPipelineTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun testRegion(gridX: Int = 1000, gridY: Int = 1000, waterHeight: Float = 20f): RegionInfo {
         val handle = ((gridX.toLong() * 256L) shl 32) or (gridY.toLong() * 256L)

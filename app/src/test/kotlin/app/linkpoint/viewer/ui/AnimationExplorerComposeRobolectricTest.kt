@@ -30,6 +30,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.PCode
@@ -73,6 +74,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class AnimationExplorerComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
