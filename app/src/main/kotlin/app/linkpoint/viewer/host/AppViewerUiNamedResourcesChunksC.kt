@@ -917,9 +917,14 @@ internal fun resolveStringResChunk18(name: String): Int = when (name) {
     "shell_dev_keypad_mode_active_subtitle" -> R.string.shell_dev_keypad_mode_active_subtitle
     "shell_dev_keypad_mode_disabled_summary" -> R.string.shell_dev_keypad_mode_disabled_summary
     "shell_dev_keypad_mode_enabled_summary" -> R.string.shell_dev_keypad_mode_enabled_summary
+    "shell_dev_keypad_mode_forced_off_subtitle" -> R.string.shell_dev_keypad_mode_forced_off_subtitle
+    "shell_dev_keypad_mode_forced_off_summary" -> R.string.shell_dev_keypad_mode_forced_off_summary
     "shell_dev_keypad_mode_hardware_subtitle" -> R.string.shell_dev_keypad_mode_hardware_subtitle
     "shell_dev_keypad_mode_hardware_summary" -> R.string.shell_dev_keypad_mode_hardware_summary
     "shell_dev_keypad_mode_inactive_subtitle" -> R.string.shell_dev_keypad_mode_inactive_subtitle
+    "shell_dev_keypad_mode_option_auto" -> R.string.shell_dev_keypad_mode_option_auto
+    "shell_dev_keypad_mode_option_force_off" -> R.string.shell_dev_keypad_mode_option_force_off
+    "shell_dev_keypad_mode_option_force_on" -> R.string.shell_dev_keypad_mode_option_force_on
     "shell_dev_keypad_mode_switch_title" -> R.string.shell_dev_keypad_mode_switch_title
     "shell_dev_keypad_mode_title" -> R.string.shell_dev_keypad_mode_title
     "shell_dev_manual_export" -> R.string.shell_dev_manual_export

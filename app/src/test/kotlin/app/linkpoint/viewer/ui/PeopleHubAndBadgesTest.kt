@@ -139,6 +139,7 @@ class PeopleHubAndBadgesTest {
             "ui/RootNavChromeShells.kt",
             "ui/RootNavMetroAndRuleShells.kt",
             "ui/RootNavEditorialAndDockShells.kt",
+            "ui/CompactDockShell.kt",
             "ui/RootLcarsShell.kt",
             "ui/RootOrbitalShell.kt",
         ).joinToString("\n") { File(uiDir(), it).readText() }

@@ -720,7 +720,7 @@ class ShellErgonomicsAndA11yContractTest {
                 rootNavSrc to "internal fun RuleAndRailShell(",
                 rootNavSrc to "internal fun PressEditorialShell(",
                 rootOrbitalSrc to "internal fun OrbitalHudShell(",
-                rootNavSrc to "internal fun CompactDockShell(",
+                uiFile("CompactDockShell.kt") to "internal fun CompactDockShell(",
             )
         val canonicalPackShellNames =
             listOf(
@@ -990,7 +990,7 @@ class ShellErgonomicsAndA11yContractTest {
                 rootNavSrc to "internal fun MetroPivotShell(",
                 rootNavSrc to "internal fun RuleAndRailShell(",
                 rootNavSrc to "internal fun PressEditorialShell(",
-                rootNavSrc to "internal fun CompactDockShell(",
+                uiFile("CompactDockShell.kt") to "internal fun CompactDockShell(",
             )
         val badHeightBeforePadRegex =
             Regex("""heightIn\s*\(\s*min\s*=\s*dockBarHeight\s*\)[\s\S]{0,120}safeBottomBarPadding\s*\(\s*\)""")
@@ -1459,6 +1459,7 @@ class ShellErgonomicsAndA11yContractTest {
             "RootNavChromeShells.kt",
             "RootNavMetroAndRuleShells.kt",
             "RootNavEditorialAndDockShells.kt",
+            "CompactDockShell.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
             "ClassicWinampShell.kt",

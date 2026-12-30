@@ -6,6 +6,7 @@ import app.linkpoint.core.TestSignal
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
@@ -27,9 +28,7 @@ import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
 import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -160,7 +159,7 @@ class CompanionProxyWiringTest {
         }
 
         val simSocket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
-        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val sessionScope = liveIoTestScope()
         val stubHttp = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
 

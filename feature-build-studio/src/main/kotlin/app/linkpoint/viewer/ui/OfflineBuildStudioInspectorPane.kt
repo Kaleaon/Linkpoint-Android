@@ -226,7 +226,10 @@ fun OfflineBuildStudioInspectorPane(
                 }
 
                 Text(
-                    text = viewerPluralStringResource("offline_build_studio_prim_count", "%1\$d prim · %2\$d selected", "%1\$d prims · %2\$d selected",
+                    text = viewerPluralStringResource(
+                        "offline_build_studio_prim_count",
+                        "%1\$d prim · %2\$d selected",
+                        "%1\$d prims · %2\$d selected",
                         prims.size,
                         prims.size,
                         state.selectedLocalIds.size,
@@ -238,12 +241,16 @@ fun OfflineBuildStudioInspectorPane(
 
                 // Advisory Land Impact readout and budget/breakdown toggles
                 val advisorySummaryText = if (budgetEvaluation != null) {
-                    viewerStringResource("offline_build_advisory_li_summary_with_budget", "Advisory est. Land Impact: ~%1\$d / %2\$d LI",
+                    viewerStringResource(
+                        "offline_build_advisory_li_summary_with_budget",
+                        "Advisory est. Land Impact: ~%1\$d / %2\$d LI",
                         advisoryEstimate.landImpact,
                         budgetEvaluation.targetBudget,
                     )
                 } else {
-                    viewerStringResource("offline_build_advisory_li_summary", "Advisory est. Land Impact: ~%1\$d LI",
+                    viewerStringResource(
+                        "offline_build_advisory_li_summary",
+                        "Advisory est. Land Impact: ~%1\$d LI",
                         advisoryEstimate.landImpact,
                     )
                 }
@@ -257,7 +264,9 @@ fun OfflineBuildStudioInspectorPane(
 
                 if (budgetEvaluation != null && !budgetEvaluation.isOverBudget) {
                     Text(
-                        text = viewerStringResource("offline_build_budget_remaining", "Advisory budget remaining: %1\$d LI",
+                        text = viewerStringResource(
+                            "offline_build_budget_remaining",
+                            "Advisory budget remaining: %1\$d LI",
                             budgetEvaluation.remainingBudget,
                         ),
                         style = MaterialTheme.typography.bodySmall,
@@ -299,7 +308,9 @@ fun OfflineBuildStudioInspectorPane(
                         label = {
                             Text(
                                 if (state.targetParcelBudget != null) {
-                                    viewerStringResource("offline_build_budget_button_active", "Budget: %1\$d LI",
+                                    viewerStringResource(
+                                        "offline_build_budget_button_active",
+                                        "Budget: %1\$d LI",
                                         state.targetParcelBudget!!,
                                     )
                                 } else {
@@ -315,7 +326,9 @@ fun OfflineBuildStudioInspectorPane(
 
                 if (budgetEvaluation?.isOverBudget == true) {
                     ThemedInlineStatusBanner(
-                        message = viewerStringResource("offline_build_budget_over_warning", "Advisory estimate (~%1\$d LI) exceeds target budget (%2\$d LI) by %3\$d LI.",
+                        message = viewerStringResource(
+                            "offline_build_budget_over_warning",
+                            "Advisory estimate (~%1\$d LI) exceeds target budget (%2\$d LI) by %3\$d LI.",
                             budgetEvaluation.estimatedLandImpact,
                             budgetEvaluation.targetBudget,
                             budgetEvaluation.overBudgetBy,
@@ -339,7 +352,9 @@ fun OfflineBuildStudioInspectorPane(
                             horizontalSpacing = 12.dp,
                         ) {
                             Text(
-                                text = viewerStringResource("offline_build_li_download", "Download: %1\$s",
+                                text = viewerStringResource(
+                                    "offline_build_li_download",
+                                    "Download: %1\$s",
                                     LocaleFormatters.formatDecimal(advisoryEstimate.downloadWeight, decimals = 1),
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
@@ -347,7 +362,9 @@ fun OfflineBuildStudioInspectorPane(
                                 modifier = Modifier.testTag("offline_build_li_download"),
                             )
                             Text(
-                                text = viewerStringResource("offline_build_li_physics", "Physics: %1\$s",
+                                text = viewerStringResource(
+                                    "offline_build_li_physics",
+                                    "Physics: %1\$s",
                                     LocaleFormatters.formatDecimal(advisoryEstimate.physicsWeight, decimals = 1),
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
@@ -355,7 +372,9 @@ fun OfflineBuildStudioInspectorPane(
                                 modifier = Modifier.testTag("offline_build_li_physics"),
                             )
                             Text(
-                                text = viewerStringResource("offline_build_li_server", "Server: %1\$s",
+                                text = viewerStringResource(
+                                    "offline_build_li_server",
+                                    "Server: %1\$s",
                                     LocaleFormatters.formatDecimal(advisoryEstimate.serverWeight, decimals = 1),
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
@@ -404,7 +423,9 @@ fun OfflineBuildStudioInspectorPane(
                                     },
                                     label = {
                                         Text(
-                                            viewerStringResource("offline_build_budget_preset_label", "%1\$s m² (%2\$d LI)",
+                                            viewerStringResource(
+                                                "offline_build_budget_preset_label",
+                                                "%1\$s m² (%2\$d LI)",
                                                 LocaleFormatters.formatInteger(preset.areaSqm),
                                                 preset.landImpactAllowance,
                                             ),
@@ -1210,7 +1231,9 @@ fun OfflineBuildStudioInspectorPane(
                                         }
                                     }
                                     Text(
-                                        text = viewerStringResource("offline_build_sub_object_selection_summary", "Selected: %1\$d · V:%2\$d E:%3\$d T:%4\$d",
+                                        text = viewerStringResource(
+                                            "offline_build_sub_object_selection_summary",
+                                            "Selected: %1\$d · V:%2\$d E:%3\$d T:%4\$d",
                                             state.selectedSubObjectIds.size,
                                             existingEditableMesh.vertexCount,
                                             existingEditableMesh.edgeCount,
