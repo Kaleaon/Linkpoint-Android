@@ -145,6 +145,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
             aoController.reset()
             aoRuntime.value = AoRuntimeState()
         }
+        danceDeckController.reset()
         assetBlacklistStore.loadPermanent(
             entries = emptyList(),
             clearTemporary = false,
@@ -709,6 +710,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile) {
         activeWorldGrid = null
     }
     clearSessionTransientStateBridge(userInitiated = true)
+    ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()
     if (session.state.value == ConnectionState.DISCONNECTED) {
         retainedGrid = null

@@ -264,4 +264,66 @@ class RoleplayPersonaSwitchCoordinatorTest {
         assertEquals(0, titler)
         assertTrue(outcomes.isEmpty())
     }
+
+    @Test
+    fun launchSwitchSkipsOutfitAndEmitsOutfitInventoryLockedWhenShowInvLocked() = runTest {
+        val outfitId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val persona = RoleplayPersona(
+            id = "locked-lyra",
+            displayName = "Lyra Locked",
+            outfitFolderId = outfitId,
+            outfitFolderName = "Midnight Cloak",
+            aoSetId = "ao-stealth",
+            aoSetName = "Stealth Female",
+            titlerChannel = 9,
+            titlerCommand = "title Lyra Locked",
+            defaultChatRange = PersonaChatRange.WHISPER,
+            oocBracketStyle = OocBracketStyle.DOUBLE_BRACKET,
+        )
+
+        var appliedRange: LocalChatRange? = null
+        var appliedOocStyle: OocBracketStyle? = null
+        var selectedAo: String? = null
+        var titlerCall: Pair<Int, String>? = null
+        var wearOutfitCalled = false
+        val outcomes = mutableListOf<PersonaSwitchOutcome>()
+
+        val coordinator = RoleplayPersonaSwitchCoordinator(
+            scope = this,
+            isConnected = { true },
+            canOpenInventory = { false },
+            wearOutfitFolder = { _, _ ->
+                wearOutfitCalled = true
+                OutfitActionResult.Success(itemCount = 2, detail = "Midnight Cloak")
+            },
+            selectAoSet = { setId ->
+                selectedAo = setId
+                true
+            },
+            sendTitlerCommand = { ch, cmd -> titlerCall = ch to cmd },
+            applyChatDefaults = { r, style ->
+                appliedRange = r
+                appliedOocStyle = style
+            },
+            formatOutfitOutcome = { FormattedOutfitActionOutcome("ok", isError = false) },
+            onSwitchOutcome = { outcomes += it },
+        )
+
+        val _ = coordinator.launchSwitch(persona)
+        advanceUntilIdle()
+
+        assertFalse("wearOutfitFolder must not be invoked when @showinv=n is active", wearOutfitCalled)
+        assertEquals(LocalChatRange.WHISPER, appliedRange)
+        assertEquals(OocBracketStyle.DOUBLE_BRACKET, appliedOocStyle)
+        assertEquals("ao-stealth", selectedAo)
+        assertEquals(9 to "title Lyra Locked", titlerCall)
+        assertEquals(1, outcomes.size)
+        val outcome = outcomes.single()
+        assertTrue(outcome.appliedChatDefaults)
+        assertTrue(outcome.aoSelected)
+        assertTrue(outcome.titlerSent)
+        assertFalse(outcome.outfitEquipped)
+        assertTrue(outcome.hasPartialFailures)
+        assertEquals(listOf(PersonaSwitchFailure.OutfitInventoryLocked), outcome.failures)
+    }
 }
