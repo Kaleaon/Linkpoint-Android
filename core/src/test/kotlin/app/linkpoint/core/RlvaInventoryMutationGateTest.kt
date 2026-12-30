@@ -34,8 +34,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1005,6 +1007,209 @@ class RlvaInventoryMutationGateTest {
                     "Expected RlvaInventoryRestricted notice, got ${notices.value}",
                     notices.value.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaInventoryRestricted },
                 )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `rez and restore-to-world block no-copy items in locked RLV folders without sending UDP packets`() = runBlocking {
+        val sentPackets = MutableStateFlow<List<Int>>(emptyList())
+        val rlvRootId = UUID(0, 761)
+        val lockedId = UUID(0, 762)
+        val unlockedRlvId = UUID(0, 763)
+        val objectsId = UUID(0, 764)
+        val externalTargetId = UUID(0, 765)
+
+        val lockedNoCopyId = UUID(10, 761)
+        val lockedCopyableId = UUID(10, 762)
+        val unlockedNoCopyId = UUID(10, 763)
+        val shortcutToLockedNoCopyId = UUID(10, 764)
+        val symlinkedNoCopyId = UUID(10, 765)
+        val folderSymlinkId = UUID(10, 766)
+
+        MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedId, rlvRootId, "Locked", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(unlockedRlvId, rlvRootId, "Unlocked", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(objectsId, MockGrid.INV_ROOT, "Objects", typeDefault = 6),
+                MockGrid.MockInventoryFolderSpec(externalTargetId, MockGrid.INV_ROOT, "ExternalTarget", typeDefault = -1),
+            )
+            extraFolderItems[rlvRootId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = folderSymlinkId,
+                    parentId = rlvRootId,
+                    name = "LinkedLocked",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 0,
+                    assetId = externalTargetId,
+                ),
+            )
+            extraFolderItems[lockedId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = lockedNoCopyId,
+                    parentId = lockedId,
+                    name = "Locked NoCopy Box",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(11, 761),
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = lockedCopyableId,
+                    parentId = lockedId,
+                    name = "Locked Copyable Box",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(11, 762),
+                ),
+            )
+            extraFolderItems[unlockedRlvId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = unlockedNoCopyId,
+                    parentId = unlockedRlvId,
+                    name = "Unlocked NoCopy Box",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(11, 763),
+                ),
+            )
+            extraFolderItems[objectsId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = shortcutToLockedNoCopyId,
+                    parentId = objectsId,
+                    name = "Shortcut To Locked Box",
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 6,
+                    assetId = lockedNoCopyId,
+                ),
+            )
+            extraFolderItems[externalTargetId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = symlinkedNoCopyId,
+                    parentId = externalTargetId,
+                    name = "Symlinked NoCopy Box",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(11, 765),
+                ),
+            )
+            onUdpPacket = { pkt ->
+                if (pkt.messageId == Msg.RezObject || pkt.messageId == Msg.RezRestoreToWorld) {
+                    sentPackets.update { it + pkt.messageId }
+                }
+            }
+        }.start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-rez-restore-test"),
+                )
+                session.connect(login)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(rlvRootId, force = true)
+                session.fetchInventoryFolder(lockedId, force = true)
+                session.fetchInventoryFolder(unlockedRlvId, force = true)
+                session.fetchInventoryFolder(objectsId, force = true)
+                session.fetchInventoryFolder(externalTargetId, force = true)
+
+                val noCopyMask = InventoryPermissions.PERM_TRANSFER or InventoryPermissions.PERM_MODIFY
+                val copyMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER or InventoryPermissions.PERM_MODIFY
+                session.updateInventoryState { st, _ ->
+                    val updatedLocked = st.items[lockedId].orEmpty().map { item ->
+                        when (item.id) {
+                            lockedNoCopyId -> item.copy(ownerMask = noCopyMask)
+                            lockedCopyableId -> item.copy(ownerMask = copyMask)
+                            else -> item
+                        }
+                    }
+                    val updatedUnlocked = st.items[unlockedRlvId].orEmpty().map { item ->
+                        if (item.id == unlockedNoCopyId) item.copy(ownerMask = noCopyMask) else item
+                    }
+                    val updatedExternal = st.items[externalTargetId].orEmpty().map { item ->
+                        if (item.id == symlinkedNoCopyId) item.copy(ownerMask = noCopyMask) else item
+                    }
+                    st.copy(
+                        items = st.items +
+                            (lockedId to updatedLocked) +
+                            (unlockedRlvId to updatedUnlocked) +
+                            (externalTargetId to updatedExternal),
+                    )
+                }
+
+                val controllerId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@detach:Locked=n,detach:LinkedLocked=n")
+
+                val lockedNoCopy = session.inventory.value.findItem(lockedNoCopyId)!!
+                val lockedCopyable = session.inventory.value.findItem(lockedCopyableId)!!
+                val unlockedNoCopy = session.inventory.value.findItem(unlockedNoCopyId)!!
+                val shortcutToLockedNoCopy = session.inventory.value.findItem(shortcutToLockedNoCopyId)!!
+                val symlinkedNoCopy = session.inventory.value.findItem(symlinkedNoCopyId)!!
+
+                // 1. Direct rezInventoryItemResult, AT_LINK shortcut, and AT_LINK_FOLDER-linked no-copy items are blocked.
+                val directRezRes = session.rezInventoryItemResult(lockedNoCopy)
+                assertTrue("Expected BlockedByRlva for locked no-copy rez, got $directRezRes", directRezRes is OutfitActionResult.BlockedByRlva)
+                val shortcutRezRes = session.rezInventoryItemResult(shortcutToLockedNoCopy)
+                assertTrue("Expected BlockedByRlva for AT_LINK to locked no-copy rez, got $shortcutRezRes", shortcutRezRes is OutfitActionResult.BlockedByRlva)
+                val symlinkedRezRes = session.rezInventoryItemResult(symlinkedNoCopy)
+                assertTrue("Expected BlockedByRlva for AT_LINK_FOLDER locked no-copy rez, got $symlinkedRezRes", symlinkedRezRes is OutfitActionResult.BlockedByRlva)
+
+                // 2. Throwing rezInventoryItem also blocks without sending RezObject.
+                try {
+                    val _ = session.rezInventoryItem(lockedNoCopy)
+                    fail("Expected IllegalArgumentException for locked no-copy rezInventoryItem")
+                } catch (e: IllegalArgumentException) {
+                    assertTrue("Expected 'rezzed' in error message: ${e.message}", e.message.orEmpty().contains("rezzed"))
+                }
+
+                // 3. Single restoreInventoryItemToWorldResult blocks even with allowNoCopyOverride = true.
+                val restoreSingleRes = session.restoreInventoryItemToWorldResult(lockedNoCopy, allowNoCopyOverride = true)
+                assertTrue("Expected BlockedByRlva for restore-to-world, got $restoreSingleRes", restoreSingleRes is OutfitActionResult.BlockedByRlva)
+
+                yield()
+                assertTrue("No RezObject or RezRestoreToWorld packets may be sent for blocked items: ${sentPackets.value}", sentPackets.value.isEmpty())
+                assertTrue(
+                    "Expected RlvaInventoryRestricted notice, got ${notices.value}",
+                    notices.value.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaInventoryRestricted },
+                )
+
+                // 4. Batch restoreInventoryItemsToWorldResult blocks locked no-copy item as BlockedByRlva while unlocked and copyable items proceed.
+                val batchRes = session.restoreInventoryItemsToWorldResult(
+                    items = listOf(lockedNoCopy, lockedCopyable, unlockedNoCopy),
+                    allowNoCopyOverride = true,
+                )
+                assertEquals(2, batchRes.succeeded)
+                assertEquals(1, batchRes.failed)
+                assertEquals(setOf(lockedNoCopyId), batchRes.failedIds)
+                assertEquals(1, batchRes.outfitFailures.size)
+                assertTrue(
+                    "Expected BlockedByRlva failure in batch result, got ${batchRes.outfitFailures}",
+                    batchRes.outfitFailures.single() is OutfitActionResult.BlockedByRlva,
+                )
+                val _ = withTimeout(2_000L) {
+                    sentPackets.first { pkts -> pkts.count { it == Msg.RezRestoreToWorld } == 2 }
+                }
+
+                // 5. Copyable item in locked #RLV folder still rezzes normally.
+                val copyableRezRes = session.rezInventoryItemResult(lockedCopyable)
+                assertTrue("Expected Success for copyable item in locked folder, got $copyableRezRes", copyableRezRes is OutfitActionResult.Success)
+                val _ = withTimeout(2_000L) {
+                    sentPackets.first { pkts -> pkts.count { it == Msg.RezObject } == 1 }
+                }
+
+                // 6. Disabling RLVa allows rezzing the previously locked no-copy item.
+                session.setRlvaEnabled(false)
+                val disabledRezRes = session.rezInventoryItemResult(lockedNoCopy)
+                assertTrue("Expected Success when RLVa is disabled, got $disabledRezRes", disabledRezRes is OutfitActionResult.Success)
+                val _ = withTimeout(2_000L) {
+                    sentPackets.first { pkts -> pkts.count { it == Msg.RezObject } == 2 }
+                }
             } finally {
                 session.logout()
                 scope.cancel()
