@@ -2,12 +2,18 @@ package app.linkpoint.viewer.ui
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
@@ -18,6 +24,7 @@ import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -157,6 +164,30 @@ internal fun resolveCyberpunkHeaderRuleFillFraction(
         "SIM LAG" -> 0.25f
         else -> 0.5f
     }
+}
+
+/**
+ * Renders the Cyberpunk segmented neon telemetry bar for Desktop Mode chrome bars
+ * ([DesktopMenuBar] bottom edge and [DesktopTaskbar] top edge), fed by live FPS telemetry
+ * when connected or falling back to [ShellChromeState.selectedDestination] when offline.
+ */
+@Composable
+internal fun DesktopCyberpunkBarRule(
+    state: ShellChromeState,
+    surfaceBackground: Color,
+    testTag: String,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+) {
+    CyberpunkTelemetryHeaderRule(
+        activeIndex = state.selectedDestination.ordinal,
+        fillFraction = resolveCyberpunkHeaderRuleFillFraction(state.telemetry),
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .testTag(testTag),
+    )
 }
 
 /**

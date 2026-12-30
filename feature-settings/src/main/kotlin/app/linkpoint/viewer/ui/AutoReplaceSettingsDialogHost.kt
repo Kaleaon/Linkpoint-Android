@@ -38,14 +38,17 @@ fun AutoReplaceSettingsDialogHost(
     host: ViewerHost,
     onDismiss: () -> Unit,
 ) {
-    val windowLayoutClass = LocalWindowLayoutClass.current
-    val windowWidthDp = windowLayoutClass.widthDp.dp
-    val windowHeightDp = windowLayoutClass.heightDp.dp
+    val windowClass = currentLinkpointWindowClass()
+    val windowWidthDp = windowClass.widthDp.dp
+    val windowHeightDp = windowClass.heightDp.dp
     val isTabletOrDesktop = resolveTabletModalBounds(
         windowWidthDp = windowWidthDp,
         windowHeightDp = windowHeightDp,
     ).isBoundedTabletModal
-    val modalShape = LocalLinkpointLook.current.cardShape
+    val look = LocalLinkpointLook.current
+    val modalShape = look.cardShape
+    val tabletMaxWidthDp = look.measure?.let { 680.dp.coerceAtMost(it) } ?: 680.dp
+    val desktopMaxWidthDp = look.measure?.let { 760.dp.coerceAtMost(it) } ?: 760.dp
     ThemedModalDialog(
         onDismissRequest = onDismiss,
         paneTitle = viewerStringResource("settings_auto_replace_screen_title", "Auto-Replace Settings"),
@@ -84,8 +87,8 @@ fun AutoReplaceSettingsDialogHost(
                 windowHeightDp = windowHeightDp,
                 safePaneWidthDp = if (activePane.isConstrained) activePane.paneWidthDp else Dp.Unspecified,
                 safePaneHeightDp = if (activePane.isConstrained) activePane.paneHeightDp else Dp.Unspecified,
-                tabletMaxWidthDp = 680.dp,
-                desktopMaxWidthDp = 760.dp,
+                tabletMaxWidthDp = tabletMaxWidthDp,
+                desktopMaxWidthDp = desktopMaxWidthDp,
                 tabletMaxHeightDp = centeredModalMaxHeightFor(effectiveHeightDp),
                 phoneMaxHeightDp = Dp.Unspecified,
             )

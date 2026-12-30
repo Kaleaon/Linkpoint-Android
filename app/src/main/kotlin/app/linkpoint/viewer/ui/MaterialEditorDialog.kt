@@ -73,6 +73,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -593,7 +596,9 @@ internal fun MaterialEditorContent(
                             }
                         }
                     } else {
-                        val leadingStudioContent: @Composable () -> Unit = {
+                        val leadingStudioFocusController = rememberMovableFocusController(useTwoColumnBody)
+                        val inspectorCardsFocusController = rememberMovableFocusController(useTwoColumnBody)
+                        val leadingStudioContent = rememberMovableSlot {
                             if (readOnlyReason != null) {
                                 MaterialReadOnlyBanner(reason = readOnlyReason)
                             }
@@ -624,13 +629,14 @@ internal fun MaterialEditorContent(
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .movableFocusPreserving(leadingStudioFocusController)
                                         .then(textInputModifier)
                                         .testTag("material_editor_name_input"),
                                 )
                             }
                         }
 
-                        val inspectorCardsContent: @Composable () -> Unit = {
+                        val inspectorCardsContent = rememberMovableSlot {
                             // 1. Surface Properties Card
                             MaterialSurfacePropertiesCard(
                                 draft = draft,
@@ -665,7 +671,7 @@ internal fun MaterialEditorContent(
                                 onSelectSlot = { selectedUvSlot = it },
                                 enabled = isEditable && !saving,
                                 activeLocale = activeLocale,
-                                textInputModifier = textInputModifier,
+                                textInputModifier = textInputModifier.movableFocusPreserving(inspectorCardsFocusController),
                                 onDraftChange = onDraftChange,
                             )
 
@@ -714,7 +720,7 @@ internal fun MaterialEditorContent(
                 }
             }
 
-            val editorSurface: @Composable (Modifier) -> Unit = { surfaceModifier ->
+            val editorSurface = rememberMovableSlot(transitionKey = bounds.isBoundedTabletModal) { surfaceModifier ->
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
                     shape = if (bounds.isBoundedTabletModal) modalShape else RectangleShape,

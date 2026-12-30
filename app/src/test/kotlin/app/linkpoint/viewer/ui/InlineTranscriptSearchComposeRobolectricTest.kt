@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -50,7 +51,10 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.shouldStackInlineTranscriptSearchControls
@@ -692,6 +696,113 @@ class InlineTranscriptSearchComposeRobolectricTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lcarsChatComposerAndInlineTranscriptSearchUseAsymmetricLookInputShapeAndPipBoyKeepsRectangleShape() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val worldInput = WorldInputController()
+        val lcarsPalette = Palettes.byKey("lcars_tng")
+        val pipBoyPalette = Palettes.byKey("pipboy_green")
+        var activePack by mutableStateOf(LayoutPacks.LCARS)
+        var activePalette by mutableStateOf(lcarsPalette)
+        var capturedInputShape: Shape? = null
+        var capturedBarContainerColor = Color.Unspecified
+        var capturedScreenPaddingPx = 0
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = activePalette, layout = activePack) {
+                    capturedInputShape = LocalLinkpointLook.current.inputShape
+                    capturedBarContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    capturedScreenPaddingPx = LocalLinkpointDensity.current.screenPadding.value.roundToInt()
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        InlineTranscriptSearchBar(
+                            visible = true,
+                            query = "",
+                            onQueryChange = {},
+                            activeMatchIndex = 0,
+                            totalMatches = 0,
+                            onPrevious = {},
+                            onNext = {},
+                            onClose = {},
+                            worldInput = worldInput,
+                            testTagPrefix = "local_chat",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Composer(
+                            host = host,
+                            text = "",
+                            onText = {},
+                            hint = "Message local chat",
+                            onSend = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "LCARS look.inputShape must resolve to LcarsChromeTokens.Default.inputShape",
+            LcarsChromeTokens.Default.inputShape,
+            capturedInputShape,
+        )
+
+        val lcarsBarArgb = capturedBarContainerColor.toArgbInt()
+        val searchBitmap = captureNodeBitmap(
+            rootView = rootView,
+            tag = "local_chat_search_input",
+            expandLeftPx = capturedScreenPaddingPx,
+            expandRightPx = 2,
+        )
+        assertTrue("Search input bitmap should be wide enough to inspect corners", searchBitmap.width >= 48)
+        val searchStartCornerPixel = searchBitmap.getPixel(8, 2)
+        val searchEndCornerPixel = searchBitmap.getPixel(searchBitmap.width - 1 - 8, 2)
+        assertTrue(
+            "LCARS InlineTranscriptSearchBar start corner (8, 2) must be inside the 6dp corner (not bar background)",
+            searchStartCornerPixel != lcarsBarArgb,
+        )
+        assertEquals(
+            "LCARS InlineTranscriptSearchBar end corner (w-9, 2) must be clipped outside the 999dp pill cap",
+            lcarsBarArgb,
+            searchEndCornerPixel,
+        )
+
+        val lcarsComposerBitmap = captureNodeBitmap(rootView = rootView, tag = "chat_composer_input")
+        assertTrue("ChatComposer bitmap should be wide enough to inspect corners", lcarsComposerBitmap.width >= 48)
+        val composerHasStartTopEdge = (0..2).any { y -> lcarsComposerBitmap.getPixel(8, y) != lcarsBarArgb }
+        val composerEndTopEdgeClipped = (0..2).all { y ->
+            lcarsComposerBitmap.getPixel(lcarsComposerBitmap.width - 1 - 8, y) == lcarsBarArgb
+        }
+        assertTrue(
+            "LCARS ChatComposer start top edge at x=8 must render inside the 6dp corner",
+            composerHasStartTopEdge,
+        )
+        assertTrue(
+            "LCARS ChatComposer end top edge at x=w-9 must be clipped outside the 999dp pill cap",
+            composerEndTopEdgeClipped,
+        )
+
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.PIP_BOY
+            activePalette = pipBoyPalette
+        }
+        composeRule.waitForIdle()
+
+        val pipBoyComposerBitmap = captureNodeBitmap(rootView = rootView, tag = "chat_composer_input")
+        assertTrue("Pip-Boy ChatComposer bitmap should be wide enough to inspect corners", pipBoyComposerBitmap.width >= 48)
+        val pipBoyStartCornerPixel = pipBoyComposerBitmap.getPixel(1, 1)
+        val pipBoyEndCornerPixel = pipBoyComposerBitmap.getPixel(pipBoyComposerBitmap.width - 2, 1)
+        assertEquals(
+            "Pip-Boy ChatComposer must keep symmetric sharp RectangleShape corners",
+            pipBoyStartCornerPixel,
+            pipBoyEndCornerPixel,
+        )
+    }
+
+    @Test
     fun inlineTranscriptSearchInputPassesLayoutInvariantsWithZeroOverlapOrTouchTargetViolations() {
         val worldInput = WorldInputController()
         var query by mutableStateOf("")
@@ -922,11 +1033,20 @@ class InlineTranscriptSearchComposeRobolectricTest {
         )
     }
 
+    private fun Color.toArgbInt(): Int = android.graphics.Color.argb(
+        (alpha * 255f).roundToInt(),
+        (red * 255f).roundToInt(),
+        (green * 255f).roundToInt(),
+        (blue * 255f).roundToInt(),
+    )
+
     private fun captureNodeBitmap(
         rootView: View,
         tag: String,
         expandHorizontalPx: Int = 0,
         expandVerticalPx: Int = 0,
+        expandLeftPx: Int = expandHorizontalPx,
+        expandRightPx: Int = expandHorizontalPx,
     ): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
@@ -938,9 +1058,9 @@ class InlineTranscriptSearchComposeRobolectricTest {
         composeRule.runOnIdle {
             rootView.draw(Canvas(fullBitmap))
         }
-        val left = (bounds.left.roundToInt() - expandHorizontalPx).coerceIn(0, fullBitmap.width - 1)
+        val left = (bounds.left.roundToInt() - expandLeftPx).coerceIn(0, fullBitmap.width - 1)
         val top = (bounds.top.roundToInt() - expandVerticalPx).coerceIn(0, fullBitmap.height - 1)
-        val right = (bounds.right.roundToInt() + expandHorizontalPx).coerceIn(left + 1, fullBitmap.width)
+        val right = (bounds.right.roundToInt() + expandRightPx).coerceIn(left + 1, fullBitmap.width)
         val bottom = (bounds.bottom.roundToInt() + expandVerticalPx).coerceIn(top + 1, fullBitmap.height)
         return Bitmap.createBitmap(fullBitmap, left, top, right - left, bottom - top)
     }

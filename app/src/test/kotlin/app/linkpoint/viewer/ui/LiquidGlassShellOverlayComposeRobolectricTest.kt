@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -3496,5 +3497,373 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
         assertEquals(RenderedNavChromeMode.COMPACT_BAR, capturedChromeMode)
         val _ = composeRule.onNodeWithTag("shell_liquid_glass_dock").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_liquid_glass_rail").assertDoesNotExist()
+    }
+
+    private fun verifyBookNonWorldSecondarySafeArea(
+        usePolishedGlass: Boolean,
+        destination: NavDestination,
+        expectedChildTag: String,
+        dualPaneInventory: Boolean = false,
+        imeBottomDp: Float = 0f,
+    ) {
+        val viewportWidthInt = 640
+        val viewportHeightInt = 600
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previousDualPane = app.host.inventoryPaneCoordinator.dualPaneEnabled.value
+        app.host.inventoryPaneCoordinator.setDualPaneEnabled(dualPaneInventory)
+        lateinit var hostView: View
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        val pack = if (usePolishedGlass) {
+            LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        } else {
+            LayoutPacks.LIQUID_GLASS
+        }
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                val density = LocalDensity.current
+                val hingeLeftPx = with(density) { hingeLeftDp.dp.roundToPx() }
+                val hingeRightPx = with(density) { hingeRightDp.dp.roundToPx() }
+                val widthPx = with(density) { viewportWidthInt.dp.toPx() }
+                val heightPx = with(density) { viewportHeightInt.dp.toPx() }
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = hingeLeftPx,
+                        top = 0,
+                        right = hingeRightPx,
+                        bottom = heightPx.toInt(),
+                    ),
+                )
+                val shellState = ShellChromeState(
+                    title = destination.label,
+                    subtitle = "Ahern",
+                    balance = "L$ 4,250",
+                    isWide = false,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = destination,
+                    onSelectDestination = {},
+                    layout = pack,
+                    splitMode = SplitCockpitMode.BOOK,
+                    isSplitCockpitOpen = true,
+                    viewportWidthDp = viewportWidthInt.dp,
+                )
+                val splitBody: @Composable () -> Unit = {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = destination,
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = bookPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = widthPx,
+                        containerHeightPx = heightPx,
+                        paneMode = PersistentSidePaneMode.RADAR,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        primaryContent = { Box(Modifier.fillMaxSize()) },
+                    )
+                }
+                CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                        if (usePolishedGlass) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.BOTTOM_DOCK,
+                                state = shellState,
+                                content = splitBody,
+                            )
+                        } else {
+                            LiquidGlassShell(
+                                state = shellState,
+                                content = splitBody,
+                            )
+                        }
+                    }
+                }
+            }
+
+            val density = hostView.resources.displayMetrics.density
+            val statusTopDp = 24f
+            val navBottomDp = 16f
+            composeRule.runOnIdle {
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (statusTopDp * density).toInt(),
+                    navBottom = (navBottomDp * density).toInt(),
+                    cutoutLeft = (12f * density).toInt(),
+                    cutoutRight = (28f * density).toInt(),
+                    imeBottom = (imeBottomDp * density).toInt(),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val secondaryContentBounds = composeRule.onNodeWithTag(expectedChildTag)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val detailOuterPaddingDp = if (expectedChildTag == "non_world_detail_pane") 4f else 0f
+
+            if (usePolishedGlass) {
+                assertTrue(
+                    "PolishedGlassShell non-world trailing pane ($expectedChildTag) top (${secondaryContentBounds.top}) must clear status bar (>= ${statusTopDp + detailOuterPaddingDp}dp)",
+                    secondaryContentBounds.top.value >= statusTopDp + detailOuterPaddingDp - 0.5f,
+                )
+            } else {
+                assertEquals(
+                    "LiquidGlassShell non-world trailing pane ($expectedChildTag) top must clear 24dp status bar without double padding",
+                    statusTopDp + detailOuterPaddingDp,
+                    secondaryContentBounds.top.value,
+                    2f,
+                )
+            }
+
+            val expectedBottomDp = if (imeBottomDp > 0f) {
+                viewportHeightInt.toFloat() - imeBottomDp - detailOuterPaddingDp
+            } else {
+                viewportHeightInt.toFloat() - navBottomDp - detailOuterPaddingDp
+            }
+            assertEquals(
+                "Non-world trailing pane ($expectedChildTag, polished=$usePolishedGlass, ime=$imeBottomDp) bottom must align to expected safe-area/IME bottom",
+                expectedBottomDp,
+                secondaryContentBounds.bottom.value,
+                2f,
+            )
+        } finally {
+            app.host.inventoryPaneCoordinator.setDualPaneEnabled(previousDualPane)
+        }
+    }
+
+    @Test
+    fun bookLiquidGlassNonWorldDetailPaneClearsStatusAndNavigationBars() {
+        verifyBookNonWorldSecondarySafeArea(
+            usePolishedGlass = false,
+            destination = NavDestination.CHAT,
+            expectedChildTag = "non_world_detail_pane",
+        )
+    }
+
+    @Test
+    fun bookLiquidGlassNonWorldRadarMapPaneClearsStatusAndNavigationBars() {
+        verifyBookNonWorldSecondarySafeArea(
+            usePolishedGlass = false,
+            destination = NavDestination.MORE,
+            expectedChildTag = "persistent_radar_map_pane",
+        )
+    }
+
+    @Test
+    fun bookLiquidGlassNonWorldDualPaneInventoryClearsStatusAndNavigationBars() {
+        verifyBookNonWorldSecondarySafeArea(
+            usePolishedGlass = false,
+            destination = NavDestination.INVENTORY,
+            expectedChildTag = "inventory_dual_pane_secondary_host",
+            dualPaneInventory = true,
+        )
+    }
+
+    @Test
+    fun bookLiquidGlassNonWorldSecondaryPaneOmitsBottomSafeAreaWhenImeVisible() {
+        verifyBookNonWorldSecondarySafeArea(
+            usePolishedGlass = false,
+            destination = NavDestination.CHAT,
+            expectedChildTag = "non_world_detail_pane",
+            imeBottomDp = 240f,
+        )
+    }
+
+    @Test
+    fun bookPolishedGlassNonWorldDetailPaneClearsNavigationBar() {
+        verifyBookNonWorldSecondarySafeArea(
+            usePolishedGlass = true,
+            destination = NavDestination.CHAT,
+            expectedChildTag = "non_world_detail_pane",
+        )
+    }
+
+    @Test
+    fun bookPolishedGlassNonWorldRadarMapPaneClearsNavigationBar() {
+        verifyBookNonWorldSecondarySafeArea(
+            usePolishedGlass = true,
+            destination = NavDestination.MORE,
+            expectedChildTag = "persistent_radar_map_pane",
+        )
+    }
+
+    @Test
+    fun bookPolishedGlassNonWorldDualPaneInventoryClearsNavigationBar() {
+        verifyBookNonWorldSecondarySafeArea(
+            usePolishedGlass = true,
+            destination = NavDestination.INVENTORY,
+            expectedChildTag = "inventory_dual_pane_secondary_host",
+            dualPaneInventory = true,
+        )
+    }
+
+    private fun verifyNonBookNonWorldSecondaryNoDoublePadding(
+        label: String,
+        splitMode: SplitCockpitMode,
+        widthDp: Int,
+        heightDp: Int,
+        qualifiers: String,
+        isWide: Boolean,
+        posture: (Density) -> WindowPostureState,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val statusTopDp = 24f
+        val navBottomDp = 16f
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val widthPx = with(density) { widthDp.dp.toPx() }
+            val heightPx = with(density) { heightDp.dp.toPx() }
+            val currentPosture = posture(density)
+            CompositionLocalProvider(LocalWindowPosture provides currentPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "Chat",
+                            subtitle = "Ahern",
+                            balance = "L$ 4,250",
+                            isWide = isWide,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.MORE,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                            splitMode = splitMode,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = widthDp.dp,
+                        ),
+                    ) {
+                        NonWorldSplitHost(
+                            host = app.host,
+                            destination = NavDestination.MORE,
+                            splitMode = splitMode,
+                            posture = currentPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = widthPx,
+                            containerHeightPx = heightPx,
+                            paneMode = PersistentSidePaneMode.RADAR,
+                            onCyclePaneMode = {},
+                            onSelectPaneMode = {},
+                            sidePaneVisible = true,
+                            primaryContent = { Box(Modifier.fillMaxSize()) },
+                        )
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val secondaryPaneBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("persistent_radar_map_pane")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "$label: persistent_radar_map_pane bottom must match secondary pane bottom without double-padding consumed nav bar insets",
+            secondaryPaneBounds.bottom.value,
+            contentBounds.bottom.value,
+            1f,
+        )
+        if (splitMode == SplitCockpitMode.WIDE_HORIZONTAL) {
+            assertEquals(
+                "WIDE_HORIZONTAL: persistent_radar_map_pane top must clear 24dp status bar without double padding",
+                statusTopDp,
+                contentBounds.top.value,
+                2f,
+            )
+        } else {
+            assertEquals(
+                "$label: persistent_radar_map_pane top must align with secondary pane top without double-padding status bar",
+                secondaryPaneBounds.top.value,
+                contentBounds.top.value,
+                1f,
+            )
+        }
+    }
+
+    @Test
+    fun tabletopLiquidGlassNonWorldSecondaryPaneDoesNotDoublePadSystemBars() {
+        verifyNonBookNonWorldSecondaryNoDoublePadding(
+            label = "TABLETOP",
+            splitMode = SplitCockpitMode.TABLETOP,
+            widthDp = 640,
+            heightDp = 640,
+            qualifiers = "w640dp-h640dp",
+            isWide = false,
+            posture = { density ->
+                val widthPx = with(density) { 640.dp.roundToPx() }
+                val hingeTopPx = with(density) { 312.dp.roundToPx() }
+                val hingeBottomPx = with(density) { 328.dp.roundToPx() }
+                WindowPostureState(
+                    kind = DevicePostureKind.TABLETOP,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = 0,
+                        top = hingeTopPx,
+                        right = widthPx,
+                        bottom = hingeBottomPx,
+                    ),
+                )
+            },
+        )
+    }
+
+    @Test
+    fun portraitStackedLiquidGlassNonWorldSecondaryPaneDoesNotDoublePadSystemBars() {
+        verifyNonBookNonWorldSecondaryNoDoublePadding(
+            label = "PORTRAIT_STACKED",
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+            widthDp = 768,
+            heightDp = 960,
+            qualifiers = "w768dp-h960dp-port",
+            isWide = false,
+            posture = { _ -> WindowPostureState.FLAT },
+        )
+    }
+
+    @Test
+    fun wideHorizontalLiquidGlassNonWorldSecondaryPaneDoesNotDoublePadSystemBars() {
+        verifyNonBookNonWorldSecondaryNoDoublePadding(
+            label = "WIDE_HORIZONTAL",
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            widthDp = 960,
+            heightDp = 640,
+            qualifiers = "w960dp-h640dp-land",
+            isWide = true,
+            posture = { _ -> WindowPostureState.FLAT },
+        )
     }
 }

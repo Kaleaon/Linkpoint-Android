@@ -353,13 +353,6 @@ def _match_canonical_gradle_home_job(
     return None
 
 
-def _is_canonical_gradle_home_key(
-    key: str,
-    canonical_jobs: Iterable[str] | str = CANONICAL_SETUP_GRADLE_JOBS,
-) -> bool:
-    return _match_canonical_gradle_home_job(key, canonical_jobs) is not None
-
-
 def _is_gradle_home_key(key: str) -> bool:
     return key == "gradle-home-v2" or key.startswith("gradle-home-v2|") or key.startswith("gradle-home-v2-")
 
@@ -369,10 +362,6 @@ def _match_setup_gradle_subcache_prefix(key: str) -> str | None:
         if key.startswith(prefix):
             return prefix
     return None
-
-
-def _is_setup_gradle_subcache_key(key: str) -> bool:
-    return _match_setup_gradle_subcache_prefix(key) is not None
 
 
 def _extract_versioned_config_cache_scope(key: str, prefix: str) -> str | None:

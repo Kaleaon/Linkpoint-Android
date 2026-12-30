@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -126,6 +127,7 @@ const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_
 const val THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG = "themed_dialog_terminal_footer_divider"
 const val THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG = "themed_dialog_swiss_footer_divider"
 const val THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG = "themed_dialog_art_deco_footer_divider"
+const val THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG = "themed_dialog_cyberpunk_footer_divider"
 const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -151,6 +153,7 @@ fun resolveThemedDialogFooterChrome(
         DialogFooterDividerKind.BRUTALIST -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.SWISS_HAIRLINE -> THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
         DialogFooterDividerKind.ART_DECO_RULE -> THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG
+        DialogFooterDividerKind.CYBERPUNK_RULE -> THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
     }
     return ThemedDialogFooterChrome(
         showDivider = tokens.showDivider || isTerminal,
@@ -1440,26 +1443,41 @@ fun ThemedDialog(
                                         chromeProfile = resolvedLook.chromeProfile,
                                     )
                                     if (footerChrome.showDivider) {
-                                        if (resolvedLook.dialogFooterChrome.dividerKind == DialogFooterDividerKind.ART_DECO_RULE) {
-                                            ArtDecoRuleHeaderDivider(
-                                                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                metallic = lp.metallic,
-                                                fallbackAccent = accentColor,
-                                                showSteppedTicks = true,
-                                                surfaceBackground = tokens.opaqueSurfaceRef,
-                                            )
-                                        } else {
-                                            val footerRule = resolveThemedDividerStyle(
-                                                look = resolvedLook,
-                                                style = ThemedDividerStyle.SINGLE,
-                                                surfaceColor = tokens.opaqueSurfaceRef,
-                                                highContrast = resolvedLook.highContrast,
-                                            )
-                                            ThemedHorizontalDivider(
-                                                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                thickness = footerRule.thickness,
-                                                color = footerRule.color,
-                                            )
+                                        when (resolvedLook.dialogFooterChrome.dividerKind) {
+                                            DialogFooterDividerKind.ART_DECO_RULE -> {
+                                                ArtDecoRuleHeaderDivider(
+                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                    metallic = lp.metallic,
+                                                    fallbackAccent = accentColor,
+                                                    showSteppedTicks = true,
+                                                    surfaceBackground = tokens.opaqueSurfaceRef,
+                                                )
+                                            }
+
+                                            DialogFooterDividerKind.CYBERPUNK_RULE -> {
+                                                CyberpunkTelemetryHeaderRule(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(4.dp)
+                                                        .then(footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+                                                    accentColor = accentColor,
+                                                    surfaceBackground = tokens.opaqueSurfaceRef,
+                                                )
+                                            }
+
+                                            else -> {
+                                                val footerRule = resolveThemedDividerStyle(
+                                                    look = resolvedLook,
+                                                    style = ThemedDividerStyle.SINGLE,
+                                                    surfaceColor = tokens.opaqueSurfaceRef,
+                                                    highContrast = resolvedLook.highContrast,
+                                                )
+                                                ThemedHorizontalDivider(
+                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                    thickness = footerRule.thickness,
+                                                    color = footerRule.color,
+                                                )
+                                            }
                                         }
                                     }
                                     val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp

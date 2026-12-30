@@ -317,6 +317,98 @@ class TabletAdaptiveSizingGuardrailTest {
     }
 
     @Test
+    fun scannerFlagsRawGridCellsAdaptiveInCompactChromeScrollContract() {
+        val source =
+            """
+            @Composable
+            fun <T> CompactChromeAdaptiveGrid(items: List<T>, itemContent: @Composable (T) -> Unit) {
+                LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 156.dp)) {
+                    items(items) { itemContent(it) }
+                }
+            }
+            """.trimIndent()
+
+        val violations = TabletAdaptiveSizingGuardrailScanner.scanUiSource(
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/CompactChromeScrollContract.kt",
+            source,
+        )
+        assertFalse("Expected raw GridCells.Adaptive in CompactChromeScrollContract.kt to fail", violations.isEmpty())
+        assertTrue(
+            "Expected GridCells.Adaptive violation, got: $violations",
+            violations.any {
+                it.contains("GridCells.Adaptive") &&
+                    it.contains(TabletAdaptiveSizingGuardrailScanner.ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT)
+            },
+        )
+    }
+
+    @Test
+    fun scannerFlagsUnannotatedCompactChromeAdaptiveGridOptOutsAndAcceptsAllowlisted() {
+        val badCollapseNull =
+            """
+            @Composable
+            fun BadCollapseGrid(sections: List<CompactChromeAdaptiveGridSection<String>>) {
+                CompactChromeAdaptiveGrid(
+                    sections = sections,
+                    minCellSize = 120.dp,
+                    collapseFontScale = null,
+                ) { Text(it) }
+            }
+            """.trimIndent()
+        val collapseViolations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadCollapseGrid.kt", badCollapseNull)
+        assertFalse("Expected unannotated collapseFontScale = null to fail", collapseViolations.isEmpty())
+        assertTrue(
+            "Expected collapseFontScale guidance, got: $collapseViolations",
+            collapseViolations.any {
+                it.contains("collapseFontScale") &&
+                    it.contains(TabletAdaptiveSizingGuardrailScanner.ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT)
+            },
+        )
+
+        val badMaxColumns =
+            """
+            @Composable
+            fun BadWideGrid(sections: List<CompactChromeAdaptiveGridSection<String>>) {
+                CompactChromeAdaptiveGrid(
+                    sections = sections,
+                    minCellSize = 120.dp,
+                    maxColumns = 6,
+                ) { Text(it) }
+            }
+            """.trimIndent()
+        val maxColumnsViolations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("BadWideGrid.kt", badMaxColumns)
+        assertFalse("Expected unannotated maxColumns = 6 to fail", maxColumnsViolations.isEmpty())
+        assertTrue(
+            "Expected maxColumns guidance, got: $maxColumnsViolations",
+            maxColumnsViolations.any {
+                it.contains("maxColumns = 6") &&
+                    it.contains(TabletAdaptiveSizingGuardrailScanner.ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT)
+            },
+        )
+
+        val goodAllowlisted =
+            """
+            @Composable
+            fun GoodIconGrid(sections: List<CompactChromeAdaptiveGridSection<String>>) {
+                // guardrail-allow-unbounded-adaptive-grid: 48dp icon-only emoji cells intentionally stay multi-column
+                CompactChromeAdaptiveGrid(
+                    sections = sections,
+                    minCellSize = 48.dp,
+                    maxColumns = 8,
+                    collapseFontScale = null,
+                ) { Text(it) }
+                CompactChromeAdaptiveGrid(
+                    sections = sections,
+                    minCellSize = 112.dp,
+                    maxColumns = 3,
+                ) { Text(it) }
+            }
+            """.trimIndent()
+        val goodViolations = TabletAdaptiveSizingGuardrailScanner.scanUiSource("GoodIconGrid.kt", goodAllowlisted)
+        assertTrue("Expected allowlisted icon grid and maxColumns <= 4 to pass, got: $goodViolations", goodViolations.isEmpty())
+    }
+
+    @Test
     fun scannerFlagsHardcoded840DpGridWidthClampWithResponsiveLazyTileGrid() {
         val source =
             """

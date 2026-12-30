@@ -95,6 +95,15 @@ internal fun resolveChatComposerBarShape(
 }
 
 /**
+ * Resolves the input field [Shape] for [Composer]. Keeps [RectangleShape] for Pip-Boy's sharp
+ * terminal prompt frame and inherits `look.inputShape` for all other layout packs.
+ */
+internal fun resolveChatComposerInputShape(
+    isPipBoy: Boolean,
+    lookInputShape: Shape,
+): Shape = if (isPipBoy) RectangleShape else lookInputShape
+
+/**
  * Shows the flush top divider only when [Composer] has neither an explicit surface border nor a
  * corner frame that already owns the outer perimeter (e.g. Art Deco stepped frame or Stargate
  * tactical frame).
@@ -475,7 +484,10 @@ internal fun Composer(
                                     )
                                 }
                             },
-                            shape = if (isPipBoy) RectangleShape else MaterialTheme.shapes.medium,
+                            shape = resolveChatComposerInputShape(
+                                isPipBoy = isPipBoy,
+                                lookInputShape = look.inputShape,
+                            ),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
                                 onSend = {

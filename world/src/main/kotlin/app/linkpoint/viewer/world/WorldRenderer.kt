@@ -379,12 +379,6 @@ class WorldRenderer(
     internal val splitSpecularGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitSpecularGpuCache() }
     internal val splitSpecularGpuCache: FilamentSplitSpecularCache by splitSpecularGpuCacheLazy
 
-    internal fun splitSpecularGpuBytes(): Long = if (splitSpecularGpuCacheLazy.isInitialized()) {
-        splitSpecularGpuCache.estimatedGpuBytes
-    } else {
-        0L
-    }
-
     internal val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache
         get() = sharedPool.splitTransmissionThicknessPackCache
     internal val splitTransmissionThicknessGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitTransmissionThicknessGpuCache() }
@@ -402,12 +396,6 @@ class WorldRenderer(
     internal val ormRepackGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createOrmRepackGpuCache() }
     internal val ormRepackGpuCache: FilamentOrmRepackCache
         by ormRepackGpuCacheLazy
-
-    internal fun ormRepackGpuBytes(): Long = if (ormRepackGpuCacheLazy.isInitialized()) {
-        ormRepackGpuCache.estimatedGpuBytes
-    } else {
-        0L
-    }
 
     private var _gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown? = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown

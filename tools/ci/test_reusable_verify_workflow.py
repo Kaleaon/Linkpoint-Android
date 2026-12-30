@@ -126,6 +126,7 @@ EXPECTED_CONFIG_CACHE_HASH = (
 EXPECTED_IMPORT_BUILD_SCRIPTS_HASH = (
     "hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py')"
 )
+EXPECTED_SHARD_TIMINGS_HASH = "hashFiles('tools/ci/app_test_shard_timings.json')"
 EXPECTED_CONFIG_CACHE_SAVE_KEY = "${{ steps.restore-config-cache.outputs.cache-key }}"
 EXPECTED_CONFIG_CACHE_KEY_SUFFIX = "${{ github.run_id }}-${{ github.run_attempt }}"
 
@@ -422,11 +423,12 @@ def _composite_config_cache_identity(step: dict) -> tuple[str, str, list[str]]:
     scope = str(with_cfg.get("scope") or "").strip()
     key_version = str(with_cfg.get("key-version") or "v5").strip() or "v5"
     include_import = str(with_cfg.get("include-import-build-scripts") or "false").strip()
+    include_shard_timings = str(with_cfg.get("include-shard-timings") or "false").strip()
     task_signature = str(with_cfg.get("task-signature") or "").strip()
     key_suffix = str(with_cfg.get("key-suffix") or "").strip()
     base = (
         f"setup-gradle-config-cache:{key_version}:{scope}:"
-        f"import={include_import}:tasks={task_signature}"
+        f"import={include_import}:shard_timings={include_shard_timings}:tasks={task_signature}"
     )
     if key_suffix:
         return scope, f"{base}:{key_suffix}", [f"{base}:"]
@@ -917,6 +919,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertEqual(str(restore_with.get("include-import-build-scripts")), "true")
                 else:
                     self.assertNotIn("include-import-build-scripts", restore_with)
+                if job_id == "app-unit-tests":
+                    self.assertEqual(str(restore_with.get("include-shard-timings")), "true")
+                else:
+                    self.assertNotIn("include-shard-timings", restore_with)
 
                 actual_extra_fallbacks = [
                     line.strip()
@@ -1037,10 +1043,26 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     for s in steps
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
+                snapshot_runs = [
+                    r for r in gradle_runs_all if "snapshot_config_cache()" in r
+                ]
                 self.assertTrue(
-                    any("snapshot_config_cache()" in r and "save_config_cache=true" in r for r in gradle_runs_all),
+                    any("save_config_cache=true" in r for r in snapshot_runs),
                     f"{job_id}: Gradle step must snapshot configuration cache before/after execution",
                 )
+                for run_script in snapshot_runs:
+                    self.assertNotIn(
+                        "%T@",
+                        run_script,
+                        f"{job_id}: snapshot_config_cache() must not use mtime (%T@) timestamps",
+                    )
+                    self.assertIn(
+                        "sha256sum",
+                        run_script,
+                        f"{job_id}: snapshot_config_cache() must compute content-based SHA-256 fingerprints",
+                    )
+                    self.assertIn("! -name '*.lock'", run_script)
+                    self.assertIn("! -name 'gc.properties'", run_script)
                 if job_id == "app-checks":
                     self.assertIn("needs.detect-changes.outputs.app == 'true'", config_save_if)
 
@@ -1402,7 +1424,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
         self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
 
+        self.assertNotIn("include-shard-timings", restore_with)
         self.assertIn("snapshot_config_cache()", primary_gradle_run)
+        self.assertNotIn(
+            "%T@",
+            primary_gradle_run,
+            f"{job_label}: snapshot_config_cache() must not use mtime (%T@) timestamps",
+        )
+        self.assertIn("sha256sum", primary_gradle_run)
+        self.assertIn("! -name '*.lock'", primary_gradle_run)
+        self.assertIn("! -name 'gc.properties'", primary_gradle_run)
         self.assertIn("save_config_cache=true", primary_gradle_run)
         self.assertIn("save_config_cache=false", primary_gradle_run)
         if required_gradle_step_id is not None:
@@ -3275,6 +3306,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ],
         )
         self.assertEqual(inputs["include-import-build-scripts"]["default"], "false")
+        self.assertEqual(inputs["include-shard-timings"]["default"], "false")
         self.assertEqual(inputs["task-signature"]["default"], "")
         self.assertEqual(inputs["key-suffix"]["default"], "")
         self.assertEqual(inputs["encryption-key"]["default"], "")
@@ -3299,10 +3331,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         compute_env = compute_step.get("env", {})
         self.assertEqual(
+            compute_env.get("INPUT_INCLUDE_SHARD_TIMINGS"),
+            "${{ inputs.include-shard-timings }}",
+        )
+        self.assertEqual(
             compute_env.get("INPUT_TASK_SIGNATURE"),
             "${{ inputs.task-signature }}",
         )
         compute_run = str(compute_step.get("run") or "")
+        self.assertIn("INPUT_INCLUDE_SHARD_TIMINGS", compute_run)
+        self.assertIn("SHARD_TIMINGS_HASH", compute_run)
         self.assertIn("INPUT_TASK_SIGNATURE", compute_run)
         self.assertIn("TASK_SIGNATURE_HASH", compute_run)
         self.assertIn("v2|v3|v4|v5", compute_run)
@@ -3347,6 +3385,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
         import_hash_expr = str(compute_env.get("IMPORT_BUILD_SCRIPTS_HASH") or "")
         self.assertIn(EXPECTED_IMPORT_BUILD_SCRIPTS_HASH, import_hash_expr)
+        shard_timings_hash_expr = str(compute_env.get("SHARD_TIMINGS_HASH") or "")
+        self.assertIn(EXPECTED_SHARD_TIMINGS_HASH, shard_timings_hash_expr)
+        self.assertTrue(
+            (REPO_ROOT / "tools/ci/app_test_shard_timings.json").is_file(),
+            "SHARD_TIMINGS_HASH input missing from repository: tools/ci/app_test_shard_timings.json",
+        )
 
         restore_steps = [
             s
@@ -3364,6 +3408,175 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(
             restore_steps[0]["with"].get("restore-keys"),
             "${{ steps.compute-key.outputs.restore-keys }}",
+        )
+
+    def test_snapshot_config_cache_ignores_mtime_and_volatile_files_but_detects_content_changes(
+        self,
+    ) -> None:
+        workflow_paths = (
+            REUSABLE_VERIFY_YML,
+            BENCHMARK_BASELINE_REFRESH_YML,
+            REPO_ROOT / ".github" / "workflows" / "sync-branches.yml",
+        )
+        fn_re = re.compile(
+            r"snapshot_config_cache\(\)\s*\{.*?\n\s*\}",
+            re.DOTALL,
+        )
+        extracted_functions: list[tuple[str, str]] = []
+        for wf_path in workflow_paths:
+            text = wf_path.read_text(encoding="utf-8")
+            self.assertNotIn(
+                "%T@",
+                text,
+                f"{wf_path.name} must not use mtime (%T@) in snapshot_config_cache()",
+            )
+            matches = fn_re.findall(text)
+            self.assertTrue(matches, f"No snapshot_config_cache() found in {wf_path.name}")
+            extracted_functions.append((wf_path.name, matches[0]))
+
+        for wf_name, fn_body in extracted_functions:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                cache_dir = tmp_path / ".gradle" / "configuration-cache"
+                entry_dir = cache_dir / "abc123"
+                entry_dir.mkdir(parents=True)
+                entry_file = entry_dir / "state.bin"
+                entry_file.write_bytes(b"initial-config-cache-entry")
+                (cache_dir / "configuration-cache.lock").write_bytes(b"lock-v1")
+                (cache_dir / "gc.properties").write_text("gc=1\n", encoding="utf-8")
+
+                env = os.environ.copy()
+                env["CONFIG_CACHE_DIR"] = str(cache_dir)
+
+                def run_snapshot() -> str:
+                    proc = subprocess.run(
+                        ["bash", "-euo", "pipefail", "-c", f"{fn_body}\nsnapshot_config_cache"],
+                        cwd=tmp_path,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=True,
+                    )
+                    return proc.stdout
+
+                before = run_snapshot()
+                self.assertTrue(before.strip(), f"{wf_name}: expected non-empty initial snapshot")
+
+                # Simulating cache reuse: mtime bumps and lock/gc.properties churn must NOT alter snapshot.
+                os.utime(entry_file, (1_800_000_000, 1_800_000_000))
+                (cache_dir / "configuration-cache.lock").write_bytes(b"lock-v2-changed")
+                (entry_dir / "nested.lock").write_bytes(b"nested-lock")
+                (cache_dir / "gc.properties").write_text("gc=2\n", encoding="utf-8")
+                after_reuse = run_snapshot()
+                self.assertEqual(
+                    before,
+                    after_reuse,
+                    f"{wf_name}: cache reuse (mtime/lock/gc.properties) must not change snapshot",
+                )
+
+                # Simulating cache store: modifying content or adding an entry MUST alter snapshot.
+                entry_file.write_bytes(b"updated-config-cache-entry")
+                after_modify = run_snapshot()
+                self.assertNotEqual(
+                    before,
+                    after_modify,
+                    f"{wf_name}: modifying cached entry content must change snapshot",
+                )
+
+                (entry_dir / "extra.bin").write_bytes(b"new-entry")
+                after_add = run_snapshot()
+                self.assertNotEqual(
+                    after_modify,
+                    after_add,
+                    f"{wf_name}: adding a new cached entry must change snapshot",
+                )
+
+    def test_setup_gradle_config_cache_include_shard_timings_rotates_key_only_when_enabled(
+        self,
+    ) -> None:
+        action_path = (
+            REPO_ROOT / ".github" / "actions" / "setup-gradle-config-cache" / "action.yml"
+        )
+        action = _load_workflow(action_path)
+        compute_step = next(
+            s
+            for s in action["runs"]["steps"]
+            if isinstance(s, dict) and s.get("id") == "compute-key"
+        )
+        compute_run = str(compute_step["run"])
+
+        def compute_cache_key(*, include_shard_timings: str, shard_timings_hash: str) -> str:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                gh_output = tmp_path / "github_output.txt"
+                gh_env = tmp_path / "github_env.txt"
+                gh_output.write_text("", encoding="utf-8")
+                gh_env.write_text("", encoding="utf-8")
+                env = os.environ.copy()
+                env.update(
+                    {
+                        "RUNNER_OS_VALUE": "Linux",
+                        "INPUT_SCOPE": "app-unit-tests-shard-0-of-4",
+                        "INPUT_KEY_VERSION": "v5",
+                        "INPUT_KEY_SUFFIX": "12345-1",
+                        "INPUT_EXTRA_RESTORE_KEYS": "",
+                        "INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS": "false",
+                        "INPUT_INCLUDE_SHARD_TIMINGS": include_shard_timings,
+                        "INPUT_TASK_SIGNATURE": ":app:testDebugUnitTest",
+                        "INPUT_ENCRYPTION_KEY": "",
+                        "BASE_CONFIG_HASH": "basehash1234567890",
+                        "IMPORT_BUILD_SCRIPTS_HASH": "",
+                        "SHARD_TIMINGS_HASH": shard_timings_hash,
+                        "GITHUB_OUTPUT": str(gh_output),
+                        "GITHUB_ENV": str(gh_env),
+                        "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                    }
+                )
+                subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", compute_run],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                outputs = dict(
+                    line.split("=", 1)
+                    for line in gh_output.read_text(encoding="utf-8").splitlines()
+                    if "=" in line
+                )
+                return outputs["cache-key"]
+
+        disabled_a = compute_cache_key(
+            include_shard_timings="false",
+            shard_timings_hash="shardhash-aaa",
+        )
+        disabled_b = compute_cache_key(
+            include_shard_timings="false",
+            shard_timings_hash="shardhash-bbb",
+        )
+        self.assertEqual(
+            disabled_a,
+            disabled_b,
+            "Non-sharded jobs (include-shard-timings=false) must ignore shard timings hash changes",
+        )
+
+        enabled_a = compute_cache_key(
+            include_shard_timings="true",
+            shard_timings_hash="shardhash-aaa",
+        )
+        enabled_b = compute_cache_key(
+            include_shard_timings="true",
+            shard_timings_hash="shardhash-bbb",
+        )
+        self.assertNotEqual(
+            enabled_a,
+            disabled_a,
+            "Enabling include-shard-timings must mix shard timings hash into CONFIG_HASH",
+        )
+        self.assertNotEqual(
+            enabled_a,
+            enabled_b,
+            "Updating tools/ci/app_test_shard_timings.json must rotate cache key when include-shard-timings=true",
         )
 
     def test_setup_ccache_composite_action_exports_portable_env_and_restores_cache(self) -> None:
@@ -4220,6 +4433,7 @@ fi
             str(sync_config_restores[0]["with"]["include-import-build-scripts"]),
             "true",
         )
+        self.assertNotIn("include-shard-timings", sync_config_restores[0]["with"])
         self.assertEqual(sync_config_save["with"]["key"], EXPECTED_CONFIG_CACHE_SAVE_KEY)
 
         sync_check_config = [
@@ -4230,6 +4444,10 @@ fi
         self.assertEqual(len(sync_check_config), 0)
         self.assertIn("sync-verify-staging/import-build/.gradle/configuration-cache", sync_gradle_run)
         self.assertIn("snapshot_config_cache()", sync_gradle_run)
+        self.assertNotIn("%T@", sync_gradle_run)
+        self.assertIn("sha256sum", sync_gradle_run)
+        self.assertIn("! -name '*.lock'", sync_gradle_run)
+        self.assertIn("! -name 'gc.properties'", sync_gradle_run)
         self.assertIn("save_config_cache=true", sync_gradle_run)
         self.assertIn("save_config_cache=false", sync_gradle_run)
 
