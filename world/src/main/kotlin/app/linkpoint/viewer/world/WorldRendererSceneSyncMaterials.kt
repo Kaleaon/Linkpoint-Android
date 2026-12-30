@@ -72,6 +72,14 @@ internal fun WorldRendererSceneSyncDelegate.materialInstanceForFaceImpl(d: Drawn
                 }
             }
         }
+        if (d.headEntity != 0) {
+            for (p in d.headFaceIndices.indices) {
+                if (d.headFaceIndices[p] == faceIndex) {
+                    val inst = rm.getInstance(d.headEntity)
+                    return if (inst != 0) rm.getMaterialInstanceAt(inst, p) else null
+                }
+            }
+        }
         return null
     }
 }
@@ -92,6 +100,18 @@ internal fun WorldRendererSceneSyncDelegate.applyFaceMaterialInPlaceImpl(d: Draw
             for (p in d.blendFaceIndices.indices) {
                 if (d.blendFaceIndices[p] == faceIndex) {
                     val inst = rm.getInstance(d.blendEntity)
+                    if (inst != 0) {
+                        rm.setMaterialInstanceAt(inst, p, mi)
+                        d.invalidateTexAnimUv(faceIndex)
+                    }
+                    return
+                }
+            }
+        }
+        if (d.headEntity != 0) {
+            for (p in d.headFaceIndices.indices) {
+                if (d.headFaceIndices[p] == faceIndex) {
+                    val inst = rm.getInstance(d.headEntity)
                     if (inst != 0) {
                         rm.setMaterialInstanceAt(inst, p, mi)
                         d.invalidateTexAnimUv(faceIndex)
@@ -181,8 +201,13 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnRenderableComponent(
             .receiveShadows(!hud && shadowsSupported)
         if (!hud && isMirror && waterLayerMaskValues == null) {
             b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
+        } else if (!hud && !isMirror && d.mouselookSelfHidden) {
+            b.layerMask(
+                WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT,
+                WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_VALUES,
+            )
         } else if (waterLayerMaskValues != null) {
-            b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, waterLayerMaskValues)
+            b.layerMask(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT, waterLayerMaskValues)
         }
         b.build(engine, entity)
         if (mtb != null) {
@@ -201,9 +226,74 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnRenderableComponent(
  * opaque/masked primary entity (`PRIORITY_OPAQUE_WORLD`) and a companion blended entity
  * (`PRIORITY_TRANSPARENT_AND_PARTICLES`). No-op for HUD entities.
  */
+internal fun WorldRendererSceneSyncDelegate.syncDrawnMouselookLayersImpl(
+    d: Drawn,
+    o: SimObject,
+    mouselookSelfHidden: Boolean,
+    classicHeadMouselookHidden: Boolean,
+) {
+    with(host) {
+        val isMirror = o.reflectionProbe?.isMirror == true
+        val prevSelfHidden = d.mouselookSelfHidden
+        val effectiveSelfHidden = !isMirror && mouselookSelfHidden
+        val prevEffectiveHeadHidden = prevSelfHidden || d.classicHeadMouselookHidden
+        val effectiveHeadHidden = d.headEntity != 0 && (effectiveSelfHidden || classicHeadMouselookHidden)
+        if (prevSelfHidden != effectiveSelfHidden) {
+            d.mouselookSelfHidden = effectiveSelfHidden
+            if (!isMirror) {
+                if (effectiveSelfHidden) {
+                    WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+                        val inst = rm.getInstance(ent)
+                        if (inst != 0) {
+                            rm.setLayerMask(
+                                inst,
+                                WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT,
+                                WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_VALUES,
+                            )
+                        }
+                    }
+                } else {
+                    val plan = WorldRenderOptimization.resolveSplitRenderablePlan(
+                        shaderPaths = d.appliedShaderPath,
+                        isMirror = false,
+                        hud = false,
+                    )
+                    val primaryInst = rm.getInstance(d.entity)
+                    if (primaryInst != 0) {
+                        val layerValues = plan.primaryWaterLayerMaskValues ?: WaterRenderLayers.CASTER_LAYER_VALUES
+                        rm.setLayerMask(primaryInst, WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT, layerValues)
+                    }
+                    if (d.blendEntity != 0) {
+                        val blendInst = rm.getInstance(d.blendEntity)
+                        if (blendInst != 0) {
+                            val blendLayerValues = plan.blendWaterLayerMaskValues ?: WaterRenderLayers.NON_CASTER_LAYER_VALUES
+                            rm.setLayerMask(blendInst, WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT, blendLayerValues)
+                        }
+                    }
+                }
+            }
+        }
+        if (d.headEntity != 0) {
+            d.classicHeadMouselookHidden = classicHeadMouselookHidden
+            val headInst = rm.getInstance(d.headEntity)
+            if (headInst != 0 && effectiveHeadHidden != prevEffectiveHeadHidden) {
+                rm.setLayerMask(
+                    headInst,
+                    WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT,
+                    if (effectiveHeadHidden) {
+                        WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_VALUES
+                    } else {
+                        WaterRenderLayers.CASTER_LAYER_VALUES
+                    },
+                )
+            }
+        }
+    }
+}
+
 internal fun WorldRendererSceneSyncDelegate.syncDrawnSplitRenderablesImpl(d: Drawn, o: SimObject, hud: Boolean) {
     with(host) {
-        if (hud) return
+        if (hud || d.headEntity != 0) return
         val isMirror = o.reflectionProbe?.isMirror == true
         val allFacesPbrBlend = d.appliedPbrAlpha.isNotEmpty() && d.appliedPbrAlpha.all { it == AlphaMode.BLEND.name }
         val primaryCastShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
@@ -260,8 +350,14 @@ internal fun WorldRendererSceneSyncDelegate.syncDrawnSplitRenderablesImpl(d: Dra
                 val inst = rm.getInstance(entity)
                 if (inst != 0) {
                     rm.setPriority(inst, priority)
-                    if (waterLayerMaskValues != null) {
-                        rm.setLayerMask(inst, WaterRenderLayers.NON_CASTER_LAYER_SELECT, waterLayerMaskValues)
+                    if (!isMirror && d.mouselookSelfHidden) {
+                        rm.setLayerMask(
+                            inst,
+                            WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT,
+                            WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_VALUES,
+                        )
+                    } else if (waterLayerMaskValues != null) {
+                        rm.setLayerMask(inst, WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_EXCLUSIVE_SELECT, waterLayerMaskValues)
                     }
                 }
             },

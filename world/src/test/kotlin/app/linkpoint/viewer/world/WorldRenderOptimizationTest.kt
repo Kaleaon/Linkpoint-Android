@@ -7064,4 +7064,55 @@ class WorldRenderOptimizationTest {
             trimBody.contains("(!dynamicSkyIbl && ibl.installed)"),
         )
     }
+
+    @Test
+    fun `classic avatar head split plan separates HEAD_BAKED and EYES_BAKED faces and SplitRenderableLifecycle includes headEntity`() {
+        val bakedSlots = intArrayOf(
+            app.linkpoint.core.scene.AvatarTextureSlots.HEAD_BAKED,
+            app.linkpoint.core.scene.AvatarTextureSlots.UPPER_BAKED,
+            app.linkpoint.core.scene.AvatarTextureSlots.LOWER_BAKED,
+            app.linkpoint.core.scene.AvatarTextureSlots.EYES_BAKED,
+            app.linkpoint.core.scene.AvatarTextureSlots.SKIRT_BAKED,
+            app.linkpoint.core.scene.AvatarTextureSlots.HAIR_BAKED,
+        )
+        val plan = WorldRenderOptimization.resolveClassicAvatarHeadSplitPlan(bakedSlots)
+        assertTrue("Expected classic self avatar to split head/eye faces", plan.isSplit)
+        assertEquals(listOf(0, 3), plan.headFaceIndices.toList())
+        assertEquals(listOf(1, 2, 4, 5), plan.bodyFaceIndices.toList())
+        for (idx in plan.headFaceIndices) {
+            assertTrue("Head plan slot ${bakedSlots[idx]} must be a classic head/eye slot", WorldRenderOptimization.isClassicAvatarHeadFace(bakedSlots[idx]))
+        }
+        for (idx in plan.bodyFaceIndices) {
+            assertFalse("Body plan slot ${bakedSlots[idx]} must not be a classic head/eye slot", WorldRenderOptimization.isClassicAvatarHeadFace(bakedSlots[idx]))
+        }
+
+        // Body-only slot array does not split.
+        val bodyOnlySlots = intArrayOf(
+            app.linkpoint.core.scene.AvatarTextureSlots.UPPER_BAKED,
+            app.linkpoint.core.scene.AvatarTextureSlots.LOWER_BAKED,
+        )
+        val bodyOnlyPlan = WorldRenderOptimization.resolveClassicAvatarHeadSplitPlan(bodyOnlySlots)
+        assertFalse(bodyOnlyPlan.isSplit)
+        assertTrue(bodyOnlyPlan.headFaceIndices.isEmpty())
+        assertEquals(listOf(0, 1), bodyOnlyPlan.bodyFaceIndices.toList())
+
+        // SplitRenderableLifecycle includes headEntity in traversal and teardown without duplicates.
+        val visited = ArrayList<Int>()
+        WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(
+            primaryEntity = 10,
+            blendEntity = 11,
+            headEntity = 13,
+        ) { visited += it }
+        assertEquals(listOf(10, 11, 13), visited)
+
+        val events = ArrayList<String>()
+        WorldRenderOptimization.SplitRenderableLifecycle.destroyEntitiesAndSkinningBuffer(
+            primaryEntity = 10,
+            blendEntity = 11,
+            headEntity = 13,
+            destroyEntity = { events += "entity:$it" },
+            destroySkinningBuffer = { events += "skin" },
+        )
+        assertEquals(listOf("entity:13", "entity:11", "entity:10", "skin"), events)
+    }
 }

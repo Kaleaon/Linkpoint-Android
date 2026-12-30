@@ -68,6 +68,8 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
     val faceTextures = arrayOfNulls<GlesTexture>(faceCount)
     val faceTexIds = arrayOfNulls<UUID>(faceCount)
     val faceHidden = BooleanArray(faceCount)
+    val faceReflectionOnly = BooleanArray(faceCount)
+    val retainMouselookHeadForReflections = reflectionCulling.hasAnyActivePass
     var anyPendingBodyTex = false
 
     val selfBomOverride: ((Int) -> UUID?)? = if (d.isSelfAvatar) session.localTextures::resolveBomOverride else null
@@ -82,7 +84,10 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
             bakedSlot = bakedSlot,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
         )
-        val bomHidden = !isJelly && (avatarTracker.isClassicSlotHidden(localId, bakedSlot) || mouselookHeadHidden)
+        val keepHeadForReflections = mouselookHeadHidden && retainMouselookHeadForReflections
+        val bomHidden =
+            !isJelly && (avatarTracker.isClassicSlotHidden(localId, bakedSlot) || (mouselookHeadHidden && !keepHeadForReflections))
+        faceReflectionOnly[i] = !isJelly && keepHeadForReflections && !bomHidden
         val rawBakedId = AvatarAppearanceResolver.bakedTextureFor(bakedSlot, avatarAppState, o.textures, selfBomOverride)
         val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures, selfBomOverride)
         val effectiveTexId = resolveRlvaClassicAvatarTextureId(
@@ -200,6 +205,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                     localSortCenterY = localSortCenterY,
                     localSortCenterZ = localSortCenterZ,
                     dynamicLocalSortCenter = dynamicSortCenter,
+                    reflectionOnly = faceReflectionOnly[i],
                 )
         }
         return true
@@ -283,6 +289,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                 localSortCenterY = localSortCenterY,
                 localSortCenterZ = localSortCenterZ,
                 dynamicLocalSortCenter = dynamicSortCenter,
+                reflectionOnly = faceReflectionOnly[i],
             )
         if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
             outItems +=
@@ -311,6 +318,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                     localSortCenterY = localSortCenterY,
                     localSortCenterZ = localSortCenterZ,
                     dynamicLocalSortCenter = dynamicSortCenter,
+                    reflectionOnly = faceReflectionOnly[i],
                 )
         }
     }
