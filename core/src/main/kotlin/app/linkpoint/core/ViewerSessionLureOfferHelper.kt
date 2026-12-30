@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.LureResponseStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
@@ -51,16 +52,26 @@ internal fun acceptAutoTeleportLureOffer(session: ViewerSession, offer: PendingO
  * Validate RLVa/seated guards, atomically claim [offer], and dispatch `TeleportLureRequest`.
  * Returns `true` if the lure was accepted and claimed, or `false` if aborted.
  */
-internal fun acceptPendingLureOffer(session: ViewerSession, offer: PendingOffer.Lure): Boolean {
+internal fun acceptPendingLureOffer(session: ViewerSession, offer: PendingOffer.Lure): Boolean = acceptPendingLureOfferResult(session, offer).isExecuted
+
+internal fun acceptPendingLureOfferResult(session: ViewerSession, offer: PendingOffer.Lure): SessionActionResult {
     with(session) {
-        if (!checkManualTeleportAllowedWhileSeated()) return false
-        if (!rlva.canAcceptTeleportLure(offer.fromAgentId)) {
-            _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLureRestricted))
-            return false
+        if (!checkManualTeleportAllowedWhileSeated()) {
+            return SessionActionResult.BlockedByRlva(
+                reason = "Teleporting while seated is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted,
+            )
         }
-        val acceptedAgent = agentIdBacking ?: return false
-        val acceptedSession = sessionIdBacking ?: return false
-        if (!claimPendingLureOffer(session, offer)) return false
+        if (!rlva.canAcceptTeleportLure(offer.fromAgentId)) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLureRestricted))
+            return SessionActionResult.BlockedByRlva(
+                reason = "Teleport lures are restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaTeleportLureRestricted,
+            )
+        }
+        val acceptedAgent = agentIdBacking ?: return SessionActionResult.Skipped("Session is not ready")
+        val acceptedSession = sessionIdBacking ?: return SessionActionResult.Skipped("Session is not ready")
+        if (!claimPendingLureOffer(session, offer)) return SessionActionResult.Skipped("Teleport lure offer is no longer pending")
         val lure = offer.id
         recordDepartureForHistory()
         val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
@@ -75,6 +86,6 @@ internal fun acceptPendingLureOffer(session: ViewerSession, offer: PendingOffer.
             }
             sendTeleportRequest(Messages.teleportLureRequest(acceptedAgent, acceptedSession, lure))
         }
-        return true
+        return SessionActionResult.Executed
     }
 }

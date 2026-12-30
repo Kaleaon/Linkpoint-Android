@@ -593,7 +593,7 @@ internal fun AppearanceEditorTab(
                             shape = LocalLinkpointLook.current.chipShape,
                             color = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
                             contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            borderColor = if (isSelected) null else cs.outlineVariant,
+                            borderColor = if (isSelected) null else null,
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -708,9 +708,8 @@ internal fun AppearanceEditorTab(
             // 2. Compact Action Card (Title, Unsaved Status, Discard, Save, Save As Copy)
             item(key = "appearance_action_card") {
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = cs.surfaceContainer,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth().testTag("appearance_action_card"),
                 ) {
                     Column(
@@ -1193,9 +1192,8 @@ internal fun AppearanceEditorTab(
                 } else {
                     item(key = "appearance_shape_group_${selectedShapeCategory}_$trimmedShapeQuery") {
                         ThemedSurface(
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.surfaceContainer,
-                            borderColor = cs.outlineVariant,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -1388,9 +1386,8 @@ internal fun AppearanceEditorTab(
                         val isExpanded = trimmedPhysicsQuery.isNotEmpty() || category in expandedPhysicsGroups
                         item(key = "appearance_physics_group_$category") {
                             ThemedSurface(
-                                shape = MaterialTheme.shapes.small,
+                                shape = LocalLinkpointLook.current.tileShape,
                                 containerColor = cs.surfaceContainer,
-                                borderColor = cs.outlineVariant,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("appearance_physics_group_$category"),
@@ -1404,7 +1401,7 @@ internal fun AppearanceEditorTab(
                                                 expandedPhysicsGroups + category
                                             }
                                         },
-                                        shape = MaterialTheme.shapes.small,
+                                        shape = LocalLinkpointLook.current.tileShape,
                                         color = cs.surfaceContainer,
                                         contentColor = cs.onSurface,
                                         modifier = Modifier
@@ -1579,9 +1576,8 @@ internal fun AppearanceEditorTab(
                     }
                     item(key = "appearance_group_${selectedSlot.code}_$category") {
                         ThemedSurface(
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.surfaceContainer,
-                            borderColor = cs.outlineVariant,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -1618,9 +1614,8 @@ internal fun AppearanceEditorTab(
                 }
                 item(key = "appearance_tex_card_${selectedSlot.code}") {
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.tileShape,
                         containerColor = cs.surfaceContainer,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth().testTag("appearance_textures_card"),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {

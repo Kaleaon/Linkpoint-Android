@@ -122,7 +122,6 @@ private fun PlacesHomeActionsBarContent(
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("places_home_actions_bar"),

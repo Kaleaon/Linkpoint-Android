@@ -4,7 +4,6 @@ import android.content.Context
 import android.view.View
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
@@ -198,6 +197,8 @@ object VisualSnapshotTestSupport {
         hingeBoundsPx: HingeBoundsPx? = null,
         layoutDirection: LayoutDirection? = null,
         interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
+        checkMidWordWrap: Boolean? = null,
+        imeBottomDp: Float = 0f,
         roborazziOptions: RoborazziOptions? = null,
         baselineEntries: Set<String> = LayoutInvariantBaseline.loadEntries(),
         collectFailures: MutableList<String>? = null,
@@ -214,12 +215,7 @@ object VisualSnapshotTestSupport {
         }
 
         val captureTarget = targetNode ?: if (useDialogRootIfPresent) {
-            val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
-            if (dialogs.isNotEmpty()) {
-                composeRule.onNode(isDialog())
-            } else {
-                composeRule.onRoot()
-            }
+            LayoutInvariantChecker.resolveTopmostDialogOrRootInteraction(composeRule)
         } else {
             composeRule.onRoot()
         }
@@ -242,6 +238,7 @@ object VisualSnapshotTestSupport {
             }
         }
 
+        val resolvedCheckMidWordWrap = checkMidWordWrap ?: (resolvedWidthDp < 360f || resolvedFontScale >= 1.5f)
         val resolvedInvariantRoot = invariantRootNode ?: targetNode?.fetchSemanticsNode()
         val violations = LayoutInvariantChecker.collectSurfaceViolations(
             composeRule = composeRule,
@@ -257,6 +254,8 @@ object VisualSnapshotTestSupport {
             hingeBoundsPx = hingeBoundsPx,
             layoutDirection = resolvedDirection,
             interactionMode = interactionMode,
+            checkMidWordWrap = resolvedCheckMidWordWrap,
+            imeBottomDp = imeBottomDp,
         )
         val evaluation = LayoutInvariantBaseline.evaluate(
             configName = configName,

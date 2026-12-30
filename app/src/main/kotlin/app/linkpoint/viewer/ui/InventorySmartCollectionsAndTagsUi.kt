@@ -140,7 +140,7 @@ internal fun InventorySmartCollectionsStrip(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = colors?.container ?: cs.surfaceContainerHigh,
                 contentColor = colors?.content ?: cs.onSurface,
-                borderColor = if (selected) cs.primary else cs.outlineVariant,
+                borderColor = if (selected) cs.primary else null,
                 modifier = chipModifier,
             ) {
                 Row(
@@ -221,7 +221,6 @@ internal fun InventoryItemTagBadgesRow(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
                 containerColor = cs.surfaceContainerHighest,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier.testTag("inventory_tag_badge_$tag"),
             ) {
                 Text(
@@ -239,7 +238,6 @@ internal fun InventoryItemTagBadgesRow(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
                 containerColor = cs.surfaceContainerHighest,
-                borderColor = cs.outlineVariant,
             ) {
                 Text(
                     text = stringResource(R.string.inventory_tags_overflow_count, overflowCount),

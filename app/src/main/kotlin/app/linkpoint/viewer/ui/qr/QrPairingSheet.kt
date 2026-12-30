@@ -256,7 +256,7 @@ fun QrPairingSheet(
             Box(
                 modifier =
                 Modifier
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(LocalLinkpointLook.current.cardShape)
                     .background(QrQuietZoneBackground)
                     .padding(LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("qr_white_quiet_zone"),

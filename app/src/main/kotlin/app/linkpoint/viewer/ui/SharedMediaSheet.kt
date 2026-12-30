@@ -636,7 +636,7 @@ fun SharedMediaSheet(
                     minHeight = SHARED_MEDIA_COMPACT_MIN_HEIGHT,
                     widthFraction = sharedMediaCanvasWidthFraction(adaptiveSpec.twoColumn),
                 )
-                .clip(MaterialTheme.shapes.medium)
+                .clip(LocalLinkpointLook.current.cardShape)
                 .background(cs.surfaceContainerLowest)
                 .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium)
                 .testTag("shared_media_canvas"),

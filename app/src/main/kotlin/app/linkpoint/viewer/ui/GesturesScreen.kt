@@ -803,7 +803,6 @@ private fun ActiveGestureRow(
                         if (hotkeyLabel != null) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                shape = MaterialTheme.shapes.extraSmall,
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier

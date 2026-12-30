@@ -8,10 +8,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+
+internal fun handleDesktopCameraHudAction(
+    cameraRig: CameraRig,
+    action: DesktopCameraHudAction,
+    avatarYawRadians: Float?,
+    isWorldActive: Boolean,
+    anyOverlayOpen: Boolean,
+    onRequestViewportFocus: () -> Unit,
+) {
+    applyDesktopCameraHudAction(
+        cameraRig = cameraRig,
+        action = action,
+        avatarYawRadians = avatarYawRadians,
+    )
+    if (
+        action == DesktopCameraHudAction.TOGGLE_MODE &&
+        cameraRig.mode == CameraMode.MOUSELOOK &&
+        isWorldActive &&
+        !anyOverlayOpen
+    ) {
+        onRequestViewportFocus()
+    }
+}
 
 @Composable
 internal fun WorldScreenState.WorldHopItineraryClusterSlot(
@@ -190,6 +215,16 @@ internal fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
         ) != null,
         suspendCustomPositions = state.metrics.isOneHandedActive || state.metrics.foldableSafePanes.isConstrained,
     )
+    val onDesktopCameraHudAction: (DesktopCameraHudAction) -> Unit = { action ->
+        handleDesktopCameraHudAction(
+            cameraRig = renderer.cameraRig,
+            action = action,
+            avatarYawRadians = host.session.bodyYawRadians,
+            isWorldActive = isActive,
+            anyOverlayOpen = anyOverlayOpen,
+            onRequestViewportFocus = { requestViewportFocus(clearComposeFocus = true) },
+        )
+    }
     SyncHoistedDesktopCameraHudBridge(
         bridge = desktopCameraHudOverlayBridge,
         hoistActive = hoistDesktopCameraHud,
@@ -198,13 +233,7 @@ internal fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
         placement = placement,
         resolvedBounds = hoistedResolvedBounds,
         hudScale = hudOverlayLayout.desktopCameraHudScale,
-        onAction = { action ->
-            applyDesktopCameraHudAction(
-                cameraRig = renderer.cameraRig,
-                action = action,
-                avatarYawRadians = host.session.bodyYawRadians,
-            )
-        },
+        onAction = onDesktopCameraHudAction,
         onClose = {
             onDismissDesktopCameraHud()
             if (isActive && !anyOverlayOpen && !desktopFloaterFocused && !host.worldInput.textInputFocused && !imeVisible) {
@@ -279,13 +308,7 @@ internal fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
                 }
                 DesktopCameraHud(
                     camMode = camMode,
-                    onAction = { action ->
-                        applyDesktopCameraHudAction(
-                            cameraRig = renderer.cameraRig,
-                            action = action,
-                            avatarYawRadians = host.session.bodyYawRadians,
-                        )
-                    },
+                    onAction = onDesktopCameraHudAction,
                     onClose = {
                         onDismissDesktopCameraHud()
                         if (isActive && !anyOverlayOpen && !desktopFloaterFocused && !host.worldInput.textInputFocused && !imeVisible) {

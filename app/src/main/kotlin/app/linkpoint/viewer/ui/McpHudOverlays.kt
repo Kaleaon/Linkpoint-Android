@@ -464,7 +464,7 @@ fun McpApprovalOverlayCard(
             }
             ThemedSurface(
                 containerColor = cs.surfaceContainerLowest,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(

@@ -2478,7 +2478,7 @@ else
         match.start_with?('"') ? match : (match.include?("\n") ? "\n" * match.count("\n") : " ")
       end
     end
-    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-library|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
+    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
     discovered_android_library_modules = []
     settings_path = File.join(repo_root, "settings.gradle.kts")
     if File.file?(settings_path)
@@ -5835,7 +5835,7 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
 
 
 android_library_plugin_re = re.compile(
-    r"\b(?:id\s*\(\s*\"(?:linkpoint\.android-library|com\.android\.library)\"\s*\)"
+    r"\b(?:id\s*\(\s*\"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)\"\s*\)"
     r"|alias\s*\(\s*libs\.plugins\.android\.library\s*\))"
 )
 non_android_library_modules = {
@@ -5866,12 +5866,21 @@ if settings_file.is_file():
                 module_specs.append(build_module_spec(dir_name))
 
 convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+robolectric_convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
+compose_convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt"
 convention_plugin_checked = False
+robolectric_convention_plugin_checked = False
+compose_convention_plugin_checked = False
 convention_plugin_required_tokens = (
     ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-    ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
+    ("DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE / 512m)"),
     ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
     ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
+    ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
+)
+robolectric_convention_plugin_required_tokens = (
+    ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+    ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
     ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
     ("linkpoint.robolectric-test-limiter", "shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)"),
 )
@@ -5908,8 +5917,19 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
             )
 
-    uses_android_library_convention = bool(
-        re.search(r"\bid\s*\(\s*\"linkpoint\.android-(?:compose-)?library\"\s*\)", stripped)
+    uses_base_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped)
+    )
+    uses_robolectric_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-library-robolectric\"\s*\)", stripped)
+    )
+    uses_compose_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-compose-library\"\s*\)", stripped)
+    )
+    uses_android_library_convention = (
+        uses_base_library_convention
+        or uses_robolectric_library_convention
+        or uses_compose_library_convention
     )
     if uses_android_library_convention:
         if not convention_plugin_checked:
@@ -5924,7 +5944,7 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", plugin_stripped):
                     line_no = plugin_stripped.count("\n", 0, hardcoded_2g.start()) + 1
                     errors.append(
-                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 1536m default."
+                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 512m default."
                     )
                 plugin_do_first_spans = find_do_first_spans(plugin_stripped)
                 for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", plugin_stripped):
@@ -5940,6 +5960,51 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                         errors.append(
                             f"check_repo_guardrails error: {convention_plugin_rel}: missing required {label}."
                         )
+                if "\"linkpoint.robolectric-test-limiter\"" in plugin_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {convention_plugin_rel}: pure-JVM Android library base plugin must not apply linkpoint.robolectric-test-limiter."
+                    )
+        if uses_compose_library_convention and not compose_convention_plugin_checked:
+            compose_convention_plugin_checked = True
+            compose_plugin_file = repo_root / compose_convention_plugin_rel
+            if not compose_plugin_file.is_file():
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-compose-library but {compose_convention_plugin_rel} is missing."
+                )
+            else:
+                compose_stripped = strip_gradle_comments(compose_plugin_file.read_text(encoding="utf-8"))
+                if "\"linkpoint.android-library-robolectric\"" not in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library-robolectric plugin."
+                    )
+        if (uses_robolectric_library_convention or uses_compose_library_convention) and not robolectric_convention_plugin_checked:
+            robolectric_convention_plugin_checked = True
+            robo_plugin_file = repo_root / robolectric_convention_plugin_rel
+            if not robo_plugin_file.is_file():
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-library-robolectric but {robolectric_convention_plugin_rel} is missing."
+                )
+            else:
+                robo_stripped = strip_gradle_comments(robo_plugin_file.read_text(encoding="utf-8"))
+                for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", robo_stripped):
+                    line_no = robo_stripped.count("\n", 0, hardcoded_2g.start()) + 1
+                    errors.append(
+                        f"check_repo_guardrails error: {robolectric_convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 1536m default."
+                    )
+                robo_do_first_spans = find_do_first_spans(robo_stripped)
+                for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", robo_stripped):
+                    pos = match.start()
+                    if not any(start <= pos < end for start, end in robo_do_first_spans):
+                        line_no = robo_stripped.count("\n", 0, pos) + 1
+                        errors.append(
+                            f"check_repo_guardrails error: {robolectric_convention_plugin_rel}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+                        )
+                for token, label in robolectric_convention_plugin_required_tokens:
+                    needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
+                    if needle not in robo_stripped:
+                        errors.append(
+                            f"check_repo_guardrails error: {robolectric_convention_plugin_rel}: missing required {label}."
+                        )
     else:
         for token, label in required_tokens:
             needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
@@ -5951,12 +6016,15 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
     verified_modules.append((module_name, rel_path))
 
 android_plugin_re = re.compile(
-    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library|test)|linkpoint\.android-(?:compose-)?library)\"\s*\)"
+    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library|test)|linkpoint\.android-(?:compose-)?library(?:-robolectric)?)\"\s*\)"
     r"|alias\s*\(\s*libs\.plugins\.android\.(?:application|library|test)\s*\))"
 )
 robolectric_limiter_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.robolectric-test-limiter\"\s*\)")
-android_library_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-(?:compose-)?library\"\s*\)")
+android_library_base_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)")
+android_library_robolectric_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-library-robolectric\"\s*\)")
+android_compose_library_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-compose-library\"\s*\)")
 verified_test_limiter_modules: list[str] = []
+verified_pure_jvm_modules: list[str] = []
 
 for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
     module_dir = build_file.parent
@@ -5969,22 +6037,31 @@ for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
         continue
     rel_build = build_file.relative_to(repo_root).as_posix()
     has_direct_limiter = bool(robolectric_limiter_re.search(stripped_module))
-    has_convention_plugin = bool(android_library_convention_re.search(stripped_module))
-    if has_convention_plugin:
-        plugin_file = repo_root / convention_plugin_rel
-        if not plugin_file.is_file():
+    has_base_convention = bool(android_library_base_convention_re.search(stripped_module))
+    has_robolectric_convention = bool(android_library_robolectric_convention_re.search(stripped_module))
+    has_compose_convention = bool(android_compose_library_convention_re.search(stripped_module))
+    if has_base_convention and not has_robolectric_convention and not has_compose_convention:
+        if has_direct_limiter:
             errors.append(
-                f"check_repo_guardrails error: {rel_build}: applies linkpoint.android-library but {convention_plugin_rel} is missing."
+                f"check_repo_guardrails error: {rel_build}: pure-JVM Android library should not apply id(\"linkpoint.robolectric-test-limiter\") directly; opt into id(\"linkpoint.android-library-robolectric\") if Robolectric is required."
+            )
+        verified_pure_jvm_modules.append(f":{module_dir.name}")
+        continue
+    if has_robolectric_convention or has_compose_convention:
+        robo_plugin_file = repo_root / robolectric_convention_plugin_rel
+        if not robo_plugin_file.is_file():
+            errors.append(
+                f"check_repo_guardrails error: {rel_build}: applies linkpoint.android-library-robolectric but {robolectric_convention_plugin_rel} is missing."
             )
         else:
-            plugin_stripped = strip_gradle_comments(plugin_file.read_text(encoding="utf-8"))
-            if "\"linkpoint.robolectric-test-limiter\"" not in plugin_stripped:
+            robo_plugin_stripped = strip_gradle_comments(robo_plugin_file.read_text(encoding="utf-8"))
+            if "\"linkpoint.robolectric-test-limiter\"" not in robo_plugin_stripped:
                 errors.append(
-                    f"check_repo_guardrails error: {convention_plugin_rel}: missing required shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)."
+                    f"check_repo_guardrails error: {robolectric_convention_plugin_rel}: missing required shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)."
                 )
     elif not has_direct_limiter:
         errors.append(
-            f"check_repo_guardrails error: {rel_build}: Android module with src/test must apply id(\"linkpoint.robolectric-test-limiter\") (directly or via id(\"linkpoint.android-library\"))."
+            f"check_repo_guardrails error: {rel_build}: Android module with src/test must apply id(\"linkpoint.robolectric-test-limiter\") (directly or via id(\"linkpoint.android-library-robolectric\"))."
         )
     verified_test_limiter_modules.append(f":{module_dir.name}")
 
@@ -6002,6 +6079,11 @@ for module_name, rel_path in verified_modules:
 if verified_test_limiter_modules:
     joined_limiter_modules = ", ".join(verified_test_limiter_modules)
     print(
-        f"[check_repo_guardrails] OK: Android modules with src/test apply linkpoint.robolectric-test-limiter ({joined_limiter_modules})."
+        f"[check_repo_guardrails] OK: Robolectric Android modules with src/test apply linkpoint.robolectric-test-limiter ({joined_limiter_modules})."
+    )
+if verified_pure_jvm_modules:
+    joined_pure_jvm_modules = ", ".join(verified_pure_jvm_modules)
+    print(
+        f"[check_repo_guardrails] OK: Pure-JVM Android library modules omit linkpoint.robolectric-test-limiter ({joined_pure_jvm_modules})."
     )
 ' "$REPO_ROOT"

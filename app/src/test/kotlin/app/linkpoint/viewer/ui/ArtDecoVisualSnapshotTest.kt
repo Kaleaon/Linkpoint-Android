@@ -25,16 +25,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.SoundRadarBlip
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -59,6 +72,9 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.world.WorldStats
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -70,6 +86,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
+import java.util.UUID
+import kotlin.math.PI
 
 object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "ArtDecoVisualSnapshotTest",
@@ -77,9 +95,16 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpArtDecoBottomSheetOverlayDark",
         "compactPhone360dpArtDecoControlsDark",
         "compactPhone360dpArtDecoControlsHighContrastDark",
+        "compactPhone360dpArtDecoControlsHighContrastLight",
         "compactPhone360dpArtDecoDialogOverlayDark",
+        "compactPhone360dpArtDecoLoginDark",
         "compactPhone360dpArtDecoShellDark",
+        "compactPhone360dpArtDecoShellHighContrastDark",
+        "compactPhone360dpArtDecoShellHighContrastLight",
         "compactPhone360dpArtDecoShellLight",
+        "compactPhone360dpArtDecoSoundRadarOverlayDark",
+        "compactPhone360dpArtDecoWorldHudDark",
+        "compactPhone360dpArtDecoWorldLagMeterOverlayDark",
         "desktop1440dpArtDecoSteppedFloatersDark",
         "tablet1024dpArtDecoWideRailDark",
     ),
@@ -91,13 +116,18 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
  * canonical light catalog palette.
  *
  * Covers:
- * - Compact phone (`w360dp-h800dp`) `NavChrome.LEFT_RAIL` shell in `deco` dark and light catalog palettes,
+ * - Compact phone (`w360dp-h800dp`) `NavChrome.LEFT_RAIL` shell in `deco` dark and light catalog
+ *   palettes, plus dark and light high-contrast shells (`highContrast = true`),
  * - Wide tablet (`w1024dp-h768dp-land`) persistent `NavChrome.LEFT_RAIL` shell in `deco` palette,
  * - Desktop (`w1440dp-h900dp-land`) [DesktopWorkspaceShell] + [DesktopFloatersHost] stepped
  *   Art Deco floaters (`DesktopHeaderStyle.GEOMETRIC_STEPPED`) in `deco` palette,
  * - Art Deco themed controls ([ThemedSegmentedSubViewBar], [ThemedToolPanel], [ThemedSwitch],
- *   [ThemedCheckbox], [ThemedRadioRow], [SkinSlider], [ThemedButton]) in both default static
- *   metallic gold gradient mode and high-contrast solid chrome fallback mode,
+ *   [ThemedCheckbox], [ThemedRadioRow], [SkinSlider], [ThemedButton]) in default static
+ *   metallic gold gradient mode and dark/light high-contrast solid chrome fallback modes,
+ * - Compact phone [LoginScreen] in `deco` gold metallic palette (`LoginHeaderStyle.ART_DECO_RULE`),
+ * - Art Deco World HUD overlays ([WorldMinimapOverlay], [SoundRadarOverlay],
+ *   [WorldLagMeterOverlay], [NearbyChatOverlayStrip], and active [WorldChatBar]) under `deco`
+ *   with `reduceMotion = false`,
  * - Modal overlays ([ThemedDialog] and [ThemedBottomSheet]).
  *
  * Baseline environment:
@@ -182,6 +212,77 @@ class ArtDecoVisualSnapshotTest {
             useDialogRootIfPresent = true,
         )
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(
+        session: ViewerSession,
+        fieldName: String,
+        value: T,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun seedDeterministicHost(): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.networkMonitor.setOnlineStatus(true)
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        setSessionFlow(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            host.session,
+            "_simTelemetry",
+            SimTelemetry(
+                simFps = 45.0f,
+                timeDilation = 1.0f,
+                physicsFps = 45.0f,
+                pingRttMs = 42L,
+                activeAgents = 12,
+                activeScripts = 84,
+                updatedAtMs = FIXED_TIMESTAMP_MS,
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_presenceConfig",
+            PresenceConfig(status = PresenceStatus.ONLINE),
+        )
+        return host
+    }
+
+    private fun sampleWorldStats(): WorldStats = WorldStats(
+        fps = 60,
+        targetFps = 60,
+        frameTimeMs = 16.6f,
+        vramUsedMb = 384,
+        drawCalls = 980,
+        triangleCount = 142_000,
+        drawn = 240,
+        objectsInRegion = 420,
+        avatars = 12,
+        frameSampleCount = 60,
+        p50FrameMs = 16.2f,
+        p95FrameMs = 18.4f,
+        p99FrameMs = 20.1f,
+    )
+
+    private fun sampleLiveHealthySimTelemetry(nowMs: Long): SimTelemetry = SimTelemetry(
+        simFps = 45.0f,
+        timeDilation = 1.0f,
+        physicsFps = 45.0f,
+        pingRttMs = 42L,
+        packetLossRatio = 0.0f,
+        activeAgents = 12,
+        activeScripts = 420,
+        updatedAtMs = nowMs - 500L,
+        frameTimeMs = 22.1f,
+        netTimeMs = 0.8f,
+        physicsTimeMs = 1.2f,
+        scriptsTimeMs = 4.5f,
+        agentTimeMs = 0.9f,
+        imageTimeMs = 0.6f,
+    )
 
     private fun configureDeterministicMultiFloaterWorkspace(host: ViewerHost) {
         host.updateLayoutViewport(1440, 828)
@@ -633,6 +734,255 @@ class ArtDecoVisualSnapshotTest {
         captureDialogOrRootSnapshot(settleTimeMs = 300L)
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoShellHighContrastDark() {
+        val host = seedDeterministicHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoShellFixture(
+                host = host,
+                isWide = false,
+                palette = decoPalette,
+                highContrast = true,
+                selected = NavDestination.WORLD,
+            ) {
+                ArtDecoSampleContent(
+                    heading = "Art Deco High Contrast",
+                    body = "Dark high-contrast shell disables metallic gold gradients and enforces solid contrast floors.",
+                )
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoShellHighContrastLight() {
+        val host = seedDeterministicHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoShellFixture(
+                host = host,
+                isWide = false,
+                palette = lightCatalogPalette,
+                highContrast = true,
+                selected = NavDestination.WORLD,
+            ) {
+                ArtDecoSampleContent(
+                    heading = "Art Deco High Contrast",
+                    body = "Light high-contrast shell enforces solid hairline rule borders and WCAG AA contrast floors.",
+                )
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoControlsHighContrastLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(
+                palette = lightCatalogPalette,
+                highContrast = true,
+            ) {
+                ArtDecoControlsShowcase()
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoLoginDark() {
+        val host = seedDeterministicHost()
+        host.setLayout(artDecoPack.key)
+        host.setPalette(decoPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(
+                palette = decoPalette,
+                reduceMotion = false,
+            ) {
+                LoginScreen(host = host)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoWorldHudDark() {
+        val host = seedDeterministicHost()
+        val nearbyAvatars = listOf(
+            NearbyAvatar(
+                id = AVATAR_RESIDENT_A_ID,
+                name = "Gatsby Architect",
+                x = 136,
+                y = 140,
+                z = 25,
+                distance = 14.4,
+            ),
+            NearbyAvatar(
+                id = AVATAR_RESIDENT_B_ID,
+                name = "Deco Curator",
+                x = 116,
+                y = 122,
+                z = 25,
+                distance = 13.4,
+            ),
+        )
+        val activeToasts = listOf(
+            NearbyChatToastItem(
+                entry = ChatEntry(
+                    id = 301L,
+                    timestampMs = FIXED_TIMESTAMP_MS,
+                    kind = ChatKind.LOCAL,
+                    fromId = AVATAR_RESIDENT_A_ID,
+                    fromName = "Gatsby Architect",
+                    text = "Welcome to Ahern Grand Ballroom.",
+                ),
+                expiresAtMs = FIXED_TIMESTAMP_MS + 10_000L,
+            ),
+            NearbyChatToastItem(
+                entry = ChatEntry(
+                    id = 302L,
+                    timestampMs = FIXED_TIMESTAMP_MS + 1_000L,
+                    kind = ChatKind.LOCAL,
+                    fromId = AVATAR_RESIDENT_B_ID,
+                    fromName = "Deco Curator",
+                    text = "Stepped brass perimeters and local chat active.",
+                ),
+                expiresAtMs = FIXED_TIMESTAMP_MS + 11_000L,
+            ),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(
+                palette = decoPalette,
+                reduceMotion = false,
+            ) {
+                val look = LocalLinkpointLook.current
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(12.dp),
+                ) {
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true, showChatRings = true),
+                        selfPos = Vec3(128f, 128f, 25f),
+                        selfId = AVATAR_SELF_ID,
+                        cameraYawRad = 0f,
+                        nearbyAvatars = nearbyAvatars,
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        onTapWalk = { _, _ -> },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                        compact = false,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        NearbyChatOverlayStrip(
+                            toasts = activeToasts,
+                            translationStates = emptyMap(),
+                            privacyShieldActive = false,
+                            shape = look.feedShape,
+                            onTapToast = {},
+                        )
+                        WorldChatBar(
+                            host = host,
+                            focusRequester = remember { FocusRequester() },
+                            onOpenFullChat = {},
+                            compactLayout = true,
+                            recessed = false,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoSoundRadarOverlayDark() {
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:1",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = 0f,
+                    elevationRad = (PI / 3.0).toFloat(),
+                    distanceMeters = 6f,
+                    intensity = 0.85f,
+                    label = "Ballroom Stage",
+                ),
+            ),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(
+                palette = decoPalette,
+                reduceMotion = false,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoWorldLagMeterOverlayDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(
+                palette = decoPalette,
+                reduceMotion = false,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(12.dp),
+                ) {
+                    WorldLagMeterOverlay(
+                        worldStats = sampleWorldStats(),
+                        simTelemetry = sampleLiveHealthySimTelemetry(FIXED_TIMESTAMP_MS),
+                        regionName = "Ahern",
+                        vramBudgetMb = 512,
+                        onDisableOverlay = {},
+                        initialExpanded = true,
+                        nowMsOverride = FIXED_TIMESTAMP_MS,
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
     @Config(qualifiers = "w360dp-h800dp")
@@ -675,5 +1025,12 @@ class ArtDecoVisualSnapshotTest {
             }
         }
         captureDialogOrRootSnapshot(settleTimeMs = 1000L)
+    }
+
+    private companion object {
+        private const val FIXED_TIMESTAMP_MS = 1_700_000_000_000L
+        private val AVATAR_SELF_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000201")
+        private val AVATAR_RESIDENT_A_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000202")
+        private val AVATAR_RESIDENT_B_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000203")
     }
 }
