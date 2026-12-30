@@ -1123,6 +1123,10 @@
         <item quantity="many">%1$,d mensajes</item>
         <item quantity="other">%1$,d mensajes</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">No se pudo borrar el historial: %1$s</string>
+    <string name="settings_clear_history_error_load">No se pudieron cargar los recuentos del historial: %1$s</string>
+    <string name="settings_clear_history_error_partial">No se pudo borrar %1$s; inténtalo de nuevo.</string>
+    <string name="settings_clear_history_retry">Reintentar</string>
     <string name="settings_clear_history_scope_active">Grid activo (%1$s)</string>
     <string name="settings_clear_history_scope_all">Todos los grids</string>
     <string name="settings_clear_history_sheet_subtitle">Las cachés de texturas y mallas 3D permanecen intactas.</string>
@@ -1751,6 +1755,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Distancia de dibujo de avatares</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Igualar mundo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distancia de avatares remotos y sus adjuntos sin reducir la distancia de dibujo del mundo. Tu propio avatar siempre permanece visible.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distancia de dibujado del mundo, el regulador de fotogramas o RLVa limitan actualmente la distancia activa de avatares remotos.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 metros</string>
     <string name="settings_graphics_avatar_lod_label">Detalle de malla de avatar (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Igualar mundo</string>
@@ -1789,11 +1794,15 @@
     <string name="settings_graphics_badge_filament_only">Solo Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regulador: Equilibrado</string>
     <string name="settings_graphics_badge_governor_conserve">Regulador: Ahorro</string>
+    <string name="settings_graphics_badge_hardware_limit">Límite de hardware</string>
+    <string name="settings_graphics_badge_high_end_tier">Nivel de gama alta</string>
     <string name="settings_graphics_badge_thermal_limit">Límite térmico</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Ahorro de batería (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Activo — resolución 3D reducida (escala 50%–72%) y fotogramas limitados a 30 FPS para prolongar la batería móvil</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Gestionado por el modo de juego de Android (Batería)</string>
     <string name="settings_graphics_battery_saver_summary_off">Desactivado — reduce la resolución de renderizado 3D y limita los fotogramas a 30 FPS para ahorrar energía móvil</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">Gestionado por el ahorro de energía del sistema</string>
     <string name="settings_graphics_bloom_strength_label">Intensidad del resplandor Bloom</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">En pausa mientras el ahorro de batería está activo</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Desactivado en dispositivos limitados mientras el resplandor está restringido</string>
@@ -1816,6 +1825,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestionado por la protección térmica — escala de renderizado 3D reducida para mantener seguras las temperaturas del dispositivo</string>
     <string name="settings_graphics_fog_density_label">Densidad de niebla atmosférica</string>
     <string name="settings_graphics_fog_density_summary">Ajusta la neblina atmosférica según la altura y la dispersión solar direccional</string>
+    <string name="settings_graphics_fps_value">%1$d IPS</string>
     <string name="settings_graphics_game_mode_badge">Modo juego: %1$s</string>
     <string name="settings_graphics_game_mode_battery">Batería</string>
     <string name="settings_graphics_game_mode_custom">Personalizado</string>
@@ -1880,6 +1890,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Ilimitado</string>
     <string name="settings_graphics_max_objects_label">Máximo de objetos renderizados</string>
     <string name="settings_graphics_max_objects_summary">Limita los objetos visibles simultáneos más cercanos a la cámara para evitar bloqueos de CPU/GPU</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">Limitado a %1$dpx en dispositivos limitados para proteger la memoria de texturas. Se conserva la preferencia guardada.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">Limitado a %1$dpx por límites de hardware de la GPU. Se conserva la preferencia guardada.</string>
     <string name="settings_graphics_openxr_stereo">Modo OpenXR / estéreo binocular</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Entorno: %1$s · Activo (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">En pausa con el ahorro de batería activo para evitar la carga de GPU de doble ojo</string>
@@ -2015,6 +2027,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">térmico</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Hz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Térmico</string>
+    <string name="settings_graphics_vsync_live_target_compact">Objetivo en vivo: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Runtime Android XR OpenXR</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / IMU estéreo</string>
     <string name="settings_graphics_xr_runtime_meta">Runtime Meta OpenXR</string>

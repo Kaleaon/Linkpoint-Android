@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -445,6 +446,7 @@ internal fun DesktopFloatersHost(
                         .windowInsetsPadding(WindowInsets.ime)
                         .consumeWindowInsets(WindowInsets.ime)
                         .testTag("desktop_floaters_safe_overlay"),
+                    contentAlignment = AbsoluteAlignment.TopLeft,
                 ) {
                     val viewportWidthDp = maxWidth.value.toInt().coerceAtLeast(1)
                     val viewportHeightDp = maxHeight.value.toInt().coerceAtLeast(1)

@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.cache.GridCacheKey
@@ -36,6 +37,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,6 +46,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostRemoveSavedAccountRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun removeSavedAccountClearsMfaHashAndCanonicalAndLegacyChatLogsOnlyForTargetAccount() {

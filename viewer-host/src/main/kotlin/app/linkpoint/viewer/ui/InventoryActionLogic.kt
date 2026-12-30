@@ -19,6 +19,8 @@ import app.linkpoint.core.model.PreparedInventoryQuery
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -565,6 +567,26 @@ object InventoryActionLogic {
     }
 
     /**
+     * Resolves the live attached [SimObject] worn by the local avatar ([selfId]) matching
+     * [targetId] or, when distinct, [itemId]. Returns `null` when [selfId] is `null` or
+     * the local avatar is not yet present in [scene] to prevent cross-avatar UUID collisions.
+     */
+    fun findSelfAttachedSceneObject(
+        scene: SceneStore,
+        selfId: UUID?,
+        targetId: UUID,
+        itemId: UUID,
+    ): SimObject? {
+        val selfLocalId = selfId?.let { scene.findByFullId(it)?.localId } ?: return null
+        return scene.findByAttachItemId(targetId, ownerLocalId = selfLocalId)
+            ?: if (itemId != targetId) {
+                scene.findByAttachItemId(itemId, ownerLocalId = selfLocalId)
+            } else {
+                null
+            }
+    }
+
+    /**
      * Validates full parent ancestry for [path] starting from [InventoryState.rootId].
      * - Returns [path] unchanged when every segment exists and its `parentId` matches the prior segment.
      * - If an ancestor or leaf folder was moved, follows the deepest existing folder reachable from `rootId`.
@@ -763,6 +785,17 @@ object InventoryActionLogic {
         allTabFolderId: UUID?,
         visible: InventoryVisibleEntries,
     ): InventoryTabFolderContext = resolveTabFolderContextImpl(state = state, tab = tab, allTabFolderId = allTabFolderId, visible = visible)
+
+    /**
+     * Resolves the effective [InventoryItemTagEntry] for [item], preferring any direct color label
+     * on an `AT_LINK` over its target's color label and merging direct and target tags without
+     * duplicates up to [InventoryItemTagEntry.MAX_TAGS_PER_ITEM].
+     */
+    fun resolveEffectiveTagEntry(
+        state: InventoryState,
+        item: InventoryItem,
+        itemTags: Map<UUID, InventoryItemTagEntry>,
+    ): InventoryItemTagEntry? = resolveEffectiveTagEntryImpl(state = state, item = item, itemTags = itemTags)
 
     /** Returns true when [item] matches [query], [filter.assetFilter], [filter.permissionFilters], [filter.dateFilter], and optional [itemTags]. */
     fun matchesFilters(

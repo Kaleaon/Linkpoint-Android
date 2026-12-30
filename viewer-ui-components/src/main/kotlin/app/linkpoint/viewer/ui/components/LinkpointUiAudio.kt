@@ -200,8 +200,8 @@ fun Modifier.audioCombinedClickable(
         }
         onClick()
     }
-    // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
     val base = if (interactionSource != null || indication != null) {
+        // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
         this.combinedClickable(
             interactionSource = interactionSource,
             indication = indication,
@@ -215,6 +215,7 @@ fun Modifier.audioCombinedClickable(
             onClick = wrappedOnClick,
         )
     } else {
+        // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
         this.combinedClickable(
             enabled = enabled,
             onClickLabel = onClickLabel,

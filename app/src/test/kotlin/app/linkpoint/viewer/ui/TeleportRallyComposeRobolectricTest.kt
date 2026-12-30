@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.tools.TeleportRallyMember
 import app.linkpoint.core.tools.TeleportRallyMemberStatus
@@ -39,6 +40,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class TeleportRallyComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -299,9 +302,9 @@ class TeleportRallyComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("teleport_rally_progress_bar").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("teleport_rally_progress_text").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("teleport_rally_offline_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("teleport_rally_progress_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("teleport_rally_progress_text").assertDoesNotExist()
+        composeRule.onNodeWithTag("teleport_rally_offline_badge").assertDoesNotExist()
     }
 
     @Test

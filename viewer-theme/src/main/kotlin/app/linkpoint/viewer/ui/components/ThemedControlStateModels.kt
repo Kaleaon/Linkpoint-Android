@@ -18,6 +18,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -1142,7 +1143,7 @@ fun resolveThemedIconButtonContainerStyle(
         if (enabled) {
             primary
         } else {
-            stateTokens?.buttonOutlinedDisabledBorderColor ?: primary.copy(alpha = 0.38f)
+            stateTokens?.buttonOutlinedDisabledBorderColor ?: if (look.chromeProfile == ChromeProfile.BRUTALIST || look.highContrast) primary else primary.copy(alpha = 0.38f)
         }
     } else {
         null

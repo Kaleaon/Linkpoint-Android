@@ -341,7 +341,6 @@ internal fun ColladaToGltfPipelineCard(
                 ThemedStatusCard(
                     tone = if (diag.isHealthy) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR,
                     role = ThemedSurfaceRole.CARD,
-                    shape = MaterialTheme.shapes.small,
                     blendFraction = 0.14f,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -586,7 +585,7 @@ internal fun NonMeshAssetInspectionCard(
                                 .heightIn(min = 160.dp, max = 200.dp)
                                 .clip(LocalLinkpointLook.current.tileShape)
                                 .background(cs.surfaceContainerLowest)
-                                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small),
+                                .themedBorder(color = cs.outlineVariant, shape = LocalLinkpointLook.current.tileShape),
                         )
                     }
                     TelemetryStatRow(
@@ -882,7 +881,6 @@ internal fun UploadReceiptsCard(
     ThemedStatusCard(
         tone = StatusBadgeTone.POSITIVE,
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         blendFraction = 0.12f,
         rawTitleAccent = rawHeaderAccent,
         modifier = modifier
@@ -1011,7 +1009,6 @@ private fun InlineWarningBanner(message: String) {
     ThemedStatusCard(
         tone = StatusBadgeTone.WARNING,
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
         blendFraction = 0.14f,
         modifier = Modifier.fillMaxWidth(),
     ) { colors ->

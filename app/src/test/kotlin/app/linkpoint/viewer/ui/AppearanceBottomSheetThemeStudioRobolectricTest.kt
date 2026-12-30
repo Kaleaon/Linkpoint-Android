@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -79,6 +80,8 @@ import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 class AppearanceBottomSheetThemeStudioRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1525,7 +1528,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             assertTrue("Expected Brutalist preview border >= 1.dp (highContrast=$highContrast), got ${previewBorder.width}", previewBorder.width >= 1.dp)
         }
 
-        // Non-Brutalist default layout keeps recessed 45% alpha picker container and 0.75.dp / 85% alpha preview inner card
+        // Non-Brutalist default layout keeps recessed 45% alpha picker container and uses controlBorderWidth on preview inner card
         val defaultCs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
         val defaultExtra = buildLinkpointExtraColors(palette, LayoutPacks.DEFAULT)
         val defaultLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultCs, defaultExtra)
@@ -1549,7 +1552,83 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
                 colorScheme = defaultCs,
             ),
         )
-        assertEquals(0.75.dp, defaultPreviewBorder.width)
+        assertEquals(defaultLook.controlBorderWidth, defaultPreviewBorder.width)
+
+        // Default layout in High Contrast promotes inner preview container to opaque surfaceBright and enforces >= 2.dp border
+        val defaultHcCs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT, highContrast = true)
+        val defaultHcExtra = buildLinkpointExtraColors(palette, LayoutPacks.DEFAULT, highContrast = true)
+        val defaultHcLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultHcCs, defaultHcExtra, highContrast = true)
+        val defaultHcInnerColor = previewCardInnerContainerColor(
+            useEditorialInkRules = false,
+            colorScheme = defaultHcCs,
+            previewCardChrome = defaultHcLook.previewCardChrome,
+            highContrast = true,
+        )
+        assertEquals(defaultHcCs.surfaceBright, defaultHcInnerColor)
+        assertEquals(1f, defaultHcInnerColor.alpha, 0.0001f)
+        val defaultHcPreviewBorder = requireNotNull(
+            previewCardInnerBorder(
+                useEditorialInkRules = false,
+                previewLook = defaultHcLook,
+                colorScheme = defaultHcCs,
+            ),
+        )
+        assertEquals(defaultHcLook.controlBorderWidth, defaultHcPreviewBorder.width)
+        assertTrue(
+            "Expected Default High Contrast inner preview border >= 2.dp, got ${defaultHcPreviewBorder.width}",
+            defaultHcPreviewBorder.width >= 2.dp,
+        )
+
+        // Polished Glass layout routes inner preview card to frosted inset rim (null border) when glass is on in standard contrast,
+        // and enforces controlBorderWidth when glass is off or High Contrast is active.
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedCs, polishedExtra)
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, polishedLook.previewCardChrome)
+        assertNull(
+            previewCardInnerBorder(
+                useEditorialInkRules = false,
+                previewLook = polishedLook,
+                colorScheme = polishedCs,
+                glassEnabled = true,
+            ),
+        )
+        val polishedGlassOffBorder = requireNotNull(
+            previewCardInnerBorder(
+                useEditorialInkRules = false,
+                previewLook = polishedLook,
+                colorScheme = polishedCs,
+                glassEnabled = false,
+            ),
+        )
+        assertEquals(polishedLook.controlBorderWidth, polishedGlassOffBorder.width)
+
+        val polishedHcCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED, highContrast = true)
+        val polishedHcExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, highContrast = true)
+        val polishedHcLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedHcCs, polishedHcExtra, highContrast = true)
+        val polishedHcInnerColor = previewCardInnerContainerColor(
+            useEditorialInkRules = false,
+            colorScheme = polishedHcCs,
+            previewCardChrome = polishedHcLook.previewCardChrome,
+            highContrast = true,
+        )
+        assertEquals(polishedHcCs.surfaceBright, polishedHcInnerColor)
+        assertEquals(1f, polishedHcInnerColor.alpha, 0.0001f)
+        for (glassEnabled in listOf(true, false)) {
+            val polishedHcBorder = requireNotNull(
+                previewCardInnerBorder(
+                    useEditorialInkRules = false,
+                    previewLook = polishedHcLook,
+                    colorScheme = polishedHcCs,
+                    glassEnabled = glassEnabled,
+                ),
+            )
+            assertEquals(polishedHcLook.controlBorderWidth, polishedHcBorder.width)
+            assertTrue(
+                "Expected Polished High Contrast inner preview border >= 2.dp (glassEnabled=$glassEnabled), got ${polishedHcBorder.width}",
+                polishedHcBorder.width >= 2.dp,
+            )
+        }
 
         // Editorial / Swiss hairline frames stay transparent and borderless
         val pressCs = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)

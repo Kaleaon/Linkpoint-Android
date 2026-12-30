@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -49,6 +51,7 @@ import app.linkpoint.viewer.theme.MetallicEffect
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 
 /**
  * WCAG 2.2 AA contrast-verified color set for Stargate Command tactical framing,
@@ -713,7 +716,7 @@ fun Modifier.chromeSurfaceFrame(
     cornerRadius: Dp? = null,
     bottomCornerRadius: Dp? = null,
     cornerRadii: SurfaceCornerRadii? = null,
-    cyberpunkCutSize: Dp = 8.dp,
+    cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
     includePipBoyBrackets: Boolean = false,
     includeCyberpunkCornerTicks: Boolean = false,
     artDecoDrawOuterPerimeter: Boolean = true,
@@ -799,7 +802,7 @@ fun Modifier.rememberChromeSurfaceFrame(
     cornerRadius: Dp? = null,
     bottomCornerRadius: Dp? = null,
     cornerRadii: SurfaceCornerRadii? = null,
-    cyberpunkCutSize: Dp = 8.dp,
+    cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
     includePipBoyBrackets: Boolean = false,
     includeCyberpunkCornerTicks: Boolean = false,
     artDecoDrawOuterPerimeter: Boolean = true,
@@ -1251,6 +1254,8 @@ data class ThemedTelemetryCardChromeSpec(
     val allowRuleBorderRouting: Boolean,
     val pipBoyBorderColor: Color?,
     val cyberpunkCardColors: CyberpunkTelemetryCardColors?,
+    val cyberpunkTickCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
+    val cyberpunkTickStrokeWidth: Dp = 1.dp,
 )
 
 /**
@@ -1281,7 +1286,16 @@ fun resolveThemedTelemetryCardChromeSpec(
         showBorder &&
         !isPipBoy &&
         !isCyberpunk
+    val effectiveHighContrast = highContrast || look.highContrast
     val resolvedBorderWidth = pack.borderWidth.coerceAtLeast(1.dp)
+    val cyberpunkTickCutSize = resolveChamferCutSize(
+        layout = pack,
+        role = if (useBadgeShape) ChamferSurfaceRole.BADGE else ChamferSurfaceRole.CARD,
+    )
+    val cyberpunkTickStrokeWidth = look.cornerTickStrokeWidth(
+        baseWidth = resolvedBorderWidth,
+        highContrast = effectiveHighContrast,
+    )
 
     val pipBoyBorderColor = if (isPipBoy) {
         resolvePipBoyTelemetryCardBorderColor(
@@ -1345,6 +1359,8 @@ fun resolveThemedTelemetryCardChromeSpec(
         allowRuleBorderRouting = isRuleCard,
         pipBoyBorderColor = pipBoyBorderColor,
         cyberpunkCardColors = cyberpunkCardColors,
+        cyberpunkTickCutSize = cyberpunkTickCutSize,
+        cyberpunkTickStrokeWidth = cyberpunkTickStrokeWidth,
     )
 }
 
@@ -1396,9 +1412,9 @@ fun ThemedTelemetryCard(
 
         chrome.cyberpunkCardColors != null -> modifier.cyberpunkCornerTicks(
             color = chrome.cyberpunkCardColors.tick,
-            cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
+            cutSize = chrome.cyberpunkTickCutSize,
             armLength = 6.dp,
-            strokeWidth = resolvedBorderWidth,
+            strokeWidth = chrome.cyberpunkTickStrokeWidth,
         )
 
         else -> modifier
