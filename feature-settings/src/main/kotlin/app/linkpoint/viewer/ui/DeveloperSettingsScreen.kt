@@ -562,6 +562,7 @@ fun DeveloperSettingsScreen(
                             .fillMaxWidth()
                             .testTag("dev_settings_perf_live_summary"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.padding(density.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
@@ -569,12 +570,12 @@ fun DeveloperSettingsScreen(
                             Text(
                                 text = viewerStringResource("settings_developer_settings_configured_render_profile", "Configured Render Profile"),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             Text(
                                 text = viewerStringResource("settings_developer_settings_v_sync_draw_m_objs", "V-Sync: %1\$s · Draw: %2\$sm / %3\$s objs · VRAM cap: %4\$sMB", vsyncMode.label, drawDistanceMeters.toInt(), maxDrawnObjects, vramBudgetMb),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             val onLabel = viewerStringResource("world_always_run_state_on", "On")
                             val offLabel = viewerStringResource("settings_cellular_data_saver_mode_off", "Off")
@@ -589,7 +590,7 @@ fun DeveloperSettingsScreen(
                                     preloadStats.totalMipsUpgraded,
                                 ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                         }
                     }
@@ -766,6 +767,7 @@ fun DeveloperSettingsScreen(
                     shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    val frostedCs = MaterialTheme.colorScheme
                     androidx.compose.foundation.layout.Row(
                         modifier = Modifier.padding(density.cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
@@ -780,7 +782,7 @@ fun DeveloperSettingsScreen(
                         Text(
                             text = viewerStringResource("settings_developer_settings_tip_while_in_the_3d", "Tip: While in the 3D World view, you can close the Performance Monitor Overlay directly from its header or re-enable it anytime here."),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                         )
                     }
                 }

@@ -1447,6 +1447,7 @@ private fun HudOverlayLayoutPreview(
             .fillMaxWidth()
             .semantics(mergeDescendants = true) { contentDescription = previewCd },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1487,7 +1488,7 @@ private fun HudOverlayLayoutPreview(
             drawHudOverlayFrame(
                 cornerStyle = previewStyle.cornerStyle,
                 path = shapePath,
-                color = cs.primary.copy(alpha = 0.09f),
+                color = contentCs.primary.copy(alpha = 0.09f),
                 topLeft = Offset(safeArea.left, safeArea.top),
                 size = Size(safeArea.width, safeArea.height),
                 cornerSizePx = safeAreaCornerPx,
@@ -1517,7 +1518,7 @@ private fun HudOverlayLayoutPreview(
                 when (indicator.kind) {
                     HudOverlayPreviewIndicatorKind.SOUND_RADAR -> {
                         drawRoundRect(
-                            color = cs.secondary.copy(alpha = 0.55f),
+                            color = contentCs.secondary.copy(alpha = 0.55f),
                             topLeft = Offset(indicator.left, indicator.top),
                             size = Size(indicator.width, indicator.height),
                             cornerRadius = CornerRadius(indicator.width * 0.5f, indicator.height * 0.5f),
@@ -1529,7 +1530,7 @@ private fun HudOverlayLayoutPreview(
                         drawHudOverlayFrame(
                             cornerStyle = previewStyle.cornerStyle,
                             path = shapePath,
-                            color = cs.primary.copy(alpha = 0.28f),
+                            color = contentCs.primary.copy(alpha = 0.28f),
                             topLeft = Offset(indicator.left, indicator.top),
                             size = Size(indicator.width, indicator.height),
                             cornerSizePx = blockCornerPx,
@@ -1537,7 +1538,7 @@ private fun HudOverlayLayoutPreview(
                         drawHudOverlayFrame(
                             cornerStyle = previewStyle.cornerStyle,
                             path = shapePath,
-                            color = cs.primary.copy(alpha = 0.65f),
+                            color = contentCs.primary.copy(alpha = 0.65f),
                             topLeft = Offset(indicator.left, indicator.top),
                             size = Size(indicator.width, indicator.height),
                             cornerSizePx = blockCornerPx,
@@ -1551,7 +1552,7 @@ private fun HudOverlayLayoutPreview(
                         drawHudOverlayFrame(
                             cornerStyle = previewStyle.cornerStyle,
                             path = shapePath,
-                            color = cs.outline.copy(alpha = 0.52f),
+                            color = contentCs.outline.copy(alpha = 0.52f),
                             topLeft = Offset(indicator.left, indicator.top),
                             size = Size(indicator.width, indicator.height),
                             cornerSizePx = blockCornerPx,
@@ -1576,30 +1577,30 @@ private fun HudOverlayLayoutPreview(
             )
             for (block in previewBlocks) {
                 val blockColor = when (block.clusterId) {
-                    Hud2dClusterId.TOP_ESSENTIALS -> cs.primary.copy(alpha = 0.88f)
+                    Hud2dClusterId.TOP_ESSENTIALS -> contentCs.primary.copy(alpha = 0.88f)
 
-                    Hud2dClusterId.PERF_LAG -> cs.outline.copy(alpha = 0.72f)
+                    Hud2dClusterId.PERF_LAG -> contentCs.outline.copy(alpha = 0.72f)
 
-                    Hud2dClusterId.MINIMAP -> cs.tertiary.copy(alpha = 0.85f)
+                    Hud2dClusterId.MINIMAP -> contentCs.tertiary.copy(alpha = 0.85f)
 
-                    Hud2dClusterId.CHAT_BAR -> cs.secondary.copy(alpha = 0.88f)
+                    Hud2dClusterId.CHAT_BAR -> contentCs.secondary.copy(alpha = 0.88f)
 
-                    Hud2dClusterId.MOVEMENT_PAD -> cs.primary.copy(alpha = 0.72f)
+                    Hud2dClusterId.MOVEMENT_PAD -> contentCs.primary.copy(alpha = 0.72f)
 
-                    Hud2dClusterId.ACTION_CLUSTER -> cs.tertiary.copy(alpha = 0.72f)
+                    Hud2dClusterId.ACTION_CLUSTER -> contentCs.tertiary.copy(alpha = 0.72f)
 
-                    Hud2dClusterId.DESKTOP_CAMERA_HUD -> cs.secondary.copy(alpha = 0.72f)
+                    Hud2dClusterId.DESKTOP_CAMERA_HUD -> contentCs.secondary.copy(alpha = 0.72f)
 
-                    Hud2dClusterId.MACRO_STRIP -> cs.secondary.copy(alpha = 0.78f)
+                    Hud2dClusterId.MACRO_STRIP -> contentCs.secondary.copy(alpha = 0.78f)
 
-                    Hud2dClusterId.VOICE_CAPTIONS -> cs.primary.copy(alpha = 0.78f)
+                    Hud2dClusterId.VOICE_CAPTIONS -> contentCs.primary.copy(alpha = 0.78f)
 
-                    Hud2dClusterId.HOP_ITINERARY -> cs.tertiary.copy(alpha = 0.78f)
+                    Hud2dClusterId.HOP_ITINERARY -> contentCs.tertiary.copy(alpha = 0.78f)
 
                     null -> if (block.toolbarDockEdge == HudToolbarDockEdge.RIGHT) {
-                        cs.tertiary.copy(alpha = 0.68f)
+                        contentCs.tertiary.copy(alpha = 0.68f)
                     } else {
-                        cs.primary.copy(alpha = 0.68f)
+                        contentCs.primary.copy(alpha = 0.68f)
                     }
                 }
                 if (block.isCircular) {

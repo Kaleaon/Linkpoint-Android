@@ -413,7 +413,6 @@ private fun HudToolbarActiveActionRow(
     onMoveDown: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val label = stringResource(spec.labelRes)
@@ -424,6 +423,7 @@ private fun HudToolbarActiveActionRow(
             .fillMaxWidth()
             .testTag("hud_toolbar_active_row_${spec.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -443,14 +443,14 @@ private fun HudToolbarActiveActionRow(
                 Icon(
                     imageVector = spec.icon,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

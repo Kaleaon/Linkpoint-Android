@@ -140,15 +140,16 @@ fun CrashDetectedDialog(
         paneTitleText = viewerStringResource("shell_bug_report_previous_crash_pane_title", "Previous crash detected"),
         modifier = Modifier.testTag("crash_detected_dialog"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = report.title,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = cs.onSurface,
+            color = contentCs.onSurface,
         )
         Text(
             text = viewerStringResource("shell_bug_report_linkpoint_crashed_during_your_previous", "Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically."),
             style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
         )
         ThemedTextField(
             value = notes,
@@ -176,7 +177,7 @@ fun CrashDetectedDialog(
         if (showTrace) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLowest,
+                containerColor = contentCs.surfaceContainerLowest,
                 shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -185,7 +186,7 @@ fun CrashDetectedDialog(
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     ),
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                 )
             }
@@ -200,7 +201,7 @@ fun CrashDetectedDialog(
             Text(
                 text = viewerStringResource("shell_bug_report_included_diagnostics", "Included diagnostics: %1\$s", crashAttachments),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
+                color = contentCs.primary,
                 modifier = Modifier.testTag("crash_dialog_attachments_info"),
             )
         }
@@ -222,8 +223,8 @@ fun CrashDetectedDialog(
                 )
             },
             colors = ButtonDefaults.buttonColors(
-                containerColor = cs.error,
-                contentColor = cs.onError,
+                containerColor = contentCs.error,
+                contentColor = contentCs.onError,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -250,8 +251,8 @@ fun CrashDetectedDialog(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.secondary,
-                    contentColor = cs.onSecondary,
+                    containerColor = contentCs.secondary,
+                    contentColor = contentCs.onSecondary,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -824,12 +825,13 @@ fun BugReportCard(
             scrollableBody = true,
             maxWidth = 560.dp,
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Text(
                 text = detailBody,
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontFamily = LocalLinkpointLook.current.monoFontFamily,
                 ),
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
         }
     }
@@ -932,6 +934,7 @@ fun BugReportCard(
                             .fillMaxWidth()
                             .testTag("bug_card_snapshot_preview_${report.fingerprint}"),
                     ) {
+                        val frostedCs = MaterialTheme.colorScheme
                         if (previewBmp != null) {
                             Image(
                                 bitmap = previewBmp,
@@ -955,7 +958,7 @@ fun BugReportCard(
                                 Icon(
                                     imageVector = LinkpointIcons.Media.CameraSnapshot,
                                     contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
+                                    tint = frostedCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -1414,6 +1417,7 @@ private fun TelemetryMetricTile(
         containerColor = cs.surfaceContainerLow,
         modifier = modifier,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
@@ -1421,7 +1425,7 @@ private fun TelemetryMetricTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1445,7 +1449,7 @@ private fun TelemetryMetricTile(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = look.monoFontFamily,
                         ),
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1467,7 +1471,7 @@ private fun TelemetryMetricTile(
             Text(
                 text = targetCaption,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

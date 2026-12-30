@@ -809,6 +809,7 @@ private fun ShoulderButtonHotspot(
             )
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(modifier = Modifier.fillMaxWidth()) {
             if (analogPull > 0.02f) {
                 Box(
@@ -821,7 +822,7 @@ private fun ShoulderButtonHotspot(
                         modifier = Modifier
                             .fillMaxWidth(analogPull.coerceIn(0f, 1f))
                             .height(4.dp)
-                            .background(cs.primary),
+                            .background(contentCs.primary),
                     )
                 }
             }
@@ -837,7 +838,7 @@ private fun ShoulderButtonHotspot(
                     text = spec.shortGlyph,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (pressed) cs.onPrimary else cs.primary,
+                    color = if (pressed) contentCs.onPrimary else contentCs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1140,6 +1141,7 @@ private fun AnalogStickCard(
         containerColor = cs.surfaceContainer,
         borderColor = if (stickActive) cs.primary else null,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1162,9 +1164,9 @@ private fun AnalogStickCard(
                     add(viewerStringResource("settings_controller_stick_deflection_down", "down %1\$d%%", quantizedY))
                 }
             }.takeIf { it.isNotEmpty() }?.joinToString(", ")
-            val socketBg = cs.surfaceContainerHighest
-            val ringStroke = if (stickActive) cs.primary else cs.outline
-            val puckColor = if (stickActive || clickPressed) cs.primary else cs.secondary
+            val socketBg = contentCs.surfaceContainerHighest
+            val ringStroke = if (stickActive) contentCs.primary else contentCs.outline
+            val puckColor = if (stickActive || clickPressed) contentCs.primary else contentCs.secondary
             Canvas(
                 modifier = Modifier
                     .size(44.dp)
@@ -1196,14 +1198,14 @@ private fun AnalogStickCard(
                     text = stickTitle,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = roleLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

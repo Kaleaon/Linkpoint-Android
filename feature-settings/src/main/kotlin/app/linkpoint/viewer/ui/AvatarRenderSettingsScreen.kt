@@ -261,6 +261,7 @@ fun AvatarRenderSettingsScreen(
                             .fillMaxWidth()
                             .testTag("avatar_render_footer"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -286,7 +287,7 @@ fun AvatarRenderSettingsScreen(
                                         AvatarOverrideCodec.MAX_AVATAR_OVERRIDES,
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -303,7 +304,7 @@ fun AvatarRenderSettingsScreen(
                                 ) {
                                     Text(
                                         text = viewerStringResource("avatar_render_settings_clear_all", "Clear All"),
-                                        color = if (allRows.isNotEmpty()) cs.error else cs.onSurfaceVariant,
+                                        color = if (allRows.isNotEmpty()) contentCs.error else contentCs.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -622,12 +623,12 @@ private fun AvatarRenderOverrideCard(
     currentOverride: AvatarRenderOverride,
     onSelectOverride: (AvatarRenderOverride) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("avatar_render_row_$avatarId"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
@@ -637,14 +638,14 @@ private fun AvatarRenderOverrideCard(
                 Text(
                     text = displayName,
                     style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = metadata,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

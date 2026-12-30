@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
@@ -601,6 +603,7 @@ fun ColumnScope.LoginStartLocationSection(
                 .testTag("login_start_selector"),
         )
         ThemedExposedDropdownMenu(expanded = startMenu, onDismissRequest = { onStartMenuChange(false) }) {
+            val contentCs = MaterialTheme.colorScheme
             val isLastSelected = startSelectionKind == StartSelectionKind.LAST
             ThemedDropdownMenuItem(
                 selected = isLastSelected,
@@ -608,13 +611,13 @@ fun ColumnScope.LoginStartLocationSection(
                     Icon(
                         imageVector = LinkpointIcons.Nav.History,
                         contentDescription = null,
-                        tint = if (isLastSelected) cs.primary else cs.onSurfaceVariant,
+                        tint = if (isLastSelected) contentCs.primary else contentCs.onSurfaceVariant,
                     )
                 },
                 text = {
                     Text(
                         text = viewerStringResource("shell_login_last_location", "Last location"),
-                        color = if (isLastSelected) cs.primary else cs.onSurface,
+                        color = if (isLastSelected) contentCs.primary else contentCs.onSurface,
                     )
                 },
                 trailingIcon = if (isLastSelected) {
@@ -622,7 +625,7 @@ fun ColumnScope.LoginStartLocationSection(
                         Icon(
                             imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -631,7 +634,7 @@ fun ColumnScope.LoginStartLocationSection(
                 },
                 onClick = { onSelectPresetStart("last") },
                 modifier = Modifier
-                    .background(if (isLastSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
+                    .background(if (isLastSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                     .testTag("login_start_option_last"),
             )
             val isHomeSelected = startSelectionKind == StartSelectionKind.HOME
@@ -641,13 +644,13 @@ fun ColumnScope.LoginStartLocationSection(
                     Icon(
                         imageVector = LinkpointIcons.Nav.Home,
                         contentDescription = null,
-                        tint = if (isHomeSelected) cs.primary else cs.onSurfaceVariant,
+                        tint = if (isHomeSelected) contentCs.primary else contentCs.onSurfaceVariant,
                     )
                 },
                 text = {
                     Text(
                         text = viewerStringResource("shell_login_home", "Home"),
-                        color = if (isHomeSelected) cs.primary else cs.onSurface,
+                        color = if (isHomeSelected) contentCs.primary else contentCs.onSurface,
                     )
                 },
                 trailingIcon = if (isHomeSelected) {
@@ -655,7 +658,7 @@ fun ColumnScope.LoginStartLocationSection(
                         Icon(
                             imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -664,7 +667,7 @@ fun ColumnScope.LoginStartLocationSection(
                 },
                 onClick = { onSelectPresetStart("home") },
                 modifier = Modifier
-                    .background(if (isHomeSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
+                    .background(if (isHomeSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                     .testTag("login_start_option_home"),
             )
             if (favoriteOptions.isNotEmpty()) {
@@ -672,7 +675,7 @@ fun ColumnScope.LoginStartLocationSection(
                 Text(
                     text = viewerStringResource("shell_login_start_favorites", "Favorites").uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("login_start_section_favorites"),
@@ -688,7 +691,7 @@ fun ColumnScope.LoginStartLocationSection(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Favorite,
                                 contentDescription = null,
-                                tint = if (isSelected) cs.primary else cs.tertiary,
+                                tint = if (isSelected) contentCs.primary else contentCs.tertiary,
                             )
                         },
                         text = {
@@ -697,14 +700,14 @@ fun ColumnScope.LoginStartLocationSection(
                                     text = fav.title,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                    color = if (isSelected) cs.primary else cs.onSurface,
+                                    color = if (isSelected) contentCs.primary else contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = fav.subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                                    color = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -715,7 +718,7 @@ fun ColumnScope.LoginStartLocationSection(
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Confirm,
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = contentCs.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -724,7 +727,7 @@ fun ColumnScope.LoginStartLocationSection(
                         },
                         onClick = { onSelectFavorite(fav) },
                         modifier = Modifier
-                            .background(if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
+                            .background(if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                             .testTag("login_start_favorite_$index"),
                     )
                 }
@@ -734,7 +737,7 @@ fun ColumnScope.LoginStartLocationSection(
                 Text(
                     text = viewerStringResource("shell_login_start_recent_locations", "Recent locations").uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("login_start_section_recent"),
@@ -750,7 +753,7 @@ fun ColumnScope.LoginStartLocationSection(
                             Icon(
                                 imageVector = LinkpointIcons.Status.PresenceAway,
                                 contentDescription = null,
-                                tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                tint = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                             )
                         },
                         text = {
@@ -759,14 +762,14 @@ fun ColumnScope.LoginStartLocationSection(
                                     text = recent.title,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                    color = if (isSelected) cs.primary else cs.onSurface,
+                                    color = if (isSelected) contentCs.primary else contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = recent.subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                                    color = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -777,7 +780,7 @@ fun ColumnScope.LoginStartLocationSection(
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Confirm,
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = contentCs.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -786,7 +789,7 @@ fun ColumnScope.LoginStartLocationSection(
                         },
                         onClick = { onSelectRecent(recent) },
                         modifier = Modifier
-                            .background(if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
+                            .background(if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else Color.Transparent)
                             .testTag("login_start_recent_$index"),
                     )
                 }
@@ -798,13 +801,13 @@ fun ColumnScope.LoginStartLocationSection(
                     Icon(
                         imageVector = LinkpointIcons.World.Compass,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                     )
                 },
                 text = {
                     Text(
                         text = viewerStringResource("shell_login_custom_region_or_slurl", "Custom region or SLurl…"),
-                        color = cs.primary,
+                        color = contentCs.primary,
                     )
                 },
                 onClick = onSelectCustomMode,

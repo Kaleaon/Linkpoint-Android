@@ -259,13 +259,14 @@ private fun SharedSessionAwareCacheClearDialog(
             onInvoke = onDismiss,
         ),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
         )
         ThemedSurface(
-            containerColor = cs.themedSurfaceTint(lp.warn, alpha = 0.14f),
+            containerColor = contentCs.themedSurfaceTint(lp.warn, alpha = 0.14f),
             border = look.borderStroke(color = lp.warn, width = look.controlBorderWidth),
             contentPadding = PaddingValues(densityTokens.sectionSpacing),
             modifier = Modifier
@@ -287,7 +288,7 @@ private fun SharedSessionAwareCacheClearDialog(
                 Text(
                     text = viewerStringResource("settings_cache_live_session_warning", "You are currently connected. Clearing cache while signed in leaves active scene objects and inventory in memory until you relog."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
             }
         }
@@ -301,7 +302,7 @@ private fun SharedSessionAwareCacheClearDialog(
                 onClick = onConfirmAndRelog,
                 variant = ThemedButtonVariant.PRIMARY,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
+                    containerColor = contentCs.error,
                     contentColor = destructiveContent,
                 ),
                 modifier = Modifier

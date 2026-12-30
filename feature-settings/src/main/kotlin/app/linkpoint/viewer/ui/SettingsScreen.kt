@@ -1126,10 +1126,11 @@ fun SettingsScreen(
                                         ThemedCard(
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
+                                            val contentCs = MaterialTheme.colorScheme
                                             Text(
                                                 text = viewerStringResource("shell_more_controller_l_stick_move_r", "Controller: L-Stick Move · R-Stick Camera · Jump %1\$s · Fly %2\$s", jumpPad, flyPad),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = cs.onSurfaceVariant,
+                                                color = contentCs.onSurfaceVariant,
                                             )
                                         }
                                         ThemedButton(

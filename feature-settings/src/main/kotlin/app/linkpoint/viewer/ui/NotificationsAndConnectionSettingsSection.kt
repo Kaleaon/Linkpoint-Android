@@ -211,10 +211,11 @@ fun FriendPresenceAlertsSubsection(
                 .themedEnabledState(localChatEnabled)
                 .testTag("${testTagPrefix}_local_chat_preview"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Text(
                 text = viewerStringResource("friend_presence_local_chat_preview", "System: Aria Linden is now online"),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             )
         }
@@ -715,6 +716,7 @@ fun ConnectionSettingsPanel(
                     shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Text(
                         text = if (dataSaverActive) {
                             viewerStringResource("settings_cellular_data_saver_badge_active", "Active")
@@ -722,7 +724,7 @@ fun ConnectionSettingsPanel(
                             viewerStringResource("settings_cellular_data_saver_badge_standby", "Standby")
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (dataSaverActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        color = if (dataSaverActive) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     )
                 }
