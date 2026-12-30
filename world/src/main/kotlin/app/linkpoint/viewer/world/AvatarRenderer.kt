@@ -274,6 +274,8 @@ internal class AvatarRenderer(
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
+        maxAvatarDistanceMeters: Float? = null,
+        isolatedLocalId: Long? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -305,6 +307,8 @@ internal class AvatarRenderer(
         animeshCullRadiusLookup = animeshCullRadiusLookup,
         deviceTier = deviceTier,
         secondaryVisibility = secondaryVisibility,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+        isolatedLocalId = isolatedLocalId,
     )
 
     fun updatePoses(
@@ -339,6 +343,8 @@ internal class AvatarRenderer(
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
+        maxAvatarDistanceMeters: Float? = null,
+        isolatedLocalId: Long? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -371,6 +377,8 @@ internal class AvatarRenderer(
         animeshCullRadiusLookup = animeshCullRadiusLookup,
         deviceTier = deviceTier,
         secondaryVisibility = secondaryVisibility,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+        isolatedLocalId = isolatedLocalId,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)

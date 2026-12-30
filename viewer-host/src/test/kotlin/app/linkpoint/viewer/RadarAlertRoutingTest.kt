@@ -43,7 +43,7 @@ class RadarAlertRoutingTest {
 
         val classification = AlertEventClassifier.classifyRadarPresence(event)
 
-        assertEquals(UiSoundEffect.ALERT, classification.soundEffect)
+        assertEquals(UiSoundEffect.RADAR_ALERT, classification.soundEffect)
         assertEquals(AlertBackgroundChannel.RADAR_ALERTS, classification.backgroundChannel)
         assertEquals(UiSoundCooldownBucket.RADAR_ALERT, classification.cooldownBucket)
         assertEquals(avatarId, classification.senderId)
@@ -163,7 +163,7 @@ class RadarAlertRoutingTest {
         )
         radarEvents.emit(event)
         runCurrent()
-        assertEquals(listOf(UiSoundEffect.ALERT to AlertBackgroundChannel.RADAR_ALERTS), played)
+        assertEquals(listOf(UiSoundEffect.RADAR_ALERT to AlertBackgroundChannel.RADAR_ALERTS), played)
 
         allowSound = false
         radarEvents.emit(event.copy(timestampMs = 2_000L))

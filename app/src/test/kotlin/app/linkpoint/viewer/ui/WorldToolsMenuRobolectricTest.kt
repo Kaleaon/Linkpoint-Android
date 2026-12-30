@@ -133,12 +133,14 @@ class WorldToolsMenuRobolectricTest {
         )) {
             assertInCategory("world_tools_category_diagnostics", tag)
         }
+        // MCP-agent and diagnostics-more pills live in the collapsed More section.
+        expandCategoryAccordion("world_tools_accordion_more")
         val _ = composeRule.onNodeWithTag("world_mcp_agent_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_diagnostics_more_chip").assertExists()
     }
 
     @Test
-    fun developerDiagnosticsChipsHiddenWhenDeveloperModeOff() {
+    fun developerMorePillsHiddenWhenDeveloperModeOff() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
@@ -147,28 +149,19 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
-        // Entire Diagnostics category, all 9 diagnostic chips, and diagnostic More pills stay hidden.
-        composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertDoesNotExist()
-        composeRule.onNodeWithTag("world_tools_category_diagnostics").assertDoesNotExist()
-        for (tag in listOf(
-            "world_lag_meter_toggle_chip",
-            "world_stats_toggle_chip",
-            "world_cache_assets_chip",
-            "world_tools_complexity_xray_chip",
-            "world_tools_parcel_budget_chip",
-            "world_tools_object_budget_xray_chip",
-            "world_animation_explorer_chip",
-            "world_script_debug_tools_chip",
-            "world_inspect_3d_button",
-            "world_mcp_agent_chip",
-            "world_diagnostics_more_chip",
-        )) {
-            composeRule.onNodeWithTag(tag).assertDoesNotExist()
-        }
+        // The Diagnostics category stays visible for everyone; only the
+        // MCP-agent and diagnostics-more pills gate on developerMode.
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertExists()
+        composeRule.onNodeWithTag("world_mcp_agent_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_diagnostics_more_chip").assertDoesNotExist()
         // Expand accordions to verify user-facing tools and More deep links remain visible when Developer Mode is off.
         expandCategoryAccordion("world_tools_accordion_avatar_appearance")
         expandCategoryAccordion("world_tools_accordion_navigation_world")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
         expandCategoryAccordion("world_tools_accordion_more")
+        val _ = composeRule.onNodeWithTag("world_lag_meter_toggle_chip").assertExists()
+        composeRule.onNodeWithTag("world_mcp_agent_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_diagnostics_more_chip").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_avatar_health_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_quick_routines_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip").assertExists()

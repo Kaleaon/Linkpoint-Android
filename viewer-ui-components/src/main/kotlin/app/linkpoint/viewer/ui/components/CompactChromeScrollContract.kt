@@ -248,7 +248,7 @@ fun Modifier.viewportBoundedAspectRatio(
  * Portrait phones and tablets remain full-width (or [widthFraction]) at their natural [aspectRatio].
  */
 @Composable
-internal fun ViewportBoundedPreviewContainer(
+fun ViewportBoundedPreviewContainer(
     aspectRatio: Float,
     compactHeightFraction: Float,
     modifier: Modifier = Modifier,
@@ -376,7 +376,7 @@ internal fun resolveAdaptiveGridMinCellSize(
  * `effectiveFontScale` so adaptive grids collapse to fewer columns as text grows.
  */
 @Composable
-internal fun adaptiveGridMinCellSize(baseMinSize: Dp): Dp = resolveAdaptiveGridMinCellSize(
+fun adaptiveGridMinCellSize(baseMinSize: Dp): Dp = resolveAdaptiveGridMinCellSize(
     baseMinSize = baseMinSize,
     effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
 )

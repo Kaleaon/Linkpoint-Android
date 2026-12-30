@@ -1139,7 +1139,7 @@ internal fun WorldChatBarBanners(
     commandError?.let { err ->
         ThemedSurface(
             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-            shape = MaterialTheme.shapes.small,
+            shape = LocalLinkpointLook.current.tileShape,
             containerColor = cs.errorContainer,
             contentColor = cs.onErrorContainer,
             modifier = Modifier

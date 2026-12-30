@@ -46,7 +46,6 @@ internal fun LandmarkDestinationFolderPicker(
             role = ThemedSurfaceRole.CARD,
             shape = LocalLinkpointLook.current.tileShape,
             color = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)

@@ -272,8 +272,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLowest,
-                borderColor = cs.outlineVariant,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.fillMaxWidth().testTag("mesh_diag_summary_box"),
             ) {
                 Column(
@@ -552,7 +551,7 @@ private fun MeshAssetReportRow(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
         borderColor = borderColor,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mesh_diag_asset_${report.assetId}"),

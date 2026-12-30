@@ -170,6 +170,29 @@ internal fun resolveGlesSunShadowPrograms(
 }
 
 /**
+ * Pure-Kotlin helper resolving effective OpenGL ES Adaptive Exposure state from the shared
+ * [FilamentRenderPolicy.resolveAdaptiveExposureEnabled] policy, combining ES 3.0+ pipeline
+ * availability, Battery Saver, thermal throttling, [RenderTierPolicy.capOptionalPostFx],
+ * GPU overload, and adaptive governor optional post-FX allowance.
+ */
+internal fun resolveGlesAdaptiveExposureEnabled(
+    requestedEnabled: Boolean,
+    isEs3: Boolean,
+    batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
+    deviceTier: DeviceTier,
+    allowOptionalPostFx: Boolean = true,
+    gpuOverloaded: Boolean = false,
+): Boolean = FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
+    requestedEnabled = requestedEnabled,
+    es3Supported = isEs3,
+    batterySaverEnabled = batterySaverEnabled,
+    thermalThrottling = thermalThrottling,
+    capOptionalPostFx = RenderTierPolicy.forTier(deviceTier).capOptionalPostFx,
+    allowOptionalPostFx = allowOptionalPostFx && !gpuOverloaded,
+)
+
+/**
  * Pure-Kotlin helper synchronizing the shared [BounceLight] and [AdaptiveExposure] controllers
  * onto OpenGL ES [Lighting.ambient] and returning the quantized EV offset for [GlesPostBloomPass].
  * Mirrors Filament's `WorldRenderer.syncEnvironment()` so both backends respond identically to

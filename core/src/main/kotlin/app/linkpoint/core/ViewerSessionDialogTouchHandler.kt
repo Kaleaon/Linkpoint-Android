@@ -98,9 +98,9 @@ internal fun ViewerSession.beginTouchObjectImpl(
 ): Boolean {
     requireConnected()
     if (!checkTouchAllowed(localId, position)) return false
+    val objectId = scene.get(localId)?.fullId ?: Messages.NULL_UUID
     val previous = synchronized(touchGrabLock) {
         val prev = activeTouchGrab
-        val objectId = scene.get(localId)?.fullId ?: Messages.NULL_UUID
         activeTouchGrab = ActiveTouchGrab(
             localId = localId,
             objectId = objectId,
@@ -131,6 +131,13 @@ internal fun ViewerSession.beginTouchObjectImpl(
         )
     }
     c.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
+    if (objectId != Messages.NULL_UUID) {
+        val _ = setPointAtTargetImpl(
+            targetId = objectId,
+            targetOffset = position,
+            pointAtType = app.linkpoint.core.net.PointAtTargetType.GRAB,
+        )
+    }
     return true
 }
 
@@ -209,6 +216,13 @@ internal fun ViewerSession.updateTouchObjectImpl(
             binormal = binormal,
         ),
     )
+    if (updateInfo.first != Messages.NULL_UUID) {
+        val _ = setPointAtTargetImpl(
+            targetId = updateInfo.first,
+            targetOffset = position,
+            pointAtType = app.linkpoint.core.net.PointAtTargetType.GRAB,
+        )
+    }
     return true
 }
 
@@ -244,6 +258,7 @@ internal fun ViewerSession.releaseActiveTouchGrab() {
             grab.binormal,
         ),
     )
+    val _ = clearPointAtTargetImpl()
 }
 
 /**
@@ -267,6 +282,7 @@ internal fun ViewerSession.endTouchObjectImpl(
     if (isRecycledTouchGrab(grab)) return false
     val c = circuit ?: return false
     c.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
+    val _ = clearPointAtTargetImpl()
     return true
 }
 

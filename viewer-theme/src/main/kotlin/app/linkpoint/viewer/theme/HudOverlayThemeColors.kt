@@ -277,3 +277,172 @@ fun ColorScheme.hudOverlayBorderColor(
     }
     return clamped.copy(alpha = 1f)
 }
+
+/**
+ * Contrast-verified dual-tone stroke and halo pair for 3D and AR viewport overlays.
+ *
+ * Drawing [halo] behind [stroke] guarantees at least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`,
+ * or [ColorContrast.WCAG_HIGH_CONTRAST_CHROME] `4.5:1` in High-Contrast mode) between the
+ * composited stroke and halo, and for the pair against both `#000000` and `#FFFFFF` scenes.
+ */
+@Immutable
+data class ViewportDualToneStrokeColors(
+    val stroke: Color,
+    val halo: Color,
+)
+
+/**
+ * Resolves a luminance-opposing dual-tone ([strokeColor], halo) pair for 3D and AR viewport
+ * guides, dividers, reticles, and crop frames so the composited geometry meets at least
+ * [ColorContrast.chromeFloor] (`3.0:1` standard, `4.5:1` High-Contrast) over both
+ * [ColorContrast.BLACK] and [ColorContrast.WHITE] scenes.
+ *
+ * Preserves [preferredHalo] (or [alternateHalo]) when it already meets the active chrome floor
+ * against opaque [strokeColor]; otherwise selects a contrasting luminance-opposing halo via
+ * [ColorContrast.bestOnColor] or [ColorContrast.highestContrastAnchor]. Escalates translucent
+ * halo/stroke alpha minimally toward `1.0f` only when composited contrast over `#000000` or
+ * `#FFFFFF` falls below the active floor.
+ */
+fun resolveViewportDualToneStrokeColors(
+    strokeColor: Color,
+    preferredHalo: Color = Color.Unspecified,
+    alternateHalo: Color? = null,
+    highContrast: Boolean = false,
+    preferredHaloAlpha: Float = 1f,
+    preferredStrokeAlpha: Float = strokeColor.alpha,
+): ViewportDualToneStrokeColors {
+    if (strokeColor == Color.Unspecified || strokeColor == Color.Transparent) {
+        return ViewportDualToneStrokeColors(stroke = strokeColor, halo = Color.Transparent)
+    }
+    val minRatio = ColorContrast.chromeFloor(highContrast)
+    val opaqueStroke = strokeColor.copy(alpha = 1f)
+    var opaqueHalo = if (preferredHalo != Color.Unspecified) {
+        ColorContrast.bestOnColor(
+            container = opaqueStroke,
+            preferred = preferredHalo,
+            alternate = alternateHalo,
+            minRatio = minRatio,
+        )
+    } else {
+        ColorContrast.highestContrastAnchor(opaqueStroke)
+    }
+
+    fun passesDualLayer(strokeCandidate: Color, haloCandidate: Color): Boolean {
+        val blackHalo = ColorContrast.compositeOver(haloCandidate, ColorContrast.BLACK)
+        val blackStroke = ColorContrast.compositeOver(strokeCandidate, blackHalo)
+        val blackFgVsHalo = ColorContrast.contrastRatio(blackStroke, blackHalo)
+        val blackBest = maxOf(
+            ColorContrast.contrastRatio(blackStroke, ColorContrast.BLACK),
+            ColorContrast.contrastRatio(blackHalo, ColorContrast.BLACK),
+        )
+        if (blackFgVsHalo < minRatio || blackBest < minRatio) return false
+
+        val whiteHalo = ColorContrast.compositeOver(haloCandidate, ColorContrast.WHITE)
+        val whiteStroke = ColorContrast.compositeOver(strokeCandidate, whiteHalo)
+        val whiteFgVsHalo = ColorContrast.contrastRatio(whiteStroke, whiteHalo)
+        val whiteBest = maxOf(
+            ColorContrast.contrastRatio(whiteStroke, ColorContrast.WHITE),
+            ColorContrast.contrastRatio(whiteHalo, ColorContrast.WHITE),
+        )
+        return whiteFgVsHalo >= minRatio && whiteBest >= minRatio
+    }
+
+    if (!passesDualLayer(opaqueStroke, opaqueHalo)) {
+        opaqueHalo = ColorContrast.highestContrastAnchor(opaqueStroke)
+    }
+
+    val reqHaloAlpha = if (highContrast) 1f else preferredHaloAlpha.coerceIn(0f, 1f)
+    val reqStrokeAlpha = if (highContrast) 1f else preferredStrokeAlpha.coerceIn(0f, 1f)
+    val initialStroke = opaqueStroke.copy(alpha = reqStrokeAlpha)
+    val initialHalo = opaqueHalo.copy(alpha = reqHaloAlpha)
+    if (passesDualLayer(initialStroke, initialHalo)) {
+        return ViewportDualToneStrokeColors(stroke = initialStroke, halo = initialHalo)
+    }
+
+    if (reqHaloAlpha < 1f && passesDualLayer(initialStroke, opaqueHalo)) {
+        var lo = reqHaloAlpha
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            if (passesDualLayer(initialStroke, opaqueHalo.copy(alpha = mid))) hi = mid else lo = mid
+        }
+        return ViewportDualToneStrokeColors(
+            stroke = initialStroke,
+            halo = opaqueHalo.copy(alpha = hi),
+        )
+    }
+
+    if (reqStrokeAlpha < 1f && passesDualLayer(opaqueStroke, opaqueHalo)) {
+        var lo = reqStrokeAlpha
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            if (passesDualLayer(opaqueStroke.copy(alpha = mid), opaqueHalo)) hi = mid else lo = mid
+        }
+        return ViewportDualToneStrokeColors(
+            stroke = opaqueStroke.copy(alpha = hi),
+            halo = opaqueHalo,
+        )
+    }
+
+    return ViewportDualToneStrokeColors(stroke = opaqueStroke, halo = opaqueHalo)
+}
+
+/**
+ * Convenience [ColorScheme] overload of [resolveViewportDualToneStrokeColors] that prefers
+ * [LinkpointColors.reticleHalo] (falling back to [ColorScheme.onSurface]) and propagates
+ * [ResolvedLook.highContrast].
+ */
+@JvmOverloads
+fun ColorScheme.viewportDualToneStrokeColors(
+    strokeColor: Color,
+    look: ResolvedLook,
+    extra: LinkpointColors? = null,
+    preferredHaloAlpha: Float = 1f,
+    preferredStrokeAlpha: Float = strokeColor.alpha,
+): ViewportDualToneStrokeColors = resolveViewportDualToneStrokeColors(
+    strokeColor = strokeColor,
+    preferredHalo = extra?.reticleHalo ?: Color.Unspecified,
+    alternateHalo = onSurface,
+    highContrast = look.highContrast,
+    preferredHaloAlpha = preferredHaloAlpha,
+    preferredStrokeAlpha = preferredStrokeAlpha,
+)
+
+/**
+ * Returns a contrast-verified foreground color (`>= 4.5:1` WCAG 2.1 AA, or `>= 7.0:1` when
+ * [ResolvedLook.highContrast] is `true`) for floating 3D HUD overlay text, badges, and icons
+ * over [surfaceBackground] composited against `#000000` and `#FFFFFF` scenes.
+ *
+ * Preserves [baseColor] untouched when it already satisfies [ColorContrast.textFloor] across the
+ * full composited backdrop envelope; otherwise clamps lightness while preserving hue identity
+ * (for example clamping `lp.warn` on `hudOverlaySurface`).
+ */
+@JvmOverloads
+fun ColorScheme.hudOverlayContentColor(
+    look: ResolvedLook,
+    baseColor: Color = onSurface,
+    surfaceBackground: Color = Color.Unspecified,
+    glassEnabled: Boolean = true,
+): Color {
+    val effectiveSurface = if (surfaceBackground == Color.Unspecified) {
+        hudOverlaySurface(look, glassEnabled = glassEnabled)
+    } else if (!glassEnabled) {
+        surfaceBackground.copy(alpha = 1f)
+    } else {
+        surfaceBackground
+    }
+    val backgrounds = if (effectiveSurface.alpha >= 1f) {
+        listOf(effectiveSurface.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(effectiveSurface, ColorContrast.BLACK),
+            ColorContrast.compositeOver(effectiveSurface, ColorContrast.WHITE),
+        )
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = baseColor,
+        backgrounds = backgrounds,
+        minRatio = ColorContrast.textFloor(look.highContrast),
+    )
+}
