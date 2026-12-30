@@ -7512,6 +7512,23 @@ class LookTokenAndControlContractTest {
             assertNull("$tag Metro ThemedCard with SolidColor border must omit 4-sided border", cardWithSolidBorder.surfaceBorder)
 
             for (flatRole in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
+                val (restingStyle, restingPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = flatRole,
+                    useDefaultBorder = true,
+                )
+                val directRestingStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = flatRole,
+                    useDefaultBorder = true,
+                )
+                assertNull("$tag Metro $flatRole resting style.border must be null", restingStyle.border)
+                assertNull("$tag Metro $flatRole resting surfaceBorder must be null", restingPolicy.surfaceBorder)
+                assertNull("$tag Metro $flatRole direct resting style.border must be null", directRestingStyle.border)
+
                 val (policyColorStyle, policyColorBackdrop) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = cs,
@@ -7542,12 +7559,12 @@ class LookTokenAndControlContractTest {
                     border = solidBorder,
                     useDefaultBorder = true,
                 )
-                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) style.border", policyColorStyle.border)
-                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) surfaceBorder", policyColorBackdrop.surfaceBorder)
-                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(border) style.border", policySolidStyle.border)
-                assertNull("$tag Metro $flatRole resolveThemedSurfacePolicy(border) surfaceBorder", policySolidBackdrop.surfaceBorder)
-                assertNull("$tag Metro $flatRole resolveThemedSurfaceStyle(borderColor) border", directColorStyle.border)
-                assertNull("$tag Metro $flatRole resolveThemedSurfaceStyle(border) border", directSolidStyle.border)
+                assertNotNull("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) style.border", policyColorStyle.border)
+                assertEquals("$tag Metro $flatRole resolveThemedSurfacePolicy(borderColor) surfaceBorder", policyColorStyle.border, policyColorBackdrop.surfaceBorder)
+                assertNotNull("$tag Metro $flatRole resolveThemedSurfacePolicy(border) style.border", policySolidStyle.border)
+                assertEquals("$tag Metro $flatRole resolveThemedSurfacePolicy(border) surfaceBorder", policySolidStyle.border, policySolidBackdrop.surfaceBorder)
+                assertNotNull("$tag Metro $flatRole resolveThemedSurfaceStyle(borderColor) border", directColorStyle.border)
+                assertNotNull("$tag Metro $flatRole resolveThemedSurfaceStyle(border) border", directSolidStyle.border)
 
                 // Opt-out flags preserve explicit borders on CARD and TILE
                 val (_, noDefaultBorderPolicy) = resolveThemedSurfacePolicy(
@@ -7930,66 +7947,80 @@ class LookTokenAndControlContractTest {
                 cardOptOutRouting.surfaceBorder,
             )
 
-            // 2. resolveThemedSurfacePolicy & resolveThemedSurfaceStyle suppress CARD and TILE, preserve BADGE and PANEL
-            for (suppressedRole in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
+            // 2. resolveThemedSurfacePolicy & resolveThemedSurfaceStyle keep resting CARD/TILE borderless
+            //    while preserving explicit caller borders (contrast-clamped) across CARD, TILE, BADGE, and PANEL
+            for (flatRole in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
+                val (restingStyle, restingPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    role = flatRole,
+                )
+                assertNull("$tag Metro $flatRole resting style border must be null", restingStyle.border)
+                assertNull("$tag Metro $flatRole resting policy surfaceBorder must be null", restingPolicy.surfaceBorder)
+
                 val (solidStyle, solidPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
-                    role = suppressedRole,
+                    role = flatRole,
                     border = solidBorder,
                 )
-                assertNull("$tag Metro $suppressedRole style(SolidColor border) must be null", solidStyle.border)
-                assertNull("$tag Metro $suppressedRole policy(SolidColor border) must be null", solidPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole style(SolidColor border) must preserve border", solidBorder, solidStyle.border)
+                assertEquals("$tag Metro $flatRole policy(SolidColor border) must preserve border", solidBorder, solidPolicy.surfaceBorder)
 
                 val directSolidStyle = resolveThemedSurfaceStyle(
                     look = look,
                     colorScheme = scheme,
-                    role = suppressedRole,
+                    role = flatRole,
                     border = solidBorder,
                 )
-                assertNull("$tag Metro direct resolveThemedSurfaceStyle($suppressedRole, SolidColor) must be null", directSolidStyle.border)
+                assertEquals("$tag Metro direct resolveThemedSurfaceStyle($flatRole, SolidColor) must preserve border", solidBorder, directSolidStyle.border)
 
                 val directBorderColorStyle = resolveThemedSurfaceStyle(
                     look = look,
                     colorScheme = scheme,
-                    role = suppressedRole,
+                    role = flatRole,
                     borderColor = scheme.error,
                 )
-                assertNull("$tag Metro direct resolveThemedSurfaceStyle($suppressedRole, borderColor) must be null", directBorderColorStyle.border)
+                assertEquals(
+                    "$tag Metro direct resolveThemedSurfaceStyle($flatRole, borderColor) must preserve borderColor",
+                    look.borderStroke(scheme.error),
+                    directBorderColorStyle.border,
+                )
 
                 val (gradStyle, gradPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
-                    role = suppressedRole,
+                    role = flatRole,
                     border = gradientBorder,
                 )
-                assertEquals("$tag Metro $suppressedRole must preserve gradient border in style", gradientBorder, gradStyle.border)
-                assertEquals("$tag Metro $suppressedRole must preserve gradient border in policy", gradientBorder, gradPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole must preserve gradient border in style", gradientBorder, gradStyle.border)
+                assertEquals("$tag Metro $flatRole must preserve gradient border in policy", gradientBorder, gradPolicy.surfaceBorder)
 
                 val (optOutDefaultStyle, optOutDefaultPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
-                    role = suppressedRole,
+                    role = flatRole,
                     border = solidBorder,
                     useDefaultBorder = false,
                 )
-                assertEquals("$tag Metro $suppressedRole(useDefaultBorder=false) must preserve border", solidBorder, optOutDefaultStyle.border)
-                assertEquals("$tag Metro $suppressedRole(useDefaultBorder=false) policy must preserve border", solidBorder, optOutDefaultPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole(useDefaultBorder=false) must preserve border", solidBorder, optOutDefaultStyle.border)
+                assertEquals("$tag Metro $flatRole(useDefaultBorder=false) policy must preserve border", solidBorder, optOutDefaultPolicy.surfaceBorder)
 
                 val (optOutRoutingStyle, optOutRoutingPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = false,
-                    role = suppressedRole,
+                    role = flatRole,
                     borderColor = scheme.error,
                     allowRuleBorderRouting = false,
                 )
                 val expectedErrorStroke = look.borderStroke(scheme.error)
-                assertEquals("$tag Metro $suppressedRole(allowRuleBorderRouting=false) must preserve borderColor", expectedErrorStroke, optOutRoutingStyle.border)
-                assertEquals("$tag Metro $suppressedRole(allowRuleBorderRouting=false) policy must preserve borderColor", expectedErrorStroke, optOutRoutingPolicy.surfaceBorder)
+                assertEquals("$tag Metro $flatRole(allowRuleBorderRouting=false) must preserve borderColor", expectedErrorStroke, optOutRoutingStyle.border)
+                assertEquals("$tag Metro $flatRole(allowRuleBorderRouting=false) policy must preserve borderColor", expectedErrorStroke, optOutRoutingPolicy.surfaceBorder)
             }
 
             for (preservedRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {

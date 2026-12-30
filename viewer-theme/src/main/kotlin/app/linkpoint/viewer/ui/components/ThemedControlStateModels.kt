@@ -1266,6 +1266,7 @@ fun shouldSuppressFlatSurfaceBorder(
 ): Boolean = useDefaultBorder &&
     allowRuleBorderRouting &&
     look.look.card == CardStyle.FLAT &&
+    !look.highContrast &&
     (border == null || border.brush is SolidColor)
 
 fun shouldSuppressTonalSurfaceBorder(
@@ -1317,12 +1318,10 @@ fun shouldSuppressSurfaceRoleBorder(
     return when (role) {
         ThemedSurfaceRole.CARD ->
             shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
-                shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting) ||
                 shouldSuppressTonalSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
         ThemedSurfaceRole.TILE ->
             shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
-                shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting) ||
                 shouldSuppressTonalSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
         ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL ->
