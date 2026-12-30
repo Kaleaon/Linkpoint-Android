@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
@@ -56,6 +57,138 @@ class SharedAvatarQualityPolicyTest {
         )
         assertEquals(RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR, thermalClamped.effectiveAvatarLodFactor, 1e-4f)
         assertTrue(thermalClamped.lodClampedBySafetyCeiling)
+    }
+
+    @Test
+    fun `effectiveAvatarLodFactor is highest in PROTECT_AVATARS and lowest in PROTECT_WORLD while honoring safety ceilings`() {
+        val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+
+        // BALANCED tier: PROTECT_AVATARS > BALANCED > PROTECT_WORLD for both explicit and match-world avatar LOD.
+        val balancedProtectAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val balancedDefault = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val balancedProtectWorld = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+
+        val resolvedBalancedAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectAvatars,
+            worldLodFactor = 2.0f,
+            userAvatarLodFactor = RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD,
+        )
+        val resolvedBalancedDefault = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedDefault,
+            worldLodFactor = 2.0f,
+            userAvatarLodFactor = RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD,
+        )
+        val resolvedBalancedWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectWorld,
+            worldLodFactor = 2.0f,
+            userAvatarLodFactor = RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD,
+        )
+        assertEquals(2.0f, resolvedBalancedAvatars.effectiveAvatarLodFactor, 1e-4f)
+        assertEquals(2.0f * 0.84f, resolvedBalancedDefault.effectiveAvatarLodFactor, 1e-4f)
+        assertEquals(2.0f * 0.72f, resolvedBalancedWorld.effectiveAvatarLodFactor, 1e-4f)
+        assertTrue(resolvedBalancedAvatars.effectiveAvatarLodFactor > resolvedBalancedDefault.effectiveAvatarLodFactor)
+        assertTrue(resolvedBalancedDefault.effectiveAvatarLodFactor > resolvedBalancedWorld.effectiveAvatarLodFactor)
+
+        // CONSERVE tier: PROTECT_AVATARS > BALANCED > PROTECT_WORLD when below CONSERVE ceiling.
+        val conserveProtectAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val conserveDefault = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val conserveProtectWorld = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+
+        val resolvedConserveAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conserveProtectAvatars,
+            worldLodFactor = 1.0f,
+            userAvatarLodFactor = 1.0f,
+        )
+        val resolvedConserveDefault = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conserveDefault,
+            worldLodFactor = 1.0f,
+            userAvatarLodFactor = 1.0f,
+        )
+        val resolvedConserveWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conserveProtectWorld,
+            worldLodFactor = 1.0f,
+            userAvatarLodFactor = 1.0f,
+        )
+        assertEquals(0.85f, resolvedConserveAvatars.effectiveAvatarLodFactor, 1e-4f)
+        assertEquals(0.68f, resolvedConserveDefault.effectiveAvatarLodFactor, 1e-4f)
+        assertEquals(0.58f, resolvedConserveWorld.effectiveAvatarLodFactor, 1e-4f)
+        assertTrue(resolvedConserveAvatars.effectiveAvatarLodFactor > resolvedConserveDefault.effectiveAvatarLodFactor)
+        assertTrue(resolvedConserveDefault.effectiveAvatarLodFactor > resolvedConserveWorld.effectiveAvatarLodFactor)
+
+        // PROTECT_AVATARS still honors CONSTRAINED, Battery Saver, thermal, and CONSERVE ceilings.
+        val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val constrainedProtectAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.CONSTRAINED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val constrainedResolved = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = constrainedProtectAvatars,
+            worldLodFactor = 3.0f,
+            userAvatarLodFactor = 3.0f,
+        )
+        assertEquals(RenderTierPolicy.CONSTRAINED_MAX_AVATAR_LOD_FACTOR, constrainedResolved.effectiveAvatarLodFactor, 1e-4f)
+        assertTrue(constrainedResolved.lodClampedBySafetyCeiling)
+
+        val batterySaverResolved = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectAvatars,
+            worldLodFactor = 3.0f,
+            userAvatarLodFactor = 3.0f,
+            batterySaverEnabled = true,
+        )
+        assertEquals(RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR, batterySaverResolved.effectiveAvatarLodFactor, 1e-4f)
+        assertTrue(batterySaverResolved.lodClampedBySafetyCeiling)
+
+        val thermalResolved = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectAvatars,
+            worldLodFactor = 3.0f,
+            userAvatarLodFactor = 3.0f,
+            thermalProtectionActive = true,
+        )
+        assertEquals(RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR, thermalResolved.effectiveAvatarLodFactor, 1e-4f)
+        assertTrue(thermalResolved.lodClampedBySafetyCeiling)
+
+        val conserveCeilingResolved = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conserveProtectAvatars,
+            worldLodFactor = 3.0f,
+            userAvatarLodFactor = 3.0f,
+        )
+        assertEquals(RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR, conserveCeilingResolved.effectiveAvatarLodFactor, 1e-4f)
+        assertTrue(conserveCeilingResolved.lodClampedBySafetyCeiling)
     }
 
     @Test
