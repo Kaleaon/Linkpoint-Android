@@ -460,6 +460,9 @@ private fun ViewerSession.createFolderReconciler(): app.linkpoint.core.inventory
     override fun snapshotFolder(folderId: String): app.linkpoint.core.inventory.FolderReconciliationSnapshot? {
         val folderUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return null
         val state = _inventory.value
+        if (folderUuid !in state.loaded) {
+            return null
+        }
         return app.linkpoint.core.inventory.FolderReconciliationSnapshot(
             folders = state.folders.values.filter { it.parentId == folderUuid },
             items = state.items[folderUuid].orEmpty(),
@@ -690,6 +693,26 @@ internal fun ViewerSession.requireItemNotInCurrentOutfit(item: InventoryItem, me
     }
 }
 
+internal fun ViewerSession.requireItemNotInProtectedFolder(
+    item: InventoryItem,
+    actionDescription: String,
+    state: InventoryState = _inventory.value,
+) {
+    val protectingFolder = state.protectingUserFolder(item.parentId) ?: return
+    val msg = "Item \"${item.name}\" is inside protected folder \"${protectingFolder.name}\" and cannot be $actionDescription. Unprotect \"${protectingFolder.name}\" first."
+    val typedReason = SessionNoticeReason.ItemInsideProtectedFolder(
+        itemName = item.name,
+        protectedFolderName = protectingFolder.name,
+    )
+    val _ = _notices.tryEmit(
+        ViewerNotice.Error(
+            text = msg,
+            typedReason = typedReason,
+        ),
+    )
+    throw InventoryGuardException(typedReason, msg)
+}
+
 /**
  * Returns the union of actively worn inventory item IDs across live [wornWearables],
  * live [wornAttachmentIds], and resolved `AT_LINK` targets inside the Current Outfit folder.
@@ -738,6 +761,15 @@ internal fun ViewerSession.requireItemNotActivelyWorn(
                 }
                 text to SessionNoticeReason.WornItemCannotShare(cleanName)
             }
+
+            WornItemBlockedAction.ADD_TO_OBJECT -> {
+                val text = if (cleanName != null) {
+                    "\"$cleanName\" is currently worn and cannot be added to an object without copy permission. Take off or detach it first."
+                } else {
+                    "Worn no-copy items cannot be added to an object. Take off or detach the worn item first."
+                }
+                text to SessionNoticeReason.WornItemCannotAddToObject(cleanName)
+            }
         }
         val _ = _notices.tryEmit(
             ViewerNotice.Error(
@@ -755,7 +787,7 @@ internal fun ViewerSession.requireFolderHasNoWornDescendant(
 ) {
     val state = _inventory.value
     val activeWorn = activeWornItemIds(state)
-    val wornDescendant = if (action == WornItemBlockedAction.SHARE) {
+    val wornDescendant = if (action == WornItemBlockedAction.SHARE || action == WornItemBlockedAction.ADD_TO_OBJECT) {
         state.firstWornNoCopyDescendantItem(folder.id, activeWorn)
     } else {
         state.firstWornDescendantItem(folder.id, activeWorn)
@@ -766,6 +798,7 @@ internal fun ViewerSession.requireFolderHasNoWornDescendant(
             WornItemBlockedAction.DELETE -> "deleted"
             WornItemBlockedAction.EMPTY -> "emptied"
             WornItemBlockedAction.SHARE -> "shared"
+            WornItemBlockedAction.ADD_TO_OBJECT -> "added to an object"
         }
         val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be $verb. Take off or detach it first."
         val typedReason = SessionNoticeReason.AncestorContainsWornItem(

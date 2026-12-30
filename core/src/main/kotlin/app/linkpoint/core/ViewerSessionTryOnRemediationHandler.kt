@@ -96,11 +96,11 @@ internal suspend fun ViewerSession.validateTryOnAttachmentRestoreResultImpl(
 
         is WearingLinkResolution.Resolved -> linkResolution.targetItem to linkResolution.targetId
     }
+    val sanitizedPt = TryOnOutfitSandbox.sanitizeAttachmentPointId(pointId)
     val gate = attachmentRlvaGate.canAttachInventoryItem(
         itemId = resolved.id,
         targetId = targetId,
-        attachmentPt = pointId.coerceAtLeast(0),
-        add = true,
+        intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = sanitizedPt, add = true),
     )
     if (gate is AttachmentRlvaGate.Decision.Blocked) {
         return OutfitActionResult.BlockedByRlva(gate.reason)
@@ -126,7 +126,8 @@ internal suspend fun ViewerSession.restoreTryOnAttachmentItemResultImpl(
         val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
         return OutfitActionResult.NotConnected
     }
-    return attachInventoryItemResult(item = item, attachmentPt = pointId.coerceAtLeast(0), add = true)
+    val sanitizedPt = TryOnOutfitSandbox.sanitizeAttachmentPointId(pointId)
+    return attachInventoryItemResult(item = item, attachmentPt = sanitizedPt, add = true)
 }
 
 /**
@@ -339,6 +340,7 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
                     slotLabel = slotLabel,
                     reason = gate.reason,
                     pointId = resolvedPoint,
+                    itemId = itemId,
                 )
                 continue
             }
@@ -356,6 +358,7 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
                         slotLabel = slotLabel,
                         reason = detachResult.reason ?: "Detaching is restricted by RLVa",
                         pointId = resolvedPoint,
+                        itemId = itemId,
                     )
                 }
 
@@ -535,6 +538,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                         slotLabel = curRec.pointLabel,
                         reason = gate.reason,
                         pointId = sanitizedCurPt,
+                        itemId = itemId,
                     )
                     continue
                 }
@@ -553,14 +557,14 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                     val attachGate = attachmentRlvaGate.canAttachInventoryItem(
                         itemId = invItem.id,
                         targetId = itemId,
-                        attachmentPt = sanitizedBasePt,
-                        add = true,
+                        intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = sanitizedBasePt, add = true),
                     )
                     if (attachGate is AttachmentRlvaGate.Decision.Blocked) {
                         blockedSlots += TryOnBlockedSlot(
                             slotLabel = baseRec.pointLabel,
                             reason = attachGate.reason,
                             pointId = sanitizedBasePt,
+                            itemId = itemId,
                         )
                         continue
                     }
@@ -593,6 +597,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                             slotLabel = curRec.pointLabel,
                             reason = detachResult.reason ?: "Detaching is restricted by RLVa",
                             pointId = sanitizedCurPt,
+                            itemId = itemId,
                         )
                     }
 
@@ -637,14 +642,14 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
             val gate = attachmentRlvaGate.canAttachInventoryItem(
                 itemId = invItem.id,
                 targetId = itemId,
-                attachmentPt = sanitizedPt,
-                add = true,
+                intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = sanitizedPt, add = true),
             )
             if (gate is AttachmentRlvaGate.Decision.Blocked) {
                 blockedSlots += TryOnBlockedSlot(
                     slotLabel = baseRec.pointLabel,
                     reason = gate.reason,
                     pointId = sanitizedPt,
+                    itemId = itemId,
                 )
                 continue
             }
@@ -1501,8 +1506,7 @@ internal suspend fun ViewerSession.remediateCurrentOutfitForHypergridAsyncImpl(
                     val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
                         itemId = resolved.id,
                         targetId = resolved.id,
-                        attachmentPt = originalPointId,
-                        add = true,
+                        intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = originalPointId, add = true),
                     )
                     if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
                         itemResults += HypergridSuitcaseRemediationItemResult(

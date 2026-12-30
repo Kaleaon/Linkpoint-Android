@@ -99,6 +99,7 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         railItems: List<NavDestination> = NavDestination.ALL_ITEMS,
         compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
         compactPivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
+        dockedDestination: NavDestination? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Welcome Island · 128,128",
@@ -112,6 +113,7 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         onLogout = {},
         selectedDestination = selected,
         onSelectDestination = onSelect,
+        dockedDestination = dockedDestination,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         navLayout = NavigationLayoutProjection(
@@ -993,5 +995,94 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         assertTrue(inactiveBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         assertTrue(inactiveBadge.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
         assertEquals(0, composeRule.onAllNodesWithText("SYS", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideRailSixSlotProjection_projectsOffRailAndDockedSelectionsOntoMoreAndFriends() {
+        var selected by mutableStateOf(NavDestination.GROUPS)
+        var docked by mutableStateOf<NavDestination?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            railItems = NavDestination.PRIMARY_ITEMS,
+                            dockedDestination = docked,
+                        ),
+                    ) {
+                        Text("Wide rail content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Off-rail GROUPS projects onto More on the 6-slot wide rail.
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").assertIsNotSelected()
+
+        // RADAR projects onto Friends when Friends is visible on the wide rail.
+        composeRule.runOnUiThread { selected = NavDestination.RADAR }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertIsNotSelected()
+
+        // Split-cockpit docked off-rail destination highlights both primary and More.
+        composeRule.runOnUiThread {
+            selected = NavDestination.WORLD
+            docked = NavDestination.OUTFITS
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").assertIsNotSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideTaskbarAndStartOrb_projectOffRailSelectionOntoStartForWin95AndFrutigerAero() {
+        var useAero by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.GROUPS)
+
+        composeRule.setContent {
+            val packKey = if (useAero) "frutiger_aero" else "win95"
+            val chrome = if (useAero) NavChrome.FRUTIGER_AERO else NavChrome.WIN95_CLASSIC
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey(packKey)) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = chrome,
+                        state = makeState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            railItems = NavDestination.PRIMARY_ITEMS,
+                        ),
+                    ) {
+                        Text("Classic taskbar content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Win95 wide taskbar projects off-rail GROUPS onto the Start button.
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").assertIsNotSelected()
+
+        // Frutiger Aero wide rail projects off-rail OUTFITS onto the Start orb.
+        composeRule.runOnUiThread {
+            useAero = true
+            selected = NavDestination.OUTFITS
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").assertIsNotSelected()
     }
 }

@@ -412,7 +412,6 @@ class SegmentedScrollAndAdaptiveDialogRobolectricTest {
             fontScale = scale
             composeRule.waitForIdle()
             val badgeBounds = composeRule.onNodeWithTag("system_dialog_queue_badge")
-                .performScrollTo()
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
             assertTrue(
